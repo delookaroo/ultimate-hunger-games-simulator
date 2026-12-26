@@ -483,6 +483,8 @@ function getCategoryLabel(cat: LogEntry['category']): string {
       return 'Medical';
     case 'sponsor':
       return 'Sponsor';
+    case 'character':
+      return 'Character Dev';
     default:
       return 'System';
   }

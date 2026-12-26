@@ -957,53 +957,45 @@ export function getDistrictGroup(district: number): number {
   return 5;
 }
 
+export function hasPastBond(
+  state: EngineState,
+  tributeAId: string,
+  tributeBId: string,
+  kind: 'bestFriends' | 'trueLoves' | 'archnemeses' | 'predators'
+): boolean {
+  const lookup = state.pastBondsLookup;
+  if (!lookup?.active) return false;
+  const listA = lookup[kind][tributeAId];
+  if (listA && listA.includes(tributeBId)) return true;
+  if (kind !== 'predators') {
+    const listB = lookup[kind][tributeBId];
+    if (listB && listB.includes(tributeAId)) return true;
+  }
+  return false;
+}
+
+export function hasPastBestFriendBetweenParties(
+  state: EngineState,
+  partyA: TributeState[],
+  partyB: TributeState[]
+): boolean {
+  if (!state.pastBondsLookup?.active) return false;
+  for (const a of partyA) {
+    if (!a.alive) continue;
+    for (const b of partyB) {
+      if (!b.alive || a.id === b.id) continue;
+      if (hasPastBond(state, a.id, b.id, 'bestFriends')) return true;
+    }
+  }
+  return false;
+}
+
 export function applyPreGameRelationships(
   state: EngineState,
   logs: LogEntry[]
 ): void {
-  if (state.preGameRelationsApplied) return;
-  if (!state.config.preGameRelationshipsEnabled) return;
-  const relations = state.config.preGameRelations ?? [];
-  if (relations.length === 0) return;
-  state.preGameRelationsApplied = true;
-
   const teamCap = getEffectiveTeamSizeCap(state);
-
-  // 1. Apply rivals first so allies/couples checks can respect hatreds
-  const rivalPairs: string[] = [];
-  for (const rel of relations) {
-    if (rel.type !== 'rival') continue;
-    const a = state.tributes[rel.tributeAId];
-    const b = state.tributes[rel.tributeBId];
-    if (!a || !b || a.id === b.id) continue;
-    const rivalReason = rel.backstory?.trim() || 'a bitter pre-existing rivalry from before the Games';
-    addHate(a, b, 'pre_game_rival', rivalReason);
-    addHate(b, a, 'pre_game_rival', rivalReason);
-    const vengefulNotes: string[] = [];
-    if (rel.vengefulA) {
-      addVengefulTarget(state, a, b);
-      vengefulNotes.push(`${a.name} is Vengeful`);
-    }
-    if (rel.vengefulB) {
-      addVengefulTarget(state, b, a);
-      vengefulNotes.push(`${b.name} is Vengeful`);
-    }
-    const detailBits: string[] = [];
-    if (rel.backstory?.trim()) detailBits.push(rel.backstory.trim());
-    if (vengefulNotes.length > 0) detailBits.push(vengefulNotes.join(' & '));
-    rivalPairs.push(
-      detailBits.length > 0
-        ? `${a.name} & ${b.name} (${detailBits.join('; ')})`
-        : `${a.name} & ${b.name}`
-    );
-  }
-  if (rivalPairs.length > 0) {
-    logs.push({
-      id: nextId('log'),
-      category: 'social',
-      text: `Pre-existing rivalries simmer before the gong sounds: ${formatNameList(rivalPairs)}.`,
-    });
-  }
+  const customTeamsMode = Boolean(state.config.customStartingTeamsEnabled);
 
   const linkIntoTeam = (a: TributeState, b: TributeState, formedNote: string): void => {
     if (teamCap <= 1) return;
@@ -1012,7 +1004,6 @@ export function applyPreGameRelationships(
     if (teamA && teamB) {
       if (teamA.id === teamB.id) return;
       if (teamA.memberIds.length + teamB.memberIds.length > teamCap) return;
-      // Avoid merging if any members hate each other
       for (const mA of teamA.memberIds) {
         for (const mB of teamB.memberIds) {
           if (hasHate(state.tributes[mA], mB) || hasHate(state.tributes[mB], mA)) return;
@@ -1059,7 +1050,166 @@ export function applyPreGameRelationships(
     recordTeamFormed(state, team, 'Before the Games', formedNote);
   };
 
-  const customTeamsMode = Boolean(state.config.customStartingTeamsEnabled);
+  // Apply Past Game Relationships & Grudges (active in Victor Quells unless disabled, or whenever toggled ON)
+  if (!state.pastGameRelationsApplied && state.pastBondsLookup?.active) {
+    state.pastGameRelationsApplied = true;
+    const lookup = state.pastBondsLookup;
+    const pastRivalNotes: string[] = [];
+    const pastLoveNotes: string[] = [];
+    const pastFriendNotes: string[] = [];
+    const seenRivalPairs = new Set<string>();
+    const seenLovePairs = new Set<string>();
+    const seenFriendPairs = new Set<string>();
+
+    // 1. Past Archnemeses & Predators -> high odds of pre-game grudge / rivalry
+    for (const aId of state.tributeOrder) {
+      const a = state.tributes[aId];
+      if (!a) continue;
+      const nemesisIds = lookup.archnemeses[aId] ?? [];
+      const predatorIds = lookup.predators[aId] ?? [];
+      const hostileIds = Array.from(new Set([...nemesisIds, ...predatorIds]));
+      for (const bId of hostileIds) {
+        const b = state.tributes[bId];
+        if (!b || a.id === b.id) continue;
+        const pKey = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+        if (seenRivalPairs.has(pKey)) continue;
+        seenRivalPairs.add(pKey);
+        if (hasHate(a, b.id) && hasHate(b, a.id)) continue;
+        if (!rollChance(0.65)) continue;
+        const isPredatorForA = predatorIds.includes(bId);
+        const isPredatorForB = (lookup.predators[bId] ?? []).includes(aId);
+        const isNemesis = nemesisIds.includes(bId) || (lookup.archnemeses[bId] ?? []).includes(aId);
+        if (isPredatorForA) {
+          addHate(a, b, 'pre_game_rival', `being killed by ${b.name} in past Games`);
+        } else if (isNemesis) {
+          addHate(a, b, 'pre_game_rival', 'a bitter rivalry across past Games');
+        }
+        if (isPredatorForB) {
+          addHate(b, a, 'pre_game_rival', `being killed by ${a.name} in past Games`);
+        } else if (isNemesis) {
+          addHate(b, a, 'pre_game_rival', 'a bitter rivalry across past Games');
+        }
+        if (isPredatorForA && !isPredatorForB && !isNemesis) {
+          pastRivalNotes.push(`${a.name} holds a bitter grudge against past killer ${b.name}`);
+        } else if (isPredatorForB && !isPredatorForA && !isNemesis) {
+          pastRivalNotes.push(`${b.name} holds a bitter grudge against past killer ${a.name}`);
+        } else {
+          pastRivalNotes.push(`${a.name} & ${b.name} (past-game archnemeses)`);
+        }
+      }
+    }
+    if (pastRivalNotes.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: `Old scars from past Games resurface before the gong: ${formatNameList(pastRivalNotes)}.`,
+      });
+    }
+
+    // 2. Past True Loves -> high odds of pre-game romance
+    for (const aId of state.tributeOrder) {
+      const a = state.tributes[aId];
+      if (!a || a.loverId) continue;
+      for (const bId of lookup.trueLoves[aId] ?? []) {
+        const b = state.tributes[bId];
+        if (!b || a.id === b.id || b.loverId) continue;
+        const pKey = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+        if (seenLovePairs.has(pKey)) continue;
+        seenLovePairs.add(pKey);
+        if (hasHate(a, b.id) || hasHate(b, a.id)) continue;
+        if (!rollChance(0.65)) continue;
+        addRomanticLink(a, b);
+        const romRec = createOfficialRomanceRecord(a, b, 'Before the Games', 0);
+        state.romanceHistory.push(romRec);
+        if (!customTeamsMode) {
+          linkIntoTeam(a, b, 'Past-game True Love reunion');
+        }
+        updateTributePeaks(state, a);
+        updateTributePeaks(state, b);
+        pastLoveNotes.push(`${a.name} & ${b.name}`);
+        break;
+      }
+    }
+    if (pastLoveNotes.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'romance',
+        text: `Drawn back together from past Games, True Loves rekindle before the gong: ${formatNameList(pastLoveNotes)}.`,
+      });
+    }
+
+    // 3. Past Best Friends -> high odds of pre-game alliance & starting on a team together
+    for (const aId of state.tributeOrder) {
+      const a = state.tributes[aId];
+      if (!a) continue;
+      for (const bId of lookup.bestFriends[aId] ?? []) {
+        const b = state.tributes[bId];
+        if (!b || a.id === b.id) continue;
+        const pKey = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+        if (seenFriendPairs.has(pKey)) continue;
+        seenFriendPairs.add(pKey);
+        if (hasHate(a, b.id) || hasHate(b, a.id)) continue;
+        if (!rollChance(0.60)) continue;
+        a.goodDeedsToward[b.id] = (a.goodDeedsToward[b.id] ?? 0) + 1;
+        b.goodDeedsToward[a.id] = (b.goodDeedsToward[a.id] ?? 0) + 1;
+        a.permanentGoodDeedsToward[b.id] = (a.permanentGoodDeedsToward[b.id] ?? 0) + 1;
+        b.permanentGoodDeedsToward[a.id] = (b.permanentGoodDeedsToward[a.id] ?? 0) + 1;
+        if (!customTeamsMode) {
+          linkIntoTeam(a, b, 'Past-game Best Friends reunion');
+        }
+        pastFriendNotes.push(`${a.name} & ${b.name}`);
+      }
+    }
+    if (pastFriendNotes.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: `Trusted allies from past Games reunite before the gong: ${formatNameList(pastFriendNotes)}.`,
+      });
+    }
+  }
+
+  if (state.preGameRelationsApplied) return;
+  if (!state.config.preGameRelationshipsEnabled) return;
+  const relations = state.config.preGameRelations ?? [];
+  if (relations.length === 0) return;
+  state.preGameRelationsApplied = true;
+
+  // 1. Apply rivals first so allies/couples checks can respect hatreds
+  const rivalPairs: string[] = [];
+  for (const rel of relations) {
+    if (rel.type !== 'rival') continue;
+    const a = state.tributes[rel.tributeAId];
+    const b = state.tributes[rel.tributeBId];
+    if (!a || !b || a.id === b.id) continue;
+    const rivalReason = rel.backstory?.trim() || 'a bitter pre-existing rivalry from before the Games';
+    addHate(a, b, 'pre_game_rival', rivalReason);
+    addHate(b, a, 'pre_game_rival', rivalReason);
+    const vengefulNotes: string[] = [];
+    if (rel.vengefulA) {
+      addVengefulTarget(state, a, b);
+      vengefulNotes.push(`${a.name} is Vengeful`);
+    }
+    if (rel.vengefulB) {
+      addVengefulTarget(state, b, a);
+      vengefulNotes.push(`${b.name} is Vengeful`);
+    }
+    const detailBits: string[] = [];
+    if (rel.backstory?.trim()) detailBits.push(rel.backstory.trim());
+    if (vengefulNotes.length > 0) detailBits.push(vengefulNotes.join(' & '));
+    rivalPairs.push(
+      detailBits.length > 0
+        ? `${a.name} & ${b.name} (${detailBits.join('; ')})`
+        : `${a.name} & ${b.name}`
+    );
+  }
+  if (rivalPairs.length > 0) {
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `Pre-existing rivalries simmer before the gong sounds: ${formatNameList(rivalPairs)}.`,
+    });
+  }
 
   // 2. Apply romantic couples
   const couplePairs: string[] = [];
@@ -1232,6 +1382,21 @@ export function formInitialTeams(state: EngineState): void {
 
     const leader = state.tributes[leaderId];
     const memberIds: string[] = [leaderId];
+
+    // 0. Past-game Best Friends get first priority and strongly elevated odds to team up
+    if (state.pastBondsLookup?.active) {
+      for (const candId of Array.from(unassigned)) {
+        if (memberIds.length >= teamCap || memberIds.length >= allTributes.length - 1) break;
+        if (conflictsWithMemberIds(candId, memberIds)) continue;
+        const isBestFriendOfTeam = memberIds.some((mId) =>
+          hasPastBond(state, mId, candId, 'bestFriends')
+        );
+        if (isBestFriendOfTeam && rollChance(Math.min(0.95, 0.78 * teamMult))) {
+          memberIds.push(candId);
+          unassigned.delete(candId);
+        }
+      }
+    }
 
     // 1. District partner
     for (const candId of Array.from(unassigned)) {
@@ -2204,9 +2369,13 @@ export function getPersuadeAttemptHateMultiplier(
     if (hasKilledLover) break;
   }
 
+  const bestFriendBoost = hasPastBestFriendBetweenParties(state, expandedOffering, expandedTarget)
+    ? 2.0
+    : 1;
+
   if (hasKilledLover) return 0.25 * bountyMult;
-  if (hasKilledAlly) return 0.5 * bountyMult;
-  return bountyMult;
+  if (hasKilledAlly) return 0.5 * bountyMult * bestFriendBoost;
+  return bountyMult * bestFriendBoost;
 }
 
 function pickLeaderBetweenTwo(a: TributeState, b: TributeState): TributeState {
@@ -5028,8 +5197,9 @@ export function getSeductionProbabilityForPair(
     target.dumpedByIds.includes(seducer.id);
   const breakupMult = hasBreakupHistory ? 0.5 : 1;
 
+  const trueLoveMult = hasPastBond(state, seducer.id, target.id, 'trueLoves') ? 2.5 : 1;
   const bloodMoonMult = state.isBloodMoon ? 2 : 1;
-  return Math.min(1, seduceBase * effectiveMult * cheaterOrHateMult * breakupMult * bloodMoonMult);
+  return Math.min(1, seduceBase * effectiveMult * cheaterOrHateMult * breakupMult * bloodMoonMult * trueLoveMult);
 }
 
 export function getTeamOrgyProbability(

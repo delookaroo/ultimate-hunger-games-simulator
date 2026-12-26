@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
   BookOpen,
   ClipboardList,
   Heart,
@@ -23,6 +24,7 @@ import {
 import { TributeAvatar } from './TributeAvatar';
 import { TributeCardBody } from './TributeInspectorModal';
 import { CompanionInspectorModal } from './CompanionInspectorModal';
+import { TributeCareerStatsBody } from './TributeCareerStatsModal';
 
 interface TributeTimelineModalProps {
   tribute: TributeSnapshot | null;
@@ -51,6 +53,8 @@ function SmallCatIcon({ cat }: { cat: LogEntry['category'] }) {
       return <Skull className={`${cls} text-[#FB7185]`} />;
     case 'sponsor':
       return <Sparkles className={`${cls} text-[#38BDF8]`} />;
+    case 'character':
+      return <Award className={`${cls} text-[#2DD4BF]`} />;
     default:
       return <Shield className={`${cls} text-[#94A3B8]`} />;
   }
@@ -65,7 +69,7 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
   onClose,
   onInspectTribute,
 }) => {
-  const [activeTab, setActiveTab] = useState<'story' | 'stats'>('story');
+  const [activeTab, setActiveTab] = useState<'story' | 'stats' | 'career'>('story');
   const [inspectedCompanion, setInspectedCompanion] =
     useState<CompanionSnapshot | null>(null);
   const latestRoster = pages[pages.length - 1]?.rosterSnapshot ?? [];
@@ -137,7 +141,12 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
                   id="tribute-timeline-title"
                   className="text-xl font-bold text-[#F8FAFC] truncate"
                 >
-                  {tribute.name} — {activeTab === 'story' ? 'Story Recap' : 'End of Game Stats'}
+                  {tribute.name} —{' '}
+                  {activeTab === 'story'
+                    ? 'Story Recap'
+                    : activeTab === 'stats'
+                    ? 'End of Game Stats'
+                    : 'Career Stats'}
                 </h2>
                 {isVictor ? (
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#D4AF37]">
@@ -192,11 +201,28 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
             <ClipboardList className="w-3.5 h-3.5" />
             End of Game Stats
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('career')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+              activeTab === 'career'
+                ? 'border-[#D4AF37] text-[#F8FAFC]'
+                : 'border-transparent text-[#94A3B8] hover:text-[#E2E8F0]'
+            }`}
+          >
+            <Award className="w-3.5 h-3.5" />
+            Career Stats
+          </button>
         </div>
 
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5">
-          {activeTab === 'stats' ? (
+          {activeTab === 'career' ? (
+            <TributeCareerStatsBody
+              tributeName={tribute.name}
+              fallbackAvatarUrl={tribute.avatarUrl}
+            />
+          ) : activeTab === 'stats' ? (
             <TributeCardBody
               tribute={tribute}
               roster={latestRoster}

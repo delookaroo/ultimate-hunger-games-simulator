@@ -138,6 +138,7 @@ import {
   getPersuadeAttemptHateMultiplier,
   getTeamHateSpareMultiplier,
   hasHate,
+  hasPastBestFriendBetweenParties,
   isInRomanceWith,
   isInvolvedInAffairAgainst,
   markBetrayalBlacklist,
@@ -1430,7 +1431,13 @@ export function getAlliancePersuasionProbability(
       : state.config.arenaThemeId === 'star_trek_enterprise'
       ? getStarTrekPersuadeBonus(persuaderParty)
       : 0;
-  const effectiveCha = persuaderLeader.cha + sizeAdvantage + (hasLifeDebt ? 3 : 0) + swMindTrickCha;
+  const hasPastBestFriend = hasPastBestFriendBetweenParties(state, persuaderParty, targetParty);
+  const effectiveCha =
+    persuaderLeader.cha +
+    sizeAdvantage +
+    (hasLifeDebt ? 3 : 0) +
+    swMindTrickCha +
+    (hasPastBestFriend ? 3 : 0);
   let baseProb = getTributePersuasionProbability(
     { cha: effectiveCha, evolvingTraits: persuaderLeader.evolvingTraits },
     state.config.persuasionRateMultiplier
@@ -4925,6 +4932,26 @@ export function resolveOneOnOneExchange(
       )
     ) {
       loserActuallySurvivedWounded = true;
+    } else if (
+      state.config.arenaThemeId === 'alcatraz_prison' &&
+      loser.location === 'lake' &&
+      (loser.biomeState?.escapeRaftParts ?? 0) >= 3 &&
+      !loser.biomeState?.escapeRaftUsed
+    ) {
+      if (loser.biomeState) loser.biomeState.escapeRaftUsed = true;
+      loserActuallySurvivedWounded = true;
+      const lp = getPronouns(loser);
+      const escapeDest: LocationId = Math.random() < 0.6 ? 'forest' : 'field';
+      loser.location = escapeDest;
+      if (loser.teamId && state.teams[loser.teamId] && state.teams[loser.teamId].memberIds.length === 1) {
+        state.teams[loser.teamId].location = escapeDest;
+      }
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: `RAINCOAT RAFT ESCAPE! Cornered by ${winner.name} on the Foggy Bay Cliffs & Dock, ${loser.name} kicks off into the freezing bay fog atop ${lp.poss} Raincoat Escape Raft (3/3)—slipping out of ${winner.name}’s reach and washing ashore near ${getArenaTheme(state.config.arenaThemeId).locationNarrativeLabels[escapeDest]} alive!`,
+        involvedIds: [winner.id, loser.id],
+      });
     } else if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
       loserActuallySurvivedWounded = true;
     } else if (

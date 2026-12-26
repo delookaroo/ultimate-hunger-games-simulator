@@ -336,7 +336,7 @@ export function recordBeggingExecution(
     grantEvolvingTrait(killer, 'cold_blooded');
     logs.push({
       id: nextId('log'),
-      category: 'social',
+      category: 'character',
       text: `After executing ${victim.name} without flinching as ${getPronouns(victim).subj} pleaded, ${killer.name}'s heart turns to ice—gaining the Cold-Blooded trait.`,
       involvedIds: [killer.id, victim.id],
     });
@@ -359,7 +359,7 @@ export function recordBetrayalPersonalKill(
     grantEvolvingTrait(killer, 'cold_blooded');
     logs.push({
       id: nextId('log'),
-      category: 'social',
+      category: 'character',
       text: `Staring calmly over the former ally ${getPronouns(killer).subj} just murdered, ${killer.name} sheds all remorse—gaining the Cold-Blooded trait.`,
       involvedIds: [killer.id, victim.id],
     });
@@ -388,7 +388,7 @@ export function recordStealthOrTrapKill(
     grantEvolvingTrait(killer, 'arena_stalker');
     logs.push({
       id: nextId('log'),
-      category: 'social',
+      category: 'character',
       text: `Having felled stronger prey from the shadows, ${killer.name} becomes a phantom of the arena—gaining the Arena Stalker trait!`,
       involvedIds: [killer.id, victim.id],
     });
@@ -410,7 +410,7 @@ export function recordBandageApplied(
     grantEvolvingTrait(healer, 'field_medic');
     logs.push({
       id: nextId('log'),
-      category: 'medical',
+      category: 'character',
       text: `Steady-handed after dressing wounds across the arena, ${healer.name} earns the Field Medic trait—treating wounds faster and preventing infections.`,
       involvedIds: [healer.id],
     });
@@ -433,7 +433,7 @@ export function recordPersuasionSuccess(
     if (logs) {
       logs.push({
         id: nextId('log'),
-        category: 'social',
+        category: 'character',
         text: `Effortlessly swaying rivals and allies alike, ${actor.name} earns the Silver-Tongued trait!`,
         involvedIds: [actor.id],
       });
@@ -456,7 +456,7 @@ export function recordSponsorParachuteReceived(
     grantEvolvingTrait(recipient, 'capitol_darling');
     logs.push({
       id: nextId('log'),
-      category: 'sponsor',
+      category: 'character',
       text: isCapitolSiegeMode(state)
         ? `Rallied behind by the rebel districts after repeated District 13 supply drops, ${recipient.name} becomes a Rebellion Icon—drawing faster supply drops and fierce loyalty from comrades!`
         : `Adored by the Capitol audience after receiving repeated sponsor gifts, ${recipient.name} becomes a Capitol Darling—drawing cheaper sponsor parachutes and fierce loyalty from allies!`,
@@ -481,7 +481,7 @@ export function recordCleanEscape(
     grantEvolvingTrait(escaper, 'survivors_instinct');
     logs.push({
       id: nextId('log'),
-      category: 'social',
+      category: 'character',
       text: `Slipping away unscathed time and again, ${escaper.name} hones a razor-sharp Survivor's Instinct—spotting traps and escaping danger with uncanny speed.`,
       involvedIds: [escaper.id],
     });
@@ -502,7 +502,7 @@ export function recordShieldbearerMoment(
     protector.spotlightPopularityBonus = (protector.spotlightPopularityBonus ?? 0) + 2;
     logs.push({
       id: nextId('log'),
-      category: 'social',
+      category: 'character',
       text: `Standing firm to shield ${protectedAlly.name} from harm, ${protector.name} earns the Shieldbearer trait (+1.5 combat beside wounded or bonded allies, +2 spotlight popularity)!`,
       involvedIds: [protector.id, protectedAlly.id],
       orangeEventIds: [protector.id],
@@ -2877,7 +2877,7 @@ export function evaluateEvolvingTraitsAfterCombat(
       winner.insanityPoints = Math.min(winner.insanityThreshold - 1, winner.insanityPoints + 1);
       logs.push({
         id: nextId('log'),
-        category: 'social',
+        category: 'character',
         text: `Staring at ${loser.name}'s lifeless body, ${winner.name} shudders with remorse—becoming Haunted by Guilt after taking ${getPronouns(winner).poss} first life.`,
         involvedIds: [winner.id, loser.id],
       });
@@ -2900,7 +2900,7 @@ export function evaluateEvolvingTraitsAfterCombat(
     }
     logs.push({
       id: nextId('log'),
-      category: 'social',
+      category: 'character',
       text: `Forged in blood and pain after surviving combat while critically wounded, ${winner.name} hardens ${getPronouns(winner).poss} nerves—gaining the Battle-Hardened trait (+1 combat grit and heightened courage).`,
       involvedIds: [winner.id],
     });
@@ -2930,7 +2930,7 @@ export function evaluateEvolvingTraitsAfterCombat(
         const witnessedFirsthand = partner.location === loser.location;
         logs.push({
           id: nextId('log'),
-          category: 'social',
+          category: 'character',
           text: witnessedFirsthand
             ? `Witnessing ${loser.name}'s death firsthand shatters ${partner.name}'s restraint—bound by their broken ${bondLabel}, ${partner.name} turns Vengeful and swears to hunt down ${winner.name}!`
             : `Word of ${loser.name}'s death shatters ${partner.name}'s restraint—bound by their broken ${bondLabel}, ${partner.name} turns Vengeful and swears to hunt down ${winner.name}!`,
@@ -3597,7 +3597,7 @@ export function runDynamicDramaPhaseEvents(
         t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + 2;
         outroLogs.push({
           id: nextId('log'),
-          category: 'social',
+          category: 'character',
           text: `TURNING POINT: Having defied death through ${totalEndured} arena disasters and critical wounds, ${t.name} unlocks Unbreakable Resolve (+1 combat grit & Capitol spotlight)!`,
           involvedIds: [t.id],
           orangeEventIds: [t.id],

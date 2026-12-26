@@ -137,7 +137,7 @@ export const COMIC_ARTIFACTS: ComicArtifactDef[] = [
   // Spider-Man Relics
   {
     id: 'iron_spider_harness',
-    name: 'Stark Iron Spider Armor',
+    name: 'Nanotech Iron Spider Armor',
     universe: 'spiderman',
     shortDesc: '+3.0 combat power & automated Instant-Kill shield saves from death once',
     combatBonus: 3.0,
@@ -209,7 +209,7 @@ export const COMIC_ARTIFACTS: ComicArtifactDef[] = [
   },
   {
     id: 'lazarus_vial',
-    name: 'Ra’s al Ghul’s Lazarus Pit Vial',
+    name: 'Lazarus Pit Vial',
     universe: 'batman',
     shortDesc: '+3.0 combat power, auto-mends wounds & stabilizes one mortal blow before death (cannot revive the dead)',
     combatBonus: 3.0,
@@ -218,7 +218,7 @@ export const COMIC_ARTIFACTS: ComicArtifactDef[] = [
   },
   {
     id: 'batcomputer_uplink',
-    name: 'Oracle Batcomputer Uplink',
+    name: 'Batcomputer Tactical Uplink',
     universe: 'batman',
     shortDesc: '+2.5 combat power, unmasks spies via Gotham CCTV & sharpens tactical planning',
     combatBonus: 2.5,
@@ -2174,7 +2174,7 @@ export function processComicUniversePhase(
       t.comicAlignmentShifts = shifts + 1;
       logs.push({
         id: makeEntryId(),
-        category: 'social',
+        category: 'character',
         locationId: t.location,
         text:
           t.comicAlignment === 'villain'
@@ -2187,7 +2187,7 @@ export function processComicUniversePhase(
       t.comicAlignmentShifts = shifts + 1;
       logs.push({
         id: makeEntryId(),
-        category: 'social',
+        category: 'character',
         locationId: t.location,
         text: `VILLAIN ASCENSION! Embracing total ruthlessness, ${t.name} sheds ${p.poss} Anti-Hero code and turns Villain!`,
         involvedIds: [t.id],
@@ -2202,7 +2202,7 @@ export function processComicUniversePhase(
       t.comicAlignmentShifts = shifts + 1;
       logs.push({
         id: makeEntryId(),
-        category: 'social',
+        category: 'character',
         locationId: t.location,
         text: `REDEMPTION SPARK! After repeatedly defending and sparing others, former Villain ${t.name} breaks from pure cruelty and walks the path of an Anti-Hero!`,
         involvedIds: [t.id],
@@ -2217,7 +2217,7 @@ export function processComicUniversePhase(
       t.comicAlignmentShifts = shifts + 1;
       logs.push({
         id: makeEntryId(),
-        category: 'social',
+        category: 'character',
         locationId: t.location,
         text: `REDEMPTION ARC! After repeatedly defending and sparing others, former Anti-Hero ${t.name} earns the mantle of a true Hero!`,
         involvedIds: [t.id],
@@ -4510,7 +4510,7 @@ export function processComicUniversePhase(
           victim.crimeAlleyGritTurns = Math.max(victim.crimeAlleyGritTurns ?? 0, 2);
           logs.push({
             id: makeEntryId(),
-            category: 'arena',
+            category: 'character',
             locationId: sourceLoc,
             text: `FEAR-TOXIN KNIGHTFALL SNAP!! Choking on drifting amber Fear-Toxin in ${theme.locationLabels[sourceLoc]}, ${victim.name} fights through nightmare hallucinations—snapping into a ruthless Anti-Hero (+2 Insanity, abandons restraint for +1.5 Knightfall edge)!`,
             involvedIds: fearChemist ? [fearChemist.id, victim.id] : [victim.id],

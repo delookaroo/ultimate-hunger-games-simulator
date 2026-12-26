@@ -25,6 +25,7 @@ import {
   getDefaultSimulationConfig,
 } from './types';
 import { ensureUniqueRosterColors } from './tributeColors';
+import { getTributeCareerBonds, loadHallOfFame } from './hallOfFame';
 import {
   buildCurrentRomancesSnapshot,
   buildRosterSnapshot,
@@ -822,10 +823,62 @@ export function createInitialSimulation(
     inFinalePhase: false,
   };
 
+  // Build Past Game Relationships & Grudges lookup (active in Victor Quells unless disabled, or whenever toggled ON)
+  const pastGameBondsActive =
+    resolvedConfig.pastGameRelationshipsEnabled !== undefined
+      ? Boolean(resolvedConfig.pastGameRelationshipsEnabled)
+      : Boolean(resolvedConfig.victorQuellEnabled) || isFullVictorQuell;
+
+  if (pastGameBondsActive) {
+    try {
+      const hofStore = loadHallOfFame();
+      const idByNameKey = new Map<string, string>();
+      for (const id of tributeOrder) {
+        const k = tributes[id]?.name.trim().toLowerCase();
+        if (k) idByNameKey.set(k, id);
+      }
+      const bestFriends: Record<string, string[]> = {};
+      const trueLoves: Record<string, string[]> = {};
+      const archnemeses: Record<string, string[]> = {};
+      const predators: Record<string, string[]> = {};
+
+      for (const id of tributeOrder) {
+        const k = tributes[id]?.name.trim().toLowerCase();
+        if (!k) continue;
+        const rec = hofStore.tributes[k];
+        if (!rec) continue;
+        const bonds = getTributeCareerBonds(rec);
+        const mapIds = (arr: { key: string }[]) =>
+          arr
+            .map((b) => idByNameKey.get(b.key))
+            .filter((oid): oid is string => Boolean(oid) && oid !== id);
+        const bf = mapIds(bonds.bestFriends);
+        const tl = mapIds(bonds.trueLoves);
+        const an = mapIds(bonds.archnemeses);
+        const pr = mapIds(bonds.predators);
+        if (bf.length > 0) bestFriends[id] = bf;
+        if (tl.length > 0) trueLoves[id] = tl;
+        if (an.length > 0) archnemeses[id] = an;
+        if (pr.length > 0) predators[id] = pr;
+      }
+
+      state.pastBondsLookup = {
+        active: true,
+        bestFriends,
+        trueLoves,
+        archnemeses,
+        predators,
+      };
+    } catch {
+      // Ignore storage access errors in headless/restricted environments
+    }
+  }
+
   // Victor Quell Auto-Rivalries: seed cross-district rivalries among returning champions (Victor Quells only)
   if (
     (Boolean(resolvedConfig.victorQuellEnabled) || isFullVictorQuell) &&
-    resolvedConfig.victorQuellAutoRivalries !== false
+    resolvedConfig.victorQuellAutoRivalries !== false &&
+    pastGameBondsActive
   ) {
     const returningChamps = shuffle(
       tributeOrder.map((id) => tributes[id]).filter((t) => (t.pastWins ?? 0) > 0)
@@ -4370,6 +4423,26 @@ function runArenaDisasterOrRestock(
       const r = Math.random();
       const vp = getPronouns(vic);
 
+      // Alcatraz 3/3 Raincoat Escape Raft: bay-survival evasion vs riptides & shoreline patrol gunboats
+      if (
+        state.config.arenaThemeId === 'alcatraz_prison' &&
+        (chosenEvent.id === 'tidal_wave' || (chosenEvent.id === 'tornado' && chosenEvent.loc === 'lake')) &&
+        (vic.biomeState?.escapeRaftParts ?? 0) >= 3
+      ) {
+        logs.push({
+          id: nextId('log'),
+          category: 'arena',
+          text:
+            chosenEvent.id === 'tidal_wave'
+              ? `RAINCOAT ESCAPE RAFT! ${vic.name} rides the freezing Golden Gate riptide atop ${vp.poss} inflated Raincoat Escape Raft (3/3), paddling clear of ${chosenLocNarrative} completely unharmed!`
+              : `FOGGY-SURF EVASION! Launching ${vp.poss} Raincoat Escape Raft (3/3) into the low fogbank beneath the patrol gunboats’ floodlights, ${vic.name} slips away from ${chosenLocNarrative} unscathed!`,
+          involvedIds: [vic.id],
+        });
+        const dest = pickRandom(otherOuter);
+        setTributeLocation(vic, dest);
+        continue;
+      }
+
       if (r < deathChance) {
         logs.push({
           id: nextId('log'),
@@ -5284,6 +5357,22 @@ function runFinalEventAndBattle(
         });
       } else {
         recordHazardEncounter(t);
+        if (
+          state.config.arenaThemeId === 'alcatraz_prison' &&
+          chosen.id === 'flood' &&
+          (t.biomeState?.escapeRaftParts ?? 0) >= 3
+        ) {
+          setTributeLocation(t, 'cornucopia');
+          if (t.teamId && state.teams[t.teamId]) state.teams[t.teamId].location = 'cornucopia';
+          logs.push({
+            id: nextId('log'),
+            category: 'arena',
+            text: `RAINCOAT ESCAPE RAFT! Riding the surging San Francisco Bay Tsunami on ${getPronouns(t).poss} assembled Raincoat Escape Raft (3/3), ${t.name} paddles straight onto the dry upper tiers of ${locText(state, 'cornucopia')} unharmed!`,
+            involvedIds: [t.id],
+            orangeEventIds: [t.id],
+          });
+          continue;
+        }
         const stat = Math.max(-4, Math.min(4, chosen.useStr ? t.str : t.dex));
         const deathChance = 0.3 - stat * 0.05; // -4->50%, ..., 4->10%
         if (rollChance(deathChance)) {
@@ -7738,6 +7827,41 @@ export function advanceSimulation(prevState: EngineState): {
         deaths: b.deaths?.map((d) => ({ ...d })),
       })),
       allRevenges: (state.revengeHistory ?? []).map((r) => ({ ...r })),
+      allHatePairs: (() => {
+        const seen = new Set<string>();
+        const pairs: Array<{ aName: string; bName: string }> = [];
+        const addPair = (nA?: string, nB?: string) => {
+          const a = nA?.trim();
+          const b = nB?.trim();
+          if (!a || !b || a.toLowerCase() === b.toLowerCase()) return;
+          const kA = a.toLowerCase();
+          const kB = b.toLowerCase();
+          const key = kA < kB ? `${kA}|${kB}` : `${kB}|${kA}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          pairs.push({ aName: a, bName: b });
+        };
+        for (const id of state.tributeOrder) {
+          const t = state.tributes[id];
+          if (!t) continue;
+          for (const h of t.hatedTributes ?? []) {
+            const target = state.tributes[h.targetId];
+            if (target) addPair(t.name, target.name);
+          }
+        }
+        for (const rel of state.config.preGameRelations ?? []) {
+          if (rel.type === 'rival') {
+            addPair(state.tributes[rel.tributeAId]?.name, state.tributes[rel.tributeBId]?.name);
+          }
+        }
+        for (const bet of state.betrayalHistory ?? []) {
+          for (const tn of bet.targetNames ?? []) addPair(bet.betrayerName, tn);
+        }
+        for (const rev of state.revengeHistory ?? []) {
+          addPair(rev.avengerName, rev.killerName);
+        }
+        return pairs;
+      })(),
       allTrophies,
       finalEventType: state.finalEventType,
       finalEventDisplayName: state.finalEventDisplayName ?? null,

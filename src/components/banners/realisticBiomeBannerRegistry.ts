@@ -630,8 +630,8 @@ import tamerResCoChampionsImg from '../../assets/images/tamer_duo_champions_1798
 import tamerResNoVictorImg from '../../assets/images/tamer_ruined_arena_1798302778679.jpg';
 
 // Hunger Games Sequels (Clockwork Archipelago & The Capitol) — Unique Results Banners (6/6 COMPLETE)
-import archipelagoResBreakoutImg from '../../assets/images/clockwork_dome_shatter_1798302774170.jpg';
-import archipelagoResVictorImg from '../../assets/images/clockwork_reef_victor_1798302776477.jpg';
+import archipelagoResBreakoutImg from '../../assets/images/archipelago_res_breakout_1798318123409.jpg';
+import archipelagoResVictorImg from '../../assets/images/archipelago_res_victor_1798318121473.jpg';
 import archipelagoResCollapseImg from '../../assets/images/archipelago_dome_collapse_1798305061763.jpg';
 import capitolResRebellionVictoryImg from '../../assets/images/capitol_rebellion_dawn_1798302777005.jpg';
 import capitolResCapitolVictoryImg from '../../assets/images/capitol_regime_triumph_1798302777823.jpg';
@@ -657,13 +657,17 @@ import glResBlackestNightImg from '../../assets/images/gl_res_blackest_night_179
 import dcResJusticeDawnImg from '../../assets/images/dc_res_justice_dawn_1798312150253.jpg';
 import dcResApokolipsFallImg from '../../assets/images/dc_res_apokolips_fall_1798312148254.jpg';
 
-// Middle-earth: The Ring War — Unique Results Banners (6/10)
+// Middle-earth: The Ring War — Unique Results Banners (10/10 COMPLETE)
 import lotrResShirePeaceImg from '../../assets/images/lotr_res_shire_peace_1798317485071.jpg';
 import lotrResShireScouredImg from '../../assets/images/lotr_res_shire_scoured_1798317485551.jpg';
 import lotrResElvenHavenImg from '../../assets/images/lotr_res_elven_haven_1798317486375.jpg';
 import lotrResElvenFadingImg from '../../assets/images/lotr_res_elven_fading_1798317487159.jpg';
 import lotrResGondorRohanImg from '../../assets/images/lotr_res_gondor_rohan_1798317487946.jpg';
 import lotrResKingdomsFallenImg from '../../assets/images/lotr_res_kingdoms_fallen_1798317486977.jpg';
+import lotrResMountainKingImg from '../../assets/images/lotr_res_mountain_king_1798318118966.jpg';
+import lotrResShadowFlameImg from '../../assets/images/lotr_res_shadow_flame_1798318120321.jpg';
+import lotrResIsengardBrokenImg from '../../assets/images/lotr_res_isengard_broken_1798318121460.jpg';
+import lotrResOrthancDominionImg from '../../assets/images/lotr_res_orthanc_dominion_1798318122926.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -1288,6 +1292,8 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   // Shrek's Fairytale Swamp — Unique Results Banners (2/2 COMPLETE)
   shrek_res_swamp_king: { src: shrekResSwampKingImg },
   shrek_res_no_victor: { src: shrekResNoVictorImg },
+  shrek_res_swamp_reclaimed: { src: shrekResSwampKingImg },
+  shrek_res_duloc_takeover: { src: shrekResNoVictorImg },
 
   // Fallout: Capital Wasteland — Unique Results Banners (4/4 COMPLETE)
   fallout_res_vault_victor: { src: falloutResVaultVictorImg },
@@ -1329,11 +1335,15 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   dc_res_justice_dawn: { src: dcResJusticeDawnImg },
   dc_res_apokolips_fall: { src: dcResApokolipsFallImg },
 
-  // Middle-earth: The Ring War — Unique Results Banners (6/10)
+  // Middle-earth: The Ring War — Unique Results Banners (10/10 COMPLETE)
   lotr_res_shire_peace: { src: lotrResShirePeaceImg },
   lotr_res_shire_scoured: { src: lotrResShireScouredImg },
   lotr_res_elven_haven: { src: lotrResElvenHavenImg },
   lotr_res_elven_fading: { src: lotrResElvenFadingImg },
   lotr_res_gondor_rohan: { src: lotrResGondorRohanImg },
   lotr_res_kingdoms_fallen: { src: lotrResKingdomsFallenImg },
+  lotr_res_mountain_king: { src: lotrResMountainKingImg },
+  lotr_res_shadow_flame: { src: lotrResShadowFlameImg },
+  lotr_res_isengard_broken: { src: lotrResIsengardBrokenImg },
+  lotr_res_orthanc_dominion: { src: lotrResOrthancDominionImg },
 };

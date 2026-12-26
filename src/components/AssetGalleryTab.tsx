@@ -221,6 +221,7 @@ const SYMBOL_COLUMNS: {
   { id: 'wildlife', label: 'Wildlife', cat: 'wildlife' },
   { id: 'medical', label: 'Medical', cat: 'medical' },
   { id: 'social', label: 'Social', cat: 'social' },
+  { id: 'character', label: 'Character', cat: 'character' },
   { id: 'gamemaker', label: 'Gamemaker', cat: 'gamemaker' },
   { id: 'movement', label: 'Movement', cat: 'movement' },
   { id: 'victor', label: 'Victor', cat: 'arena', isVictor: true },

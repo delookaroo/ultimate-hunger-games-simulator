@@ -2159,7 +2159,7 @@ export function killTribute(
         const witnessedFirsthand = oathPartner.location === victim.location;
         logs.push({
           id: nextId('log'),
-          category: 'social',
+          category: 'character',
           text: witnessedFirsthand
             ? `Witnessing ${victim.name}'s death firsthand shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`
             : `Word of ${victim.name}'s death shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`,

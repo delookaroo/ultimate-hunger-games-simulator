@@ -345,12 +345,13 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   alcatraz_prison: {
-    systemTitle: 'Lockdown Searchlights & Riot Contraband',
+    systemTitle: 'Yard Time, Lights-Out Lockdowns & Escape Rafts',
     summary:
-      'Sweeping guard-tower spotlights expose hiding tributes while hidden cellblock caches arm desperate inmates.',
+      'Daytime Yard Time feeds contraband scavenging, while Nighttime Lights-Out intensifies outdoor Watchtower Searchlights and indoor Cellblock Lockdowns.',
     mechanics: [
-      'Searchlight sweeps cancel stealth in targeted sectors and trigger automated lockdown hazards.',
-      'Improvised contraband shivs and riot gear shape brutal close-quarters cellblock brawls.',
+      'Watchtower Searchlights sweep only exposed outdoor sectors (Rec Yard & Bay Cliffs); turret fire inflicts critical wounds first (Ballistic Vests and Bay Fog shield survivors) and exposes silhouettes to rivals.',
+      'Indoor Cellblock Lockdowns slam cell doors shut inside the Main Cellhouse and Cellblock D (countered cleanly by Contraband Lockpicks).',
+      'Assembling 3/3 Raincoat Escape Raft parts (commonly found in Cellblock D vents & Bay Cliffs) grants immunity to bay riptides, patrol gunboats, and the Bay Tsunami, plus a one-time foggy-surf escape from a losing fight at the Bay Cliffs.',
     ],
   },
   tropical_island: {

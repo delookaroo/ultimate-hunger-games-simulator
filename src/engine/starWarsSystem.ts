@@ -1174,7 +1174,7 @@ export function evaluateStarWarsForceDeedTrigger(
       tbs.swKyberColor = 'purple';
       return {
         id: makeLogId(),
-        category: 'arena',
+        category: 'character',
         locationId: tribute.location,
         text: `FORCE ALIGNMENT SHIFT (DARK JEDI)! Straying from the Jedi Code as shadows cloud ${tp.poss} path, ${tribute.name} slips from the Light Side to become a Dark Jedi (violet kyber resonance)!`,
         involvedIds: [tribute.id],
@@ -1189,7 +1189,7 @@ export function evaluateStarWarsForceDeedTrigger(
       tbs.swKyberColor = 'purple';
       return {
         id: makeLogId(),
-        category: 'arena',
+        category: 'character',
         locationId: tribute.location,
         text: `FORCE ALIGNMENT SHIFT (DARK JEDI)! Turning away from total Sith cruelty, ${tribute.name} steps out of pure darkness to walk the volatile edge as a Dark Jedi (violet kyber resonance)!`,
         involvedIds: [tribute.id],
@@ -1204,7 +1204,7 @@ export function evaluateStarWarsForceDeedTrigger(
       tbs.swKyberColor = rng() < 0.5 ? 'blue' : 'white';
       return {
         id: makeLogId(),
-        category: 'arena',
+        category: 'character',
         locationId: tribute.location,
         text: `ASCENSION TO JEDI (LIGHT SIDE)! Redeemed by ${tp.poss} good deeds, Dark Jedi ${tribute.name} embraces the Light Side and becomes a Jedi (${tbs.swKyberColor} kyber resonance)!`,
         involvedIds: [tribute.id],
@@ -1215,7 +1215,7 @@ export function evaluateStarWarsForceDeedTrigger(
       tbs.swKyberColor = 'crimson';
       return {
         id: makeLogId(),
-        category: 'arena',
+        category: 'character',
         locationId: tribute.location,
         text: `FALL TO THE SITH (DARK SIDE)! Consumed by ${tp.poss} ruthless deeds, Dark Jedi ${tribute.name} surrenders fully to the Dark Side and becomes a Sith (crimson kyber resonance)!`,
         involvedIds: [tribute.id],
@@ -1238,7 +1238,7 @@ export function evaluateStarWarsForceDeedTrigger(
       tbs.swKyberColor = lightColors[Math.floor(rng() * lightColors.length)];
       return {
         id: makeLogId(),
-        category: 'arena',
+        category: 'character',
         locationId: tribute.location,
         text: `FORCE AWAKENING (JEDI — LIGHT SIDE)! Guided by ${tp.poss} selfless deeds beneath Tatooine’s twin suns, ${tribute.name} awakens as a Light Side Force user (${tbs.swKyberColor} kyber resonance)—unlocking Jedi Mind Tricks, blaster deflection, and Force Healing!`,
         involvedIds: [tribute.id],
@@ -1254,7 +1254,7 @@ export function evaluateStarWarsForceDeedTrigger(
       tbs.swKyberColor = 'crimson';
       return {
         id: makeLogId(),
-        category: 'arena',
+        category: 'character',
         locationId: tribute.location,
         text: `FORCE AWAKENING (SITH — DARK SIDE)! Fueled by ${tp.poss} ruthless deeds, fury surges through ${tribute.name} as ${tp.subj} ${tp.subj === 'they' ? 'awaken' : 'awakens'} as a Dark Side Sith (${tbs.swKyberColor} kyber resonance)—unlocking Sith Force Lightning, Force Choke, and Battle Rage!`,
         involvedIds: [tribute.id],
@@ -1270,7 +1270,7 @@ export function evaluateStarWarsForceDeedTrigger(
       tbs.swKyberColor = 'purple';
       return {
         id: makeLogId(),
-        category: 'arena',
+        category: 'character',
         locationId: tribute.location,
         text: `FORCE AWAKENING (DARK JEDI)! Caught evenly between mercy and cruelty, ${tribute.name} awakens to the volatile twilight of the Force as a rare Dark Jedi (violet kyber resonance)!`,
         involvedIds: [tribute.id],

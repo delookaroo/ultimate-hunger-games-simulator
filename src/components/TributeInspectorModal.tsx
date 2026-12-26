@@ -30,6 +30,7 @@ import {
 } from '../engine/monsterTamerCatalog';
 import { formatEvolvingTraitLabel } from '../engine/dynamicDramaEngine';
 import { TributeAvatar } from './TributeAvatar';
+import { TributeCareerStatsBody } from './TributeCareerStatsModal';
 
 function escapeNameRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1314,6 +1315,12 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [tribute, onClose]);
 
+  const [activeTab, setActiveTab] = React.useState<'current' | 'career'>('current');
+
+  useEffect(() => {
+    setActiveTab('current');
+  }, [tribute?.id]);
+
   if (!tribute) return null;
 
   return (
@@ -1392,14 +1399,49 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
           </div>
         </div>
 
+        {/* Tabs */}
+        <div className="px-6 pt-2.5 border-b border-[#2A3441] flex items-center gap-2 bg-[#131920]">
+          <button
+            type="button"
+            onClick={() => setActiveTab('current')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+              activeTab === 'current'
+                ? 'border-[#D4AF37] text-[#F8FAFC]'
+                : 'border-transparent text-[#94A3B8] hover:text-[#E2E8F0]'
+            }`}
+          >
+            <Activity className="w-3.5 h-3.5" />
+            Current Game
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('career')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+              activeTab === 'career'
+                ? 'border-[#D4AF37] text-[#F8FAFC]'
+                : 'border-transparent text-[#94A3B8] hover:text-[#E2E8F0]'
+            }`}
+          >
+            <Award className="w-3.5 h-3.5" />
+            Career Stats
+          </button>
+        </div>
+
         {/* Body */}
         <div className="p-6 overflow-y-auto">
-          <TributeCardBody
-            tribute={tribute}
-            roster={roster}
-            onInspectTribute={onInspectTribute}
-            onInspectCompanion={onInspectCompanion}
-          />
+          {activeTab === 'career' ? (
+            <TributeCareerStatsBody
+              tributeName={tribute.name}
+              fallbackAvatarUrl={tribute.avatarUrl}
+            />
+          ) : (
+            <TributeCardBody
+              tribute={tribute}
+              roster={roster}
+              onInspectTribute={onInspectTribute}
+              onInspectCompanion={onInspectCompanion}
+            />
+          )}
         </div>
       </div>
     </div>

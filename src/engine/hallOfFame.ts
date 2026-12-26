@@ -276,6 +276,41 @@ export interface HallOfFameTributeVictory {
   kills: number;
   daysLasted: number;
   coVictors?: string[];
+  arenaThemeId?: ArenaThemeId;
+  totalTributes?: number;
+  trophies?: number;
+  badges?: TributeBadgeId[];
+}
+
+export interface TributeCareerGameRecord {
+  gameNumber: number;
+  completedAt: string;
+  arenaThemeId: ArenaThemeId;
+  district: number;
+  placement: number;
+  totalTributes: number;
+  isWin: boolean;
+  kills: number;
+  daysSurvived: number;
+  causeOfDeath?: string;
+  killerName?: string;
+  coVictorNames?: string[];
+  badges?: TributeBadgeId[];
+  trophies?: number;
+}
+
+export interface CareerBondEntry {
+  key: string;
+  name: string;
+  count: number;
+}
+
+export interface TributeCareerBonds {
+  bestFriends: CareerBondEntry[];
+  trueLoves: CareerBondEntry[];
+  archnemeses: CareerBondEntry[];
+  prey: CareerBondEntry[];
+  predators: CareerBondEntry[];
 }
 
 export interface HallOfFameLegendRecord {
@@ -321,6 +356,12 @@ export interface HallOfFameLegendRecord {
   inductedAt?: string;
   inductionReasons: string[];
   victoryHistory: HallOfFameTributeVictory[];
+  recentGames?: TributeCareerGameRecord[];
+  teammateCounts?: Record<string, { name: string; count: number }>;
+  romanceCounts?: Record<string, { name: string; count: number }>;
+  rivalCounts?: Record<string, { name: string; count: number }>;
+  killedCounts?: Record<string, { name: string; count: number }>;
+  killedByCounts?: Record<string, { name: string; count: number }>;
 }
 
 export interface ExportedTributeHallOfFame {
@@ -558,6 +599,12 @@ export function loadHallOfFame(): HallOfFameStore {
           inductionReasons: reasons,
           inducted: Boolean(rec.inducted || reasons.length > 0),
           victoryHistory: Array.isArray(rec.victoryHistory) ? rec.victoryHistory : [],
+          recentGames: Array.isArray(rec.recentGames) ? rec.recentGames.slice(0, 20) : [],
+          teammateCounts: rec.teammateCounts && typeof rec.teammateCounts === 'object' ? { ...rec.teammateCounts } : {},
+          romanceCounts: rec.romanceCounts && typeof rec.romanceCounts === 'object' ? { ...rec.romanceCounts } : {},
+          rivalCounts: rec.rivalCounts && typeof rec.rivalCounts === 'object' ? { ...rec.rivalCounts } : {},
+          killedCounts: rec.killedCounts && typeof rec.killedCounts === 'object' ? { ...rec.killedCounts } : {},
+          killedByCounts: rec.killedByCounts && typeof rec.killedByCounts === 'object' ? { ...rec.killedByCounts } : {},
         };
       }
     }
@@ -633,6 +680,60 @@ export function clearHallOfFame(): HallOfFameStore {
   const empty = createEmptyHallOfFameStore();
   saveHallOfFame(empty);
   return empty;
+}
+
+export function getTopTiedBonds(
+  counts: Record<string, { name: string; count: number }> | undefined,
+  maxTies = 3
+): CareerBondEntry[] {
+  if (!counts) return [];
+  let maxCount = 0;
+  const entries: CareerBondEntry[] = [];
+  for (const [key, val] of Object.entries(counts)) {
+    if (!val || typeof val.count !== 'number' || val.count <= 0 || !val.name) continue;
+    if (val.count > maxCount) maxCount = val.count;
+    entries.push({ key, name: val.name, count: val.count });
+  }
+  if (maxCount <= 0) return [];
+  const tied = entries
+    .filter((e) => e.count === maxCount)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  // Allow ties of up to 3 tributes; if more than 3 tie, omit the category
+  if (tied.length > maxTies) return [];
+  return tied;
+}
+
+export function getTributeCareerBonds(
+  record?: HallOfFameLegendRecord | null
+): TributeCareerBonds {
+  if (!record) {
+    return {
+      bestFriends: [],
+      trueLoves: [],
+      archnemeses: [],
+      prey: [],
+      predators: [],
+    };
+  }
+  return {
+    bestFriends: getTopTiedBonds(record.teammateCounts, 3),
+    trueLoves: getTopTiedBonds(record.romanceCounts, 3),
+    archnemeses: getTopTiedBonds(record.rivalCounts, 3),
+    prey: getTopTiedBonds(record.killedCounts, 3),
+    predators: getTopTiedBonds(record.killedByCounts, 3),
+  };
+}
+
+export function isRecognizedTributeName(
+  name: string,
+  store?: HallOfFameStore | null
+): boolean {
+  const key = name.trim().toLowerCase();
+  if (!key) return false;
+  const s = store ?? loadHallOfFame();
+  if (s.tributes[key] && (s.tributes[key].gamesPlayed ?? 0) > 0) return true;
+  if ((s.lifetimeStats?.tributeNameUsage?.[key]?.count ?? 0) > 0) return true;
+  return false;
 }
 
 export function getHallOfFameRecordByName(
@@ -1210,145 +1311,316 @@ export function recordCompletedGameToHallOfFame(
       badges: mergedBadges,
     });
     const isInducted = Boolean(existing?.inducted || reasons.length > 0);
+    const coVictors = victorsList
+      .filter((v) => v.name.trim().toLowerCase() !== key)
+      .map((v) => v.name);
+
+    const deathIdx = (resultsPage.allDeathsOrdered ?? []).findIndex(
+      (d) => d.tributeId === t.id
+    );
+    const deathRec = deathIdx >= 0 ? (resultsPage.allDeathsOrdered ?? [])[deathIdx] : undefined;
+    const gamePlacement = isWin
+      ? 1
+      : deathIdx >= 0
+      ? Math.max(1, snapshot.length - deathIdx)
+      : snapshot.length;
+
     const victoryHistory: HallOfFameTributeVictory[] = [...(existing?.victoryHistory ?? [])];
     if (isWin) {
-      const coVictors = victorsList
-        .filter((v) => v.name.trim().toLowerCase() !== key)
-        .map((v) => v.name);
       victoryHistory.unshift({
         gameNumber,
         completedAt: nowIso,
         district: t.district,
         kills: t.kills,
         daysLasted,
+        arenaThemeId: gameBiome,
+        totalTributes: snapshot.length,
+        trophies: gameTrophies,
+        ...(t.earnedBadgesThisGame && t.earnedBadgesThisGame.length > 0
+          ? { badges: [...t.earnedBadgesThisGame] }
+          : {}),
         ...(coVictors.length > 0 ? { coVictors } : {}),
       });
     }
 
-    // Archive tribute in Hall of Fame store if they won, are inducted, or already existed there
-    if (isInducted || isWin || existing) {
-      store.tributes[key] = {
-        key,
-        name: t.name,
-        lastDistrict: t.district,
-        avatarUrl: sanitizeAvatarForStorage(t.avatarUrl) ?? existing?.avatarUrl,
-        pronouns: t.pronouns,
-        str: t.initialStr,
-        dex: t.initialDex,
-        int: t.initialInt,
-        cha: t.initialCha,
-        morality: t.morality,
-        courage: t.courage,
-        gamesPlayed,
-        wins,
-        bestWinStreak,
-        totalKills,
-        totalRomances: Math.max(
-          (existing?.totalRomances ?? 0) + gameRomances,
-          seasonRec?.totalRomances ?? 0
-        ),
-        totalSex: Math.max((existing?.totalSex ?? 0) + gameSex, seasonRec?.totalSex ?? 0),
-        totalAffairs: Math.max(
-          (existing?.totalAffairs ?? 0) + gameAffairs,
-          seasonRec?.totalAffairs ?? 0
-        ),
-        totalBetrayals: Math.max(
-          (existing?.totalBetrayals ?? 0) + gameBetrayals,
-          seasonRec?.totalBetrayals ?? 0
-        ),
-        totalGoodDeeds: Math.max(
-          (existing?.totalGoodDeeds ?? 0) + gameGoodDeeds,
-          seasonRec?.totalGoodDeeds ?? 0
-        ),
-        totalBadDeeds: Math.max(
-          (existing?.totalBadDeeds ?? 0) + gameBadDeeds,
-          seasonRec?.totalBadDeeds ?? 0
-        ),
-        totalFundsReceived: Math.max(
-          Math.round(((existing?.totalFundsReceived ?? 0) + gameFunds) * 10) / 10,
-          seasonRec?.totalFundsReceived ?? 0
-        ),
-        totalTrophies: Math.max(
-          (existing?.totalTrophies ?? 0) + gameTrophies,
-          seasonRec?.totalTrophies ?? 0
-        ),
-        bestPlacement: Math.min(
-          existing?.bestPlacement ?? 999,
-          seasonRec?.bestPlacement ?? 999,
-          isWin ? 1 : snapshot.length
-        ),
-        bestSingleGameKills: Math.max(
-          existing?.bestSingleGameKills ?? 0,
-          seasonRec?.bestSingleGameKills ?? 0,
-          t.kills
-        ),
-        bestSingleGameDaysSurvived: Math.max(
-          existing?.bestSingleGameDaysSurvived ?? 0,
-          seasonRec?.bestSingleGameDaysSurvived ?? 0,
-          daysSurvived
-        ),
-        bestSingleGameGoodDeeds: Math.max(
-          existing?.bestSingleGameGoodDeeds ?? 0,
-          seasonRec?.bestSingleGameGoodDeeds ?? 0,
-          gameGoodDeeds
-        ),
-        bestSingleGameBadDeeds: Math.max(
-          existing?.bestSingleGameBadDeeds ?? 0,
-          seasonRec?.bestSingleGameBadDeeds ?? 0,
-          gameBadDeeds
-        ),
-        bestSingleGameBetrayals: Math.max(
-          existing?.bestSingleGameBetrayals ?? 0,
-          seasonRec?.bestSingleGameBetrayals ?? 0,
-          gameBetrayals
-        ),
-        bestSingleGamePolyculeSize: Math.max(
-          existing?.bestSingleGamePolyculeSize ?? 0,
-          seasonRec?.bestSingleGamePolyculeSize ?? 0,
-          gamePolycule
-        ),
-        bestSingleGameFunds: Math.max(
-          existing?.bestSingleGameFunds ?? 0,
-          seasonRec?.bestSingleGameFunds ?? 0,
-          gameFunds
-        ),
-        bestSingleGameRomances: Math.max(
-          existing?.bestSingleGameRomances ?? 0,
-          seasonRec?.bestSingleGameRomances ?? 0,
-          gameRomances
-        ),
-        bestSingleGameSex: Math.max(
-          existing?.bestSingleGameSex ?? 0,
-          seasonRec?.bestSingleGameSex ?? 0,
-          gameSex
-        ),
-        bestSingleGameTrophies: Math.max(
-          existing?.bestSingleGameTrophies ?? 0,
-          seasonRec?.bestSingleGameTrophies ?? 0,
-          gameTrophies
-        ),
-        bestPeakPopularity: Math.max(
-          existing?.bestPeakPopularity ?? 0,
-          seasonRec?.bestPeakPopularity ?? 0,
-          gamePeakPop
-        ),
-        bestPeakCombatScore: Math.max(
-          existing?.bestPeakCombatScore ?? 0,
-          seasonRec?.bestPeakCombatScore ?? 0,
-          gamePeakCombat
-        ),
-        maxSimultaneousHaters: Math.max(
-          existing?.maxSimultaneousHaters ?? 0,
-          seasonRec?.maxSimultaneousHaters ?? 0,
-          gameMaxHaters
-        ),
-        badges: mergedBadges,
-        inducted: isInducted,
-        inductedAt: existing?.inductedAt ?? (isInducted ? nowIso : undefined),
-        inductionReasons: reasons,
-        victoryHistory: victoryHistory.slice(0, 50),
-      };
+    const recentGames: TributeCareerGameRecord[] = [
+      {
+        gameNumber,
+        completedAt: nowIso,
+        arenaThemeId: gameBiome,
+        district: t.district,
+        placement: gamePlacement,
+        totalTributes: snapshot.length,
+        isWin,
+        kills: t.kills,
+        daysSurvived,
+        ...(deathRec?.causeOfDeath ? { causeOfDeath: deathRec.causeOfDeath } : {}),
+        ...(deathRec?.killerName ? { killerName: deathRec.killerName } : {}),
+        ...(isWin && coVictors.length > 0 ? { coVictorNames: coVictors } : {}),
+        ...(t.earnedBadgesThisGame && t.earnedBadgesThisGame.length > 0
+          ? { badges: [...t.earnedBadgesThisGame] }
+          : {}),
+        trophies: gameTrophies,
+      },
+      ...(existing?.recentGames ?? []),
+    ].slice(0, 20);
+
+    // Archive EVERY tribute who finishes a game so Career Stats, Recent Games & Bonds stay complete
+    store.tributes[key] = {
+      key,
+      name: t.name,
+      lastDistrict: t.district,
+      avatarUrl: sanitizeAvatarForStorage(t.avatarUrl) ?? existing?.avatarUrl,
+      pronouns: t.pronouns,
+      str: t.initialStr,
+      dex: t.initialDex,
+      int: t.initialInt,
+      cha: t.initialCha,
+      morality: t.morality,
+      courage: t.courage,
+      gamesPlayed,
+      wins,
+      bestWinStreak,
+      totalKills,
+      totalRomances: Math.max(
+        (existing?.totalRomances ?? 0) + gameRomances,
+        seasonRec?.totalRomances ?? 0
+      ),
+      totalSex: Math.max((existing?.totalSex ?? 0) + gameSex, seasonRec?.totalSex ?? 0),
+      totalAffairs: Math.max(
+        (existing?.totalAffairs ?? 0) + gameAffairs,
+        seasonRec?.totalAffairs ?? 0
+      ),
+      totalBetrayals: Math.max(
+        (existing?.totalBetrayals ?? 0) + gameBetrayals,
+        seasonRec?.totalBetrayals ?? 0
+      ),
+      totalGoodDeeds: Math.max(
+        (existing?.totalGoodDeeds ?? 0) + gameGoodDeeds,
+        seasonRec?.totalGoodDeeds ?? 0
+      ),
+      totalBadDeeds: Math.max(
+        (existing?.totalBadDeeds ?? 0) + gameBadDeeds,
+        seasonRec?.totalBadDeeds ?? 0
+      ),
+      totalFundsReceived: Math.max(
+        Math.round(((existing?.totalFundsReceived ?? 0) + gameFunds) * 10) / 10,
+        seasonRec?.totalFundsReceived ?? 0
+      ),
+      totalTrophies: Math.max(
+        (existing?.totalTrophies ?? 0) + gameTrophies,
+        seasonRec?.totalTrophies ?? 0
+      ),
+      bestPlacement: Math.min(
+        existing?.bestPlacement ?? 999,
+        seasonRec?.bestPlacement ?? 999,
+        gamePlacement
+      ),
+      bestSingleGameKills: Math.max(
+        existing?.bestSingleGameKills ?? 0,
+        seasonRec?.bestSingleGameKills ?? 0,
+        t.kills
+      ),
+      bestSingleGameDaysSurvived: Math.max(
+        existing?.bestSingleGameDaysSurvived ?? 0,
+        seasonRec?.bestSingleGameDaysSurvived ?? 0,
+        daysSurvived
+      ),
+      bestSingleGameGoodDeeds: Math.max(
+        existing?.bestSingleGameGoodDeeds ?? 0,
+        seasonRec?.bestSingleGameGoodDeeds ?? 0,
+        gameGoodDeeds
+      ),
+      bestSingleGameBadDeeds: Math.max(
+        existing?.bestSingleGameBadDeeds ?? 0,
+        seasonRec?.bestSingleGameBadDeeds ?? 0,
+        gameBadDeeds
+      ),
+      bestSingleGameBetrayals: Math.max(
+        existing?.bestSingleGameBetrayals ?? 0,
+        seasonRec?.bestSingleGameBetrayals ?? 0,
+        gameBetrayals
+      ),
+      bestSingleGamePolyculeSize: Math.max(
+        existing?.bestSingleGamePolyculeSize ?? 0,
+        seasonRec?.bestSingleGamePolyculeSize ?? 0,
+        gamePolycule
+      ),
+      bestSingleGameFunds: Math.max(
+        existing?.bestSingleGameFunds ?? 0,
+        seasonRec?.bestSingleGameFunds ?? 0,
+        gameFunds
+      ),
+      bestSingleGameRomances: Math.max(
+        existing?.bestSingleGameRomances ?? 0,
+        seasonRec?.bestSingleGameRomances ?? 0,
+        gameRomances
+      ),
+      bestSingleGameSex: Math.max(
+        existing?.bestSingleGameSex ?? 0,
+        seasonRec?.bestSingleGameSex ?? 0,
+        gameSex
+      ),
+      bestSingleGameTrophies: Math.max(
+        existing?.bestSingleGameTrophies ?? 0,
+        seasonRec?.bestSingleGameTrophies ?? 0,
+        gameTrophies
+      ),
+      bestPeakPopularity: Math.max(
+        existing?.bestPeakPopularity ?? 0,
+        seasonRec?.bestPeakPopularity ?? 0,
+        gamePeakPop
+      ),
+      bestPeakCombatScore: Math.max(
+        existing?.bestPeakCombatScore ?? 0,
+        seasonRec?.bestPeakCombatScore ?? 0,
+        gamePeakCombat
+      ),
+      maxSimultaneousHaters: Math.max(
+        existing?.maxSimultaneousHaters ?? 0,
+        seasonRec?.maxSimultaneousHaters ?? 0,
+        gameMaxHaters
+      ),
+      badges: mergedBadges,
+      inducted: isInducted,
+      inductedAt: existing?.inductedAt ?? (isInducted ? nowIso : undefined),
+      inductionReasons: reasons,
+      victoryHistory: victoryHistory.slice(0, 50),
+      recentGames,
+      teammateCounts: { ...(existing?.teammateCounts ?? {}) },
+      romanceCounts: { ...(existing?.romanceCounts ?? {}) },
+      rivalCounts: { ...(existing?.rivalCounts ?? {}) },
+      killedCounts: { ...(existing?.killedCounts ?? {}) },
+      killedByCounts: { ...(existing?.killedByCounts ?? {}) },
+    };
+  }
+
+  // Record cross-game Career Bond tallies (Best Friend, True Love, Archnemesis, Prey, Predator)
+  const snapshotNameByKey = new Map<string, string>();
+  for (const t of snapshot) {
+    const k = t.name.trim().toLowerCase();
+    if (k) snapshotNameByKey.set(k, t.name);
+  }
+  const incBond = (
+    ownerKey: string,
+    field: 'teammateCounts' | 'romanceCounts' | 'rivalCounts' | 'killedCounts' | 'killedByCounts',
+    otherKey: string,
+    otherName: string
+  ) => {
+    if (!ownerKey || !otherKey || ownerKey === otherKey) return;
+    const owner = store.tributes[ownerKey];
+    if (!owner) return;
+    if (!owner[field]) owner[field] = {};
+    const map = owner[field]!;
+    map[otherKey] = {
+      name: otherName,
+      count: (map[otherKey]?.count ?? 0) + 1,
+    };
+  };
+
+  // 1. Best Friend (teammates shared in this game; skip full-roster co-op siege squads)
+  const seenTeamPairs = new Set<string>();
+  const coopSquadCutoff = Math.max(10, Math.floor(snapshot.length * 0.7));
+  for (const tm of resultsPage.allTeams ?? []) {
+    const memberKeys = new Set<string>();
+    for (const nm of tm.initialMemberNames ?? []) {
+      const k = nm.trim().toLowerCase();
+      if (k && snapshotNameByKey.has(k)) memberKeys.add(k);
     }
+    for (const ev of tm.events ?? []) {
+      if (ev.kind === 'joined') {
+        for (const nm of ev.tributeNames ?? []) {
+          const k = nm.trim().toLowerCase();
+          if (k && snapshotNameByKey.has(k)) memberKeys.add(k);
+        }
+      }
+    }
+    if (memberKeys.size < 2 || memberKeys.size >= coopSquadCutoff) continue;
+    const arr = Array.from(memberKeys);
+    for (let i = 0; i < arr.length; i++) {
+      for (let j = i + 1; j < arr.length; j++) {
+        const a = arr[i];
+        const b = arr[j];
+        const pKey = a < b ? `${a}|${b}` : `${b}|${a}`;
+        if (seenTeamPairs.has(pKey)) continue;
+        seenTeamPairs.add(pKey);
+        incBond(a, 'teammateCounts', b, snapshotNameByKey.get(b) ?? b);
+        incBond(b, 'teammateCounts', a, snapshotNameByKey.get(a) ?? a);
+      }
+    }
+  }
+
+  // 2. True Love (romances shared in this game)
+  const seenRomancePairs = new Set<string>();
+  for (const rom of resultsPage.allRomances ?? []) {
+    const names =
+      rom.allMemberNames && rom.allMemberNames.length >= 2
+        ? rom.allMemberNames
+        : [rom.tributeAName, rom.tributeBName];
+    const keys = Array.from(
+      new Set(
+        names
+          .map((nm) => nm?.trim().toLowerCase() ?? '')
+          .filter((k) => Boolean(k) && snapshotNameByKey.has(k))
+      )
+    );
+    for (let i = 0; i < keys.length; i++) {
+      for (let j = i + 1; j < keys.length; j++) {
+        const a = keys[i];
+        const b = keys[j];
+        const pKey = a < b ? `${a}|${b}` : `${b}|${a}`;
+        if (seenRomancePairs.has(pKey)) continue;
+        seenRomancePairs.add(pKey);
+        incBond(a, 'romanceCounts', b, snapshotNameByKey.get(b) ?? b);
+        incBond(b, 'romanceCounts', a, snapshotNameByKey.get(a) ?? a);
+      }
+    }
+  }
+
+  // 3. Archnemesis (hatred / rivalries in this game)
+  const seenRivalPairs = new Set<string>();
+  const recordRivalPair = (nameA?: string, nameB?: string) => {
+    const a = nameA?.trim().toLowerCase() ?? '';
+    const b = nameB?.trim().toLowerCase() ?? '';
+    if (!a || !b || a === b || !snapshotNameByKey.has(a) || !snapshotNameByKey.has(b)) return;
+    const pKey = a < b ? `${a}|${b}` : `${b}|${a}`;
+    if (seenRivalPairs.has(pKey)) return;
+    seenRivalPairs.add(pKey);
+    incBond(a, 'rivalCounts', b, snapshotNameByKey.get(b) ?? b);
+    incBond(b, 'rivalCounts', a, snapshotNameByKey.get(a) ?? a);
+  };
+  for (const pair of resultsPage.allHatePairs ?? []) {
+    recordRivalPair(pair.aName, pair.bName);
+  }
+  for (const t of snapshot) {
+    for (const h of t.hatedEntries ?? []) {
+      recordRivalPair(t.name, h.targetName);
+    }
+  }
+  for (const bet of resultsPage.allBetrayals ?? []) {
+    for (const tn of bet.targetNames ?? []) recordRivalPair(bet.betrayerName, tn);
+    for (const ht of bet.hatedTargets ?? []) recordRivalPair(bet.betrayerName, ht.targetName);
+  }
+  for (const rev of resultsPage.allRevenges ?? []) {
+    recordRivalPair(rev.avengerName, rev.killerName);
+  }
+
+  // 4. Prey & Predator (tribute-on-tribute kills in this game)
+  for (const d of resultsPage.allDeathsOrdered ?? []) {
+    if (!d.killerName || !d.name) continue;
+    const killerKey = d.killerName.trim().toLowerCase();
+    const victimKey = d.name.trim().toLowerCase();
+    if (
+      !killerKey ||
+      !victimKey ||
+      killerKey === victimKey ||
+      !snapshotNameByKey.has(killerKey) ||
+      !snapshotNameByKey.has(victimKey)
+    ) {
+      continue;
+    }
+    incBond(killerKey, 'killedCounts', victimKey, snapshotNameByKey.get(victimKey) ?? d.name);
+    incBond(victimKey, 'killedByCounts', killerKey, snapshotNameByKey.get(killerKey) ?? d.killerName);
   }
 
   const newlySetRecords = Array.from(newlySetMap.values());
@@ -2072,6 +2344,45 @@ export function importHallOfFameArchive(
       inducted: Boolean(ex.inducted || inc.inducted || reasons.length > 0),
       inductionReasons: reasons,
       victoryHistory: mergedVictories.slice(0, 50),
+      recentGames: [...(ex.recentGames ?? []), ...(inc.recentGames ?? [])]
+        .sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''))
+        .filter((g, idx, arr) => arr.findIndex((x) => x.completedAt === g.completedAt && x.gameNumber === g.gameNumber) === idx)
+        .slice(0, 20),
+      teammateCounts: (() => {
+        const merged: Record<string, { name: string; count: number }> = { ...(ex.teammateCounts ?? {}) };
+        for (const [k, v] of Object.entries(inc.teammateCounts ?? {})) {
+          merged[k] = { name: v.name, count: Math.max(merged[k]?.count ?? 0, v.count) };
+        }
+        return merged;
+      })(),
+      romanceCounts: (() => {
+        const merged: Record<string, { name: string; count: number }> = { ...(ex.romanceCounts ?? {}) };
+        for (const [k, v] of Object.entries(inc.romanceCounts ?? {})) {
+          merged[k] = { name: v.name, count: Math.max(merged[k]?.count ?? 0, v.count) };
+        }
+        return merged;
+      })(),
+      rivalCounts: (() => {
+        const merged: Record<string, { name: string; count: number }> = { ...(ex.rivalCounts ?? {}) };
+        for (const [k, v] of Object.entries(inc.rivalCounts ?? {})) {
+          merged[k] = { name: v.name, count: Math.max(merged[k]?.count ?? 0, v.count) };
+        }
+        return merged;
+      })(),
+      killedCounts: (() => {
+        const merged: Record<string, { name: string; count: number }> = { ...(ex.killedCounts ?? {}) };
+        for (const [k, v] of Object.entries(inc.killedCounts ?? {})) {
+          merged[k] = { name: v.name, count: Math.max(merged[k]?.count ?? 0, v.count) };
+        }
+        return merged;
+      })(),
+      killedByCounts: (() => {
+        const merged: Record<string, { name: string; count: number }> = { ...(ex.killedByCounts ?? {}) };
+        for (const [k, v] of Object.entries(inc.killedByCounts ?? {})) {
+          merged[k] = { name: v.name, count: Math.max(merged[k]?.count ?? 0, v.count) };
+        }
+        return merged;
+      })(),
     };
   }
 

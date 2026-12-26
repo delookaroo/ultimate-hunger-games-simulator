@@ -180,6 +180,114 @@ const svgProps = (className: string, label: string) => ({
   'aria-label': label,
 });
 
+// ==================== CHARACTER DEVELOPMENT SYMBOLS ====================
+function CharacterEvolutionIcon({ className, color = '#2DD4BF' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Character Development')}>
+      <path
+        d="M12 2.5 19.5 12 12 21.5 4.5 12 12 2.5Z"
+        fill={color}
+        fillOpacity="0.16"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 6.8v7.4M8.8 10.2 12 6.8l3.2 3.4"
+        stroke="#FACC15"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="17.2" r="1.4" fill={color} />
+    </svg>
+  );
+}
+
+function KyberForceIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Force Awakening & Alignment')}>
+      <path
+        d="M12 2.5 16.2 9.2 14.5 21.5 12 19 9.5 21.5 7.8 9.2 12 2.5Z"
+        fill="#38BDF8"
+        fillOpacity="0.22"
+        stroke="#38BDF8"
+        strokeWidth="1.65"
+        strokeLinejoin="round"
+      />
+      <path d="M12 2.5v16.5" stroke="#F87171" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M4 12h3M17 12h3" stroke="#C084FC" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function EvolutionHelixIcon({ className, colorA = '#2DD4BF', colorB = '#F472B6' }: { className: string; colorA?: string; colorB?: string }) {
+  return (
+    <svg {...svgProps(className, 'Evolution Character Development')}>
+      <path d="M7 3c0 5 10 5 10 9s-10 4-10 9" stroke={colorA} strokeWidth="1.9" strokeLinecap="round" />
+      <path d="M17 3c0 5-10 5-10 9s10 4 10 9" stroke={colorB} strokeWidth="1.9" strokeLinecap="round" />
+      <path d="M8.5 6.5h7M9 12h6M8.5 17.5h7" stroke="#FACC15" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function LevelUpStarIcon({ className, color = '#FACC15' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Level-Up Trait Perk')}>
+      <path
+        d="M12 3v9M8.5 6.5 12 3l3.5 3.5"
+        stroke={color}
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 11.5l1.6 3.2 3.5.5-2.5 2.4.6 3.5-3.2-1.7-3.2 1.7.6-3.5-2.5-2.4 3.5-.5 1.6-3.2Z"
+        fill={color}
+        fillOpacity="0.25"
+        stroke={color}
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ComicOriginIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Comic Alignment Arc')}>
+      <path
+        d="M12 2.8 14.6 7.4 19.8 6.5 17.8 11.4 21.5 15 16.2 16.2 15 21.2 11.2 17.7 6.5 20.2 7.5 15 3 12.2 7.8 10 7.2 4.8 12 2.8Z"
+        fill="#38BDF8"
+        fillOpacity="0.2"
+        stroke="#FACC15"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path d="M12 7v10M8.5 10.5 12 7l3.5 3.5" stroke="#38BDF8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function DestinyRuneIcon({ className, color = '#F5C451' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Mythic Character Arc')}>
+      <circle cx="12" cy="12" r="8.5" fill={color} fillOpacity="0.12" stroke={color} strokeWidth="1.6" />
+      <path d="M12 5.5v13M8.5 9.2 12 5.5l3.5 3.7M9 14.5l3 3.5 3-3.5" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function MoralScaleIcon({ className, color = '#CBD5E1' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Moral Shift Character Arc')}>
+      <path d="M12 4v15M7 19h10M5.5 8h13" stroke={color} strokeWidth="1.7" strokeLinecap="round" />
+      <path d="M5.5 8 3.5 13h4L5.5 8Z" fill="#38BDF8" fillOpacity="0.3" stroke="#38BDF8" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M18.5 8 16.5 13h4L18.5 8Z" fill="#F87171" fillOpacity="0.3" stroke="#F87171" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 // ==================== CHRISTMAS SYMBOLS ====================
 function ChristmasPresentIcon({ className }: { className: string }) {
   return (
@@ -986,6 +1094,8 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
         return <PeppermintIcon className={className} />;
       case 'wildlife':
         return <ReindeerAntlersIcon className={className} />;
+      case 'character':
+        return <LevelUpStarIcon className={className} color="#FACC15" />;
       default:
         break;
     }
@@ -1014,6 +1124,8 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
         return <CrescentMoonIcon className={className} color="#C084FC" />;
       case 'movement':
         return <SpiderWebIcon className={className} />;
+      case 'character':
+        return <DestinyRuneIcon className={className} color="#C084FC" />;
       default:
         break;
     }
@@ -1145,6 +1257,8 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
         return <RetroCursorIcon className={className} />;
       case 'hazard':
         return <RedactedStampIcon className={className} negative />;
+      case 'character':
+        return <LevelUpStarIcon className={className} color="#0284C7" />;
       default:
         break;
     }
@@ -1187,6 +1301,8 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
         return <NoirFedoraIcon className={className} />;
       case 'medical':
         return <MedkitCrossIcon className={className} />;
+      case 'character':
+        return <MoralScaleIcon className={className} color="#CBD5E1" />;
       default:
         break;
     }
@@ -1300,6 +1416,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'romance') return <PixelHeartIcon className={className} />;
     if (cat === 'hazard') return <NavalMineIcon className={className} color="#F59E0B" />;
     if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#FFE600" />;
+    if (cat === 'character') return <LevelUpStarIcon className={className} color="#FFE600" />;
   }
   if (themeId === 'vaporwave_outrun') {
     if (isVictorAnnouncement) return <OutrunSunIcon className={className} />;
@@ -1308,6 +1425,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'supply') return <CassetteIcon className={className} />;
     if (cat === 'gamemaker') return <VhsTapeIcon className={className} />;
     if (cat === 'sponsor') return <DiscoBallIcon className={className} />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#00F5D4" colorB="#FF2A85" />;
   }
   if (themeId === 'illuminated_manuscript') {
     if (isVictorAnnouncement) return <LaurelWreathIcon className={className} />;
@@ -1316,6 +1434,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'gamemaker') return <QuillPenIcon className={className} />;
     if (cat === 'romance') return <ChaliceIcon className={className} />;
     if (cat === 'combat') return <CrossedBroadswordsIcon className={className} colorA="#CBD5E1" colorB="#B45309" />;
+    if (cat === 'character') return <DestinyRuneIcon className={className} color="#D97706" />;
   }
   if (themeId === 'film_noir') {
     if (isVictorAnnouncement) return <NoirFedoraIcon className={className} />;
@@ -1324,6 +1443,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'sponsor') return <MagnifyingGlassIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'gamemaker') return <RecCameraIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'betrayal') return <BrokenHeartIcon className={className} />;
+    if (cat === 'character') return <MoralScaleIcon className={className} color="#E2E8F0" />;
   }
   if (themeId === 'comic_pop_art') {
     if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#CA8A04" />;
@@ -1331,6 +1451,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'social') return <ComicBubbleIcon className={className} />;
     if (cat === 'sponsor') return <HeroMaskIcon className={className} negative={isNegativeSpotlight} />;
     if (eventCat === 'arena') return <SparklerIcon className={className} />;
+    if (cat === 'character') return <ComicOriginIcon className={className} />;
   }
   if (themeId === 'steampunk_brass') {
     if (isVictorAnnouncement) return <AirshipIcon className={className} />;
@@ -1372,6 +1493,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'sponsor') return <CrystalBallIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'romance') return <ChaliceIcon className={className} color="#F5C451" />;
     if (eventCat === 'arena') return <RoseWindowIcon className={className} />;
+    if (cat === 'character') return <DestinyRuneIcon className={className} color="#F5C451" />;
   }
   if (themeId === 'architect_blueprint') {
     if (isVictorAnnouncement) return <PrismDiamondIcon className={className} />;
@@ -1388,6 +1510,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'sponsor') return <CrtMonitorIcon className={className} color="#00F0FF" />;
     if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#00F0FF" colorB="#38BDF8" />;
   }
 
   // ===== 4. CORE ARENA, SEASON & HUNGER GAMES CANON THEMES =====
@@ -1404,6 +1527,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'supply') return <ChampagneFluteIcon className={className} />;
     if (cat === 'gamemaker') return <RecCameraIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'sponsor') return <PrismDiamondIcon className={className} />;
+    if (cat === 'character') return <MockingjayPinIcon className={className} />;
   }
   if (themeId === 'volcano_arena') {
     if (eventCat === 'arena') return <VolcanoConeIcon className={className} />;
@@ -1525,6 +1649,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
     if (eventCat === 'arena') return <DeathStarIcon className={className} />;
     if (cat === 'sponsor') return <CrtMonitorIcon className={className} color="#38BDF8" />;
+    if (cat === 'character') return <KyberForceIcon className={className} />;
   }
   if (themeId === 'arena_star_trek_enterprise') {
     if (isVictorAnnouncement) return <StarfleetDeltaIcon className={className} />;
@@ -1533,6 +1658,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#F59E0B" />;
     if (cat === 'medical') return <MedkitCrossIcon className={className} />;
     if (eventCat === 'arena') return <StarshipIcon className={className} />;
+    if (cat === 'character') return <StarfleetDeltaIcon className={className} />;
   }
   if (themeId === 'arena_halo_ring') {
     if (isVictorAnnouncement) return <HaloRingIcon className={className} />;
@@ -1542,6 +1668,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'medical') return <MedkitCrossIcon className={className} />;
     if (eventCat === 'arena') return <HaloRingIcon className={className} />;
+    if (cat === 'character') return <LevelUpStarIcon className={className} color="#38BDF8" />;
   }
   if (themeId === 'arena_cyberpunk_city' || themeId === 'arena_cyber_grid') {
     if (isVictorAnnouncement) return <PrismDiamondIcon className={className} />;
@@ -1550,6 +1677,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'sponsor') return <CrtMonitorIcon className={className} color="#F472B6" />;
     if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#22D3EE" colorB="#F472B6" />;
   }
   if (
     themeId === 'arena_orbital_station' ||
@@ -1562,6 +1690,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'sponsor') return <CrtMonitorIcon className={className} color="#22D3EE" />;
     if (eventCat === 'arena') return <BiodomeGridIcon className={className} />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#38BDF8" colorB="#FACC15" />;
   }
   if (themeId === 'arena_matrix_construct') {
     if (isVictorAnnouncement) return <CrtMonitorIcon className={className} color="#22C55E" />;
@@ -1570,6 +1699,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'medical') return <RedBluePillIcon className={className} />;
     if (cat === 'sponsor') return <FloppyDiskIcon className={className} />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#22C55E" colorB="#4ADE80" />;
   }
   if (themeId === 'arena_godzilla_tokyo') {
     if (isVictorAnnouncement) return <DorsalFinIcon className={className} />;
@@ -1577,6 +1707,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'combat') return <AtomicBreathIcon className={className} />;
     if (cat === 'hazard') return <RadiationIcon className={className} color="#38BDF8" />;
     if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#F97316" />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#38BDF8" colorB="#F97316" />;
   }
   if (themeId === 'arena_batman_gotham') {
     if (isVictorAnnouncement) return <BatSignalIcon className={className} />;
@@ -1585,6 +1716,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'social') return <ComicBubbleIcon className={className} />;
     if (cat === 'sponsor') return <MagnifyingGlassIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'supply') return <NoirFedoraIcon className={className} />;
+    if (cat === 'character') return <MoralScaleIcon className={className} color="#FACC15" />;
   }
   if (themeId === 'arena_spiderman_nyc') {
     if (isVictorAnnouncement) return <SpiderMaskIcon className={className} />;
@@ -1592,6 +1724,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'movement') return <SpiderWebIcon className={className} />;
     if (cat === 'social') return <ComicBubbleIcon className={className} />;
     if (cat === 'sponsor') return <RecCameraIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'character') return <ComicOriginIcon className={className} />;
   }
   if (themeId === 'arena_xmen_mansion') {
     if (isVictorAnnouncement) return <XCrestIcon className={className} />;
@@ -1599,6 +1732,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'social') return <ComicBubbleIcon className={className} />;
     if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#FACC15" />;
     if (cat === 'sponsor') return <HeroMaskIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#FACC15" colorB="#38BDF8" />;
   }
   if (themeId === 'arena_green_lantern_oa') {
     if (isVictorAnnouncement) return <PowerRingIcon className={className} />;
@@ -1606,6 +1740,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'sponsor') return <HeroMaskIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'social') return <ComicBubbleIcon className={className} />;
     if (eventCat === 'arena') return <PowerRingIcon className={className} />;
+    if (cat === 'character') return <ComicOriginIcon className={className} />;
   }
   if (themeId === 'arena_marvel_universe' || themeId === 'arena_dc_universe') {
     if (isVictorAnnouncement) return <HeroMaskIcon className={className} />;
@@ -1613,6 +1748,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'social') return <ComicBubbleIcon className={className} />;
     if (cat === 'sponsor') return <PatriotShieldIcon className={className} />;
     if (eventCat === 'arena') return <SparklerIcon className={className} />;
+    if (cat === 'character') return <ComicOriginIcon className={className} />;
   }
   if (themeId === 'arena_mortal_kombat_outworld') {
     if (isVictorAnnouncement) return <DragonCrestIcon className={className} />;
@@ -1620,6 +1756,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (eventCat === 'arena') return <VolcanoConeIcon className={className} />;
     if (cat === 'hazard') return <GhostIcon className={className} />;
     if (cat === 'sponsor') return <ChaliceIcon className={className} color="#F59E0B" />;
+    if (cat === 'character') return <DestinyRuneIcon className={className} color="#EF4444" />;
   }
   if (themeId?.startsWith('arena_lotr_')) {
     if (isVictorAnnouncement) return <OneRingIcon className={className} />;
@@ -1627,6 +1764,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'sponsor') return <ElvenLeafIcon className={className} />;
     if (cat === 'gamemaker') return <WaxSealIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'romance') return <ChaliceIcon className={className} />;
+    if (cat === 'character') return <DestinyRuneIcon className={className} color="#FACC15" />;
     if (cat === 'combat') {
       if (themeId === 'arena_lotr_moria' || themeId === 'arena_lotr_erebor') {
         return <CrossedAxesIcon className={className} color="#F59E0B" />;
@@ -1655,6 +1793,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'gamemaker') return <QuillPenIcon className={className} />;
     if (cat === 'romance') return <ChaliceIcon className={className} />;
     if (cat === 'combat') return <CrossedBroadswordsIcon className={className} colorA="#E2E8F0" colorB="#F59E0B" />;
+    if (cat === 'character') return <DestinyRuneIcon className={className} color="#F59E0B" />;
   }
   if (themeId === 'arena_elven_forest') {
     if (isVictorAnnouncement) return <LaurelWreathIcon className={className} />;
@@ -1803,6 +1942,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'medical') return <PotionIcon className={className} />;
     if (cat === 'weather') return <CrescentMoonIcon className={className} />;
     if (cat === 'sponsor') return <CrystalBallIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'character') return <DestinyRuneIcon className={className} color="#C084FC" />;
   }
   if (themeId === 'arena_celestial_heavens' || themeId === 'arena_elemental_kingdom') {
     if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#FACC15" />;
@@ -1811,6 +1951,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'sponsor') return <RoseWindowIcon className={className} />;
     if (cat === 'medical') return <ChaliceIcon className={className} color="#FACC15" />;
     if (cat === 'combat') return <MasterSwordIcon className={className} />;
+    if (cat === 'character') return <DestinyRuneIcon className={className} color="#FACC15" />;
   }
   if (themeId === 'arena_hades_underworld' || themeId === 'arena_infernal_hellscape') {
     if (isVictorAnnouncement) return <HellfireCrownIcon className={className} />;
@@ -1818,6 +1959,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (eventCat === 'arena') return <VolcanoConeIcon className={className} />;
     if (cat === 'hazard') return <GhostIcon className={className} />;
     if (cat === 'medical') return <PotionIcon className={className} />;
+    if (cat === 'character') return <MoralScaleIcon className={className} color="#F97316" />;
   }
   if (themeId === 'arena_arctic_station') {
     if (cat === 'combat') return <FlamethrowerIcon className={className} />;
@@ -1840,6 +1982,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'supply') return <AmberFossilIcon className={className} />;
     if (cat === 'sponsor') return <AmberFossilIcon className={className} />;
     if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#F59E0B" colorB="#4ADE80" />;
   }
   if (themeId === 'arena_dune_arrakis') {
     if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#F59E0B" />;
@@ -1848,6 +1991,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'supply') return <SpyglassIcon className={className} />;
     if (cat === 'combat') return <CrossedScimitarsIcon className={className} />;
     if (cat === 'movement') return <CompassRoseIcon className={className} />;
+    if (cat === 'character') return <DestinyRuneIcon className={className} color="#38BDF8" />;
   }
   if (themeId === 'arena_fallout_wasteland') {
     if (isVictorAnnouncement) return <VaultGearIcon className={className} />;
@@ -1856,6 +2000,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'medical') return <MedkitCrossIcon className={className} />;
     if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#22C55E" />;
     if (cat === 'supply') return <DataCubeIcon className={className} color="#FACC15" />;
+    if (cat === 'character') return <LevelUpStarIcon className={className} color="#4ADE80" />;
   }
   if (themeId === 'arena_zelda_hyrule') {
     if (isVictorAnnouncement) return <TriforceIcon className={className} />;
@@ -1864,6 +2009,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'medical') return <PotionIcon className={className} />;
     if (cat === 'romance') return <PixelHeartIcon className={className} />;
     if (cat === 'sponsor') return <CrystalClusterIcon className={className} />;
+    if (cat === 'character') return <TriforceIcon className={className} />;
   }
   if (themeId === 'arena_monster_tamer') {
     if (isVictorAnnouncement) return <CaptureOrbIcon className={className} />;
@@ -1872,6 +2018,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'supply') return <CaptureOrbIcon className={className} />;
     if (cat === 'medical') return <PotionIcon className={className} />;
     if (cat === 'sponsor') return <GymBadgeIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#38BDF8" colorB="#FACC15" />;
   }
   if (themeId === 'arena_the_backrooms') {
     if (eventCat === 'arena') return <FluorescentLightIcon className={className} />;
@@ -1886,6 +2033,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'medical') return <PotionIcon className={className} />;
     if (cat === 'supply') return <GlassOrbIcon className={className} />;
     if (cat === 'weather') return <WaterDropletIcon className={className} color="#4ADE80" />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#4ADE80" colorB="#2DD4BF" />;
   }
   if (themeId === 'arena_living_leviathan') {
     if (eventCat === 'arena') return <GreatWaveIcon className={className} />;
@@ -1909,6 +2057,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'gamemaker') return <RedactedStampIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'movement') return <AnchorIcon className={className} />;
     if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'character') return <MoralScaleIcon className={className} color="#94A3B8" />;
   }
   if (themeId === 'arena_tropical_island') {
     if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#FACC15" />;
@@ -2016,6 +2165,8 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
           className={`${className} ${isNegativeSpotlight ? 'text-[#EF4444]' : 'text-[#38BDF8]'}`}
         />
       );
+    case 'character':
+      return <CharacterEvolutionIcon className={className} />;
     default:
       return <Shield className={`${className} text-[#94A3B8]`} />;
   }

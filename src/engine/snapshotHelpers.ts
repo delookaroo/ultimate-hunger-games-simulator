@@ -370,7 +370,13 @@ function buildBiomeUniqueItems(
   if ((bs.arcadeTokens ?? 0) > 0) {
     items.push({ label: `Arcade Tokens x${bs.arcadeTokens}`, tone: 'amber' });
   }
-  if ((bs.escapeRaftParts ?? 0) > 0) {
+  if ((bs.escapeRaftParts ?? 0) >= 3) {
+    items.push({
+      label: 'Raincoat Escape Raft',
+      detail: bs.escapeRaftUsed ? 'Bay Safe' : 'Bay & Surf Ready',
+      tone: 'sky',
+    });
+  } else if ((bs.escapeRaftParts ?? 0) > 0) {
     items.push({ label: `Escape Raft Parts (${bs.escapeRaftParts}/3)`, tone: 'slate' });
   }
   if (bs.contrabandItem) {

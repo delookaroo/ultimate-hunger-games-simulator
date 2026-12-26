@@ -2084,6 +2084,7 @@ export default function App() {
               hofRecord={hofRec}
               savedSetup={savedEntry?.setup ?? activeSlot}
               heldRecords={heldRecords}
+              onSelectTributeName={(nextName) => setCareerStatsTributeName(nextName)}
               onDownloadTribute={
                 seasonRec
                   ? () => {

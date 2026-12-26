@@ -1304,6 +1304,7 @@ export interface BiomeTributeState {
   arcadeTokens?: number;
   // Alcatraz Island Penitentiary
   escapeRaftParts?: number; // 0..3
+  escapeRaftUsed?: boolean; // one-time foggy-surf combat escape consumed
   contrabandItem?: string;
   // Tropical Island Paradise
   coconutCaches?: number; // fresh coconut hydration/stamina reserves
@@ -2152,6 +2153,7 @@ export interface SimulationConfig {
   biomeTwistIntensity?: BiomeTwistIntensity; // 'off' | 'standard' | 'intense' (default 'standard')
   capitolBountyOdds?: CapitolBountyOdds; // 'off' | 'low' | 'normal' | 'high' | 'frequent' (default 'normal')
   victorQuellAutoRivalries?: boolean; // default true
+  pastGameRelationshipsEnabled?: boolean; // default false (auto-enabled with Victor Quell, toggleable in any mode)
   gamemakerModeEnabled?: boolean; // default false
   preGameTrainingEnabled?: boolean; // default false
   weaponSpawns: number; // 0..48 (default 8/16/24/32)
@@ -2242,6 +2244,7 @@ export function getDefaultSimulationConfig(
     biomeTwistIntensity: 'standard',
     capitolBountyOdds: 'normal',
     victorQuellAutoRivalries: true,
+    pastGameRelationshipsEnabled: false,
     victorQuellEnabled: false,
     gamemakerModeEnabled: false,
     preGameTrainingEnabled: false,
@@ -2311,6 +2314,7 @@ export interface LogEntry {
     | 'gamemaker'
     | 'medical'
     | 'sponsor'
+    | 'character'
     | 'system';
   text: string;
   locationId?: LocationId;
@@ -2811,6 +2815,7 @@ export interface SimulationPage {
   allTeams?: TeamRecord[];
   allBetrayals?: BetrayalRecord[];
   allRevenges?: RevengeRecord[];
+  allHatePairs?: Array<{ aName: string; bName: string }>;
   allTrophies?: TrophyAward[];
   finalEventType?: 'mutts' | 'lizard_mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;
   finalEventDisplayName?: string | null;
@@ -2985,6 +2990,14 @@ export interface EngineState {
   bloodMoonTotalKills?: number;
   direWolvesSlain?: number;
   isFullVictorQuell?: boolean;
+  pastGameRelationsApplied?: boolean;
+  pastBondsLookup?: {
+    active: boolean;
+    bestFriends: Record<string, string[]>;
+    trueLoves: Record<string, string[]>;
+    archnemeses: Record<string, string[]>;
+    predators: Record<string, string[]>;
+  };
   activeArenaEventSuicideContext?: ArenaEventSuicideContext | null;
   deferImmediateMedicalTreatment?: boolean;
   finalEventOccurred: boolean;
@@ -3792,7 +3805,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
   },
   miners_pickaxe: {
     id: 'miners_pickaxe',
-    name: "Deep Miner's Pickaxe",
+    name: 'Deep Mining Pickaxe',
     tier: 3,
     statType: 'strength',
     damageType: 'puncture',
@@ -4089,7 +4102,7 @@ export const ARMORS: Record<string, ArmorDef> = {
   gator_cuirass: { id: 'gator_cuirass', name: 'Gator-Hide Cuirass', tier: 2 },
   bog_iron_lamellar: { id: 'bog_iron_lamellar', name: 'Bog-Iron Lamellar', tier: 3 },
   // Subterranean Crystal Cavern biome armors
-  miners_leather: { id: 'miners_leather', name: "Reinforced Miner's Leather", tier: 1 },
+  miners_leather: { id: 'miners_leather', name: 'Reinforced Mining Leather', tier: 1 },
   shale_vest: { id: 'shale_vest', name: 'Layered Shale-Plate Vest', tier: 2 },
   quartz_mail: { id: 'quartz_mail', name: 'Quartz-Crystal Mail', tier: 3 },
   // High-Altitude Alpine Peaks biome armors

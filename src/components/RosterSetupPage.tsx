@@ -4,6 +4,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Award,
+  BarChart3,
   Bookmark,
   BookmarkCheck,
   ChevronDown,
@@ -16,6 +17,7 @@ import {
   Eye,
   FolderOpen,
   Heart,
+  History,
   Lock,
   Maximize2,
   Minimize2,
@@ -116,6 +118,7 @@ import {
   HallOfFameSavedTributeEntry,
   HallOfFameStore,
   buildExportedHallOfFameForTribute,
+  isRecognizedTributeName,
   loadHallOfFame,
 } from '../engine/hallOfFame';
 
@@ -1589,14 +1592,16 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                       customTeams.length +
                       (simConfig.preGameTrainingEnabled ? 1 : 0) +
                       (simConfig.gamemakerModeEnabled ? 1 : 0) +
-                      (simConfig.victorQuellEnabled ? 1 : 0) >
+                      (simConfig.victorQuellEnabled ? 1 : 0) +
+                      (simConfig.pastGameRelationshipsEnabled ? 1 : 0) >
                     0
                       ? `${
                           preGameRelations.length +
                           customTeams.length +
                           (simConfig.preGameTrainingEnabled ? 1 : 0) +
                           (simConfig.gamemakerModeEnabled ? 1 : 0) +
-                          (simConfig.victorQuellEnabled ? 1 : 0)
+                          (simConfig.victorQuellEnabled ? 1 : 0) +
+                          (simConfig.pastGameRelationshipsEnabled ? 1 : 0)
                         } Active`
                       : undefined,
                   badgeHighlight: true,
@@ -2544,7 +2549,14 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 <input
                   type="checkbox"
                   checked={Boolean(simConfig.victorQuellEnabled)}
-                  onChange={(e) => updateConfig('victorQuellEnabled', e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    onChangeSimConfig({
+                      ...simConfig,
+                      victorQuellEnabled: checked,
+                      ...(checked ? { pastGameRelationshipsEnabled: true } : {}),
+                    });
+                  }}
                   className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
                 />
                 <div className="space-y-0.5 min-w-0">
@@ -2554,6 +2566,26 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   </div>
                   <p className="text-[11px] text-[#94A3B8] leading-snug">
                     Require every active tribute to be a previous champion with Quarter Quell prestige and rivalries.
+                  </p>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37]/50 cursor-pointer select-none transition-colors">
+                <input
+                  type="checkbox"
+                  checked={Boolean(simConfig.pastGameRelationshipsEnabled)}
+                  onChange={(e) =>
+                    updateConfig('pastGameRelationshipsEnabled', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F8FAFC]">
+                    <History className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0" />
+                    <span>Past Game Relationships &amp; Grudges</span>
+                  </div>
+                  <p className="text-[11px] text-[#94A3B8] leading-snug">
+                    Carry over Best Friends, True Loves, Archnemeses, and past killers from prior Games (auto-enabled in Victor Quells, toggleable anytime).
                   </p>
                 </div>
               </label>
@@ -5005,6 +5037,11 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     const isSavedInHof =
                       Boolean(nameKey) &&
                       hallOfFameStore.savedTributes.some((s) => s.key === nameKey);
+                    const isRecognizedTribute =
+                      t.isEdited &&
+                      Boolean(nameKey) &&
+                      (isRecognizedTributeName(t.name, hallOfFameStore) ||
+                        Boolean(seasonRec));
 
                     return (
                       <div
@@ -5217,6 +5254,16 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                     <Bookmark className="w-3.5 h-3.5" />
                                   )}
                                 </button>
+                                {isRecognizedTribute && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onViewTributeCareerStats(t.name)}
+                                    title={`View ${t.name}'s Career Stats`}
+                                    className="p-1.5 rounded-md border border-[#2A3441] bg-[#181F26] text-[#2DD4BF] hover:text-[#F8FAFC] hover:border-[#2DD4BF]/70 transition-colors cursor-pointer"
+                                  >
+                                    <BarChart3 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => {
