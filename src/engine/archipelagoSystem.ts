@@ -508,7 +508,7 @@ export function runArchipelagoPhase(
       pick(aliveNow, rng);
     const crew = planner.teamId
       ? aliveNow.filter((m) => m.teamId === planner.teamId)
-      : [planner, ...aliveNow.filter((m) => m.id !== planner.id && m.location === planner.location).slice(0, 2)];
+      : [planner];
     sys.archBreakoutStage = 1;
     sys.archBreakoutLeaderId = planner.id;
     sys.archBreakoutCrewIds = crew.map((c) => c.id);
@@ -519,7 +519,11 @@ export function runArchipelagoPhase(
     logs.push({
       id: makeEntryId(),
       category: 'arena',
-      text: `BREAKOUT PLAN [STAGE 1/5 — CLOCK DECODED]: Realizing the 12:00 Lightning Tree strikes the same spot like clockwork, ${planner.name}${crew.length > 1 ? ` and ${crew.slice(1).map((c) => c.name).join(', ')}` : ''} hatch a daring plot to conduct the midnight bolt into the Forcefield Dome!`,
+      locationId: planner.location,
+      text:
+        crew.length > 1
+          ? `BREAKOUT PLAN [STAGE 1/5 — CLOCK DECODED]: Realizing the 12:00 Lightning Tree strikes the same spot like clockwork, ${planner.name} and ${crew.slice(1).map((c) => c.name).join(', ')} hatch a daring plot to conduct the midnight bolt into the Forcefield Dome!`
+          : `BREAKOUT PLAN [STAGE 1/5 — CLOCK DECODED]: Realizing the 12:00 Lightning Tree strikes the same spot like clockwork, ${planner.name} hatches a daring solo plan to conduct the midnight bolt into the Forcefield Dome!`,
       involvedIds: crew.map((c) => c.id),
     });
     return;
@@ -631,7 +635,8 @@ export function runArchipelagoPhase(
           logs.push({
             id: makeEntryId(),
             category: 'gamemaker',
-            text: `CAPITOL RETALIATION [TARGETED LIGHTNING ARC]: Gamemakers surge auxiliary conduits beneath ${locLabel(state, target.location)}, blasting ${target.name} with an off-schedule arc of violet electricity to stop the Breakout Alliance!`,
+            locationId: target.location,
+            text: `CAPITOL RETALIATION [TARGETED LIGHTNING ARC]: Gamemakers surge auxiliary conduits beneath ${locLabel(state, target.location)}, blasting ${target.name} with an off-schedule arc of violet electricity to stop ${aliveCrew.length > 1 ? 'the Breakout Alliance' : 'the breakout attempt'}!`,
             involvedIds: [target.id],
           });
           if (rng() < 0.16 && aliveNow.length > 2) {
@@ -718,10 +723,14 @@ export function runArchipelagoPhase(
     if (spoolBearer && spoolBearer.alive) {
       spoolBearer.location = 'forest';
       sys.archBreakoutStage = 3;
+      const hasCrewAllies = aliveCrew.some((c) => c.id !== spoolBearer.id);
       logs.push({
         id: makeEntryId(),
         category: 'arena',
-        text: `BREAKOUT PLAN [STAGE 3/5 — LIGHTNING TREE RIGGED]: Deep inside the Mangrove Jungle, ${spoolBearer.name} coils Beetee’s conductive alloy wire tightly around the towering, scorched 12:00 Lightning Tree while allies watch the treeline!`,
+        locationId: 'forest',
+        text: hasCrewAllies
+          ? `BREAKOUT PLAN [STAGE 3/5 — LIGHTNING TREE RIGGED]: Deep inside the Mangrove Jungle, ${spoolBearer.name} coils Beetee’s conductive alloy wire tightly around the towering, scorched 12:00 Lightning Tree while allies watch the treeline!`
+          : `BREAKOUT PLAN [STAGE 3/5 — LIGHTNING TREE RIGGED]: Deep inside the Mangrove Jungle, ${spoolBearer.name} coils Beetee’s conductive alloy wire tightly around the towering, scorched 12:00 Lightning Tree while scanning the darkened treeline alone!`,
         involvedIds: aliveCrew.map((c) => c.id),
       });
       applyBreakoutCapitolBounty(
@@ -807,10 +816,14 @@ export function runArchipelagoPhase(
       runner.location = 'lake';
       sys.archBreakoutStage = 4;
       sys.archClockHour = 10;
+      const hasRunnerAllies = aliveCrew.some((c) => c.id !== runner.id);
       logs.push({
         id: makeEntryId(),
         category: 'arena',
-        text: `BREAKOUT PLAN [STAGE 4/5 — WIRE STRUNG TO FORCEFIELD]: Racing downhill past the mangrove roots while allies draw off hunters, ${runner.name} drags the conductive wire all the way to the Saltwater Lagoon edge beneath the shimmering hexagonal chink in the Forcefield Dome — waiting for 12:00!`,
+        locationId: 'lake',
+        text: hasRunnerAllies
+          ? `BREAKOUT PLAN [STAGE 4/5 — WIRE STRUNG TO FORCEFIELD]: Racing downhill past the mangrove roots while allies draw off hunters, ${runner.name} drags the conductive wire all the way to the Saltwater Lagoon edge beneath the shimmering hexagonal chink in the Forcefield Dome — waiting for 12:00!`
+          : `BREAKOUT PLAN [STAGE 4/5 — WIRE STRUNG TO FORCEFIELD]: Racing downhill past the mangrove roots while evading patrolling hunters alone, ${runner.name} drags the conductive wire all the way to the Saltwater Lagoon edge beneath the shimmering hexagonal chink in the Forcefield Dome — waiting for 12:00!`,
         involvedIds: aliveCrew.map((c) => c.id),
       });
       for (const cm of aliveCrew) {
@@ -836,7 +849,8 @@ export function runArchipelagoPhase(
       logs.push({
         id: makeEntryId(),
         category: 'combat',
-        text: `LAST-SECOND WIRE CUT! Minutes before the 12:00 strike, ${saboteur.name} severs the wire near the beach — forcing the Breakout Alliance to scramble back and splice the line (Stage 3/5)!`,
+        locationId: 'lake',
+        text: `LAST-SECOND WIRE CUT! Minutes before the 12:00 strike, ${saboteur.name} severs the wire near the beach — forcing ${aliveCrew.length > 1 ? 'the Breakout Alliance' : leader.name} to scramble back and splice the line (Stage 3/5)!`,
         involvedIds: [saboteur.id, leader.id],
       });
       return;

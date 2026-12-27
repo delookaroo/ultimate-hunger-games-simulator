@@ -765,7 +765,7 @@ export function buildSingleTributeSnapshot(
     cha: t.cha,
     morality: t.morality,
     courage: t.courage,
-    alive: t.alive,
+    alive: t.alive || Boolean(t.biomeState?.alcatrazEscaped),
     kills: t.kills,
     killedNames: [...(t.killedNames ?? [])],
     randomEnemyKills: t.randomEnemyKills ?? 0,
@@ -1027,6 +1027,7 @@ export function buildSingleTributeSnapshot(
         injuries: (c.injuries ?? []).map((inj) => formatCompanionInjuryLabel(c, inj)),
         nightsUnfed: c.nightsUnfed ?? 0,
         needsFood: c.needsFood !== false,
+        nonCombat: Boolean(c.nonCombat),
         isMechanical: isMechanicalCompanion(c),
         combatScore: getCompanionCombatScore(c),
         huntingBonus: c.huntingBonus ?? 0.24,
@@ -1385,6 +1386,7 @@ export function getCompanionBiomeTraits(
   comp: {
     species: string;
     needsFood?: boolean;
+    nonCombat?: boolean;
     bandagedTrustBonus?: number;
     warnedAmbushes?: number;
   }
@@ -1392,11 +1394,16 @@ export function getCompanionBiomeTraits(
   const traits: { label: string; detail: string }[] = [];
   const sp = comp.species.toLowerCase();
 
-  if (comp.needsFood === false) {
+  if (isMechanicalCompanion(comp)) {
     if (sp.includes('clockwork')) {
       traits.push({
         label: 'Clockwork Construct',
         detail: 'Requires no food and inflicts arc-shock burns in combat.',
+      });
+    } else if (comp.nonCombat) {
+      traits.push({
+        label: 'Utility Droid',
+        detail: 'Requires no food and scouts/alerts for ambushes without fighting in combat.',
       });
     } else {
       traits.push({
@@ -1404,6 +1411,11 @@ export function getCompanionBiomeTraits(
         detail: 'Requires no food, immune to starvation, and deals shock burns in combat.',
       });
     }
+  } else if (sp.includes('mockingjay')) {
+    traits.push({
+      label: 'Mockingjay Scout',
+      detail: 'Forages for itself (needs no food), warns of ambushes with signal calls, and stays clear of combat.',
+    });
   } else if (sp.includes('snow fox')) {
     traits.push({
       label: 'Arctic Scout',
@@ -1490,6 +1502,14 @@ export function getCompanionBiomeTraits(
     traits.push({
       label: 'Mechanical Unit',
       detail: 'Self-powered synthetic companion—requires no food and is stabilized via INT-based field repairs instead of medical bandages.',
+    });
+  } else if (comp.nonCombat) {
+    traits.push({
+      label: 'Non-Combat Scout',
+      detail:
+        comp.needsFood === false
+          ? 'Self-foraging scout that stays out of melee fights while spotting threats and supplies.'
+          : 'Scouts ahead and alerts for ambushes without directly fighting in combat.',
     });
   }
   if ((comp.bandagedTrustBonus ?? 0) > 0) {
@@ -1672,6 +1692,7 @@ export function buildCompanionSnapshot(
     injuries: (comp.injuries ?? []).map((inj) => formatCompanionInjuryLabel(comp, inj)),
     nightsUnfed: comp.nightsUnfed ?? 0,
     needsFood: comp.needsFood !== false,
+    nonCombat: Boolean(comp.nonCombat),
     isMechanical: isMechanicalCompanion(comp),
     combatScore: getCompanionCombatScore(comp),
     huntingBonus: comp.huntingBonus ?? 0.24,

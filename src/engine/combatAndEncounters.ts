@@ -8425,7 +8425,7 @@ export function resolveTeamVsTeamCombat(
     const list: { owner: TributeState; comp: BondedCompanionState }[] = [];
     for (const m of sideMembers) {
       for (const comp of getActiveCompanions(m)) {
-        if (comp.active && !comp.downed) {
+        if (comp.active && !comp.downed && !comp.nonCombat && getCompanionCombatScore(comp) > 0) {
           list.push({ owner: m, comp });
         }
       }

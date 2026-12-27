@@ -353,6 +353,13 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.uavActive) tags.push('UAV Recon');
   if (bs.shellshocked) tags.push('Shellshocked');
   if (bs.raptorMarked) tags.push('Raptor-Marked');
+  if (bs.dinoHasFlareTorch && t.alive) tags.push('Pitch-Flare');
+  if ((bs.dinoEggsCount ?? 0) > 0 && t.alive) tags.push(`Dino Egg x${bs.dinoEggsCount}`);
+  if ((bs.dinoTarSlowedTurns ?? 0) > 0 && t.alive) tags.push('Tar-Slowed');
+  if (bs.iceCaveSheltered && t.alive) tags.push('Painted Cave');
+  if ((bs.iceFrostbiteStage ?? 0) >= 2 && t.alive) tags.push('Deep Frostbite');
+  else if ((bs.iceFrostbiteStage ?? 0) === 1 && t.alive) tags.push('Glacial Chill');
+  if (bs.iceMammothIvoryUpgrade && t.alive) tags.push('Mammoth Ivory');
   if (typeof bs.naughtyScore === 'number') {
     if (bs.naughtyScore >= 2) tags.push('Nice List');
     else if (bs.naughtyScore <= -2) tags.push('Naughty List');
@@ -378,12 +385,18 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   }
   if (bs.immuneMarked && t.alive) tags.push('Immune-Marked');
   if (bs.hasLifejacket && t.alive) tags.push('Lifejacket');
+  if (bs.shipLifeboatSecured && t.alive) tags.push('Lifeboat Berth');
+  if ((bs.shipSosBoostTurns ?? 0) > 0 && t.alive) tags.push('Marconi SOS Intel');
+  if (bs.biodomeDivePodSecured && t.alive) tags.push('Dive-Pod Shelter');
   if (bs.biofilmArmor && t.alive) tags.push('Biofilm');
   if ((bs.atpCharges ?? 0) > 0 && t.alive) tags.push(`ATP x${bs.atpCharges}`);
   if (bs.subwayHasFlare && t.alive) tags.push('Rail Flare');
   if (bs.subwayTransitMap && t.alive) tags.push('Transit Map');
   if ((bs.arcadeTokens ?? 0) > 0 && t.alive) tags.push(`Tokens: ${bs.arcadeTokens}/4`);
-  if ((bs.escapeRaftParts ?? 0) > 0 && t.alive) {
+  if ((bs.waterparkCameraIntelTurns ?? 0) > 0 && t.alive) tags.push('CCTV Intel');
+  if (bs.alcatrazEscaped) {
+    tags.push('Escaped the Rock');
+  } else if ((bs.escapeRaftParts ?? 0) > 0 && t.alive) {
     tags.push(
       (bs.escapeRaftParts ?? 0) >= 3
         ? bs.escapeRaftUsed
@@ -391,6 +404,9 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
           : 'Escape Raft 3/3'
         : `Raft ${bs.escapeRaftParts}/3`
     );
+  }
+  if (bs.alcatrazGangBlock && bs.alcatrazGangBlock === t.location && t.alive) {
+    tags.push('Cellblock Control');
   }
   if ((bs.coconutCaches ?? 0) > 0 && t.alive) tags.push(`Coconuts x${bs.coconutCaches}`);
   if (bs.hasFlareGun && t.alive) tags.push('Flare Gun');
@@ -665,9 +681,23 @@ export function initBiomeMechanics(
     sys.giantLocation = pick(OUTER_LOCATIONS, rng);
   }
 
-  // 9. Jurassic Caldera: Roaming T-Rex
+  // 9. Jurassic Caldera: Roaming T-Rex, Dinosaur Nest & Volcanic Tremor Gauge
   if (biomeId === 'jurassic_caldera') {
     sys.trexLocation = pick(OUTER_LOCATIONS, rng);
+    sys.dinoNestLoc = rng() < 0.5 ? 'forest' : 'field';
+    sys.dinoNestClutchesRemaining = 3;
+    sys.dinoRaptorPackLoc = 'forest';
+    sys.dinoCalderaTremorActive = false;
+    sys.dinoStampedeLoc = null;
+  }
+
+  // 9b. Pleistocene Ice-Age Steppe: Migrating Mammoth Herd, Central Hearth Fire & Smilodon Den
+  if (biomeId === 'ice_age') {
+    sys.iceMammothHerdLoc = pick(OUTER_LOCATIONS, rng);
+    sys.iceHearthFireLevel = 72;
+    sys.iceHearthExtinguished = false;
+    sys.iceHearthControllerId = null;
+    sys.iceSmilodonDenLoc = rng() < 0.55 ? 'forest' : 'field';
   }
 
   // 10. Mirror Citadel: Normal starting gravity
@@ -772,11 +802,18 @@ export function initBiomeMechanics(
   if (biomeId === 'biodome') {
     sys.biodomeHullIntegrity = 100;
     sys.biodomeSealedSector = null;
+    sys.biodomePermanentSealedSector = null;
+    sys.biodomeDivePodUnlocked = false;
+    sys.biodomeDivePodClaimedBy = null;
   }
   if (biomeId === 'sinking_ocean_liner') {
     sys.oceanFloodLevel = 8;
     sys.floodedDecks = [];
     sys.oceanListMilestone = 0;
+    sys.oceanLifeboatsRemaining = 3;
+    sys.oceanWirelessAlive = true;
+    sys.oceanSosBroadcasted = false;
+    sys.oceanBulkheadSealedLoc = null;
     for (const t of living) {
       if (rng() < 0.3) ensureTributeBiome(t).hasLifejacket = true;
     }
@@ -798,10 +835,17 @@ export function initBiomeMechanics(
     sys.waterparkPowerOn = false;
     sys.waterparkPowerSabotaged = false;
     sys.waterparkSabotagedLoc = null;
+    sys.waterparkCameraHubActive = false;
+    sys.waterparkCameraHubOperatorId = null;
     sys.animatronicLocation = pick(OUTER_LOCATIONS, rng);
   }
   if (biomeId === 'alcatraz_prison') {
     sys.searchlightLocation = pick(['field', 'lake'], rng);
+    sys.alcatrazEscapedIds = [];
+    sys.alcatrazBreakoutAttemptCount = 0;
+    sys.alcatrazGangBlockLoc = null;
+    sys.alcatrazGangControllerTeamId = null;
+    sys.alcatrazGangControllerName = null;
   }
   if (biomeId === 'tropical_island') {
     sys.islandTidePhase = 'Low Tide';
@@ -1108,6 +1152,21 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
 
   // Star Wars: Tatooine (base Force, Beskar robes, Krayt Pearl, Sith Rage, Jetpack, Carbonite)
   bonus += getStarWarsCombatBonus(t, null);
+
+  // Dino Caldera, Ice Age, Ocean Liner, Biodome, Waterpark & Alcatraz Combat Modifiers
+  if ((bs.dinoTarSlowedTurns ?? 0) > 0) bonus -= 1.2;
+  if (bs.dinoHasFlareTorch) bonus += 0.6;
+  if ((bs.iceFrostbiteStage ?? 0) >= 2) bonus -= 1.4;
+  else if ((bs.iceFrostbiteStage ?? 0) === 1) bonus -= 0.7;
+  if (bs.iceCaveSheltered) bonus += 0.7;
+  if ((bs.iceTarStuckTurns ?? 0) > 0) bonus -= 1.1;
+  if (bs.iceMammothIvoryUpgrade) bonus += 0.8;
+  if (bs.shipLifeboatSecured) bonus += 1.0;
+  if ((bs.shipBulkheadTrappedTurns ?? 0) > 0) bonus -= 1.1;
+  if ((bs.shipSosBoostTurns ?? 0) > 0) bonus += 0.9;
+  if (bs.biodomeDivePodSecured) bonus += 1.5;
+  if ((bs.waterparkCameraIntelTurns ?? 0) > 0) bonus += 1.1;
+  if (bs.alcatrazGangBlock && bs.alcatrazGangBlock === t.location) bonus += 0.9;
 
   // Star Trek: U.S.S. Enterprise (Divisions, Klingon Honor, Romulan Ale, De-Assimilated, Q Mark)
   bonus += getStarTrekCombatBonus(t, null);
@@ -5712,46 +5771,637 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 27. JURASSIC CALDERA: Roaming T-Rex & Raptor Pack Memory ---
+  // --- 27. JURASSIC CALDERA: Tracked Apex T-Rex, Amber-Mud/Flare Counters, Nest Raiding, Herbivore Stampedes & Tar Tremors ---
   if (biomeId === 'jurassic_caldera') {
-    sys.trexLocation = pick(OUTER_LOCATIONS, rng);
-    const inSector = living.filter((t) => t.location === sys.trexLocation);
-    if (inSector.length > 0 && rng() < 0.55) {
-      const target = pick(inSector, rng);
-      if (target.dex >= 3 && rng() < 0.65) {
-        logs.push({
-          id: makeEntryId(),
-          category: 'wildlife',
-          text: `The ground trembles as the roaming Tyrannosaurus Rex storms through ${locLabel(state, sys.trexLocation)} — ${target.name} freezes motionless and slips past its jaws!`,
-          involvedIds: [target.id],
-        });
-      } else {
-        logs.push({
-          id: makeEntryId(),
-          category: 'wildlife',
-          text: `Drawn by movement in ${locLabel(state, sys.trexLocation)}, the roaming Tyrannosaurus Rex bursts from the ferns and devours ${target.name}!`,
-          involvedIds: [target.id],
-        });
-        killTributeCb(target, 'the roaming Tyrannosaurus Rex', null, logs);
-      }
+    // Tick down short-term status timers
+    for (const t of living) {
+      const tbs = t.biomeState;
+      if (!tbs) continue;
+      if ((tbs.dinoTarSlowedTurns ?? 0) > 0) tbs.dinoTarSlowedTurns = Math.max(0, (tbs.dinoTarSlowedTurns ?? 0) - 1);
+      if ((tbs.dinoParentAggroTurns ?? 0) > 0) tbs.dinoParentAggroTurns = Math.max(0, (tbs.dinoParentAggroTurns ?? 0) - 1);
     }
-    // Raptor pack coordinates ambush on marked tributes
-    const marked = getLiving(state).filter((t) => t.biomeState?.raptorMarked);
-    if (marked.length > 0 && rng() < 0.5) {
-      const prey = pick(marked, rng);
-      prey.biomeState!.raptorMarked = false;
+    sys.dinoCalderaTremorActive = false;
+    sys.dinoStampedeLoc = null;
+
+    // (0) Stolen Dinosaur Egg Inventory Usage: eat when hungry, or keep ready to hurl as predator bait!
+    const eggHolders = living.filter(
+      (t) => (t.biomeState?.dinoEggsCount ?? 0) > 0 && (t.hunger >= 1 || (t.treatedFood + t.untreatedFood) < 1.5)
+    );
+    if (eggHolders.length > 0 && rng() < 0.55) {
+      const eater = pick(eggHolders, rng);
+      const ebs = ensureTributeBiome(eater);
+      ebs.dinoEggsCount = Math.max(0, (ebs.dinoEggsCount ?? 1) - 1);
+      eater.hunger = 0;
+      eater.treatedFood = Math.min(15, Math.round((eater.treatedFood + 1.5) * 10) / 10);
       logs.push({
         id: makeEntryId(),
-        category: 'wildlife',
-        text: `Clever girls — the Velociraptor pack remembers ${prey.name}’s scent and springs a coordinated flanking ambush in ${locLabel(state, prey.location)}!`,
-        involvedIds: [prey.id],
+        category: 'supply',
+        locationId: eater.location,
+        text: `STOLEN DINO EGG FEAST: Cracking open a prized dinosaur egg stashed in ${getPronouns(eater).poss} pack in ${locLabel(state, eater.location)}, ${eater.name} cooks a massive high-protein meal (hunger restored & +1.5 rations)!`,
+        involvedIds: [eater.id],
       });
-      if (prey.str + prey.dex < 5 && rng() < 0.45) {
-        killTributeCb(prey, 'a coordinated Velociraptor pack ambush', null, logs);
+    }
+
+    // (1) Tracked Apex T-Rex Patrol (with Blood-Scent Attraction!) & Tactical Counters (Egg/Flare Baiting, Amber-Mud Scent Mask, Ally Distraction)
+    const prevRexLoc = sys.trexLocation ?? pick(OUTER_LOCATIONS, rng);
+    const bleedingOuter = living.filter(
+      (t) =>
+        t.alive &&
+        t.location !== 'cornucopia' &&
+        !t.hasBiomeCraftedItem &&
+        t.criticalInjuries.some((inj) => inj.kind === 'wound' && !inj.isBandaged)
+    );
+    let rexTrackedBlood = false;
+    if (bleedingOuter.length > 0 && rng() < 0.65) {
+      const bloodTrail = pick(bleedingOuter, rng);
+      sys.trexLocation = bloodTrail.location;
+      rexTrackedBlood = true;
+    } else {
+      const otherOuter = OUTER_LOCATIONS.filter((l) => l !== prevRexLoc);
+      sys.trexLocation = pick(otherOuter.length > 0 ? otherOuter : OUTER_LOCATIONS, rng);
+    }
+    const inRexSector = living.filter((t) => t.alive && t.location === sys.trexLocation);
+
+    if (inRexSector.length > 0 && rng() < 0.48) {
+      const target =
+        rexTrackedBlood
+          ? inRexSector.find((t) => t.criticalInjuries.some((i) => i.kind === 'wound' && !i.isBandaged)) ?? pick(inRexSector, rng)
+          : pick(inRexSector, rng);
+      const tp = getPronouns(target);
+      const tbs = ensureTributeBiome(target);
+      const hasScentMask = Boolean(target.hasBiomeCraftedItem || target.biomeCraftedPerk);
+      const hasBaitEgg = (tbs.dinoEggsCount ?? 0) > 0;
+      const sameSectorAlly = inRexSector.find(
+        (m) => m.id !== target.id && Boolean(target.teamId && m.teamId === target.teamId)
+      );
+      const rivalInOtherSector = living.find(
+        (r) =>
+          r.alive &&
+          r.id !== target.id &&
+          r.location !== sys.trexLocation &&
+          r.location !== 'cornucopia' &&
+          (!target.teamId || r.teamId !== target.teamId)
+      );
+
+      // Counter A: Predator Baiting with Stolen Dino Egg OR Pitch-Flare toward a rival's sector!
+      if ((hasBaitEgg || tbs.dinoHasFlareTorch || (target.int >= 3 && rng() < 0.45)) && rivalInOtherSector) {
+        const usedEgg = hasBaitEgg;
+        if (usedEgg) {
+          tbs.dinoEggsCount = Math.max(0, (tbs.dinoEggsCount ?? 1) - 1);
+          tbs.raptorMarked = false;
+          tbs.dinoParentAggroTurns = 0;
+        } else {
+          tbs.dinoHasFlareTorch = false;
+        }
+        const luredLoc = rivalInOtherSector.location;
+        sys.trexLocation = luredLoc;
+        addPopularity(target, 1.0);
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          locationId: target.location,
+          text: usedEgg
+            ? `DINO EGG PREDATOR BAIT! As the Tyrannosaurus Rex storms into ${locLabel(state, target.location)}, ${target.name} cracks and hurls a stolen dinosaur egg toward ${locLabel(state, luredLoc)}, redirecting the apex predator’s fury straight onto ${rivalInOtherSector.name}’s sector!`
+            : `APEX PREDATOR BAIT! As seismic footsteps shake ${locLabel(state, target.location)}, ${target.name} hurls a blazing pitch-flare toward ${locLabel(state, luredLoc)}, luring the towering Tyrannosaurus Rex straight onto ${rivalInOtherSector.name}’s hunting ground!`,
+          involvedIds: [target.id, rivalInOtherSector.id],
+        });
+        // Lured T-Rex crashes into the rival's sector (wound-first!)
+        if (rivalInOtherSector.dex >= 3 && rng() < 0.55) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            locationId: luredLoc,
+            text: `BAITED T-REX CHARGE: Caught off guard as the furious Tyrannosaurus bursts into ${locLabel(state, luredLoc)}, ${rivalInOtherSector.name} dives beneath a mossy fallen cycad just clear of its snapping jaws!`,
+            involvedIds: [rivalInOtherSector.id],
+          });
+        } else {
+          injureSimpleCb(rivalInOtherSector, 'blunt trauma');
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            locationId: luredLoc,
+            text: `BAITED T-REX AMBUSH! Following the ${usedEgg ? 'cracked dinosaur egg scent' : 'burning flare'} into ${locLabel(state, luredLoc)}, the Tyrannosaurus Rex whips its massive tail into ${rivalInOtherSector.name}, knocking ${getPronouns(rivalInOtherSector).obj} bruised and battered into the ferns!`,
+            involvedIds: [rivalInOtherSector.id],
+          });
+        }
+      } else if (hasScentMask) {
+        addPopularity(target, 0.5);
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          locationId: sys.trexLocation,
+          text: `APEX T-REX TERRITORY: Ripples shudder through every puddle in ${locLabel(state, sys.trexLocation)} as the roaming Tyrannosaurus Rex stalks past — ${target.name} freezes beneath ${tp.poss} Amber-Mud Scent Mask and goes completely undetected!`,
+          involvedIds: [target.id],
+        });
+      } else if (sameSectorAlly && rng() < 0.65) {
+        const safeEscapes = ALL_LOCATIONS.filter((l) => l !== sys.trexLocation);
+        const escapeDest = pick(safeEscapes, rng);
+        target.location = escapeDest;
+        sameSectorAlly.location = escapeDest;
+        if (target.teamId && state.teams[target.teamId]) {
+          state.teams[target.teamId].location = escapeDest;
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          locationId: sys.trexLocation,
+          text: `T-REX DISTRACTION! When the towering Tyrannosaurus Rex lunges through ${locLabel(state, sys.trexLocation)}, ${sameSectorAlly.name} hurls a clattering stone to pull its gaze while ${target.name} and ${sameSectorAlly.name} break clear toward ${locLabel(state, escapeDest)}!`,
+          involvedIds: [target.id, sameSectorAlly.id],
+        });
+      } else if (target.dex >= 3 && rng() < 0.68) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          locationId: sys.trexLocation,
+          text: `The ground trembles as the roaming Tyrannosaurus Rex storms through ${locLabel(state, sys.trexLocation)} — ${target.name} stays dead-still in the fern shadow until the apex predator thunders onward!`,
+          involvedIds: [target.id],
+        });
+      } else if (target.criticalInjuries.length >= 1 && target.dex <= 2 && rng() < 0.42) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          locationId: sys.trexLocation,
+          text: `APEX T-REX KILL! ${rexTrackedBlood ? 'Drawn by the scent of fresh blood into' : 'Storming through'} ${locLabel(state, sys.trexLocation)}, the roaming Tyrannosaurus Rex runs down wounded ${target.name} and devours ${tp.obj}!`,
+          involvedIds: [target.id],
+          diedIds: [target.id],
+        });
+        killTributeCb(target, 'the roaming Tyrannosaurus Rex', null, logs);
+      } else {
+        const escapeLoc = pick(ALL_LOCATIONS.filter((l) => l !== sys.trexLocation), rng);
+        target.location = escapeLoc;
+        if (target.teamId && state.teams[target.teamId]) {
+          state.teams[target.teamId].location = escapeLoc;
+        }
+        injureSimpleCb(target, 'claw gash');
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          locationId: sys.trexLocation,
+          text: `T-REX MAULING! ${rexTrackedBlood ? 'Following the metallic scent of blood into' : 'Exploding from the canopy in'} ${locLabel(state, sys.trexLocation)}, the Tyrannosaurus Rex rakes a brutal gash across ${target.name} before ${tp.subj} scrambles into ${locLabel(state, escapeLoc)}!`,
+          involvedIds: [target.id],
+        });
       }
-    } else if (getLiving(state).length > 1 && rng() < 0.4) {
-      const nextMark = pick(getLiving(state), rng);
-      ensureTributeBiome(nextMark).raptorMarked = true;
+    }
+
+    // (2) Dinosaur Nest Raiding — Capped at 3 total clutches per game! Stolen eggs become real inventory/bait items!
+    const clutchesLeft = sys.dinoNestClutchesRemaining ?? 3;
+    const nestLoc: LocationId | null = clutchesLeft > 0 ? (sys.dinoNestLoc ?? 'forest') : null;
+    const nearNest = nestLoc ? living.filter((t) => t.alive && t.location === nestLoc) : [];
+    if (nestLoc && nearNest.length > 0 && rng() < 0.36) {
+      const raider = pick(nearNest, rng);
+      const rbs = ensureTributeBiome(raider);
+      const rp = getPronouns(raider);
+      rbs.dinoEggsCount = (rbs.dinoEggsCount ?? 0) + 1;
+      rbs.raptorMarked = true;
+      rbs.dinoParentAggroTurns = 2;
+      if (!rbs.dinoHasFlareTorch && rng() < 0.55) rbs.dinoHasFlareTorch = true;
+      addPopularity(raider, 1.0);
+      sys.dinoNestClutchesRemaining = Math.max(0, clutchesLeft - 1);
+      sys.dinoRaptorPackLoc = nestLoc;
+      sys.dinoNestLoc = sys.dinoNestClutchesRemaining > 0 ? (nestLoc === 'forest' ? 'field' : 'forest') : null;
+      const curArmTier = ARMORS[raider.armorId]?.tier ?? 0;
+      let bonusLoot = '';
+      if (curArmTier < 4 && ARMORS.dino_osteoderm_plate && rng() < 0.25) {
+        raider.armorId = 'dino_osteoderm_plate';
+        bonusLoot = ' and scavenges shed Ankylosaur Osteoderm Plate beside the nest';
+      }
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        locationId: nestLoc,
+        text: `DINOSAUR NEST RAID (${sys.dinoNestClutchesRemaining} ${sys.dinoNestClutchesRemaining === 1 ? 'CLUTCH' : 'CLUTCHES'} LEFT)! ${raider.name} slips into a steaming clutch in ${locLabel(state, nestLoc)}, stashing a prized Dinosaur Egg in ${rp.poss} pack (eat later or hurl as predator bait${bonusLoot})—but enraged parent Velociraptors catch ${rp.poss} scent!`,
+        involvedIds: [raider.id],
+      });
+    }
+
+    // (3) Enraged Velociraptor Pack Pursuit on Marked Tributes
+    const markedPrey = getLiving(state).filter(
+      (t) => t.biomeState?.raptorMarked || (t.biomeState?.dinoParentAggroTurns ?? 0) > 0
+    );
+    if (markedPrey.length > 0 && rng() < 0.52) {
+      const prey = pick(markedPrey, rng);
+      const pbs = ensureTributeBiome(prey);
+      const pp = getPronouns(prey);
+      sys.dinoRaptorPackLoc = prey.location;
+      const hasScentMask = Boolean(prey.hasBiomeCraftedItem || prey.biomeCraftedPerk);
+      const alliesHere = getLiving(state).filter(
+        (m) => m.id !== prey.id && m.location === prey.location && Boolean(prey.teamId && m.teamId === prey.teamId)
+      );
+      if (hasScentMask || prey.str + prey.dex >= 6 || alliesHere.length > 0) {
+        pbs.raptorMarked = false;
+        pbs.dinoParentAggroTurns = 0;
+        let talonNote = '';
+        if ((WEAPONS[prey.weaponId]?.tier ?? 0) < 4 && WEAPONS.raptor_talons && rng() < 0.35) {
+          prey.weaponId = 'raptor_talons';
+          talonNote = ` and claims Curved Velociraptor Talon Blades from a fallen pack-leader`;
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          locationId: prey.location,
+          text: hasScentMask
+            ? `RAPTOR PACK SHAKEN: Hunting Velociraptors burst through ${locLabel(state, prey.location)} on ${prey.name}’s trail, but ${pp.poss} Amber-Mud Scent Mask throws the pack completely off the scent!`
+            : `RAPTOR PACK REPELLED! Barking Velociraptors spring a flanking ambush in ${locLabel(state, prey.location)}, but ${prey.name}${alliesHere.length > 0 ? ` and ${alliesHere[0].name}` : ''} beat the pack back${talonNote}!`,
+          involvedIds: alliesHere.length > 0 ? [prey.id, alliesHere[0].id] : [prey.id],
+        });
+      } else if (prey.criticalInjuries.length >= 1 && prey.str + prey.dex < 4 && rng() < 0.38) {
+        pbs.raptorMarked = false;
+        pbs.dinoParentAggroTurns = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          locationId: prey.location,
+          text: `CLEVER GIRLS! Tracking ${prey.name}’s stolen-egg scent into ${locLabel(state, prey.location)}, the enraged Velociraptor pack boxes the wounded tribute in and tears ${pp.obj} apart!`,
+          involvedIds: [prey.id],
+          diedIds: [prey.id],
+        });
+        killTributeCb(prey, 'an enraged Velociraptor pack ambush', null, logs);
+      } else {
+        pbs.raptorMarked = false;
+        pbs.dinoParentAggroTurns = 0;
+        injureSimpleCb(prey, 'claw gash');
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          locationId: prey.location,
+          text: `VELOCIRAPTOR FLANKING AMBUSH! Barking raptors leap from the ferns of ${locLabel(state, prey.location)}, raking deep claw gashes across ${prey.name} before ${pp.subj} scrambles up a basalt outcrop to shake them off!`,
+          involvedIds: [prey.id],
+        });
+      }
+    }
+
+    // (4) Herbivore Stampede & Volcanic Caldera Tar-Pit Snare
+    if (rng() < 0.28) {
+      const stampedeLoc: LocationId = rng() < 0.55 ? 'field' : 'lake';
+      sys.dinoStampedeLoc = stampedeLoc;
+      const inPath = getLiving(state).filter((t) => t.location === stampedeLoc);
+      if (inPath.length > 0) {
+        const victim = pick(inPath, rng);
+        const vp = getPronouns(victim);
+        if (victim.dex >= 3 || rng() < 0.55) {
+          if (!ensureTributeBiome(victim).dinoHasFlareTorch && rng() < 0.5) {
+            ensureTributeBiome(victim).dinoHasFlareTorch = true;
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            locationId: stampedeLoc,
+            text: `TRICERATOPS & ANKYLOSAUR STAMPEDE! Spooked herbivores thunder across ${locLabel(state, stampedeLoc)} — ${victim.name} dives cleanly into a basalt ravine as armored flanks roar overhead!`,
+            involvedIds: [victim.id],
+          });
+        } else {
+          injureSimpleCb(victim, 'blunt trauma');
+          const safeDest = pick(ALL_LOCATIONS.filter((l) => l !== stampedeLoc), rng);
+          victim.location = safeDest;
+          if (victim.teamId && state.teams[victim.teamId]) {
+            state.teams[victim.teamId].location = safeDest;
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            locationId: stampedeLoc,
+            text: `HERBIVORE STAMPEDE! A panicked wall of Triceratops crashes through ${locLabel(state, stampedeLoc)}, clipping ${victim.name} with a glancing shoulder impact and driving ${vp.obj} into ${locLabel(state, safeDest)}!`,
+            involvedIds: [victim.id],
+          });
+        }
+      }
+    } else if (rng() < 0.26) {
+      sys.dinoCalderaTremorActive = true;
+      const onFlats = getLiving(state).filter((t) => t.location === 'field');
+      if (onFlats.length > 0) {
+        const stuck = pick(onFlats, rng);
+        const sbs = ensureTributeBiome(stuck);
+        const sp = getPronouns(stuck);
+        if (stuck.dex >= 3 || stuck.int >= 3) {
+          sbs.dinoHasFlareTorch = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: 'field',
+            text: `CALDERA TREMOR & TAR FISSURE: Sulfur geysers erupt across ${locLabel(state, 'field')}, but ${stuck.name} reads the crust cracks early, skirts the boiling tar-pit, and ignites a resinous pitch-torch!`,
+            involvedIds: [stuck.id],
+          });
+        } else {
+          sbs.dinoTarSlowedTurns = 1;
+          injureSimpleCb(stuck, 'burn');
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: 'field',
+            text: `TAR-PIT SNARE & GEYSER SCALD! A volcanic tremor cracks ${locLabel(state, 'field')} beneath ${stuck.name} — scalding steam burns ${sp.poss} flank as ${sp.subj} wrenches free of sticky black tar (slowed for next phase)!`,
+            involvedIds: [stuck.id],
+          });
+        }
+      }
+    }
+  }
+
+  // --- 27B. PLEISTOCENE ICE-AGE STEPPE: Migrating Mammoth Herd, Mammoth-Tusk Hearth Fire, Painted Caves vs Smilodon Dens & La Brea Tar-Seep ---
+  if (biomeId === 'ice_age') {
+    for (const t of living) {
+      const tbs = t.biomeState;
+      if (!tbs) continue;
+      tbs.iceCaveSheltered = false;
+      if ((tbs.iceTarStuckTurns ?? 0) > 0) tbs.iceTarStuckTurns = Math.max(0, (tbs.iceTarStuckTurns ?? 0) - 1);
+    }
+
+    // (1) Migrating Woolly Mammoth Herd tracked on Live Arena Map (Smarter Solo Hunter AI!)
+    const prevHerd = sys.iceMammothHerdLoc ?? pick(OUTER_LOCATIONS, rng);
+    const nextHerdChoices = OUTER_LOCATIONS.filter((l) => l !== prevHerd);
+    sys.iceMammothHerdLoc = pick(nextHerdChoices.length > 0 ? nextHerdChoices : OUTER_LOCATIONS, rng);
+    const nearHerd = living.filter((t) => t.alive && t.location === sys.iceMammothHerdLoc);
+
+    if (nearHerd.length > 0 && rng() < 0.44) {
+      // Prefer teams, strong hunters, or spear-bearers; solo low-STR tributes prudently avoid charging bulls unless starving!
+      const qualifiedHunters = nearHerd.filter((t) => {
+        const hasAlly = nearHerd.some((m) => m.id !== t.id && Boolean(t.teamId && m.teamId === t.teamId));
+        const hasSpear = t.weaponId === 'mammoth_spear' || t.weaponId === 'bone_harpoon' || t.weaponId === 'obsidian_ice_cleaver';
+        const desperate = t.hunger >= 2 || (t.treatedFood + t.untreatedFood) <= 0.5;
+        return hasAlly || t.str >= 3 || hasSpear || desperate;
+      });
+      const hunter = qualifiedHunters.length > 0 ? pick(qualifiedHunters, rng) : pick(nearHerd, rng);
+      const hp = getPronouns(hunter);
+      const alliesHere = nearHerd.filter(
+        (m) => m.id !== hunter.id && Boolean(hunter.teamId && m.teamId === hunter.teamId)
+      );
+      const hasSpear = hunter.weaponId === 'mammoth_spear' || hunter.weaponId === 'bone_harpoon' || hunter.weaponId === 'obsidian_ice_cleaver';
+      const isSoloCautious = alliesHere.length === 0 && hunter.str < 3 && !hasSpear && hunter.hunger < 2;
+
+      if (isSoloCautious) {
+        // Smart solo low-STR behavior: shadow the mammoth herd from downwind instead of suicidally attacking alone!
+        hunter.treatedFood = Math.min(15, Math.round((hunter.treatedFood + 0.5) * 10) / 10);
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          locationId: sys.iceMammothHerdLoc,
+          text: `MAMMOTH HERD SHADOWING: Recognizing a lone strike would be suicide against the migrating Woolly Mammoth bulls in ${locLabel(state, sys.iceMammothHerdLoc)}, ${hunter.name} stays downwind, gathering shed wool-tufts and frozen steppe roots behind the herd.`,
+          involvedIds: [hunter.id],
+        });
+      } else {
+        const huntPower =
+          hunter.str +
+          hunter.dex +
+          (alliesHere.length > 0 ? 3 : 0) +
+          (hasSpear ? 2 : 0);
+
+        if (huntPower >= 5 && rng() < 0.76) {
+          hunter.treatedFood = Math.min(15, Math.round((hunter.treatedFood + 3) * 10) / 10);
+          for (const a of alliesHere) {
+            a.treatedFood = Math.min(15, Math.round((a.treatedFood + 1.5) * 10) / 10);
+          }
+          addPopularity(hunter, 1.2);
+          let ivoryNote = '';
+          const curArmTier = ARMORS[hunter.armorId]?.tier ?? 0;
+          if (curArmTier < 4 && ARMORS.ice_ivory_plate && rng() < 0.36) {
+            hunter.armorId = 'ice_ivory_plate';
+            ensureTributeBiome(hunter).iceMammothIvoryUpgrade = true;
+            ivoryNote = ` and lashes a Tier-4 Dire-Bear & Mammoth Ivory Plate from thick hide and curved tusk`;
+          } else if (curArmTier < 3 && ARMORS.bone_plate_rig) {
+            hunter.armorId = 'bone_plate_rig';
+            ivoryNote = ` and crafts Lashed Megafauna Bone-Plate from the kill`;
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            locationId: sys.iceMammothHerdLoc,
+            text: `MEGAFAUNA MAMMOTH HUNT! ${hunter.name}${alliesHere.length > 0 ? ` and ${alliesHere.map((a) => a.name).join(' & ')}` : ''} bring down a shaggy bull from the migrating Woolly Mammoth herd in ${locLabel(state, sys.iceMammothHerdLoc)} — hauling massive winter meat reserves${ivoryNote}!`,
+            involvedIds: [hunter.id, ...alliesHere.map((a) => a.id)],
+          });
+        } else if (hunter.dex >= 3 && rng() < 0.62) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            locationId: sys.iceMammothHerdLoc,
+            text: `BULL MAMMOTH CHARGE! A trumpeting Woolly Mammoth bull wheels on ${hunter.name} in ${locLabel(state, sys.iceMammothHerdLoc)}, but ${hp.subj} dives into a snowdrift just beneath its sweeping ivory tusks!`,
+            involvedIds: [hunter.id],
+          });
+        } else if (hunter.criticalInjuries.length >= 2 && rng() < 0.32) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            locationId: sys.iceMammothHerdLoc,
+            text: `MAMMOTH TRAMPLE! Already critically injured in ${locLabel(state, sys.iceMammothHerdLoc)}, ${hunter.name} cannot clear the charging Woolly Mammoth herd and is crushed beneath colossal hooves!`,
+            involvedIds: [hunter.id],
+            diedIds: [hunter.id],
+          });
+          killTributeCb(hunter, 'a charging Woolly Mammoth bull', null, logs);
+        } else {
+          injureSimpleCb(hunter, 'fractured ribs');
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            locationId: sys.iceMammothHerdLoc,
+            text: `BULL MAMMOTH GORE! A massive Woolly Mammoth clips ${hunter.name} with a sweeping tusk in ${locLabel(state, sys.iceMammothHerdLoc)}, cracking ${hp.poss} ribs before ${hp.subj} tumbles into a frosty gully!`,
+            involvedIds: [hunter.id],
+          });
+        }
+      }
+    }
+
+    // (2) Central Mammoth-Tusk Hearth Fire Control, Extinction (0%) & Relighting Drama + Night Frostbite Pressure
+    const prevFire = sys.iceHearthFireLevel ?? 72;
+    sys.iceHearthFireLevel = Math.max(0, prevFire - (isNight ? 20 : 14));
+    const atHearth = getLiving(state).filter((t) => t.location === 'cornucopia');
+
+    if (prevFire > 0 && sys.iceHearthFireLevel === 0) {
+      sys.iceHearthExtinguished = true;
+      sys.iceHearthControllerId = null;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: 'cornucopia',
+        text: `MAMMOTH-TUSK HEARTH EXTINGUISHED (0%)! Starved of fuel beneath howling glacial squalls, the great central hearth at ${locLabel(state, 'cornucopia')} dies down to black ice-crusted embers—plunging the entire steppe into lethal sub-zero dark until someone relights it!`,
+      });
+    }
+
+    if (atHearth.length > 0) {
+      if (sys.iceHearthExtinguished || sys.iceHearthFireLevel === 0) {
+        const fireStarter = atHearth.find((t) => t.int >= 2 || t.hasBiomeCraftedItem || t.str >= 3);
+        if (fireStarter && rng() < 0.72) {
+          sys.iceHearthExtinguished = false;
+          sys.iceHearthFireLevel = 55;
+          sys.iceHearthControllerId = fireStarter.id;
+          addPopularity(fireStarter, 1.0);
+          for (const warm of atHearth) {
+            if (warm.biomeState?.iceFrostbiteStage) warm.biomeState.iceFrostbiteStage = 0;
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: 'cornucopia',
+            text: `HEARTH RELIT (55%)! Striking flint against resinous pine and dried moss at ${locLabel(state, 'cornucopia')}, ${fireStarter.name} brings the dead Mammoth-Tusk Hearth roaring back to life—sending golden sparks skyward through the blizzard!`,
+            involvedIds: atHearth.map((t) => t.id),
+          });
+        }
+      } else {
+        const stoker = pick(atHearth, rng);
+        sys.iceHearthControllerId = stoker.id;
+        if (sys.iceHearthFireLevel < 75 && rng() < 0.52) {
+          sys.iceHearthFireLevel = Math.min(100, sys.iceHearthFireLevel + 22);
+          for (const warm of atHearth) {
+            if (warm.biomeState?.iceFrostbiteStage) warm.biomeState.iceFrostbiteStage = 0;
+            warm.insanityPoints = Math.max(0, (warm.insanityPoints ?? 0) - 1);
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: 'cornucopia',
+            text: `MAMMOTH-TUSK HEARTH STOKED (${sys.iceHearthFireLevel}%): ${stoker.name} piles dried mammoth-dung and resinous pine into the roaring central bone-hearth at ${locLabel(state, 'cornucopia')}, driving back the glacial chill and steadying nerves!`,
+            involvedIds: atHearth.map((t) => t.id),
+          });
+        }
+      }
+    } else {
+      sys.iceHearthControllerId = null;
+    }
+
+    // Nighttime frostbite pressure (intensifies across ALL sectors if the central Hearth is extinguished!)
+    if (isNight) {
+      const hearthDead = Boolean(sys.iceHearthExtinguished || (sys.iceHearthFireLevel ?? 0) <= 0);
+      const exposed = getLiving(state).filter(
+        (t) =>
+          (hearthDead || t.location !== 'cornucopia') &&
+          !t.hasFurCloak &&
+          !t.hasBiomeCraftedItem &&
+          !t.biomeState?.iceCaveSheltered
+      );
+      if (exposed.length > 0 && rng() < (hearthDead ? 0.62 : 0.44)) {
+        const chilled = pick(exposed, rng);
+        const cbs = ensureTributeBiome(chilled);
+        const cp = getPronouns(chilled);
+        cbs.iceFrostbiteStage = Math.min(2, (cbs.iceFrostbiteStage ?? 0) + 1);
+        if (cbs.iceFrostbiteStage >= 2 && applyCriticalInjuryCb) {
+          applyCriticalInjuryCb(
+            chilled,
+            {
+              id: `inj_ice_${makeEntryId()}`,
+              kind: 'wound',
+              bodyPart: 'left leg',
+              woundType: 'frostbite',
+              isBlunt: false,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: 2,
+            },
+            logs
+          );
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: chilled.location,
+            text: `PLEISTOCENE DEEP FREEZE! ${hearthDead ? 'With the central Mammoth-Tusk Hearth dead and dark,' : 'Exposed far from the Mammoth-Tusk Hearth without a fur cloak,'} ${chilled.name} suffers severe frostbite across ${locLabel(state, chilled.location)} as glacial winds howl through the dark!`,
+            involvedIds: [chilled.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: chilled.location,
+            text: `BITTER GLACIAL CHILL: ${hearthDead ? 'With the central bone-hearth extinguished,' : 'Without a Mammoth-Fur Survival Cloak in'} ${locLabel(state, chilled.location)}, numbing sub-zero winds sap ${chilled.name}’s warmth and slow ${cp.poss} reflexes!`,
+            involvedIds: [chilled.id],
+          });
+        }
+      }
+    }
+
+    // (3) Painted Cave Shelters vs. Smilodon Sabertooth Den (forest / field)
+    const caveSeekers = getLiving(state).filter(
+      (t) => t.location === 'forest' || t.location === 'field'
+    );
+    if (caveSeekers.length > 0 && rng() < 0.28) {
+      const seeker = pick(caveSeekers, rng);
+      const sbs = ensureTributeBiome(seeker);
+      const sp = getPronouns(seeker);
+      const isSmilodonDen = seeker.location === sys.iceSmilodonDenLoc && rng() < 0.48;
+      if (!isSmilodonDen) {
+        sbs.iceCaveSheltered = true;
+        sbs.iceFrostbiteStage = 0;
+        seeker.insanityPoints = Math.max(0, (seeker.insanityPoints ?? 0) - 1);
+        if (rng() < 0.4) seeker.medicinalHerbs = (seeker.medicinalHerbs ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: seeker.location,
+          text: `OCHRE-PAINTED CAVE SHELTER: Ducking out of the steppe wind in ${locLabel(state, seeker.location)}, ${seeker.name} discovers a dry rock-shelter painted with ancient mammoth murals—restoring warmth, shelter, and calm!`,
+          involvedIds: [seeker.id],
+        });
+      } else {
+        sys.iceSmilodonDenLoc = seeker.location === 'forest' ? 'field' : 'forest';
+        if (seeker.str + seeker.dex >= 5 && rng() < 0.65) {
+          let fangNote = '';
+          if ((WEAPONS[seeker.weaponId]?.tier ?? 0) < 4 && WEAPONS.smilodon_fang_blades) {
+            seeker.weaponId = 'smilodon_fang_blades';
+            fangNote = ` and claims curved Smilodon Saber-Fang Daggers from the beast`;
+          }
+          addPopularity(seeker, 1.0);
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            locationId: seeker.location,
+            text: `SMILODON DEN AMBUSH! A crouching sabertooth tiger lunges out of a dark cave mouth in ${locLabel(state, seeker.location)}, but ${seeker.name} stands ${sp.poss} ground, slays the predator${fangNote}!`,
+            involvedIds: [seeker.id],
+          });
+        } else {
+          injureSimpleCb(seeker, 'saber-claw gash');
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            locationId: seeker.location,
+            text: `SMILODON DEN! Seeking shelter in ${locLabel(state, seeker.location)}, ${seeker.name} stumbles straight into a stalking sabertooth tiger—taking a savage claw gash before hurling a burning branch to escape!`,
+            involvedIds: [seeker.id],
+          });
+        }
+      }
+    }
+
+    // (4) La Brea Frozen Tar-Pond Seep (lake) — Salvage preserved Pleistocene gear vs. sticky tar snare (with Teammate Rescue!)
+    const atTarPond = getLiving(state).filter((t) => t.location === 'lake');
+    if (atTarPond.length > 0 && rng() < 0.28) {
+      const salvager = pick(atTarPond, rng);
+      const svp = getPronouns(salvager);
+      const allyAtPond = atTarPond.find(
+        (m) => m.id !== salvager.id && Boolean(salvager.teamId && m.teamId === salvager.teamId)
+      );
+      if (salvager.int >= 2 || salvager.dex >= 3 || rng() < 0.45) {
+        const curWepTier = WEAPONS[salvager.weaponId]?.tier ?? 0;
+        let foundLabel = 'preserved flint tips and medicinal pine pitch (+1 bandage)';
+        if (curWepTier < 4 && WEAPONS.obsidian_ice_cleaver && rng() < 0.65) {
+          salvager.weaponId = 'obsidian_ice_cleaver';
+          foundLabel = `an ${WEAPONS.obsidian_ice_cleaver.name} (Tier 4)`;
+        } else if (curWepTier < 4 && WEAPONS.glacial_sinew_bow) {
+          salvager.weaponId = 'glacial_sinew_bow';
+          foundLabel = `a ${WEAPONS.glacial_sinew_bow.name} (Tier 4)`;
+        } else {
+          salvager.bandages = (salvager.bandages ?? 0) + 1;
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: 'lake',
+          text: `LA BREA TAR-POND SALVAGE: Carefully probing the frozen asphalt crust of ${locLabel(state, 'lake')}, ${salvager.name} pries ${foundLabel} free from an ancient fossil ribcage!`,
+          involvedIds: [salvager.id],
+        });
+      } else if (allyAtPond && (allyAtPond.str >= 2 || rng() < 0.72)) {
+        addPopularity(allyAtPond, 0.8);
+        salvager.insanityPoints = Math.max(0, (salvager.insanityPoints ?? 0) - 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          locationId: 'lake',
+          text: `TAR-POND TEAMMATE RESCUE! When brittle ice cracks beneath ${salvager.name} along ${locLabel(state, 'lake')}, ${allyAtPond.name} braces a mammoth rib across the rim and hauls ${svp.obj} free of the freezing black asphalt before frostbite can take hold!`,
+          involvedIds: [salvager.id, allyAtPond.id],
+        });
+      } else {
+        ensureTributeBiome(salvager).iceTarStuckTurns = 1;
+        injureSimpleCb(salvager, 'frostbite');
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: 'lake',
+          text: `LA BREA TAR-SEEP SNARE! Brittle ice cracks beneath ${salvager.name} along ${locLabel(state, 'lake')}, plunging ${svp.poss} boots into freezing black asphalt—leaving ${svp.obj} frost-bitten and slowed as ${svp.subj} hauls free!`,
+          involvedIds: [salvager.id],
+        });
+      }
     }
   }
 
@@ -6227,11 +6877,110 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 37B. SUNKEN GLASS BIODOME — Hull Integrity Pressure, Occupied Lockdowns & <=30% Permanent Seal ---
+  // --- 37B. SUNKEN GLASS BIODOME — Hull Integrity Pressure, Occupied Lockdowns, <=30% Permanent Seal & <=28% Emergency Dive-Pod Capstone ---
   if (biomeId === 'biodome') {
     const prevIntegrity = sys.biodomeHullIntegrity ?? 100;
-    const integrityDrop = isNight ? 5 : 4;
-    sys.biodomeHullIntegrity = Math.max(20, prevIntegrity - integrityDrop);
+    const integrityDrop = isNight ? 9 : 8;
+    sys.biodomeHullIntegrity = Math.max(10, prevIntegrity - integrityDrop);
+
+    // At <= 28% Hull Integrity, unlock the Emergency Surface Dive-Pod / Submersible in the Central Observatory!
+    if (sys.biodomeHullIntegrity <= 28 && !sys.biodomeDivePodUnlocked) {
+      sys.biodomeDivePodUnlocked = true;
+      // Draw 1-2 nearest outer-sector tributes racing into the Central Observatory for the Dive-Pod!
+      const outerRacers = getLiving(state)
+        .filter((t) => t.location !== 'cornucopia')
+        .sort(() => rng() - 0.5)
+        .slice(0, 2);
+      for (const racer of outerRacers) {
+        racer.location = 'cornucopia';
+        if (racer.teamId && state.teams[racer.teamId]) {
+          state.teams[racer.teamId].location = 'cornucopia';
+        }
+      }
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: 'cornucopia',
+        text: `CRITICAL HULL BREACH (${sys.biodomeHullIntegrity}%) — EMERGENCY DIVE-POD UNLOCKED! Red klaxons wail as the titanium Emergency Surface Dive-Pod drops its pressurized hatch in ${locLabel(state, 'cornucopia')}${outerRacers.length > 0 ? `, drawing ${outerRacers.map((r) => r.name).join(' and ')} sprinting toward the central dome` : ''}!`,
+        involvedIds: outerRacers.map((r) => r.id),
+      });
+    }
+
+    // Contest / claim the Emergency Surface Dive-Pod once unlocked (with guaranteed multi-team late-game Standoff!)
+    if (sys.biodomeDivePodUnlocked) {
+      const currentHolder = sys.biodomeDivePodClaimedBy
+        ? state.tributes[sys.biodomeDivePodClaimedBy]
+        : null;
+      if (currentHolder && !currentHolder.alive) {
+        if (currentHolder.biomeState) currentHolder.biomeState.biodomeDivePodSecured = false;
+        sys.biodomeDivePodClaimedBy = null;
+      }
+      // During critical final surge (<= 22% hull), pull a rival contender into Central Observatory if none is present yet!
+      if (sys.biodomeDivePodClaimedBy && sys.biodomeHullIntegrity <= 22) {
+        const holder = state.tributes[sys.biodomeDivePodClaimedBy];
+        const hasRivalInObs = getLiving(state).some(
+          (t) => t.location === 'cornucopia' && t.id !== sys.biodomeDivePodClaimedBy && (!holder?.teamId || t.teamId !== holder.teamId)
+        );
+        if (!hasRivalInObs) {
+          const outerChallenger = getLiving(state).find(
+            (t) => t.location !== 'cornucopia' && t.id !== sys.biodomeDivePodClaimedBy && (!holder?.teamId || t.teamId !== holder.teamId)
+          );
+          if (outerChallenger) {
+            outerChallenger.location = 'cornucopia';
+            if (outerChallenger.teamId && state.teams[outerChallenger.teamId]) {
+              state.teams[outerChallenger.teamId].location = 'cornucopia';
+            }
+          }
+        }
+      }
+      const inObs = getLiving(state).filter((t) => t.location === 'cornucopia');
+      if (!sys.biodomeDivePodClaimedBy && inObs.length > 0) {
+        const claimer = [...inObs].sort((a, b) => b.str + b.dex + b.int - (a.str + a.dex + a.int))[0];
+        sys.biodomeDivePodClaimedBy = claimer.id;
+        ensureTributeBiome(claimer).biodomeDivePodSecured = true;
+        claimer.bandages = (claimer.bandages ?? 0) + 1;
+        claimer.treatedFood = Math.min(15, Math.round((claimer.treatedFood + 1.5) * 10) / 10);
+        addPopularity(claimer, 1.5);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: 'cornucopia',
+          text: `EMERGENCY DIVE-POD CLAIMED! ${claimer.name} vaults inside the pressurized titanium Dive-Pod in ${locLabel(state, 'cornucopia')}, sealing the hatch to seize emergency rations, trauma bandages, and fortified hull protection (+1.5 combat)!`,
+          involvedIds: [claimer.id],
+        });
+      } else if (sys.biodomeDivePodClaimedBy && inObs.length > 1 && rng() < (sys.biodomeHullIntegrity <= 22 ? 0.88 : 0.62)) {
+        const holder = state.tributes[sys.biodomeDivePodClaimedBy];
+        const challenger = inObs.find(
+          (t) => t.id !== sys.biodomeDivePodClaimedBy && (!holder?.teamId || t.teamId !== holder.teamId)
+        );
+        if (holder && holder.alive && challenger) {
+          const challengerSquad = inObs.filter((m) => m.id === challenger.id || Boolean(challenger.teamId && m.teamId === challenger.teamId));
+          const holderSquad = inObs.filter((m) => m.id === holder.id || Boolean(holder.teamId && m.teamId === holder.teamId));
+          const chScore = challenger.str + challenger.int + (challengerSquad.length - 1) * 1.5;
+          const hoScore = holder.str + holder.int + (holderSquad.length - 1) * 1.5;
+          if (chScore > hoScore && rng() < 0.6) {
+            if (holder.biomeState) holder.biomeState.biodomeDivePodSecured = false;
+            sys.biodomeDivePodClaimedBy = challenger.id;
+            ensureTributeBiome(challenger).biodomeDivePodSecured = true;
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              locationId: 'cornucopia',
+              text: `DIVE-POD STANDOFF! ${challengerSquad.map((m) => m.name).join(' & ')} override the manual pressure lock on the Emergency Dive-Pod in ${locLabel(state, 'cornucopia')}, forcing ${holderSquad.map((m) => m.name).join(' & ')} out onto the groaning glass deck and seizing the armored pod!`,
+              involvedIds: [...challengerSquad.map((m) => m.id), ...holderSquad.map((m) => m.id)],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              locationId: 'cornucopia',
+              text: `DIVE-POD STANDOFF: ${challengerSquad.map((m) => m.name).join(' & ')} hammer at the Emergency Dive-Pod hatch in ${locLabel(state, 'cornucopia')}, but ${holderSquad.map((m) => m.name).join(' & ')} hold the pressurized bulkhead locked tight against the mounting deep-sea roar!`,
+              involvedIds: [...holderSquad.map((m) => m.id), ...challengerSquad.map((m) => m.id)],
+            });
+          }
+        }
+      }
+    }
 
     // At <= 30% Hull Integrity, permanently flood/seal one outer chamber to force late-game convergence!
     if (sys.biodomeHullIntegrity <= 30 && !sys.biodomePermanentSealedSector) {
@@ -6303,7 +7052,7 @@ export function processBiomePhaseEffects(
         id: makeEntryId(),
         category: 'arena',
         locationId: 'field',
-        text: `HULL INTEGRITY ${sys.biodomeHullIntegrity}%: Deep-sea pressure groans loudly against the sunken observatory glass—brine trickles along the Cracked Glass Walkway and energized arcs dance across the Flooded Trench!`,
+        text: `HULL INTEGRITY ${sys.biodomeHullIntegrity}%: Deep-sea pressure groans loudly against the sunken observatory glass—brine trickles across the Sonar Observation Deck and energized arcs dance through the Flooded Trench!`,
       });
     }
 
@@ -6361,6 +7110,157 @@ export function processBiomePhaseEffects(
       });
     }
 
+    // Tick down short-term liner timers & check Dynamo failure for Marconi Wireless Room
+    for (const t of living) {
+      const tbs = t.biomeState;
+      if (!tbs) continue;
+      if ((tbs.shipBulkheadTrappedTurns ?? 0) > 0) tbs.shipBulkheadTrappedTurns = Math.max(0, (tbs.shipBulkheadTrappedTurns ?? 0) - 1);
+      if ((tbs.shipSosBoostTurns ?? 0) > 0) tbs.shipSosBoostTurns = Math.max(0, (tbs.shipSosBoostTurns ?? 0) - 1);
+    }
+    sys.oceanBulkheadSealedLoc = null;
+    if (sys.oceanWirelessAlive !== false && sys.oceanFloodLevel >= 75) {
+      sys.oceanWirelessAlive = false;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: 'cornucopia',
+        text: `SHIP DYNAMOS SHORT OUT (WATERLINE ${sys.oceanFloodLevel}%): Freezing seawater shorts the main turbine generators — the Marconi Wireless Room sparks dead and deck bulbs dim to glowing amber filaments!`,
+      });
+    }
+
+    // (A) Limited Lifeboats & Davit Launch Contests (3 seaworthy lifeboats once waterline >= 42%)
+    const boatsLeft = sys.oceanLifeboatsRemaining ?? 3;
+    if (sys.oceanFloodLevel >= 42 && boatsLeft > 0 && rng() < 0.44) {
+      const boatContenders = living.filter(
+        (t) =>
+          t.alive &&
+          !t.biomeState?.shipLifeboatSecured &&
+          (t.location === 'cornucopia' || t.location === 'lake')
+      );
+      if (boatContenders.length > 0) {
+        const claimer = pick(boatContenders, rng);
+        const rival = boatContenders.find(
+          (r) => r.id !== claimer.id && r.location === claimer.location && (!claimer.teamId || r.teamId !== claimer.teamId)
+        );
+        const cp = getPronouns(claimer);
+        ensureTributeBiome(claimer).shipLifeboatSecured = true;
+        ensureTributeBiome(claimer).hasLifejacket = true;
+        sys.oceanLifeboatsRemaining = Math.max(0, boatsLeft - 1);
+        claimer.treatedFood = Math.min(15, Math.round((claimer.treatedFood + 1.5) * 10) / 10);
+        claimer.bandages = (claimer.bandages ?? 0) + 1;
+        addPopularity(claimer, 1.2);
+        if (rival) {
+          const cutRope = claimer.morality === 'evil' || claimer.str >= rival.str;
+          if (cutRope && rng() < 0.5) {
+            injureSimpleCb(rival, 'blunt trauma');
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: claimer.location,
+            text: `DAVIT LIFEBOAT CONTEST (${sys.oceanLifeboatsRemaining} LEFT)! Fighting through freezing spray on ${locLabel(state, claimer.location)}, ${claimer.name} shoves ${rival.name} back from the swinging blocks, claims a provisioned Lifeboat berth (+1.0 defense & shelter), and cuts the loose rigging behind ${cp.obj}!`,
+            involvedIds: [claimer.id, rival.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: claimer.location,
+            text: `LIFEBOAT BERTH SECURED (${sys.oceanLifeboatsRemaining} LEFT): ${claimer.name} climbs into a dry, canvas-covered Davit Lifeboat along ${locLabel(state, claimer.location)}, claiming emergency biscuit tins, bandages, and warm windbreak shelter (+1.0 defense)!`,
+            involvedIds: [claimer.id],
+          });
+        }
+      }
+    }
+
+    // (B) Watertight Bulkhead Valves (balanced slow flooding vs rival trap + Hatch-Escape / Ally Valve Rescue counterplay!)
+    if (sys.oceanFloodLevel < 80 && rng() < 0.34) {
+      const valveWorkers = living.filter(
+        (t) => t.alive && (t.int >= 2 || t.str >= 2) && (t.location === 'field' || t.location === 'lake' || t.location === 'forest')
+      );
+      if (valveWorkers.length > 0) {
+        const actor = pick(valveWorkers, rng);
+        const targetRival = living.find(
+          (r) =>
+            r.alive &&
+            r.id !== actor.id &&
+            r.location !== 'cornucopia' &&
+            (!actor.teamId || r.teamId !== actor.teamId)
+        );
+        if (targetRival && (actor.morality === 'evil' ? rng() < 0.65 : rng() < 0.42)) {
+          const rescuerAlly = living.find(
+            (m) =>
+              m.id !== targetRival.id &&
+              m.id !== actor.id &&
+              Boolean(targetRival.teamId && m.teamId === targetRival.teamId)
+          );
+          if (rescuerAlly && rng() < 0.58) {
+            addPopularity(rescuerAlly, 0.7);
+            logs.push({
+              id: makeEntryId(),
+              category: 'social',
+              locationId: targetRival.location,
+              text: `BULKHEAD OVERRIDE RESCUE! ${actor.name} slams a steel watertight bulkhead shut on ${targetRival.name} in ${locLabel(state, targetRival.location)}, but quick-thinking teammate ${rescuerAlly.name} cranks the emergency bypass wheel and hauls ${targetRival.name} back into the dry companionway!`,
+              involvedIds: [actor.id, targetRival.id, rescuerAlly.id],
+            });
+          } else if (targetRival.str + targetRival.dex >= 6 && rng() < 0.52) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: targetRival.location,
+              text: `BULKHEAD HATCH ESCAPE! Trapped behind slamming flood-doors in ${locLabel(state, targetRival.location)} by ${actor.name}, ${targetRival.name} wrenches open an overhead maintenance hatch and scrambles clear of the surging bilge!`,
+              involvedIds: [actor.id, targetRival.id],
+            });
+          } else {
+            ensureTributeBiome(targetRival).shipBulkheadTrappedTurns = 1;
+            sys.oceanBulkheadSealedLoc = targetRival.location;
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: targetRival.location,
+              text: `WATERTIGHT BULKHEAD SEALED! ${actor.name} cranks an iron bulkhead valve shut from ${locLabel(state, actor.location)}, trapping ${targetRival.name} behind slamming steel flood-doors in ${locLabel(state, targetRival.location)} as icy bilge surges around ${getPronouns(targetRival).poss} boots!`,
+              involvedIds: [actor.id, targetRival.id],
+            });
+          }
+        } else {
+          sys.oceanFloodLevel = Math.max(10, (sys.oceanFloodLevel ?? 20) - 6);
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: actor.location,
+            text: `WATERTIGHT BULKHEAD CLOSED: Wrenching a heavy brass wheel in ${locLabel(state, actor.location)}, ${actor.name} seals a breached watertight compartment — slowing the liner’s flooding (Waterline ${sys.oceanFloodLevel}%)!`,
+            involvedIds: [actor.id],
+          });
+        }
+      }
+    }
+
+    // (C) Marconi Wireless Distress Room (broadcast SOS while dynamos are still live < 75%)
+    if (sys.oceanWirelessAlive !== false && sys.oceanFloodLevel < 75 && rng() < 0.24) {
+      const operators = living.filter(
+        (t) => t.alive && t.int >= 2 && (t.location === 'cornucopia' || t.location === 'forest')
+      );
+      if (operators.length > 0) {
+        const op = pick(operators, rng);
+        sys.oceanSosBroadcasted = true;
+        ensureTributeBiome(op).shipSosBoostTurns = 2;
+        op.donationFund += 55;
+        op.bandages = (op.bandages ?? 0) + 1;
+        addPopularity(op, 1.0);
+        const hiddenRival = living.find(
+          (r) => r.alive && r.id !== op.id && r.isCamouflaged && (!op.teamId || r.teamId !== op.teamId)
+        );
+        if (hiddenRival) hiddenRival.isCamouflaged = false;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          locationId: op.location,
+          text: `MARCONI WIRELESS SOS! Tapping out frantic Morse distress calls over crackling dynamos in ${locLabel(state, op.location)}, ${op.name} draws an emergency Coast Guard supply drop (+$55 & bandages)${hiddenRival ? ` and intercepts thermal sweep telemetry exposing hidden rival ${hiddenRival.name}` : ' and secures deck radar intel (+0.9 combat)'}!`,
+          involvedIds: hiddenRival ? [op.id, hiddenRival.id] : [op.id],
+        });
+      }
+    }
+
     // Stateroom Cork Lifejacket discovery
     if (rng() < 0.34) {
       const rescuer = pick(living, rng);
@@ -6370,6 +7270,7 @@ export function processBiomePhaseEffects(
         logs.push({
           id: makeEntryId(),
           category: 'supply',
+          locationId: rescuer.location,
           text: `${rescuer.name} straps on a reinforced cork Lifejacket from a stateroom locker in ${locLabel(state, rescuer.location)}.`,
           involvedIds: [rescuer.id],
         });
@@ -7131,7 +8032,62 @@ export function processBiomePhaseEffects(
       }
     }
 
-    // (4) Wound-First Captain-Shark Animatronic Clashes & Electrician/INT Power Sabotage
+    // (4) Security Booth Camera Hub: high-INT / observant tributes track Captain-Shark & strip camouflage from rivals!
+    // Runs BEFORE animatronic clashes so waking CCTV immediately warns the operator & team this same phase!
+    for (const t of living) {
+      if ((t.biomeState?.waterparkCameraIntelTurns ?? 0) > 0) {
+        t.biomeState!.waterparkCameraIntelTurns = Math.max(0, (t.biomeState!.waterparkCameraIntelTurns ?? 0) - 1);
+      }
+    }
+    sys.waterparkCameraHubActive = false;
+    sys.waterparkCameraHubOperatorId = null;
+    const camCandidates = getLiving(state).filter(
+      (t) => (t.int >= 2 || t.hasBiomeCraftedItem) && (t.location === 'cornucopia' || t.location === 'field')
+    );
+    if (camCandidates.length > 0 && rng() < (sys.waterparkPowerOn ? 0.44 : 0.26)) {
+      const op = pick(camCandidates, rng);
+      sys.waterparkCameraHubActive = true;
+      sys.waterparkCameraHubOperatorId = op.id;
+      ensureTributeBiome(op).waterparkCameraIntelTurns = 2;
+      const hiddenTargets = getLiving(state).filter(
+        (r) => r.id !== op.id && (!op.teamId || r.teamId !== op.teamId) && r.isCamouflaged
+      );
+      const otherSectorRivals = getLiving(state).filter(
+        (r) => r.id !== op.id && r.location !== op.location && (!op.teamId || r.teamId !== op.teamId)
+      );
+      const exposedRival =
+        hiddenTargets.length > 0
+          ? pick(hiddenTargets, rng)
+          : otherSectorRivals.length > 0
+          ? pick(otherSectorRivals, rng)
+          : null;
+      if (exposedRival) {
+        exposedRival.isCamouflaged = false;
+      }
+      // Offensive CCTV trick: remotely trigger a distant ride/arcade calliope noisemaker to lure Captain-Shark Bot into a rival's sector!
+      const lureRival =
+        otherSectorRivals.length > 0 && sys.waterparkPowerOn && (op.int >= 2 || op.hasBiomeCraftedItem) && rng() < 0.48
+          ? pick(otherSectorRivals, rng)
+          : null;
+      if (lureRival) {
+        sys.animatronicLocation = lureRival.location;
+        addPopularity(op, 0.8);
+      }
+      const sharkLocText = sys.animatronicLocation ? locLabel(state, sys.animatronicLocation) : 'the boardwalk';
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: op.location,
+        text: lureRival
+          ? `CCTV NOISEMAKER LURE! From the Security Booth console in ${locLabel(state, op.location)}, ${op.name} tracks ${lureRival.name} on the monitors and blasts a remote arcade calliope speaker in ${locLabel(state, lureRival.location)} — luring Captain-Shark Bot straight toward ${lureRival.name} (+1.1 tactical intel)!`
+          : exposedRival
+          ? `SECURITY BOOTH CAMERA HUB! Patching auxiliary juice into the cracked CCTV bank in ${locLabel(state, op.location)}, ${op.name} tracks Captain-Shark Bot across ${sharkLocText} and catches ${exposedRival.name}’s silhouette hiding in ${locLabel(state, exposedRival.location)} — stripping ${getPronouns(exposedRival).poss} cover (+1.1 tactical intel)!`
+          : `SECURITY BOOTH CAMERA HUB! ${op.name} wakes the dusty CCTV monitors in ${locLabel(state, op.location)}, mapping Captain-Shark Bot’s patrol through ${sharkLocText} and locking down tactical sightlines (+1.1 combat intel)!`,
+        involvedIds: lureRival ? [op.id, lureRival.id] : exposedRival ? [op.id, exposedRival.id] : [op.id],
+      });
+    }
+
+    // (5) Wound-First Captain-Shark Animatronic Clashes & Electrician/INT Power Sabotage
     if (sys.waterparkPowerOn && sys.animatronicLocation) {
       const nearBot = living.filter((t) => t.alive && t.location === sys.animatronicLocation);
       const saboteur = nearBot.find(
@@ -7155,7 +8111,22 @@ export function processBiomePhaseEffects(
       } else if (nearBot.length > 0 && rng() < (isNight ? 0.62 : 0.36)) {
         const target = pick(nearBot, rng);
         const tp = getPronouns(target);
-        if (target.str + target.dex >= 2 || (target.dex >= 1 && rng() < 0.45)) {
+        const hasCameraWarning =
+          Boolean(sys.waterparkCameraHubActive) &&
+          (target.id === sys.waterparkCameraHubOperatorId ||
+            (target.biomeState?.waterparkCameraIntelTurns ?? 0) > 0 ||
+            (target.teamId &&
+              sys.waterparkCameraHubOperatorId &&
+              state.tributes[sys.waterparkCameraHubOperatorId]?.teamId === target.teamId));
+        if (hasCameraWarning) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.animatronicLocation,
+            text: `CAMERA HUB EARLY WARNING: Tracking Captain-Shark Bot’s glowing eyes across the Security Booth monitors, ${target.name} slips cleanly out of ${locLabel(state, sys.animatronicLocation)} seconds before the animatronic lunges past!`,
+            involvedIds: [target.id],
+          });
+        } else if (target.str + target.dex >= 2 || (target.dex >= 1 && rng() < 0.45)) {
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
@@ -7199,9 +8170,32 @@ export function processBiomePhaseEffects(
     const isStormyOrNight = isNight || Boolean(state.isThunderstormPhase);
     const isFoggy = Boolean(state.isFoggy);
     const outdoorSectors: LocationId[] = ['field', 'lake'];
+    sys.alcatrazSearchlightsSabotaged = false;
+
+    // (0) High-INT / Contraband Lockpick Watchtower Searchlight Sabotage (knocks out spotlights for this night!)
+    if (isStormyOrNight) {
+      const saboteurs = living.filter(
+        (t) =>
+          (t.int >= 3 || t.hasBiomeCraftedItem) &&
+          (t.location === 'cornucopia' || t.location === 'field')
+      );
+      if (saboteurs.length > 0 && rng() < 0.28) {
+        const sab = pick(saboteurs, rng);
+        sys.alcatrazSearchlightsSabotaged = true;
+        sys.searchlightLocation = undefined;
+        addPopularity(sab, 0.9);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: sab.location,
+          text: `WATCHTOWER SEARCHLIGHT SABOTAGE! ${sab.name} cracks the perimeter junction box in ${locLabel(state, sab.location)}${sab.hasBiomeCraftedItem ? ' with a Contraband Lockpick' : ''} and kills the Alcatraz watchtower spotlights for the night—plunging the Rec Yard and Bay Cliffs into breakout-friendly darkness!`,
+          involvedIds: [sab.id],
+        });
+      }
+    }
 
     // (1) Watchtower Searchlights: strictly Lights-Out (nighttime) or heavy bay storms across outdoor Rec Yard & Bay Cliffs
-    if (isStormyOrNight) {
+    if (isStormyOrNight && !sys.alcatrazSearchlightsSabotaged) {
       sys.searchlightLocation = pick(outdoorSectors, rng);
       const exposed = living.filter((t) => t.location === sys.searchlightLocation);
       const searchlightChance = isNight ? 0.64 : 0.42;
@@ -7415,9 +8409,15 @@ export function processBiomePhaseEffects(
       }
     }
 
-    // (4) Raincoat Escape Raft Salvaging (biased to Cellblock D vents & Bay Cliffs)
-    const raftFindChance = isNight ? 0.30 : 0.56;
+    // (4) Raincoat Escape Raft Salvaging (biases toward existing builders so 3/3 rafts realistically complete!)
+    const raftFindChance = isNight ? 0.36 : 0.64;
     if (rng() < raftFindChance) {
+      const existingBuilders = living.filter(
+        (t) =>
+          t.alive &&
+          (t.biomeState?.escapeRaftParts ?? 0) > 0 &&
+          (t.biomeState?.escapeRaftParts ?? 0) < 3
+      );
       const preferredCrafters = living.filter(
         (t) =>
           t.alive &&
@@ -7428,7 +8428,11 @@ export function processBiomePhaseEffects(
         (t) => t.alive && (t.biomeState?.escapeRaftParts ?? 0) < 3
       );
       const pool =
-        preferredCrafters.length > 0 && rng() < 0.78 ? preferredCrafters : fallbackCrafters;
+        existingBuilders.length > 0 && rng() < 0.62
+          ? existingBuilders
+          : preferredCrafters.length > 0 && rng() < 0.78
+          ? preferredCrafters
+          : fallbackCrafters;
       if (pool.length > 0) {
         const crafter = pick(pool, rng);
         const bs = ensureTributeBiome(crafter);
@@ -7441,15 +8445,178 @@ export function processBiomePhaseEffects(
             : !isNight
             ? 'the Recreation Yard contraband stash during Yard Time'
             : 'a loosened Cellhouse air-vent grille';
+        const breakoutMode = state.config.alcatrazBreakoutMode ?? 'activated';
         logs.push({
           id: makeEntryId(),
           category: 'supply',
           locationId: crafter.location,
           text:
             bs.escapeRaftParts === 3
-              ? `${crafter.name} finishes assembling all 3 Raincoat Escape Raft parts (3/3) from ${whereFound} — gaining immunity to bay riptides, gunboat swells & the Bay Tsunami, Riot-Squad evasion, plus a one-time foggy-surf combat escape from the Yard or Bay Cliffs!`
+              ? `${crafter.name} finishes assembling all 3 Raincoat Escape Raft parts (3/3) from ${whereFound} — gaining immunity to bay riptides & gunboat swells, Riot-Squad evasion${breakoutMode !== 'off' ? ', and a daring chance to ESCAPE ALCATRAZ across San Francisco Bay!' : ', plus a one-time foggy-surf combat escape!'}`
               : `${crafter.name} stashes contraband Raincoat Escape Raft materials (${bs.escapeRaftParts}/3) salvaged from ${whereFound}.`,
           involvedIds: [crafter.id],
+        });
+      }
+    }
+
+    // (4B) ESCAPE THE ROCK CLIMAX — Rare Bay Breakout (~25% of games when enabled!)
+    const alcatrazMode = state.config.alcatrazBreakoutMode ?? 'activated';
+    if (alcatrazMode !== 'off' && dayNumber >= 3 && !state.gameOver) {
+      const raftReady = getLiving(state).filter(
+        (t) => (t.biomeState?.escapeRaftParts ?? 0) >= 3 && !t.biomeState?.alcatrazEscaped
+      );
+      if (raftReady.length > 0) {
+        const leader = pick(raftReady, rng);
+        const lp = getPronouns(leader);
+        const lbs = ensureTributeBiome(leader);
+        // Move toward shoreline first if indoors
+        if (leader.location !== 'lake' && leader.location !== 'field') {
+          if (rng() < 0.72) {
+            leader.location = 'lake';
+            if (leader.teamId && state.teams[leader.teamId]) {
+              state.teams[leader.teamId].location = 'lake';
+            }
+            logs.push({
+              id: makeEntryId(),
+              category: 'movement',
+              locationId: 'lake',
+              text: `BREAKOUT STAGING: Clutching ${lp.poss} stitched 3/3 Raincoat Escape Raft, ${leader.name} slips through a storm-drain shaft down to ${locLabel(state, 'lake')}, waiting for a gap in the Coast Guard sweep!`,
+              involvedIds: [leader.id],
+            });
+          }
+        } else if (rng() < 0.65) {
+          sys.alcatrazBreakoutAttemptCount = (sys.alcatrazBreakoutAttemptCount ?? 0) + 1;
+          const launchLoc = leader.location;
+          // Gather living teammates in the same sector (up to 3 total on raft)
+          const sameSectorAllies = getLiving(state)
+            .filter(
+              (m) =>
+                m.id !== leader.id &&
+                m.location === launchLoc &&
+                Boolean(leader.teamId && m.teamId === leader.teamId)
+            )
+            .slice(0, 2);
+          const escapeParty = [leader, ...sameSectorAllies];
+          const partyNames =
+            escapeParty.length === 1
+              ? leader.name
+              : escapeParty.length === 2
+              ? `${escapeParty[0].name} and ${escapeParty[1].name}`
+              : `${escapeParty[0].name}, ${escapeParty[1].name}, and ${escapeParty[2].name}`;
+
+          // Calibrated rare breakout odds (~25% of games end up seeing a successful breakout)
+          const searchlightPenalty = sys.searchlightLocation === launchLoc ? -0.10 : 0;
+          const sabotageBonus = sys.alcatrazSearchlightsSabotaged ? 0.12 : 0;
+          const fogBonus = isFoggy ? 0.14 : 0;
+          const lockpickBonus = leader.hasBiomeCraftedItem ? 0.05 : 0;
+          const statBonus = Math.max(-0.04, Math.min(0.10, (leader.dex + leader.int - 3) * 0.025));
+          const successChance = Math.max(
+            0.10,
+            Math.min(0.50, 0.25 + fogBonus + sabotageBonus + lockpickBonus + statBonus + searchlightPenalty)
+          );
+
+          if (rng() < successChance) {
+            const escapedList = sys.alcatrazEscapedIds ?? (sys.alcatrazEscapedIds = []);
+            const escapePhaseText = `${isNight ? 'Night' : 'Day'} ${dayNumber}`;
+            for (const esc of escapeParty) {
+              const ebs = ensureTributeBiome(esc);
+              ebs.alcatrazEscaped = true;
+              ebs.alcatrazEscapePhaseLabel = escapePhaseText;
+              if (!escapedList.includes(esc.id)) escapedList.push(esc.id);
+              addPopularity(esc, 3.0);
+            }
+
+            if (alcatrazMode === 'first_ends_game') {
+              state.gameOver = true;
+              state.victorIds = escapeParty.map((e) => e.id);
+              state.victoryMessage =
+                escapeParty.length === 1
+                  ? `ALCATRAZ BREAKOUT VICTORY! ${leader.name} of District ${leader.district} braved the freezing San Francisco Bay currents on a Raincoat Escape Raft, slipped past the Coast Guard searchlights, and Escaped the Rock to claim immediate Victory!`
+                  : `ALCATRAZ BREAKOUT VICTORY! ${partyNames} launched their Raincoat Escape Raft into the freezing bay mist, outran the Coast Guard searchlights, and Escaped the Rock together to claim immediate Victory!`;
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                locationId: launchLoc,
+                text: `ESCAPE FROM ALCATRAZ! Under cover of crashing surf off ${locLabel(state, launchLoc)}, ${partyNames} paddle furiously past the sweeping watchtower beams and vanish into the San Francisco skyline — BREAKING OUT OF THE ROCK AND WINNING THE GAMES!`,
+                involvedIds: escapeParty.map((e) => e.id),
+                victorIds: escapeParty.map((e) => e.id),
+              });
+            } else {
+              // 'activated' mode: escapers become additional victors while remaining inmates keep fighting!
+              for (const esc of escapeParty) {
+                if (esc.teamId && state.teams[esc.teamId]) {
+                  const tm = state.teams[esc.teamId];
+                  tm.memberIds = tm.memberIds.filter((id) => id !== esc.id);
+                  if (tm.memberIds.length <= 1) {
+                    const lastId = tm.memberIds[0];
+                    if (lastId && state.tributes[lastId]) state.tributes[lastId].teamId = null;
+                    delete state.teams[esc.teamId];
+                  } else if (tm.leaderId === esc.id) {
+                    tm.leaderId = tm.memberIds[0];
+                  }
+                  esc.teamId = null;
+                }
+                // Remove from active prison combat/hazards WITHOUT recording a death (restored at game end as additional victor!)
+                esc.alive = false;
+              }
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                locationId: launchLoc,
+                text: `ESCAPE FROM ALCATRAZ! Defying the freezing bay riptides off ${locLabel(state, launchLoc)}, ${partyNames} paddle past the Coast Guard searchlights and reach the distant mainland! ${escapeParty.length === 1 ? `${leader.name} has` : `${partyNames} have`} Escaped the Rock and secured Victor status — while the sirens wail for the remaining inmates still trapped on Alcatraz!`,
+                involvedIds: escapeParty.map((e) => e.id),
+              });
+            }
+          } else {
+            // Failed breakout: raft damaged, washed back ashore wounded/chilled
+            lbs.escapeRaftParts = rng() < 0.55 ? 1 : 2;
+            injureSimpleCb(leader, 'frostbite');
+            addInsanity(leader, 10);
+            leader.location = 'cornucopia';
+            if (leader.teamId && state.teams[leader.teamId]) {
+              state.teams[leader.teamId].location = 'cornucopia';
+            }
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: launchLoc,
+              text: `BREAKOUT FOILED! Launching from ${locLabel(state, launchLoc)}, ${partyNames} are hammered by freezing bay swells and pinned by a Coast Guard searchlight — shredding the Raincoat Raft (${lbs.escapeRaftParts}/3 parts salvaged) as ${leader.name} washes back onto the rocks frost-bitten and is driven back toward the Cellhouse!`,
+              involvedIds: escapeParty.map((e) => e.id),
+            });
+          }
+        }
+      }
+    }
+
+    // (4C) Cellblock Control (dominant inmate or prison crew holds a cellblock for +0.9 combat & contraband cut)
+    if (!state.gameOver && rng() < 0.32) {
+      const blockCandidates = getLiving(state).filter(
+        (t) => t.location === 'cornucopia' || t.location === 'forest'
+      );
+      if (blockCandidates.length > 0) {
+        const boss = [...blockCandidates].sort((a, b) => b.str + b.cha - (a.str + a.cha))[0];
+        const blockLoc = boss.location;
+        const crew = boss.teamId
+          ? getLiving(state).filter((m) => m.teamId === boss.teamId)
+          : [boss];
+        // Clear previous holders
+        for (const t of getLiving(state)) {
+          if (t.biomeState?.alcatrazGangBlock === blockLoc) t.biomeState.alcatrazGangBlock = null;
+        }
+        for (const m of crew) {
+          ensureTributeBiome(m).alcatrazGangBlock = blockLoc;
+        }
+        sys.alcatrazGangBlockLoc = blockLoc;
+        sys.alcatrazGangControllerTeamId = boss.teamId ?? boss.id;
+        sys.alcatrazGangControllerName =
+          crew.length > 1 ? `${boss.name}’s Crew` : boss.name;
+        boss.bandages = (boss.bandages ?? 0) + (rng() < 0.45 ? 1 : 0);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: blockLoc,
+          text: `CELLBLOCK CONTROL: ${sys.alcatrazGangControllerName} lock down the upper iron tiers of ${locLabel(state, blockLoc)}, collecting contraband rations and commanding the catwalk sightlines (+0.9 combat in block)!`,
+          involvedIds: crew.map((m) => m.id),
         });
       }
     }
@@ -10735,12 +11902,77 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
       });
     }
   }
+  if (biomeId === 'jurassic_caldera') {
+    bannerTitle = sys.dinoCalderaTremorActive
+      ? 'Jurassic Caldera: VOLCANIC TREMOR & APEX HUNT'
+      : 'Jurassic Caldera: Apex T-Rex Territory Active';
+    bannerDetail =
+      'Track the roaming T-Rex, counter with Amber-Mud Scent Masks or pitch-flare baiting, and watch for enraged Velociraptors near raided nests.';
+    if (sys.trexLocation) {
+      entities.push({
+        id: 'apex_trex',
+        name: 'Apex T-Rex',
+        location: sys.trexLocation,
+        colorHex: '#DC2626',
+        icon: 'beast',
+        detail: 'Apex Predator',
+      });
+    }
+    if (sys.dinoNestLoc) {
+      pushSectorBadge(sys.dinoNestLoc, 'DINOSAUR NEST', 'magic');
+    }
+    if (sys.dinoRaptorPackLoc) {
+      pushSectorBadge(sys.dinoRaptorPackLoc, 'RAPTOR PACK', 'danger');
+    }
+    if (sys.dinoStampedeLoc) {
+      pushSectorBadge(sys.dinoStampedeLoc, 'HERBIVORE STAMPEDE', 'warn');
+    }
+    if (sys.dinoCalderaTremorActive) {
+      pushSectorBadge('field', 'TAR-PIT TREMOR', 'danger');
+    }
+  }
+  if (biomeId === 'ice_age') {
+    const firePct = Math.round(sys.iceHearthFireLevel ?? 75);
+    bannerTitle = `Ice-Age Steppe · Mammoth-Tusk Hearth: ${firePct}%`;
+    bannerDetail =
+      'Hunt the migrating Woolly Mammoth herd, stoke the central bone-hearth against sub-zero Night frostbite, and watch for Smilodon cave dens.';
+    if (sys.iceMammothHerdLoc) {
+      entities.push({
+        id: 'mammoth_herd',
+        name: 'Mammoth Herd',
+        location: sys.iceMammothHerdLoc,
+        colorHex: '#38BDF8',
+        icon: 'beast',
+        detail: 'Megafauna Herd',
+      });
+    }
+    pushSectorBadge('cornucopia', `HEARTH FIRE ${firePct}%`, firePct >= 40 ? 'info' : 'warn');
+    if (sys.iceSmilodonDenLoc) {
+      pushSectorBadge(sys.iceSmilodonDenLoc, 'CAVE / SMILODON DEN', 'warn');
+    }
+    pushSectorBadge('lake', 'LA BREA TAR-SEEP', 'magic');
+  }
   if (biomeId === 'biodome') {
     const hull = Math.round(sys.biodomeHullIntegrity ?? 100);
-    bannerTitle = `Biodome Hull Integrity: ${hull}%`;
-    bannerDetail =
-      'Deep-sea pressure erodes glass bulkheads; Shock-Coils & arc weapons surge (+0.8) in the Flooded Trench.';
+    const podHolder = sys.biodomeDivePodClaimedBy
+      ? state.tributes[sys.biodomeDivePodClaimedBy]?.name
+      : null;
+    bannerTitle = sys.biodomeDivePodUnlocked
+      ? `Biodome Hull: ${hull}% · EMERGENCY DIVE-POD ACTIVE`
+      : `Biodome Hull Integrity: ${hull}%`;
+    bannerDetail = sys.biodomeDivePodUnlocked
+      ? podHolder
+        ? `${podHolder} holds the pressurized Emergency Surface Dive-Pod in the Central Observatory!`
+        : 'The Emergency Surface Dive-Pod hatch is open in the Central Observatory!'
+      : 'Deep-sea pressure erodes glass bulkheads; Shock-Coils & arc weapons surge (+0.8) in the Flooded Trench.';
     pushSectorBadge('lake', 'Conductive Trench (+0.8 Shock)', 'info');
+    if (sys.biodomeDivePodUnlocked) {
+      pushSectorBadge(
+        'cornucopia',
+        podHolder ? `DIVE-POD (${podHolder})` : 'DIVE-POD OPEN',
+        'magic'
+      );
+    }
     if (sys.biodomePermanentSealedSector) {
       pushSectorBadge(sys.biodomePermanentSealedSector, 'PERMANENTLY FLOODED', 'danger');
     }
@@ -10750,6 +11982,7 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
   }
   if (biomeId === 'sinking_ocean_liner') {
     const floodPct = Math.round(sys.oceanFloodLevel ?? 0);
+    const boatsLeft = sys.oceanLifeboatsRemaining ?? 3;
     const listLabel =
       (sys.oceanListMilestone ?? 0) >= 3
         ? 'Final Stern Rise'
@@ -10758,10 +11991,16 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
         : (sys.oceanListMilestone ?? 0) === 1
         ? '15° List'
         : 'Steady Trim';
-    bannerTitle = `Ship Flooding: ${floodPct}% · ${listLabel}`;
-    bannerDetail = 'Lower decks submerge beneath icy North Atlantic swells, driving survivors up to the Boat Deck.';
+    bannerTitle = `Ship Flooding: ${floodPct}% · ${listLabel} · Lifeboats Left: ${boatsLeft}`;
+    bannerDetail = `${sys.oceanWirelessAlive !== false ? 'Marconi Wireless LIVE' : 'Dynamos Dead'} · Contest remaining Davit Lifeboats, crank Watertight Bulkheads, and climb toward the Boat Deck.`;
     for (const loc of sys.floodedDecks ?? []) {
       pushSectorBadge(loc, 'SUBMERGED', 'danger');
+    }
+    if (boatsLeft > 0 && floodPct >= 42) {
+      pushSectorBadge('cornucopia', `LIFEBOATS: ${boatsLeft}`, 'magic');
+    }
+    if (sys.oceanBulkheadSealedLoc) {
+      pushSectorBadge(sys.oceanBulkheadSealedLoc, 'BULKHEAD SEALED', 'warn');
     }
   }
   if (biomeId === 'microscopic_petri') {
@@ -10827,16 +12066,24 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
   }
   if (biomeId === 'abandoned_waterpark') {
     const isNightPhase = Boolean(state.isNightPhase);
+    const camOpName = sys.waterparkCameraHubOperatorId
+      ? state.tributes[sys.waterparkCameraHubOperatorId]?.name
+      : null;
     bannerTitle = sys.waterparkPowerSabotaged
       ? 'Park Power Grid: SABOTAGED (OFFLINE)'
       : sys.waterparkPowerOn
       ? `Park Backup Power: ONLINE (${isNightPhase ? 'NIGHT SURGE' : 'SURGE'})`
       : `Park Backup Power: OFFLINE (${isNightPhase ? 'QUIET NIGHT' : 'DAY SCAVENGE'})`;
-    bannerDetail = sys.waterparkPowerSabotaged
+    bannerDetail = sys.waterparkCameraHubActive && camOpName
+      ? `CCTV Camera Hub ONLINE (${camOpName} tracking Captain-Shark & exposing hidden rivals!)`
+      : sys.waterparkPowerSabotaged
       ? 'Short-circuited breakers keep Captain-Shark Bot stalled for the phase.'
       : sys.waterparkPowerOn
       ? 'Backup generators awaken Captain-Shark Bot on adjacent boardwalk patrols!'
-      : 'Generators quiet—safe window to scavenge Arcade Tokens, lifeguard supplies & prize booths.';
+      : 'Generators quiet—safe window to scavenge Arcade Tokens, Security CCTV & prize booths.';
+    if (sys.waterparkCameraHubActive) {
+      pushSectorBadge('cornucopia', 'CCTV CAMERA HUB', 'magic');
+    }
     if (sys.waterparkPowerSabotaged && sys.waterparkSabotagedLoc) {
       pushSectorBadge(sys.waterparkSabotagedLoc, 'POWER SABOTAGED', 'info');
     } else if (sys.waterparkPowerOn) {
@@ -10861,14 +12108,22 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
   }
   if (biomeId === 'alcatraz_prison') {
     const isNightPhase = Boolean(state.isNightPhase);
-    bannerTitle = isNightPhase
-      ? 'Alcatraz: Lights-Out Lockdown'
-      : 'Alcatraz: Yard Time Contraband';
+    const escapedCount = sys.alcatrazEscapedIds?.length ?? 0;
+    const modeLabel =
+      (state.config.alcatrazBreakoutMode ?? 'activated') === 'off'
+        ? 'No Breakouts'
+        : state.config.alcatrazBreakoutMode === 'first_ends_game'
+        ? 'First Breakout Wins'
+        : 'Breakouts Active';
+    bannerTitle = `${isNightPhase ? 'Alcatraz: Lights-Out Lockdown' : 'Alcatraz: Yard Time'} · ${modeLabel}${escapedCount > 0 ? ` (${escapedCount} Escaped!)` : ''}`;
     bannerDetail = isNightPhase
-      ? 'Watchtower Searchlights sweep Rec Yard & Bay Cliffs while indoor Cellblocks risk lockdown & Solitary strain.'
-      : 'Daytime Yard Time fuels contraband trades, improvised prison gear, Guard Locker raids & Escape Raft salvage.';
+      ? 'Watchtower Searchlights sweep Rec Yard & Bay Cliffs while 3/3 Raft crews eye the bay fog for a breakout.'
+      : 'Yard Time fuels contraband smuggling, Cellblock Control, Guard Locker raids & Escape Raft assembly.';
     if (sys.searchlightLocation && (isNightPhase || state.isThunderstormPhase)) {
       pushSectorBadge(sys.searchlightLocation, 'SEARCHLIGHT LOCK', 'danger');
+    }
+    if (sys.alcatrazGangBlockLoc && sys.alcatrazGangControllerName) {
+      pushSectorBadge(sys.alcatrazGangBlockLoc, `HELD: ${sys.alcatrazGangControllerName}`, 'magic');
     }
     if (isNightPhase) {
       pushSectorBadge('forest', 'SOLITARY & LOCKDOWN', 'warn');

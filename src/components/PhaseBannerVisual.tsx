@@ -109,6 +109,8 @@ import {
   ThemeResultVectorBanner,
   isThemeResultBannerKey,
 } from './banners/themeResultVectorBanners';
+import { HolodeckProgramBanner } from './banners/HolodeckBanners';
+import { ALL_HOLODECK_BANNER_KEYS, isHolodeckBannerKey } from '../engine/holodeckPrograms';
 
 interface PhaseBannerVisualProps {
   page: SimulationPage;
@@ -295,12 +297,16 @@ const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<string>([
   'ruins_steel_hounds',
   ...EXTRA_BIOME_BANNER_KEYS,
   ...MEGA_BIOME_BANNER_KEYS,
+  ...ALL_HOLODECK_BANNER_KEYS,
 ]);
 
 function resolveBannerKind(page: SimulationPage): BannerKind {
   if (page.kind === 'training') return 'training';
   if (page.activeWeather?.isBloodMoon && page.kind === 'night') return 'blood_moon';
   if (page.kind === 'fallen') return 'fallen';
+  if (page.customBannerKey && isHolodeckBannerKey(page.customBannerKey)) {
+    return page.customBannerKey as BannerKind;
+  }
   if (
     page.bannerOverrideKey &&
     (DIRECT_BANNER_KEYS.has(page.bannerOverrideKey) || isMegaBiomeBannerKey(page.bannerOverrideKey))
@@ -310,6 +316,9 @@ function resolveBannerKind(page: SimulationPage): BannerKind {
 
   const theme = getArenaTheme(page.arenaThemeId);
   const eventKey = (page.activeWeather?.hazardEventId ?? '').toLowerCase();
+  if (isHolodeckBannerKey(eventKey)) {
+    return eventKey as BannerKind;
+  }
   const titleLower = page.title.toLowerCase();
 
   // Direct Godzilla Kaiju event banner resolution (arrivals, clashes, rampage)
@@ -477,6 +486,11 @@ function renderBannerGraphic(
   alt: string,
   bannerStyle: BannerStyle
 ): React.ReactNode {
+  // Dynamic Star Trek Deck 11 Holodeck projections & Holodeck Arena Events
+  if (isHolodeckBannerKey(kind)) {
+    return <HolodeckProgramBanner bannerKey={kind} isNight={isNight} />;
+  }
+
   // Vector mode: render bespoke flat-geometric vector art for Special, Classic, Original 4, and Godzilla Result banners
   if (bannerStyle === 'vector' && hasSpecialOrClassicVector(kind)) {
     return <SpecialAndClassicVectorBanner bannerKey={kind} isNight={isNight} />;

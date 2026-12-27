@@ -43,6 +43,7 @@ import {
   setActiveBiomeWeaponsOnly,
 } from './arenaThemes';
 import { getBiomeCatalogMeta, getSuperpowerModeForBiome } from './biomes/biomeCatalog';
+import { getActiveHolodeckProgram } from './holodeckPrograms';
 import {
   ArcticThingPhaseCallbacks,
   GuestKaijuDef,
@@ -216,6 +217,7 @@ import {
   processNightRomanceForTeam,
   processPhaseInsanityEvents,
   recordBetrayal,
+  setCurrentHateClock,
 } from './teamsAndSocial';
 import { evaluateSingleGameBadgesForTribute } from './badgesAndAchievements';
 import {
@@ -675,7 +677,9 @@ export function createInitialSimulation(
       str: s.str,
       dex: s.dex,
       int: s.int,
-      cha: s.cha,
+      cha: resolvedConfig.preGameTributeTraits?.[s.id]?.includes('heartbroken')
+        ? Math.max(-2, s.cha - 1)
+        : s.cha,
       combatStatPreference,
       alive: true,
       kills: 0,
@@ -885,32 +889,7 @@ export function createInitialSimulation(
     }
   }
 
-  // Victor Quell Auto-Rivalries: seed cross-district rivalries among returning champions (Victor Quells only)
-  if (
-    (Boolean(resolvedConfig.victorQuellEnabled) || isFullVictorQuell) &&
-    resolvedConfig.victorQuellAutoRivalries !== false &&
-    pastGameBondsActive
-  ) {
-    const returningChamps = shuffle(
-      tributeOrder.map((id) => tributes[id]).filter((t) => (t.pastWins ?? 0) > 0)
-    );
-    const usedIds = new Set<string>();
-    let seededPairs = 0;
-    for (let i = 0; i < returningChamps.length && seededPairs < 3; i++) {
-      const a = returningChamps[i];
-      if (usedIds.has(a.id)) continue;
-      const rival = returningChamps.find(
-        (b) => b.id !== a.id && !usedIds.has(b.id) && b.district !== a.district
-      );
-      if (!rival) continue;
-      usedIds.add(a.id);
-      usedIds.add(rival.id);
-      addHate(a, rival, 'pre_game_rival', 'past championship rivalry');
-      addHate(rival, a, 'pre_game_rival', 'past championship rivalry');
-      seededPairs++;
-    }
-  }
-
+  setCurrentHateClock(0, 'Pre-Game');
   setActiveArenaStealthBonus(getArenaTheme(resolvedConfig.arenaThemeId).terrain.stealthBonus);
   setActiveBiomeWeaponsOnly(Boolean(resolvedConfig.biomeWeaponsOnly));
   initGodzillaEcosystem(state, Math.random);
@@ -1948,7 +1927,48 @@ function ensureVictorAnnouncementLogged(
   logs: LogEntry[],
   locationSections?: LocationLogSection[]
 ): void {
-  if (!state.gameOver || state.victorIds.length === 0 || state.victorAnnouncementLogged) {
+  if (!state.gameOver || state.victorAnnouncementLogged) {
+    return;
+  }
+
+  // Alcatraz Island Penitentiary: restore any escaped tributes and merge them as additional Victors!
+  const alcatrazEscapedIds =
+    state.config.arenaThemeId === 'alcatraz_prison'
+      ? state.biomeSystemState?.alcatrazEscapedIds ?? []
+      : [];
+  let mergedAlcatrazAdditionalVictors = false;
+  if (alcatrazEscapedIds.length > 0) {
+    const escapedTributes: TributeState[] = [];
+    for (const eid of alcatrazEscapedIds) {
+      const et = state.tributes[eid];
+      if (!et) continue;
+      et.alive = true;
+      escapedTributes.push(et);
+      if (!state.victorIds.includes(eid)) {
+        state.victorIds.push(eid);
+        mergedAlcatrazAdditionalVictors = true;
+      }
+    }
+    if (mergedAlcatrazAdditionalVictors && escapedTributes.length > 0) {
+      const escNames = formatTributeNames(escapedTributes);
+      const nonEscapedVictors = state.victorIds
+        .filter((id) => !alcatrazEscapedIds.includes(id))
+        .map((id) => state.tributes[id])
+        .filter((t): t is TributeState => Boolean(t));
+      if (nonEscapedVictors.length === 0) {
+        state.victoryMessage = `ALCATRAZ BREAKOUT VICTORY! No remaining inmate survived on the island — ${escNames}, who successfully escaped Alcatraz across San Francisco Bay earlier, ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+      } else {
+        const baseMsg = state.victoryMessage
+          ? state.victoryMessage
+          : nonEscapedVictors.length === 1
+          ? `${nonEscapedVictors[0].name} of District ${nonEscapedVictors[0].district} won the battle on Alcatraz Island.`
+          : `${formatTributeNames(nonEscapedVictors)} won the battle on Alcatraz Island.`;
+        state.victoryMessage = `${baseMsg} Additionally, ${escNames} successfully escaped Alcatraz Island earlier and ${escapedTributes.length === 1 ? 'is' : 'are'} also crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+      }
+    }
+  }
+
+  if (state.victorIds.length === 0) {
     return;
   }
   state.victorAnnouncementLogged = true;
@@ -1986,8 +2006,9 @@ function ensureVictorAnnouncementLogged(
   const existingIdx = logs.findIndex((e) => e.victorIds && e.victorIds.length > 0);
   if (existingIdx !== -1) {
     const [victorEntry] = logs.splice(existingIdx, 1);
-    if (mordorOutcome && state.victoryMessage) {
+    if ((mordorOutcome || mergedAlcatrazAdditionalVictors) && state.victoryMessage) {
       victorEntry.text = `Trumpets ring out across the arena! ${state.victoryMessage}`;
+      victorEntry.victorIds = [...state.victorIds];
     }
     logs.push(victorEntry);
     return;
@@ -2002,8 +2023,9 @@ function ensureVictorAnnouncementLogged(
         if (sec.entries.length === 0) {
           locationSections.splice(s, 1);
         }
-        if (mordorOutcome && state.victoryMessage) {
+        if ((mordorOutcome || mergedAlcatrazAdditionalVictors) && state.victoryMessage) {
           victorEntry.text = `Trumpets ring out across the arena! ${state.victoryMessage}`;
+          victorEntry.victorIds = [...state.victorIds];
         }
         logs.push(victorEntry);
         return;
@@ -2026,7 +2048,8 @@ function ensureVictorAnnouncementLogged(
 
   const isMultiSurvivorCustomOutcome =
     isCapitolSiegeMode(state) ||
-    (isArchipelagoBreakoutMode(state) && Boolean(state.biomeSystemState?.archBreakoutSucceeded));
+    (isArchipelagoBreakoutMode(state) && Boolean(state.biomeSystemState?.archBreakoutSucceeded)) ||
+    alcatrazEscapedIds.length > 0;
 
   const text =
     isMultiSurvivorCustomOutcome && state.victoryMessage
@@ -2691,8 +2714,21 @@ function checkSameTeamOrEndgame(
 
   if (living.length === 0) {
     state.gameOver = true;
-    state.victorIds = [];
-    state.victoryMessage = 'Every tribute in the arena has perished. There is no victor.';
+    const escapedIds =
+      state.config.arenaThemeId === 'alcatraz_prison'
+        ? state.biomeSystemState?.alcatrazEscapedIds ?? []
+        : [];
+    if (escapedIds.length > 0) {
+      const escapedList = escapedIds
+        .map((id) => state.tributes[id])
+        .filter((t): t is TributeState => Boolean(t));
+      for (const et of escapedList) et.alive = true;
+      state.victorIds = escapedList.map((et) => et.id);
+      state.victoryMessage = `ALCATRAZ BREAKOUT VICTORY! No remaining inmate survived on the island — ${formatTributeNames(escapedList)}, who escaped Alcatraz earlier, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`;
+    } else {
+      state.victorIds = [];
+      state.victoryMessage = 'Every tribute in the arena has perished. There is no victor.';
+    }
     return true;
   }
 
@@ -4355,37 +4391,56 @@ function runArenaDisasterOrRestock(
     for (let i = 0; i < entries; i++) regionRaffle.push(loc);
   }
 
-  let chosenEvent: BiomeAreaEventDef | undefined;
+  let rawChosenEvent: BiomeAreaEventDef | undefined;
   if (forcedEvent) {
     const allDisasters = [
       ...regionEvents.forest,
       ...regionEvents.lake,
       ...regionEvents.field,
     ];
-    chosenEvent = allDisasters.find(
+    rawChosenEvent = allDisasters.find(
       (ev) => ev.id === forcedEvent || ev.bannerKey === forcedEvent
     );
-    if (!chosenEvent) {
+    if (!rawChosenEvent) {
       const classicEvents = getArenaTheme('classic').arenaEvents;
-      chosenEvent = [
+      rawChosenEvent = [
         ...classicEvents.forest,
         ...classicEvents.lake,
         ...classicEvents.field,
       ].find((ev) => ev.id === forcedEvent);
     }
   }
-  if (!chosenEvent) {
+  if (!rawChosenEvent) {
     if (regionRaffle.length === 0) return null;
     const chosenLoc = pickRandom(regionRaffle);
-    chosenEvent = pickRandom(regionEvents[chosenLoc]);
+    rawChosenEvent = pickRandom(regionEvents[chosenLoc]);
+  }
+  let holodeckEventBannerKey: string | undefined;
+  let holodeckDisplayOverride: string | undefined;
+  let chosenEvent: BiomeAreaEventDef = rawChosenEvent;
+  if (state.config.arenaThemeId === 'star_trek_enterprise' && rawChosenEvent.loc === 'forest') {
+    const activeHolodeck = getActiveHolodeckProgram(state);
+    const he = activeHolodeck.arenaEvent;
+    holodeckEventBannerKey = he.bannerKey;
+    holodeckDisplayOverride = `Deck 11 Holodeck (${activeHolodeck.name} · ${activeHolodeck.series})`;
+    chosenEvent = {
+      ...rawChosenEvent,
+      eventName: he.eventName,
+      bannerKey: he.bannerKey,
+      introText: he.introText,
+      verbDeath: he.verbDeath,
+      failDetail: (name: string) => `${name} ${he.failPhrase} and is killed!`,
+      escapeText: (name: string) => `${name} ${he.escapePhrase} and escapes Deck 11 unharmed!`,
+      injuryKind: he.injuryKind,
+    };
   }
   const victims = state.tributeOrder
     .map((id) => state.tributes[id])
     .filter((t) => t.alive && t.location === chosenEvent.loc && !isTributeInZion(t));
 
   state.activeArenaEventSuicideContext = chosenEvent.id as ArenaEventSuicideContext;
-  const chosenLocNarrative = locText(state, chosenEvent.loc);
-  const chosenLocDisplay = theme.locationLabels[chosenEvent.loc];
+  const chosenLocNarrative = holodeckDisplayOverride ?? locText(state, chosenEvent.loc);
+  const chosenLocDisplay = holodeckDisplayOverride ?? theme.locationLabels[chosenEvent.loc];
   const targetedBreakoutVictims =
     archBreakoutStageForTarget >= 2
       ? victims.filter(
@@ -5302,6 +5357,7 @@ function runArenaDisasterOrRestock(
     subtitle: `${isNight ? 'Night' : 'Day'} ${dayNumber} Hazard in ${chosenLocDisplay}`,
     dayNumber,
     arenaThemeId: state.config.arenaThemeId ?? 'classic',
+    ...(holodeckEventBannerKey ? { customBannerKey: holodeckEventBannerKey } : {}),
     activeWeather: {
       hazardLocation: chosenEvent.loc,
       hazardName: chosenEvent.eventName,
@@ -6846,11 +6902,12 @@ function handleDayCrafting(
       } else {
         const activeThemeDef = getArenaTheme(biomeId);
         const craft = activeThemeDef.uniqueMechanics?.craftable;
+        const craftChance = biomeId === 'jurassic_caldera' ? 0.44 : 0.24;
         if (
           craft &&
           !t.hasBiomeCraftedItem &&
           (!bareKnuckle || craft.bonusType !== 'combat_edge') &&
-          rollChance(0.24 * twistMult)
+          rollChance(craftChance * twistMult)
         ) {
           t.hasBiomeCraftedItem = true;
           t.biomeCraftedItemName = craft.itemName;
@@ -8650,6 +8707,7 @@ export function advanceSimulation(prevState: EngineState): {
     }
 
     const phaseLabel = `Day ${dayNum}`;
+    setCurrentHateClock(dayNum, phaseLabel);
     const startRosterSnapshot = buildRosterSnapshot(state);
     const startTeamsSnapshot = buildTeamsSnapshot(state);
     const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
@@ -10309,6 +10367,10 @@ export function advanceSimulation(prevState: EngineState): {
       const pending = state.biomeSystemState.swPendingDeedLogs.splice(0);
       routeLogsToLocationBuckets(state, pending, dayLocLogsByLoc, outroLogs);
     }
+    if (state.pendingCharacterLogs?.length) {
+      const pendingChar = state.pendingCharacterLogs.splice(0);
+      routeLogsToLocationBuckets(state, pendingChar, dayLocLogsByLoc, outroLogs);
+    }
 
     const dayEnded = checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
     endDeferredRespectsAndFlush(
@@ -10348,6 +10410,11 @@ export function advanceSimulation(prevState: EngineState): {
       ...outroLogs,
     ];
 
+    const activeHolodeckDay =
+      state.config.arenaThemeId === 'star_trek_enterprise'
+        ? getActiveHolodeckProgram(state)
+        : null;
+
     const page: SimulationPage = {
       id: nextId('page'),
       kind: 'day',
@@ -10358,6 +10425,9 @@ export function advanceSimulation(prevState: EngineState): {
       dayNumber: dayNum,
       arenaThemeId: state.config.arenaThemeId ?? 'classic',
       bannerLocation: startBannerLocation,
+      ...(activeHolodeckDay && startBannerLocation === 'forest' && !state.finalEventOccurred
+        ? { customBannerKey: activeHolodeckDay.bannerKey }
+        : {}),
       ...(state.config.arenaThemeId === 'matrix_construct' &&
       !state.finalEventOccurred &&
       !dayKaijuBannerKey &&
@@ -10389,6 +10459,13 @@ export function advanceSimulation(prevState: EngineState): {
       locationSections: locationSections.map((sec) => ({
         location: sec.location,
         entries: [...sec.entries],
+        ...(activeHolodeckDay && sec.location === 'forest'
+          ? {
+              customLabel: `Deck 11 Holodeck · ${activeHolodeckDay.name} (${activeHolodeckDay.series})`,
+              customSubtitle: activeHolodeckDay.subtitle,
+              customBannerKey: activeHolodeckDay.bannerKey,
+            }
+          : {}),
       })),
       outroEntries: [...outroLogs],
       rosterSnapshot: buildRosterSnapshot(state),
@@ -10623,6 +10700,7 @@ export function advanceSimulation(prevState: EngineState): {
   }
 
   const phaseLabel = `Night ${dayNum}`;
+  setCurrentHateClock(dayNum, phaseLabel);
   const startRosterSnapshot = buildRosterSnapshot(state);
   const startTeamsSnapshot = buildTeamsSnapshot(state);
   const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
@@ -11779,6 +11857,10 @@ export function advanceSimulation(prevState: EngineState): {
     const pending = state.biomeSystemState.swPendingDeedLogs.splice(0);
     routeLogsToLocationBuckets(state, pending, nightLocLogsByLoc, outroLogs);
   }
+  if (state.pendingCharacterLogs?.length) {
+    const pendingChar = state.pendingCharacterLogs.splice(0);
+    routeLogsToLocationBuckets(state, pendingChar, nightLocLogsByLoc, outroLogs);
+  }
 
   checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
   endDeferredRespectsAndFlush(
@@ -11826,6 +11908,11 @@ export function advanceSimulation(prevState: EngineState): {
     ...outroLogs,
   ];
 
+  const activeHolodeckNight =
+    state.config.arenaThemeId === 'star_trek_enterprise'
+      ? getActiveHolodeckProgram(state)
+      : null;
+
   const page: SimulationPage = {
     id: nextId('page'),
     kind: 'night',
@@ -11836,6 +11923,9 @@ export function advanceSimulation(prevState: EngineState): {
     dayNumber: dayNum,
     arenaThemeId: state.config.arenaThemeId ?? 'classic',
     bannerLocation: startBannerLocation,
+    ...(activeHolodeckNight && startBannerLocation === 'forest' && !state.finalEventOccurred
+      ? { customBannerKey: activeHolodeckNight.bannerKey }
+      : {}),
     ...(state.config.arenaThemeId === 'matrix_construct' &&
     !state.finalEventOccurred &&
     !nightKaijuBannerKey &&
@@ -11868,6 +11958,13 @@ export function advanceSimulation(prevState: EngineState): {
     locationSections: locationSections.map((sec) => ({
       location: sec.location,
       entries: [...sec.entries],
+      ...(activeHolodeckNight && sec.location === 'forest'
+        ? {
+            customLabel: `Deck 11 Holodeck · ${activeHolodeckNight.name} (${activeHolodeckNight.series})`,
+            customSubtitle: activeHolodeckNight.subtitle,
+            customBannerKey: activeHolodeckNight.bannerKey,
+          }
+        : {}),
     })),
     outroEntries: [...outroLogs],
     rosterSnapshot: buildRosterSnapshot(state),

@@ -634,9 +634,26 @@ export function detectAndAnnounceVendettaClash(
       ? `Nemesis Rematch #${clashNum}`
       : 'Vendetta Showdown';
 
+  const pairHateEntries = [
+    ...rivalA.hatedTributes.filter((h) => h.targetId === rivalB!.id),
+    ...rivalB.hatedTributes.filter((h) => h.targetId === rivalA!.id),
+  ];
+  const earliestHateDay = pairHateEntries.reduce<number | null>((min, h) => {
+    if (typeof h.createdDay !== 'number') return min;
+    return min === null ? h.createdDay : Math.min(min, h.createdDay);
+  }, null);
+  const hateStartedSamePhase =
+    pairHateEntries.length > 0 &&
+    pairHateEntries.every(
+      (h) =>
+        h.createdPhaseLabel === phaseLabel ||
+        (typeof h.createdDay === 'number' && h.createdDay >= state.dayNumber)
+    );
   const isFreshRivalry =
     matchedArc.startedPhaseLabel === phaseLabel ||
-    matchedArc.startedDay >= state.dayNumber;
+    matchedArc.startedDay >= state.dayNumber ||
+    hateStartedSamePhase ||
+    (earliestHateDay !== null && earliestHateDay >= state.dayNumber);
   const wasJustOnSameTeam =
     Boolean(options?.fromTeammates) ||
     state.betrayalHistory.some(
@@ -768,11 +785,27 @@ export function resolveVendettaClashAftermath(
 
       if (!alreadyHasRevengeSpotlight && aliveAtStartIds.has(winner.id)) {
         const wp = getPronouns(winner);
+        const feudHateEntries = [
+          ...winner.hatedTributes.filter((h) => h.targetId === loser.id),
+          ...loser.hatedTributes.filter((h) => h.targetId === winner.id),
+        ];
+        const earliestFeudDay = feudHateEntries.reduce<number | null>((min, h) => {
+          if (typeof h.createdDay !== 'number') return min;
+          return min === null ? h.createdDay : Math.min(min, h.createdDay);
+        }, null);
+        const isFreshFeud =
+          arc.startedPhaseLabel === phaseLabel ||
+          arc.startedDay >= state.dayNumber ||
+          (earliestFeudDay !== null && earliestFeudDay >= state.dayNumber);
         awardSponsorSpotlight(
           state,
           winner,
           isSweetPayoff
-            ? `Vendetta Settled! ${winner.name} finally ends ${wp.poss} blood feud with ${loser.name} on live Capitol television`
+            ? isFreshFeud
+              ? `Vendetta Settled! ${winner.name} settles ${wp.poss} fresh score with ${loser.name} on live Capitol television`
+              : `Vendetta Settled! ${winner.name} finally ends ${wp.poss} blood feud with ${loser.name} on live Capitol television`
+            : isFreshFeud
+            ? `Rivalry Ended! ${winner.name} cuts down new rival ${loser.name} in their explosive clash`
             : `Rivalry Ended! ${winner.name} survives the bitter feud with ${loser.name} as ${loser.name} falls`,
           logs,
           [loser.id],

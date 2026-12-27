@@ -268,7 +268,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     name: 'Star Trek: U.S.S. Enterprise',
     tagline: 'Starship decks, malfunctioning Holodecks & warp-core breaches',
     description:
-      'Aboard a derelict Galaxy-class starship adrift in uncharted space. Battle through Ten Forward, Engineering, the Arboretum, and safety-off Holodecks while Borg drones and plasma leaks close in.',
+      'Aboard a derelict Galaxy-class starship adrift in uncharted space. Battle through the Main Bridge, Main Engineering, Ten Forward & Sickbay, and a shifting safety-off Deck 11 Holodeck while Borg drones and plasma leaks close in.',
     backdrop: 'orbital_hull',
     accentHex: '#38BDF8',
     accent2Hex: '#F59E0B',
@@ -276,16 +276,16 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     groundHex: '#0F172A',
     locations: {
       cornucopia: { label: 'Main Bridge & Ready Room', narrative: 'the Main Bridge', desc: 'Command consoles, turbolift shafts & phaser lockers', icon: 'landmark', slug: 'main_bridge' },
-      forest: { label: 'Deck 11 Holodeck Jungle', narrative: 'the Safety-Off Holodeck', desc: 'Glitching holographic wilderness with lethal projections', icon: 'canopy', slug: 'holodeck' },
+      forest: { label: 'Deck 11 Holodeck', narrative: 'Deck 11 Holodeck', desc: 'Shifting safety-off Holodeck projecting worlds from TOS, TNG, DS9 & Voyager', icon: 'sparkles', slug: 'holodeck' },
       field: { label: 'Main Engineering & Warp Core', narrative: 'Main Engineering', desc: 'Pulsing dilithium core, catwalks & Jeffries tubes', icon: 'building', slug: 'engineering' },
-      lake: { label: 'Cetacean Ops & Arboretum', narrative: 'Cetacean Ops & Arboretum', desc: 'Pressurized water tanks & hydroponic botanical bay', icon: 'waves', slug: 'arboretum' },
+      lake: { label: 'Ten Forward & Sickbay', narrative: 'Ten Forward & Sickbay', desc: 'Panoramic observation lounge, EMH medical bay & Transporter Room 3', icon: 'building', slug: 'ten_forward_sickbay' },
     },
     randomEncounterMultiplier: 1.2,
     predatorEncounterWeightMultiplier: 1.1,
     huntingGame: {
       large: ['holographic targ', 'holographic targs', 'a'],
       small: ['escaped tribble swarm', 'tribble swarms', 'a'],
-      bird: ['arboretum songbird', 'arboretum songbirds', 'an'],
+      bird: ['malfunctioning sensor-drone', 'sensor-drones', 'a'],
     },
     wildlife: {
       snake: { name: 'Cardassian vole-serpent', plural: 'vole-serpents', venomName: 'bio-neural toxin' },
@@ -316,8 +316,8 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       { id: 'acidic_fog', loc: 'field', slug: 'coolant_leak', eventName: 'Theta Radiation Coolant Leak', effectKind: 'acid_fog', motif: 'toxic_gas', verbDeath: 'succumbed to lethal theta radiation in Engineering', failPhrase: 'is enveloped in glowing emerald coolant gas venting from the warp core', introText: 'Warning sirens blare as toxic coolant gas floods the lower decks of Main Engineering!', injuryKind: 'poison', escapePhrase: 'dives into a Jeffries tube and triggers emergency ventilation' },
       { id: 'monkey_mutts', loc: 'forest', slug: 'holodeck_glitches', eventName: 'Holodeck Safeties Offline', effectKind: 'mutts', motif: 'magic_vortex', verbDeath: 'slain by hostile holodeck simulations', failPhrase: 'is ambushed by glitching Klingon and Romulan holo-projections', introText: 'Holodeck emitters flicker red—safeties disengage and lethal historical adversaries materialize out of thin air!', injuryKind: 'claw_gash', escapePhrase: 'blasts the holographic arch control panel to force an exit' },
       { id: 'tornado', loc: 'forest', slug: 'gravity_failure', eventName: 'Artificial Gravity Inversion', effectKind: 'tornado', motif: 'gravity_warp', verbDeath: 'crushed when artificial gravity slammed to 4G', failPhrase: 'is violently hurled against the holodeck ceiling bulkhead', introText: 'Gravity plating spirals out of control across Deck 11, hurling debris and tributes toward the ceiling!', injuryKind: 'blunt', escapePhrase: 'locks magnetic boots onto an emergency deck rail' },
-      { id: 'tidal_wave', loc: 'lake', slug: 'cetacean_breach', eventName: 'Cetacean Tank Hull Breach', effectKind: 'tidal', motif: 'flood_wave', verbDeath: 'swept away by pressurized Cetacean Ops floodwaters', failPhrase: 'is slammed against bulkheads as millions of gallons burst from the observation bay', introText: 'Transparent aluminum shatters in Cetacean Ops, sending a roaring pressurized wave through the Arboretum!', injuryKind: 'str_check', escapePhrase: 'climbs an upper hydroponic gantry above the surge' },
-      { id: 'fire_storm', loc: 'lake', slug: 'phaser_turrets', eventName: 'Rogue Internal Security Phasers', effectKind: 'drones', motif: 'laser_drones', verbDeath: 'cut down by malfunctioning internal security emitters', failPhrase: 'is caught in rapid-fire ceiling phaser sweeps through the Arboretum', introText: 'The ship computer misidentifies tributes as boarders, firing ceiling security phaser banks across the bay!', injuryKind: 'burn', escapePhrase: 'uses a fallen forcefield generator for cover and escapes' },
+      { id: 'tidal_wave', loc: 'lake', slug: 'transporter_cascade', eventName: 'Transporter Pattern-Buffer Surge', effectKind: 'arc_storm', motif: 'magic_vortex', verbDeath: 'scrambled mid-beam by a rogue Transporter pattern-buffer cascade', failPhrase: 'is caught in unstable blue annular confinement beams sweeping across Ten Forward & Sickbay', introText: 'Transporter Room 3’s Heisenberg compensators fail—wild shimmering confinement beams rake across Ten Forward & Sickbay!', injuryKind: 'burn', escapePhrase: 'shatters a bulkhead power relay to break the transporter lock' },
+      { id: 'fire_storm', loc: 'lake', slug: 'phaser_turrets', eventName: 'Rogue Internal Security Phasers', effectKind: 'drones', motif: 'laser_drones', verbDeath: 'cut down by malfunctioning internal security emitters', failPhrase: 'is caught in rapid-fire ceiling phaser sweeps across Ten Forward & Sickbay', introText: 'The ship computer misidentifies tributes as boarders, firing ceiling security phaser banks across Ten Forward & Sickbay!', injuryKind: 'burn', escapePhrase: 'uses a fallen forcefield generator for cover and escapes' },
     ],
     finalEvents: [
       { id: 'dome', slug: 'borg_assimilation', title: 'Borg Cube Tractor & Boarding', motif: 'closing_dome', intro: 'A Borg Cube locks onto the Enterprise! Forcefields seal every outer deck as drones advance toward the Bridge!', failText: 'is overtaken by relentless Borg boarding parties', cause: 'Borg Boarding Drones', useStr: false },

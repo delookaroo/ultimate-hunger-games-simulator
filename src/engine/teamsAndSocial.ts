@@ -27,6 +27,7 @@ import {
   isBloodOathPair,
   recordBetrayalPersonalKill,
   recordPersuasionSuccess,
+  triggerHeartbrokenFromWhirlwindRomance,
 } from './dynamicDramaEngine';
 import {
   addStationSuspicion,
@@ -237,9 +238,62 @@ export function removeTributeFromActiveRomance(
   phaseLabel: string,
   kind: 'left' | 'kicked_out',
   detail: string,
-  endedReason: RomanceRecord['endedReason']
+  endedReason: RomanceRecord['endedReason'],
+  logs?: LogEntry[]
 ): { remainingPartners: TributeState[]; romanceContinued: boolean } {
   const partners = getLivingPartners(state, leaver);
+
+  // Trigger Heartbroken trait if a Whirlwind Romance ends via cheating or breakup
+  if (
+    endedReason === 'cheated' ||
+    endedReason === 'attempted_cheating' ||
+    endedReason === 'breakup'
+  ) {
+    for (const p of partners) {
+      const isWhirlwindPair =
+        (leaver.bloodOathPartnerId === p.id || p.bloodOathPartnerId === leaver.id) &&
+        (leaver.bloodOathKind === 'whirlwind_romance' || p.bloodOathKind === 'whirlwind_romance');
+      if (!isWhirlwindPair) continue;
+      const targetLogs =
+        logs ?? (state.pendingCharacterLogs ?? (state.pendingCharacterLogs = []));
+      if (endedReason === 'cheated' || endedReason === 'attempted_cheating') {
+        const victim = kind === 'left' ? leaver : p;
+        const offender = victim.id === leaver.id ? p : leaver;
+        triggerHeartbrokenFromWhirlwindRomance(
+          state,
+          victim,
+          offender,
+          'cheated',
+          targetLogs,
+          phaseLabel,
+          true
+        );
+      } else {
+        // Breakup: whoever was dumped (or remaining partner when leaver walked out) becomes Heartbroken
+        const victim = kind === 'kicked_out' ? leaver : p;
+        const breaker = victim.id === leaver.id ? p : leaver;
+        triggerHeartbrokenFromWhirlwindRomance(
+          state,
+          victim,
+          breaker,
+          'breakup',
+          targetLogs,
+          phaseLabel,
+          true
+        );
+      }
+      // Clear any remaining Whirlwind Romance blood-oath link cleanly
+      if (leaver.bloodOathPartnerId === p.id && leaver.bloodOathKind === 'whirlwind_romance') {
+        leaver.bloodOathPartnerId = null;
+        leaver.bloodOathKind = undefined;
+      }
+      if (p.bloodOathPartnerId === leaver.id && p.bloodOathKind === 'whirlwind_romance') {
+        p.bloodOathPartnerId = null;
+        p.bloodOathKind = undefined;
+      }
+    }
+  }
+
   for (const pid of [...getPartnerIds(leaver)]) {
     const p = state.tributes[pid];
     if (p) {
@@ -356,6 +410,14 @@ export function awardLoverKillerRomanceSpotlightIfApplicable(
   return true;
 }
 
+let currentHateClockDay = 1;
+let currentHateClockPhaseLabel = 'Day 1';
+
+export function setCurrentHateClock(day: number, phaseLabel: string): void {
+  currentHateClockDay = day;
+  currentHateClockPhaseLabel = phaseLabel;
+}
+
 export function addHate(
   hater: TributeState,
   target: TributeState,
@@ -383,6 +445,8 @@ export function addHate(
       targetId: target.id,
       kind,
       reason,
+      createdDay: kind === 'pre_game_rival' ? 0 : currentHateClockDay,
+      createdPhaseLabel: kind === 'pre_game_rival' ? 'Pre-Game' : currentHateClockPhaseLabel,
       ...(extra?.accusedCheaterId ? { accusedCheaterId: extra.accusedCheaterId } : {}),
       ...(extra?.accusedAffairPartnerId
         ? { accusedAffairPartnerId: extra.accusedAffairPartnerId }
@@ -5198,8 +5262,18 @@ export function getSeductionProbabilityForPair(
   const breakupMult = hasBreakupHistory ? 0.5 : 1;
 
   const trueLoveMult = hasPastBond(state, seducer.id, target.id, 'trueLoves') ? 2.5 : 1;
+  const heartbrokenMult = hasEvolvingTrait(target, 'heartbroken') ? 0.22 : 1;
   const bloodMoonMult = state.isBloodMoon ? 2 : 1;
-  return Math.min(1, seduceBase * effectiveMult * cheaterOrHateMult * breakupMult * bloodMoonMult * trueLoveMult);
+  return Math.min(
+    1,
+    seduceBase *
+      effectiveMult *
+      cheaterOrHateMult *
+      breakupMult *
+      bloodMoonMult *
+      trueLoveMult *
+      heartbrokenMult
+  );
 }
 
 export function getTeamOrgyProbability(

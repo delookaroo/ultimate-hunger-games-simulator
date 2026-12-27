@@ -965,11 +965,18 @@ function runCapitolSiegeCoopPhase(
         } else {
           // Injurious escalated fight
           injureCb(victim, 'brawl laceration');
+          const hateEntries = [
+            ...aggressor.hatedTributes.filter((h) => h.targetId === victim.id),
+            ...victim.hatedTributes.filter((h) => h.targetId === aggressor.id),
+          ];
+          const isFreshHate =
+            hateEntries.length > 0 &&
+            hateEntries.every((h) => h.createdDay !== undefined && h.createdDay >= state.dayNumber);
           logs.push({
             id: makeEntryId(),
             category: 'betrayal',
             locationId: stageDef.loc,
-            text: `ESCALATED SQUAD CLASH! Long-simmering hatred boils over in ${stageDef.title} as ${aggressor.name} turns a weapon on ${victim.name}, leaving ${victim.name} bleeding before teammates rip them apart!`,
+            text: `ESCALATED SQUAD CLASH! ${isFreshHate ? 'Freshly ignited bad blood' : 'Long-simmering hatred'} boils over in ${stageDef.title} as ${aggressor.name} turns a weapon on ${victim.name}, leaving ${victim.name} bleeding before teammates rip them apart!`,
             involvedIds: [aggressor.id, victim.id],
             betrayerIds: [aggressor.id],
           });

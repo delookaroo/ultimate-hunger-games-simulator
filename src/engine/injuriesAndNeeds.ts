@@ -49,6 +49,7 @@ import {
 } from './haloSystem';
 import { tryStarTrekForcefieldInjuryPrevent } from './starTrekSystem';
 import { isCapitolSiegeMode } from './capitolSiegeSystem';
+import { isArchipelagoBreakoutMode } from './archipelagoSystem';
 import {
   handleComicDeathHook,
   tryComicArtifactPreventDeath,
@@ -90,6 +91,7 @@ import {
   hasEvolvingTrait,
   recordBandageApplied,
   recordSponsorParachuteReceived,
+  triggerHeartbrokenFromWhirlwindRomance,
 } from './dynamicDramaEngine';
 
 export function getAccidentalInjuryHateChance(t: TributeState): number {
@@ -1276,18 +1278,19 @@ export function dissolveTeamIfSingle(
 }
 
 export function recalculateStats(state: EngineState, t: TributeState): void {
+  const heartbrokenChaPenalty = hasEvolvingTrait(t, 'heartbroken') ? 1 : 0;
   if (!state.config.criticalInjuryStatDecreases) {
     t.str = t.initialStr;
     t.dex = t.initialDex;
     t.int = t.initialInt;
-    t.cha = t.initialCha;
+    t.cha = Math.max(-2, t.initialCha - heartbrokenChaPenalty);
     return;
   }
 
   let strPenalty = 0;
   let dexPenalty = 0;
   let intPenalty = 0;
-  let chaPenalty = 0;
+  let chaPenalty = heartbrokenChaPenalty;
 
   for (const inj of t.criticalInjuries) {
     if (inj.kind === 'illness') {
@@ -2130,42 +2133,66 @@ export function killTribute(
   victim.killedById = killerId ?? null;
   victim.bodyInaccessible = arkhamCapture ? true : isBodyInaccessibleFromCause(effectiveCauseOfDeath);
 
-  // If victim had a living Blood Oath / Protective Pact / Whirlwind Romance partner and was killed by another tribute,
-  // turn the surviving partner Vengeful toward the killer (handles outnumbered, ambush, trap, and biome kills too!)
-  if (victim.bloodOathPartnerId && killerId && killerId !== victim.id) {
+  // If victim had a living Blood Oath / Protective Pact / Whirlwind Romance partner:
+  // - If killed by another tribute, turn the surviving partner Vengeful toward the killer.
+  // - If it was a Whirlwind Romance, losing their partner (to ANY cause) leaves them Heartbroken!
+  if (victim.bloodOathPartnerId) {
     const oathPartner = state.tributes[victim.bloodOathPartnerId];
-    const killerObj = state.tributes[killerId];
-    if (oathPartner && oathPartner.alive && killerObj && oathPartner.id !== killerObj.id) {
+    if (oathPartner && oathPartner.alive) {
+      const wasWhirlwind =
+        victim.bloodOathKind === 'whirlwind_romance' ||
+        oathPartner.bloodOathKind === 'whirlwind_romance';
       const bondLabel = formatBloodOathLabel(
         victim.bloodOathKind ?? oathPartner.bloodOathKind
       ).toLowerCase();
       oathPartner.bloodOathPartnerId = null;
       oathPartner.bloodOathKind = undefined;
       victim.bloodOathPartnerId = null;
-      const gainedVengeful = addVengefulTarget(state, oathPartner, killerObj);
-      if (oathPartner.morality === 'good') {
-        oathPartner.morality = 'neutral';
-      } else if (oathPartner.morality === 'neutral') {
-        oathPartner.morality = 'evil';
+
+      if (killerId && killerId !== victim.id) {
+        const killerObj = state.tributes[killerId];
+        if (killerObj && oathPartner.id !== killerObj.id) {
+          const gainedVengeful = addVengefulTarget(state, oathPartner, killerObj);
+          if (oathPartner.morality === 'good') {
+            oathPartner.morality = 'neutral';
+          } else if (oathPartner.morality === 'neutral') {
+            oathPartner.morality = 'evil';
+          }
+          if (!oathPartner.hatedTributes.some((h) => h.targetId === killerObj.id)) {
+            oathPartner.hatedTributes.push({
+              targetId: killerObj.id,
+              kind: 'killed_ally',
+              reason: `killing ${getPronouns(oathPartner).poss} ${bondLabel} partner ${victim.name}`,
+              createdDay: state.dayNumber,
+              createdPhaseLabel: phaseLabel,
+            });
+          }
+          if (gainedVengeful) {
+            const witnessedFirsthand = oathPartner.location === victim.location;
+            logs.push({
+              id: nextId('log'),
+              category: 'character',
+              locationId: oathPartner.location,
+              text: witnessedFirsthand
+                ? `Witnessing ${victim.name}'s death firsthand shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`
+                : `Word of ${victim.name}'s death shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`,
+              involvedIds: [oathPartner.id, victim.id, killerObj.id],
+              orangeEventIds: [oathPartner.id],
+            });
+          }
+        }
       }
-      if (!oathPartner.hatedTributes.some((h) => h.targetId === killerObj.id)) {
-        oathPartner.hatedTributes.push({
-          targetId: killerObj.id,
-          kind: 'killed_ally',
-          reason: `killing ${getPronouns(oathPartner).poss} ${bondLabel} partner ${victim.name}`,
-        });
-      }
-      if (gainedVengeful) {
-        const witnessedFirsthand = oathPartner.location === victim.location;
-        logs.push({
-          id: nextId('log'),
-          category: 'character',
-          text: witnessedFirsthand
-            ? `Witnessing ${victim.name}'s death firsthand shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`
-            : `Word of ${victim.name}'s death shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`,
-          involvedIds: [oathPartner.id, victim.id, killerObj.id],
-          orangeEventIds: [oathPartner.id],
-        });
+
+      if (wasWhirlwind && oathPartner.id !== killerId) {
+        triggerHeartbrokenFromWhirlwindRomance(
+          state,
+          oathPartner,
+          victim,
+          'died',
+          logs,
+          phaseLabel,
+          true
+        );
       }
     }
   }
@@ -4136,6 +4163,95 @@ function buildSuicideDeath(
   return pickRandom(options);
 }
 
+function describeWoundFatality(
+  t: TributeState,
+  woundTypeRaw: string | undefined,
+  isBlunt: boolean | undefined,
+  attackerName: string | null,
+  intensifiedByInsanity: boolean
+): { causeOfDeath: string; fullLogSentence: string } {
+  const tp = getPronouns(t);
+  const wLabel = woundTypeRaw ?? 'wound';
+  const lower = wLabel.toLowerCase();
+  const byAttr = attackerName ? ` inflicted by ${attackerName}` : '';
+  const shockTag = intensifiedByInsanity ? ' intensified by shock' : '';
+
+  // 1. Frostbite / cryo / hypothermia burns
+  if (/(frostbite|hypotherm|cryo|freezer|frozen|ice burn)/.test(lower)) {
+    return {
+      causeOfDeath: `died from severe frostbite and circulatory shock${shockTag}${byAttr}`,
+      fullLogSentence: intensifiedByInsanity
+        ? `mental anguish worsens ${t.name}'s ${wLabel}, sending ${tp.obj} into fatal hypothermic shock.`
+        : `${t.name} succumbs to fatal circulatory shock from ${tp.poss} ${wLabel}.`,
+    };
+  }
+  // 2. Electrical / lightning / shock burns
+  if (/(electric|electrocut|lightning|arc-shock|arc shock|voltage|shock burn|taser|conduit|plasma arc|static)/.test(lower)) {
+    return {
+      causeOfDeath: `died from fatal electrical trauma${shockTag}${byAttr}`,
+      fullLogSentence: intensifiedByInsanity
+        ? `panic and shock compound ${t.name}'s ${wLabel}, triggering fatal cardiac arrest.`
+        : `${t.name} collapses in fatal cardiac arrest from ${tp.poss} ${wLabel}.`,
+    };
+  }
+  // 3. Acid / chemical / corrosive / radiation burns
+  if (/(acid|corros|chemical|caustic|coolant|radiation|rad burn|venom burn|blister)/.test(lower)) {
+    return {
+      causeOfDeath: `died from severe chemical burns and organ failure${shockTag}${byAttr}`,
+      fullLogSentence: intensifiedByInsanity
+        ? `delirium and shock overwhelm ${t.name}'s body as ${tp.poss} ${wLabel} leads to fatal organ failure.`
+        : `${t.name} succumbs to catastrophic shock and organ failure from ${tp.poss} ${wLabel}.`,
+    };
+  }
+  // 4. Fire / thermal / laser / plasma / scald / scorch burns
+  if (/(burn|scorch|scald|seared|char|thermal|plasma|laser|flame|fire|ember|magma|lava|cinder|heat|sunburn)/.test(lower)) {
+    return {
+      causeOfDeath: `died from severe burn shock${shockTag}${byAttr}`,
+      fullLogSentence: intensifiedByInsanity
+        ? `mental anguish intensifies ${t.name}'s ${wLabel}, sending ${tp.obj} into fatal burn shock.`
+        : `${t.name} succumbs to fatal burn shock from ${tp.poss} ${wLabel}.`,
+    };
+  }
+  // 5. Concussion / head / skull / brain / acoustic shockwave trauma
+  if (/(concuss|skull|head trauma|brain|cranial|acoustic|shockwave|vertigo)/.test(lower)) {
+    return {
+      causeOfDeath: `died from severe head trauma${shockTag}${byAttr}`,
+      fullLogSentence: intensifiedByInsanity
+        ? `panic and delirium worsen ${t.name}'s ${wLabel} until ${tp.subj} ${v(t, 'collapses', 'collapse')} from fatal cranial swelling.`
+        : `${t.name} collapses and dies from fatal cranial swelling caused by ${tp.poss} ${wLabel}.`,
+    };
+  }
+  // 6. Toxic / venom / gas / smoke / spore / suffocation / respiratory wounds
+  if (/(venom|toxin|poison|gas|smoke|spore|fume|inhal|suffocat|asphyx|sting|mist)/.test(lower)) {
+    return {
+      causeOfDeath: `died from systemic toxic shock${shockTag}${byAttr}`,
+      fullLogSentence: intensifiedByInsanity
+        ? `terror and shock accelerate ${t.name}'s ${wLabel}, causing fatal systemic failure.`
+        : `${t.name} succumbs to fatal systemic shock from ${tp.poss} ${wLabel}.`,
+    };
+  }
+  // 7. Blunt / fracture / broken / crushed / bruised / blast / impact trauma
+  if (isBlunt || /(blunt|fractur|broken|crush|bruis|internal|blast|impact|slam|stomp|kick|trampl|sprain|dislocat)/.test(lower)) {
+    return {
+      causeOfDeath: attackerName
+        ? `died of internal trauma${shockTag} after a strike from ${attackerName}`
+        : `died of internal trauma${shockTag}`,
+      fullLogSentence: intensifiedByInsanity
+        ? `mental anguish compounds ${t.name}'s ${wLabel}, sending ${tp.obj} into fatal internal shock.`
+        : `${t.name} collapses and dies from fatal internal trauma caused by ${tp.poss} ${wLabel}.`,
+    };
+  }
+  // 8. Default: actual bleeding cuts / stabs / slashes / punctures / gunshots / bites
+  return {
+    causeOfDeath: attackerName
+      ? `bled out${intensifiedByInsanity ? ' in shock' : ''} from wounds inflicted by ${attackerName}`
+      : `bled out${intensifiedByInsanity ? ' in shock' : ''} from${intensifiedByInsanity ? ' severe' : ''} wounds`,
+    fullLogSentence: intensifiedByInsanity
+      ? `mental anguish intensifies ${t.name}'s ${wLabel}, sending ${tp.obj} into fatal shock as ${tp.subj} ${v(t, 'bleeds', 'bleed')} out.`
+      : `${t.name} bleeds out fatally from ${tp.poss} ${wLabel}.`,
+  };
+}
+
 export function resolveLastInjuryDeath(
   state: EngineState,
   t: TributeState,
@@ -4157,16 +4273,10 @@ export function resolveLastInjuryDeath(
     const trig = lastInjury.triggeredByInjury;
     const attackerName = resolveAttackerName(state, trig);
     if (trig.kind === 'wound') {
-      const cause = trig.isBlunt
-        ? attackerName
-          ? `died of internal bleeding intensified by shock after a strike from ${attackerName}`
-          : 'died of internal bleeding intensified by shock'
-        : attackerName
-        ? `bled out in shock from wounds inflicted by ${attackerName}`
-        : 'bled out in shock from severe wounds';
+      const phrased = describeWoundFatality(t, trig.woundType, trig.isBlunt, attackerName ?? null, true);
       return {
-        causeOfDeath: cause,
-        fullLogSentence: `mental anguish intensifies ${t.name}'s ${trig.woundType ?? 'wound'}, sending ${tp.obj} into fatal shock as ${tp.subj} ${v(t, 'bleeds', 'bleed')} out.`,
+        causeOfDeath: phrased.causeOfDeath,
+        fullLogSentence: phrased.fullLogSentence,
         killerId: trig.causedById,
         skipKillerInsanity: true,
         isFriendlyFire: Boolean(trig.isFriendlyFire),
@@ -4221,18 +4331,10 @@ export function resolveLastInjuryDeath(
   // Standard rules: death is based solely on the LAST (3rd / fatal) critical injury
   if (lastInjury.kind === 'wound') {
     const attackerName = resolveAttackerName(state, lastInjury);
-    const causeOfDeath = lastInjury.isBlunt
-      ? attackerName
-        ? `died of internal bleeding after a strike from ${attackerName}`
-        : 'died of internal bleeding'
-      : attackerName
-      ? `bled out from wounds inflicted by ${attackerName}`
-      : 'bled out from wounds';
+    const phrased = describeWoundFatality(t, lastInjury.woundType, lastInjury.isBlunt, attackerName ?? null, false);
     return {
-      causeOfDeath,
-      fullLogSentence: lastInjury.isBlunt
-        ? `${t.name} collapses and dies from fatal internal bleeding.`
-        : `${t.name} bleeds out fatally from ${tp.poss} ${lastInjury.woundType ?? 'wound'}.`,
+      causeOfDeath: phrased.causeOfDeath,
+      fullLogSentence: phrased.fullLogSentence,
       killerId: lastInjury.causedById,
       skipKillerInsanity: false,
       isFriendlyFire: Boolean(lastInjury.isFriendlyFire),
@@ -6405,9 +6507,14 @@ export function planNightDonation(
 
   const rawThreshold = state.config.donationThreshold;
   if (rawThreshold === null) return null;
-  const threshold = hasEvolvingTrait(t, 'capitol_darling')
-    ? Math.max(10, Math.round(rawThreshold * 0.85))
+  const modeScaledThreshold = isCapitolSiegeMode(state)
+    ? Math.max(5, Math.round(rawThreshold * 0.25))
+    : isArchipelagoBreakoutMode(state)
+    ? Math.max(5, Math.round(rawThreshold * 0.5))
     : rawThreshold;
+  const threshold = hasEvolvingTrait(t, 'capitol_darling')
+    ? Math.max(5, Math.round(modeScaledThreshold * 0.85))
+    : modeScaledThreshold;
 
   const pop = calculatePopularity(state, t);
   t.donationFund += pop;

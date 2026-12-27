@@ -2111,6 +2111,68 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                             </p>
                           </div>
                         )}
+
+                        {!isRandomSelected && activeBiomeId === 'alcatraz_prison' && (
+                          <div className="pt-1.5 space-y-1.5">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                              Alcatraz Island Breakout Mode
+                            </div>
+                            <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, alcatrazBreakoutMode: 'off' })
+                                }
+                                aria-pressed={(simConfig.alcatrazBreakoutMode ?? 'activated') === 'off'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  (simConfig.alcatrazBreakoutMode ?? 'activated') === 'off'
+                                    ? 'bg-[#64748B] text-white'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                No Breakouts
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, alcatrazBreakoutMode: 'activated' })
+                                }
+                                aria-pressed={(simConfig.alcatrazBreakoutMode ?? 'activated') === 'activated'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  (simConfig.alcatrazBreakoutMode ?? 'activated') === 'activated'
+                                    ? 'bg-[#38BDF8] text-[#082F49]'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                Breakouts Activated
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({
+                                    ...simConfig,
+                                    alcatrazBreakoutMode: 'first_ends_game',
+                                  })
+                                }
+                                aria-pressed={simConfig.alcatrazBreakoutMode === 'first_ends_game'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  simConfig.alcatrazBreakoutMode === 'first_ends_game'
+                                    ? 'bg-[#F59E0B] text-[#0F172A]'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                First Breakout Ends Game
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                              {(simConfig.alcatrazBreakoutMode ?? 'activated') === 'off'
+                                ? 'No prison breakouts occur—completing a 3/3 Raincoat Escape Raft grants bay hazard immunity and a one-time foggy-surf combat escape only.'
+                                : simConfig.alcatrazBreakoutMode === 'first_ends_game'
+                                ? 'Rare (~25% of games): the first inmate or raft crew to launch across San Francisco Bay and slip past the Coast Guard searchlights immediately ends the game and wins!'
+                                : 'Rare (~25% of games): inmates or raft crews who break off Alcatraz become additional Victors alongside whoever wins on the island—the game keeps going for everyone left behind!'}
+                            </p>
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap sm:flex-col items-stretch gap-2 shrink-0">

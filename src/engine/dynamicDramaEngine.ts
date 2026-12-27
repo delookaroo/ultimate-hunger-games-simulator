@@ -17,6 +17,7 @@ import {
 } from './types';
 import { getArenaTheme } from './arenaThemes';
 import {
+  addInsanityPoints,
   getWoundDuration,
   isCriticallyIncapacitated,
   nextId,
@@ -248,6 +249,11 @@ export const ALL_EARNABLE_TRAIT_META: EarnableTraitMeta[] = [
     label: 'Shieldbearer',
     shortDesc: '+1.5 combat when fighting beside a critically injured ally or bonded partner; extra spotlight favor.',
   },
+  {
+    id: 'heartbroken',
+    label: 'Heartbroken',
+    shortDesc: 'Permanent -1 Charisma; far less likely to be seduced again; gaining it adds +1 (50% +2) Insanity.',
+  },
 ];
 
 export function formatEvolvingTraitLabel(trait: EvolvingTraitId): string {
@@ -274,7 +280,75 @@ export function formatEvolvingTraitLabel(trait: EvolvingTraitId): string {
       return "Survivor's Instinct";
     case 'shieldbearer':
       return 'Shieldbearer';
+    case 'heartbroken':
+      return 'Heartbroken';
   }
+}
+
+/**
+ * Grants the Heartbroken trait when a tribute in a Whirlwind Romance has their partner
+ * cheat on them, break up with them, or die. Applies permanent -1 CHA and +1 (50% +2) Insanity.
+ */
+export function triggerHeartbrokenFromWhirlwindRomance(
+  state: EngineState,
+  victim: TributeState,
+  partner: TributeState,
+  cause: 'died' | 'cheated' | 'breakup',
+  logs: LogEntry[],
+  phaseLabel: string,
+  forceWhirlwind = false
+): boolean {
+  if (!victim || !victim.alive || victim.id === partner.id) return false;
+  const wasWhirlwind =
+    forceWhirlwind ||
+    (victim.bloodOathPartnerId === partner.id &&
+      (victim.bloodOathKind === 'whirlwind_romance' ||
+        partner.bloodOathKind === 'whirlwind_romance'));
+  if (!wasWhirlwind) return false;
+
+  // Clear broken Whirlwind Romance link
+  if (victim.bloodOathPartnerId === partner.id) {
+    victim.bloodOathPartnerId = null;
+    victim.bloodOathKind = undefined;
+  }
+  if (partner.bloodOathPartnerId === victim.id) {
+    partner.bloodOathPartnerId = null;
+    partner.bloodOathKind = undefined;
+  }
+
+  const newlyGained = grantEvolvingTrait(victim, 'heartbroken');
+  if (!newlyGained) return false;
+
+  victim.cha = Math.max(-3, victim.cha - 1);
+  const bonusInsanity = rollChance(0.5) ? 1 : 0;
+  const insanityDelta = 1 + bonusInsanity;
+  const vp = getPronouns(victim);
+
+  const causeText =
+    cause === 'died'
+      ? `Losing ${vp.poss} Whirlwind Romance partner ${partner.name}`
+      : cause === 'cheated'
+      ? `${partner.name}'s infidelity shattering their Whirlwind Romance`
+      : `${partner.name} breaking off their Whirlwind Romance`;
+
+  logs.push({
+    id: nextId('log'),
+    category: 'character',
+    locationId: victim.location,
+    text: `${causeText} leaves ${victim.name} deeply Heartbroken (-1 Charisma, closed off to future seduction, +${insanityDelta} Insanity)!`,
+    involvedIds: [victim.id, partner.id],
+    orangeEventIds: [victim.id],
+  });
+
+  addInsanityPoints(
+    state,
+    victim,
+    insanityDelta,
+    `${causeText} overwhelms ${victim.name} with grief`,
+    logs,
+    phaseLabel
+  );
+  return true;
 }
 
 /**
@@ -583,6 +657,7 @@ interface CompanionTemplateDef {
   species: string;
   needsFood: boolean;
   isMechanical?: boolean;
+  nonCombat?: boolean;
   baseCombatScore: number;
   huntingBonus: number;
   attackStyle: CompanionAttackStyle;
@@ -594,8 +669,10 @@ export function isMechanicalCompanion(
 ): boolean {
   if (!comp) return false;
   if (comp.isMechanical === true) return true;
-  if (comp.needsFood === false) return true;
-  return /\b(droid|drone|bot|automaton|clockwork|sentinel|exocomp)\b/i.test(comp.species ?? '');
+  if (comp.isMechanical === false) return false;
+  return /\b(droid|drone|bot|automaton|clockwork|sentinel|exocomp|eyebot|handy|gutsy|animatronic|construct)\b/i.test(
+    comp.species ?? ''
+  );
 }
 
 function inferCompanionAttackStyle(
@@ -901,7 +978,8 @@ function getBiomeCompanionTemplate(
         species: 'Pit Droid',
         needsFood: false,
         isMechanical: true,
-        baseCombatScore: 2,
+        nonCombat: true,
+        baseCombatScore: 0,
         huntingBonus: 0.24,
         attackStyle: 'wrench',
         biomeNames: ['DUM-4', 'WAC-7', 'Gonk-9', 'IG-8', 'K-2S', 'PZ-4', 'L3-R', 'WED-15', 'AP-5'],
@@ -1022,8 +1100,9 @@ function getBiomeCompanionTemplate(
         weight: 18,
         def: {
           species: 'gingerbread scout',
-          needsFood: true,
-          baseCombatScore: 2,
+          needsFood: false,
+          nonCombat: true,
+          baseCombatScore: 0,
           huntingBonus: 0.28,
           attackStyle: 'kick',
           biomeNames: ['Gingy', 'Gumdrop', 'Drury', 'Crumb'],
@@ -1046,8 +1125,9 @@ function getBiomeCompanionTemplate(
         weight: 10,
         def: {
           species: 'trio of blind mice',
-          needsFood: true,
-          baseCombatScore: 2,
+          needsFood: false,
+          nonCombat: true,
+          baseCombatScore: 0,
           huntingBonus: 0.26,
           attackStyle: 'bite',
           biomeNames: ['Three Blind Mice', 'Pip & Squeak', 'Whiskers Trio', 'Cheddar Crew'],
@@ -1134,9 +1214,10 @@ function getBiomeCompanionTemplate(
     }
     return {
       species: 'Netherrealm shadow-crow',
-      needsFood: true,
-      baseCombatScore: 4,
-      huntingBonus: 0.26,
+      needsFood: false,
+      nonCombat: true,
+      baseCombatScore: 0,
+      huntingBonus: 0.28,
       attackStyle: 'claw',
       biomeNames: ['Bi-Han', 'Saibot', 'Cinderwing', 'Ash-Beak', 'Noob', 'Raven-Pit'],
     };
@@ -1157,7 +1238,8 @@ function getBiomeCompanionTemplate(
       return {
         species: 'white-rabbit glitch-guide',
         needsFood: false,
-        baseCombatScore: 2,
+        nonCombat: true,
+        baseCombatScore: 0,
         huntingBonus: 0.36,
         attackStyle: 'bite',
         biomeNames: ['White Rabbit', 'Follow-Me', 'Switch-Bit', 'Trace-01', 'Knock-Knock'],
@@ -1176,8 +1258,9 @@ function getBiomeCompanionTemplate(
     return {
       species: 'rooftop code-raven',
       needsFood: false,
-      baseCombatScore: 4,
-      huntingBonus: 0.30,
+      nonCombat: true,
+      baseCombatScore: 0,
+      huntingBonus: 0.32,
       attackStyle: 'swoop',
       biomeNames: ['Morpheus-Wing', 'Zero-One', 'Watch-Code', 'Neo-Crow', 'Hardline-Jay'],
     };
@@ -1188,7 +1271,8 @@ function getBiomeCompanionTemplate(
       return {
         species: 'Muad’Dib kangaroo mouse',
         needsFood: false,
-        baseCombatScore: 2,
+        nonCombat: true,
+        baseCombatScore: 0,
         huntingBonus: 0.36,
         attackStyle: 'bite',
         biomeNames: ['Muad’Dib', 'Usul', 'Little Maker', 'Dune-Shadow', 'Sietch-Hopper'],
@@ -1282,8 +1366,9 @@ function getBiomeCompanionTemplate(
       return {
         species: 'clever helper monkey',
         needsFood: true,
-        baseCombatScore: 2,
-        huntingBonus: 0.30,
+        nonCombat: true,
+        baseCombatScore: 0,
+        huntingBonus: 0.32,
         attackStyle: 'claw',
         biomeNames: ['Mojo', 'Mr. Teeny', 'Bobo-Chimp', 'Krusty-Chimp'],
       };
@@ -1323,9 +1408,10 @@ function getBiomeCompanionTemplate(
     if (r < 0.72) {
       return {
         species: 'Gotham gargoyle raven',
-        needsFood: true,
-        baseCombatScore: 3,
-        huntingBonus: 0.26,
+        needsFood: false,
+        nonCombat: true,
+        baseCombatScore: 0,
+        huntingBonus: 0.28,
         attackStyle: 'beak',
         biomeNames: ['Nevermore', 'Gargoyle', 'Belfry', 'Narrows', 'Arkham', 'Cowl', 'Nocturne', 'Vesper'],
       };
@@ -1355,9 +1441,10 @@ function getBiomeCompanionTemplate(
     if (r < 0.72) {
       return {
         species: 'Mothra fairy moth',
-        needsFood: true,
-        baseCombatScore: 3,
-        huntingBonus: 0.26,
+        needsFood: false,
+        nonCombat: true,
+        baseCombatScore: 0,
+        huntingBonus: 0.30,
         attackStyle: 'swoop',
         biomeNames: ['Mosura', 'Shobijin', 'Infant-Isle', 'Silkwind', 'Lumen', 'Cosmos', 'Aurelia', 'Zephyr'],
       };
@@ -1519,9 +1606,10 @@ function getBiomeCompanionTemplate(
     if (r < 0.35) {
       return {
         species: 'bright-plumed macaw',
-        needsFood: true,
-        baseCombatScore: 2,
-        huntingBonus: 0.24,
+        needsFood: false,
+        nonCombat: true,
+        baseCombatScore: 0,
+        huntingBonus: 0.26,
         attackStyle: 'beak',
         biomeNames: ['Squall', 'Mango', 'Coral', 'Riptide', 'Tropic', 'Calypso', 'Papaya', 'Saffron'],
       };
@@ -1538,9 +1626,10 @@ function getBiomeCompanionTemplate(
     }
     return {
       species: 'capuchin monkey',
-      needsFood: true,
-      baseCombatScore: 2,
-      huntingBonus: 0.30,
+      needsFood: false,
+      nonCombat: true,
+      baseCombatScore: 0,
+      huntingBonus: 0.32,
       attackStyle: 'claw',
       biomeNames: ['Bongo', 'Chatter', 'Treetop', 'Liana', 'Piko', 'Rico', 'Zuzu', 'Kiki'],
     };
@@ -1569,9 +1658,10 @@ function getBiomeCompanionTemplate(
     }
     return {
       species: 'bright-plumed macaw',
-      needsFood: true,
-      baseCombatScore: 2,
-      huntingBonus: 0.24,
+      needsFood: false,
+      nonCombat: true,
+      baseCombatScore: 0,
+      huntingBonus: 0.26,
       attackStyle: 'beak',
       biomeNames: ['Mango', 'Calypso', 'Papaya', 'Saffron', 'Breezy', 'Squall', 'Hibiscus', 'Tropic'],
     };
@@ -1579,9 +1669,10 @@ function getBiomeCompanionTemplate(
   if (/pirate|island|archipelago/.test(id)) {
     return {
       species: 'bright-plumed macaw',
-      needsFood: true,
-      baseCombatScore: 2,
-      huntingBonus: 0.24,
+      needsFood: false,
+      nonCombat: true,
+      baseCombatScore: 0,
+      huntingBonus: 0.26,
       attackStyle: 'beak',
       biomeNames: ['Squall', 'Mango', 'Kestrel', 'Coral', 'Riptide', 'Lagoon', 'Tropic', 'Calypso', 'Breezy', 'Papaya', 'Monsoon', 'Saffron'],
     };
@@ -1598,9 +1689,10 @@ function getBiomeCompanionTemplate(
         }
       : {
           species: 'gutter crow',
-          needsFood: true,
-          baseCombatScore: 2,
-          huntingBonus: 0.26,
+          needsFood: false,
+          nonCombat: true,
+          baseCombatScore: 0,
+          huntingBonus: 0.28,
           attackStyle: 'beak',
           biomeNames: ['Cinder', 'Pigeon', 'Alley', 'Rook', 'Iron', 'Soot', 'Gutter', 'Vesper'],
         };
@@ -1620,8 +1712,9 @@ function getBiomeCompanionTemplate(
     if (r < 0.72) {
       return {
         species: 'mockingjay scout',
-        needsFood: true,
-        baseCombatScore: 2,
+        needsFood: false,
+        nonCombat: true,
+        baseCombatScore: 0,
         huntingBonus: 0.28,
         attackStyle: 'beak',
         biomeNames: ['Rue-Song', 'Trill', 'Whistle', 'Pinion', 'Meadowlark', 'Echo', 'Quill', 'Plume'],
@@ -1630,7 +1723,7 @@ function getBiomeCompanionTemplate(
     return {
       species: 'wild bobcat',
       needsFood: true,
-      baseCombatScore: 4,
+      baseCombatScore: 3,
       huntingBonus: 0.28,
       attackStyle: 'claw',
       biomeNames: ['Lynx', 'Thicket', 'Claw', 'Amber', 'Prowl', 'Timber', 'Bramble', 'Cinder'],
@@ -1670,9 +1763,10 @@ function getBiomeCompanionTemplate(
         }
       : {
           species: 'Erebor raven',
-          needsFood: true,
-          baseCombatScore: 2,
-          huntingBonus: 0.26,
+          needsFood: false,
+          nonCombat: true,
+          baseCombatScore: 0,
+          huntingBonus: 0.28,
           attackStyle: 'beak',
           biomeNames: ['Roac', 'Carc', 'Corvus', 'Misty', 'Raven', 'Thrain', 'Durin'],
         };
@@ -1701,8 +1795,9 @@ function getBiomeCompanionTemplate(
       ? {
           species: 'Shire pony',
           needsFood: true,
-          baseCombatScore: 3,
-          huntingBonus: 0.26,
+          nonCombat: true,
+          baseCombatScore: 0,
+          huntingBonus: 0.28,
           attackStyle: 'kick',
           biomeNames: ['Bill', 'Fatty Lumpkin', 'Stybba', 'Bree', 'Clover', 'Brandy', 'Barley'],
         }
@@ -1719,9 +1814,10 @@ function getBiomeCompanionTemplate(
     return Math.random() < 0.55
       ? {
           species: 'Mirkwood owl',
-          needsFood: true,
-          baseCombatScore: 3,
-          huntingBonus: 0.28,
+          needsFood: false,
+          nonCombat: true,
+          baseCombatScore: 0,
+          huntingBonus: 0.30,
           attackStyle: 'talon',
           biomeNames: ['Silvan', 'Mallorn', 'Starlight', 'Thranduil', 'Loth', 'Glade', 'Tauriel'],
         }
@@ -1746,9 +1842,10 @@ function getBiomeCompanionTemplate(
         }
       : {
           species: 'Crebain spy crow',
-          needsFood: true,
-          baseCombatScore: 2,
-          huntingBonus: 0.26,
+          needsFood: false,
+          nonCombat: true,
+          baseCombatScore: 0,
+          huntingBonus: 0.28,
           attackStyle: 'beak',
           biomeNames: ['Crebain', 'Dunland', 'Saruman', 'Morgul', 'Shadowwing', 'Obsidian'],
         };
@@ -1768,9 +1865,10 @@ function getBiomeCompanionTemplate(
     if (r < 0.78) {
       return {
         species: 'Erebor raven',
-        needsFood: true,
-        baseCombatScore: 2,
-        huntingBonus: 0.26,
+        needsFood: false,
+        nonCombat: true,
+        baseCombatScore: 0,
+        huntingBonus: 0.28,
         attackStyle: 'beak',
         biomeNames: ['Roac', 'Carc', 'Crebain', 'Corvus', 'Misty', 'Raven', 'Gondor', 'Osgiliath', 'Thrain', 'Durin'],
       };
@@ -1837,9 +1935,10 @@ function getBiomeCompanionTemplate(
         }
       : {
           species: 'bioluminescent cave bat',
-          needsFood: true,
-          baseCombatScore: 2,
-          huntingBonus: 0.26,
+          needsFood: false,
+          nonCombat: true,
+          baseCombatScore: 0,
+          huntingBonus: 0.28,
           attackStyle: 'swoop',
           biomeNames: ['Glimmer', 'Opal', 'Amethyst', 'Spelunk', 'Sonar', 'Sparkle', 'Crystalline', 'Topaz'],
         };
@@ -1847,9 +1946,10 @@ function getBiomeCompanionTemplate(
   if (/crystal|cavern/.test(id)) {
     return {
       species: 'bioluminescent cave bat',
-      needsFood: true,
-      baseCombatScore: 2,
-      huntingBonus: 0.24,
+      needsFood: false,
+      nonCombat: true,
+      baseCombatScore: 0,
+      huntingBonus: 0.26,
       attackStyle: 'swoop',
       biomeNames: ['Glimmer', 'Quartz', 'Prism', 'Opal', 'Amethyst', 'Beryl', 'Shale', 'Spelunk', 'Sonar', 'Sparkle', 'Crystalline', 'Topaz'],
     };
@@ -1878,9 +1978,10 @@ function getBiomeCompanionTemplate(
     }
     return {
       species: 'marsh heron',
-      needsFood: true,
-      baseCombatScore: 2,
-      huntingBonus: 0.26,
+      needsFood: false,
+      nonCombat: true,
+      baseCombatScore: 0,
+      huntingBonus: 0.28,
       attackStyle: 'beak',
       biomeNames: ['Mist', 'Willowisp', 'Lotus', 'Marsh', 'Plume', 'Egret', 'Swamp'],
     };
@@ -1888,9 +1989,10 @@ function getBiomeCompanionTemplate(
   if (/bayou|swamp|marsh/.test(id)) {
     return {
       species: 'marsh heron',
-      needsFood: true,
-      baseCombatScore: 2,
-      huntingBonus: 0.26,
+      needsFood: false,
+      nonCombat: true,
+      baseCombatScore: 0,
+      huntingBonus: 0.28,
       attackStyle: 'beak',
       biomeNames: ['Reed', 'Bayou', 'Cypress', 'Mist', 'Delta', 'Willowisp', 'Bog', 'Mire', 'Cajun', 'Lotus', 'Mossback', 'Marsh'],
     };
@@ -1992,9 +2094,11 @@ export function syncLegacyBondedCompanion(t: TributeState): void {
 }
 
 export function getCompanionCombatScore(comp: BondedCompanionState): number {
+  if (comp.nonCombat || comp.baseCombatScore === 0) return 0;
   const base =
     comp.baseCombatScore ??
     inferBaseCombatScore(comp.species, isMechanicalCompanion(comp));
+  if (base <= 0) return 0;
   return (comp.injuries?.length ?? 0) > 0 ? Math.max(1, base - 1) : base;
 }
 
@@ -2007,6 +2111,7 @@ export function pickUniqueCompanionName(
   species: string;
   needsFood: boolean;
   isMechanical: boolean;
+  nonCombat: boolean;
   baseCombatScore: number;
   huntingBonus: number;
   attackStyle: CompanionAttackStyle;
@@ -2015,7 +2120,8 @@ export function pickUniqueCompanionName(
   const used = new Set(state.usedCompanionNames);
   const claimedShrek = themeId === 'shreks_swamp' ? getClaimedShrekSidekicks(state) : undefined;
   const template = getBiomeCompanionTemplate(themeId, claimedShrek);
-  const isMech = Boolean(template.isMechanical || template.needsFood === false);
+  const isMech = Boolean(template.isMechanical);
+  const isNonCombat = Boolean(template.nonCombat || template.baseCombatScore <= 0);
 
   // Mechanical companions (droids, automatons) should draw from their biome designations first
   if (isMech && template.biomeNames.length > 0) {
@@ -2028,6 +2134,7 @@ export function pickUniqueCompanionName(
         species: template.species,
         needsFood: template.needsFood,
         isMechanical: isMech,
+        nonCombat: isNonCombat,
         baseCombatScore: template.baseCombatScore,
         huntingBonus: template.huntingBonus,
         attackStyle: template.attackStyle,
@@ -2076,6 +2183,7 @@ export function pickUniqueCompanionName(
     species: template.species,
     needsFood: template.needsFood,
     isMechanical: isMech,
+    nonCombat: isNonCombat,
     baseCombatScore: template.baseCombatScore,
     huntingBonus: template.huntingBonus,
     attackStyle: template.attackStyle,
@@ -2906,10 +3014,13 @@ export function evaluateEvolvingTraitsAfterCombat(
     });
   }
 
-  // 3. Blood Oath / Protective Pact / Whirlwind Romance Vengeance when partner dies
+  // 3. Blood Oath / Protective Pact / Whirlwind Romance Vengeance & Heartbroken when partner dies
   if (loserDied && loser.bloodOathPartnerId) {
     const partner = state.tributes[loser.bloodOathPartnerId];
     if (partner && partner.alive && partner.id !== winner.id) {
+      const wasWhirlwind =
+        loser.bloodOathKind === 'whirlwind_romance' ||
+        partner.bloodOathKind === 'whirlwind_romance';
       const bondLabel = formatBloodOathLabel(loser.bloodOathKind ?? partner.bloodOathKind).toLowerCase();
       partner.bloodOathPartnerId = null;
       partner.bloodOathKind = undefined;
@@ -2924,6 +3035,7 @@ export function evaluateEvolvingTraitsAfterCombat(
           targetId: winner.id,
           kind: 'killed_ally',
           reason: `killing ${getPronouns(partner).poss} ${bondLabel} partner ${loser.name}`,
+          createdDay: state.dayNumber,
         });
       }
       if (gainedVengeful) {
@@ -2937,6 +3049,21 @@ export function evaluateEvolvingTraitsAfterCombat(
           involvedIds: [partner.id, loser.id, winner.id],
           orangeEventIds: [partner.id],
         });
+      }
+      if (wasWhirlwind) {
+        const phaseLbl =
+          state.pendingPhase.type === 'night'
+            ? `Night ${state.dayNumber}`
+            : `Day ${state.dayNumber}`;
+        triggerHeartbrokenFromWhirlwindRomance(
+          state,
+          partner,
+          loser,
+          'died',
+          logs,
+          phaseLbl,
+          true
+        );
       }
     }
   }
@@ -3473,9 +3600,9 @@ export function runDynamicDramaPhaseEvents(
   }
 
   // =========================================================================
-  // SYSTEM #10: Animal Companion Recruitment (Rarer, Solo-Favored, Multi-Companion, Unique Names, Good Deed)
+  // SYSTEM #10: Animal Companion Recruitment (Rare, Solo-Favored, Unique Names, Good Deed)
   // =========================================================================
-  if (!state.finalEventOccurred && rollChance(0.11)) {
+  if (!state.finalEventOccurred && rollChance(0.045)) {
     const isShrekBiome = state.config.arenaThemeId === 'shreks_swamp';
     const claimedShrek = isShrekBiome ? getClaimedShrekSidekicks(state) : null;
     const eligible =
@@ -3522,6 +3649,7 @@ export function runDynamicDramaPhaseEvents(
           active: true,
           needsFood: picked.needsFood,
           isMechanical: picked.isMechanical,
+          nonCombat: picked.nonCombat,
           baseCombatScore: picked.baseCombatScore,
           huntingBonus: picked.huntingBonus,
           attackStyle: picked.attackStyle,
@@ -3538,7 +3666,7 @@ export function runDynamicDramaPhaseEvents(
         actor.bondedCompanions.push(newComp);
         syncLegacyBondedCompanion(actor);
         actor.spotlightPopularityBonus = (actor.spotlightPopularityBonus ?? 0) + 1;
-        const isMechComp = picked.isMechanical || picked.needsFood === false;
+        const isMechComp = picked.isMechanical;
         recordGoodDeedPerformed(
           actor,
           isMechComp
@@ -3546,7 +3674,7 @@ export function runDynamicDramaPhaseEvents(
             : `Befriended a stray ${cleanCompanionSpecies} named ${picked.name}`
         );
 
-        const hasFood = !isMechComp && actor.treatedFood + actor.untreatedFood > 0;
+        const hasFood = !isMechComp && picked.needsFood && actor.treatedFood + actor.untreatedFood > 0;
         const bondLead = isMechComp
           ? pickRandom([
               `Patching a damaged power cell in ${locName(actor.location)}`,
@@ -3561,7 +3689,11 @@ export function runDynamicDramaPhaseEvents(
             ? ` (joining ${actor.name}'s ${isMechComp ? 'crew' : 'pack'})`
             : '';
         const companionHeader = isMechComp ? 'MECHANICAL COMPANION' : 'ANIMAL COMPANION';
-        const companionActions = isMechComp
+        const companionActions = picked.nonCombat
+          ? isMechComp
+            ? 'travels, scouts, and watches for ambushes'
+            : 'travels, scouts, and alerts for danger'
+          : isMechComp
           ? 'travels, scouts, and fights'
           : 'travels, hunts, and fights';
         pushToLoc(actor.location, {

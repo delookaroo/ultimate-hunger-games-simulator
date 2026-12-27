@@ -576,12 +576,32 @@ import candyFinHarePackImg from '../../assets/images/candy_fin_hare_pack_1798323
 import candyFinSugarDomeImg from '../../assets/images/candy_fin_sugar_dome_1798323773536.jpg';
 import candyFinPeepSwarmImg from '../../assets/images/candy_fin_peep_swarm_1798324517782.jpg';
 
-// Biome #40: Cyberpunk Neon Megacity (5 / 14 — Locations 4/4, Events 1/6, Finals 0/4)
+// Biome #40: Cyberpunk Neon Megacity (11 / 14 — Locations 4/4, Events 6/6, Finals 1/4)
 import cyberpunkPlazaImg from '../../assets/images/cyberpunk_plaza_1798324520679.jpg';
 import cyberpunkUndermarketImg from '../../assets/images/cyberpunk_undermarket_1798324520534.jpg';
 import cyberpunkSkywayImg from '../../assets/images/cyberpunk_skyway_1798324521397.jpg';
 import cyberpunkCoolantCanalImg from '../../assets/images/cyberpunk_coolant_canal_1798324520956.jpg';
 import cyberpunkEvCorpDroneSweepImg from '../../assets/images/cyberpunk_ev_corp_drone_sweep_1798324522207.jpg';
+import cyberpunkEvGridOverloadImg from '../../assets/images/cyberpunk_ev_grid_overload_1798364536972.jpg';
+import cyberpunkEvMaglevDerailImg from '../../assets/images/cyberpunk_ev_maglev_derail_1798364536911.jpg';
+import cyberpunkEvHoloShatterImg from '../../assets/images/cyberpunk_ev_holo_shatter_1798364539096.jpg';
+import cyberpunkEvCoolantVaporImg from '../../assets/images/cyberpunk_ev_coolant_vapor_1798364538417.jpg';
+import cyberpunkEvElectrifiedSurgeImg from '../../assets/images/cyberpunk_ev_electrified_surge_1798364539366.jpg';
+import cyberpunkFinFirewallDomeImg from '../../assets/images/cyberpunk_fin_firewall_dome_1798364540211.jpg';
+import cyberpunkFinCyberHoundsImg from '../../assets/images/cyberpunk_fin_cyber_hounds_1798366619407.jpg';
+import cyberpunkFinHunterSwarmsImg from '../../assets/images/cyberpunk_fin_hunter_swarms_1798366620674.jpg';
+import cyberpunkFinEmpBlackoutImg from '../../assets/images/cyberpunk_fin_emp_blackout_1798366622137.jpg';
+
+// Biome #38 (next sequential): Post-Apoc Machine Wasteland (9 / 14 — Locations 4/4, Events 5/6, Finals 0/4)
+import machineBunkerImg from '../../assets/images/machine_bunker_1798366623689.jpg';
+import machineScrapyardImg from '../../assets/images/machine_scrapyard_1798366621131.jpg';
+import machineHighwayImg from '../../assets/images/machine_highway_1798366623066.jpg';
+import machineReservoirImg from '../../assets/images/machine_reservoir_1798387343292.jpg';
+import machineEvHkSweepImg from '../../assets/images/machine_ev_hk_sweep_1798387346426.jpg';
+import machineEvOrbitalPlasmaImg from '../../assets/images/machine_ev_orbital_plasma_1798387345376.jpg';
+import machineEvMechCollapseImg from '../../assets/images/machine_ev_mech_collapse_1798387347991.jpg';
+import machineEvEndoPatrolImg from '../../assets/images/machine_ev_endo_patrol_1798387347288.jpg';
+import machineEvFalloutCloudImg from '../../assets/images/machine_ev_fallout_cloud_1798387347227.jpg';
 
 // Biome #38 (Priority Batch): The Matrix: Simulated City & Real-World Zion (18 / 20 — Locations 4/4, Zion 1/1, Events 6/6, Finals 2/4, Results 5/5)
 import matrixZionDocklandsImg from '../../assets/images/matrix_zion_docklands_1798222372557.jpg';
@@ -1286,12 +1306,32 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_candy_wonderland_fin_sugar_dome: { src: candyFinSugarDomeImg },
   mb_candy_wonderland_fin_peep_swarm: { src: candyFinPeepSwarmImg },
 
-  // Cyberpunk Neon Megacity — Locations (4/4), Events (1/6), Finals (0/4)
+  // Cyberpunk Neon Megacity — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
   mb_cyberpunk_city_plaza: { src: cyberpunkPlazaImg, nightVeilClass: 'bg-[#06091E]/38' },
   mb_cyberpunk_city_undermarket: { src: cyberpunkUndermarketImg, nightVeilClass: 'bg-[#07071A]/38' },
   mb_cyberpunk_city_skyway: { src: cyberpunkSkywayImg, nightVeilClass: 'bg-[#06081C]/40' },
   mb_cyberpunk_city_coolant_canal: { src: cyberpunkCoolantCanalImg, nightVeilClass: 'bg-[#04121C]/38' },
   mb_cyberpunk_city_ev_corp_drone_sweep: { src: cyberpunkEvCorpDroneSweepImg },
+  mb_cyberpunk_city_ev_grid_overload: { src: cyberpunkEvGridOverloadImg },
+  mb_cyberpunk_city_ev_maglev_derail: { src: cyberpunkEvMaglevDerailImg },
+  mb_cyberpunk_city_ev_holo_shatter: { src: cyberpunkEvHoloShatterImg },
+  mb_cyberpunk_city_ev_coolant_vapor: { src: cyberpunkEvCoolantVaporImg },
+  mb_cyberpunk_city_ev_electrified_surge: { src: cyberpunkEvElectrifiedSurgeImg },
+  mb_cyberpunk_city_fin_firewall_dome: { src: cyberpunkFinFirewallDomeImg },
+  mb_cyberpunk_city_fin_cyber_hounds: { src: cyberpunkFinCyberHoundsImg },
+  mb_cyberpunk_city_fin_hunter_swarms: { src: cyberpunkFinHunterSwarmsImg },
+  mb_cyberpunk_city_fin_emp_blackout: { src: cyberpunkFinEmpBlackoutImg },
+
+  // Post-Apoc Machine Wasteland — Locations (4/4), Events (5/6), Finals (0/4)
+  mb_machine_wasteland_bunker: { src: machineBunkerImg, nightVeilClass: 'bg-[#080A12]/50' },
+  mb_machine_wasteland_scrapyard: { src: machineScrapyardImg, nightVeilClass: 'bg-[#080A12]/52' },
+  mb_machine_wasteland_highway: { src: machineHighwayImg, nightVeilClass: 'bg-[#080A12]/48' },
+  mb_machine_wasteland_reservoir: { src: machineReservoirImg, nightVeilClass: 'bg-[#080A12]/50' },
+  mb_machine_wasteland_ev_hk_aerial_sweep: { src: machineEvHkSweepImg },
+  mb_machine_wasteland_ev_orbital_plasma: { src: machineEvOrbitalPlasmaImg },
+  mb_machine_wasteland_ev_scrap_avalanche: { src: machineEvMechCollapseImg },
+  mb_machine_wasteland_ev_endo_patrol: { src: machineEvEndoPatrolImg },
+  mb_machine_wasteland_ev_fallout_cloud: { src: machineEvFalloutCloudImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

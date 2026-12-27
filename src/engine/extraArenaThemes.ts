@@ -1813,31 +1813,31 @@ export const EXTRA_ARENA_THEMES: Record<
   biodome: {
     id: 'biodome',
     name: 'Sunken Glass Biodome',
-    tagline: 'Underwater glass walkways, kelp chambers, and live conduits',
+    tagline: 'Deep-sea glass observatory, hydroponics scrubbers, sonar dock & live conduits',
     description:
       'A sleek Capitol underwater observatory beneath the ocean floor. Natural game is scarce—ration lockers and sponsors sustain survivors—while electrical conduits arc through metal armor and INT 2+ tributes can rig Shock-Coils.',
     locationLabels: {
       cornucopia: 'Central Airlock',
-      forest: 'Kelp Forest Chambers',
-      field: 'Cracked Glass Walkway',
+      forest: 'Hydroponics & Oxygen Scrubber Bay',
+      field: 'Sonar Observation Deck & Submersible Dock',
       lake: 'Flooded Trench',
     },
     locationNarrativeLabels: {
       cornucopia: 'the Central Airlock',
-      forest: 'the Kelp Forest Chambers',
-      field: 'the Cracked Glass Walkway',
+      forest: 'the Hydroponics & Oxygen Scrubber Bay',
+      field: 'the Sonar Observation Deck',
       lake: 'the Flooded Trench',
     },
     locationDescriptions: {
       cornucopia: 'Pressurized steel hub & Capitol gear',
-      forest: 'Submerged glass tanks & drifting kelp',
-      field: 'Spiderwebbed glass corridors & cables',
+      forest: 'Pressurized algae bioreactors, grow-tubes & O2 scrubbers',
+      field: 'Panoramic deep-sea sonar deck, ballast controls & mini-sub bay',
       lake: 'Deep flooded basin & live power lines',
     },
     locationIcons: {
       cornucopia: 'landmark',
       forest: 'leaf',
-      field: 'sparkles',
+      field: 'compass',
       lake: 'waves',
     },
     locationBannerKeys: {
@@ -1996,7 +1996,7 @@ export const EXTRA_ARENA_THEMES: Record<
           effectKind: 'tidal',
           verbDeath: 'swept away and crushed in the Hull Breach Flood',
           introText:
-            'Warning klaxons blare as an outer acrylic pane shatters—high-pressure ocean water detonates through the Kelp Forest Chambers in a Hull Breach Flood!',
+            'Warning klaxons blare as an outer acrylic pane shatters—high-pressure ocean water detonates through the Hydroponics & Oxygen Scrubber Bay in a Hull Breach Flood!',
           failDetail: (n) =>
             `${n} is slammed against a steel bulkhead by the crushing jet of seawater and drowned.`,
           injuryKind: 'str_check',
@@ -2017,7 +2017,7 @@ export const EXTRA_ARENA_THEMES: Record<
           effectKind: 'acid_fog',
           verbDeath: 'dissolved and asphyxiated in the Automated Bio-Sterilization Purge',
           introText:
-            'Overhead sanitation nozzles hiss open across the Kelp Forest Chambers, flooding the glass conservatory with stinging emerald chlorine vapor in an Automated Bio-Sterilization Purge!',
+            'Overhead sanitation nozzles hiss open across the Hydroponics & Oxygen Scrubber Bay, flooding the glass bioreactor deck with stinging emerald chlorine vapor in an Automated Bio-Sterilization Purge!',
           failDetail: (n) =>
             `${n} collapses coughing against a sealed glass tank as the corrosive sterilization mist fills their lungs.`,
           injuryKind: 'burn',
@@ -2078,7 +2078,7 @@ export const EXTRA_ARENA_THEMES: Record<
           effectKind: 'glass_storm',
           verbDeath: 'shredded by imploding dome glass during the Depressurization Pull',
           introText:
-            'Emergency vents blow open along the Cracked Glass Walkway—screaming suction rips tempered glass panels inward in a violent Depressurization Pull!',
+            'Emergency vents blow open across the Sonar Observation Deck & Submersible Dock—screaming suction rips tempered viewport panels inward in a violent Depressurization Pull!',
           failDetail: (n) =>
             `${n} is dragged into the jagged glass vortex and sliced apart by flying shards.`,
           injuryKind: 'claw_gash',
@@ -2094,9 +2094,9 @@ export const EXTRA_ARENA_THEMES: Record<
           eventName: 'Malfunctioning Security Turret Sweep',
           bannerKey: 'biodome_turret_sweep',
           effectKind: 'drones',
-          verbDeath: 'cut down along the corridor by the Malfunctioning Security Turret Sweep',
+          verbDeath: 'cut down across the dock by the Malfunctioning Security Turret Sweep',
           introText:
-            'Ceiling panels drop open along the Cracked Glass Walkway—armed Capitol security drones ignite crimson targeting beams in a Malfunctioning Security Turret Sweep!',
+            'Ceiling panels drop open above the Sonar Observation Deck & Submersible Dock—armed Capitol security drones ignite crimson targeting beams in a Malfunctioning Security Turret Sweep!',
           failDetail: (n) =>
             `${n} is pinned in the open glass corridor by intersecting laser sweeps and eliminated.`,
           injuryKind: 'burn',
@@ -2170,32 +2170,32 @@ export const EXTRA_ARENA_THEMES: Record<
   moor: {
     id: 'moor',
     name: 'Haunted Autumn Moor',
-    tagline: 'Perpetual barrow mist, deadwood, and eerie nocturnal dread',
+    tagline: 'Gothic abbey ruins, witch-stone circles, sunken catacombs & nocturnal dread',
     description:
-      'A gothic expanse of mist-choked graves, gnarled deadwood, and cold autumn rain. Heavy fog boosts stealth (+9%), eerie night dread pressures sanity and betrayal, and INT 2+ tributes craft Warding Iron Charms.',
+      'A gothic expanse of crumbling abbey stonework, cursed witch-stones, and echoing subterranean catacombs. Heavy fog boosts stealth (+9%), eerie night dread pressures sanity and betrayal, and INT 2+ tributes craft Warding Iron Charms.',
     locationLabels: {
       cornucopia: 'Iron Mausoleum',
-      forest: 'Deadwood Orchard',
-      field: 'Overgrown Barrow Fields',
-      lake: 'Misty Tarn',
+      forest: 'Ruined Abbey Nave',
+      field: 'Cursed Witch-Stone Circle',
+      lake: 'Sunken Catacombs',
     },
     locationNarrativeLabels: {
       cornucopia: 'the Iron Mausoleum',
-      forest: 'the Deadwood Orchard',
-      field: 'the Overgrown Barrow Fields',
-      lake: 'the Misty Tarn',
+      forest: 'the Ruined Abbey Nave',
+      field: 'the Cursed Witch-Stone Circle',
+      lake: 'the Sunken Catacombs',
     },
     locationDescriptions: {
       cornucopia: 'Wrought-iron crypt & antique weapons',
-      forest: 'Twisted deadwood boughs & raven roosts',
-      field: 'Sunken barrow stones & knee-deep mist',
-      lake: 'Mirror-black tarn & shrouded reeds',
+      forest: 'Shattered stained-glass arches, bell-tower rafters & briar-choked pews',
+      field: 'Carved standing stones, mossy megaliths & knee-deep witch-mist',
+      lake: 'Half-flooded ossuary tunnels, bone alcoves & cold spring cisterns',
     },
     locationIcons: {
       cornucopia: 'landmark',
-      forest: 'trees',
-      field: 'compass',
-      lake: 'waves',
+      forest: 'building',
+      field: 'sparkles',
+      lake: 'compass',
     },
     locationBannerKeys: {
       cornucopia: 'theme_moor',
@@ -2204,16 +2204,16 @@ export const EXTRA_ARENA_THEMES: Record<
       lake: 'moor_tarn',
     },
     terrain: {
-      climbFeatureNoun: 'gnarled deadwood oak',
-      climbActionVerb: 'clambers up a gnarled deadwood oak',
-      perchSpotPhrase: 'hidden among the skeletal branches',
-      perchInPhrase: 'in the deadwood oak',
-      perchUpPhrase: 'up in the skeletal branches',
+      climbFeatureNoun: 'crumbling abbey stone gallery',
+      climbActionVerb: 'clambers up onto a crumbling abbey stone gallery',
+      perchSpotPhrase: 'hidden among the broken Gothic stone arches',
+      perchInPhrase: 'along the ruined abbey rafters',
+      perchUpPhrase: 'up in the ruined bell-tower arches',
       perchBelowPhrase: 'in the swirling mist below',
-      perchWatchTarget: 'the twisted deadwood branches above',
-      bluntImpactProp: 'a mossy granite headstone',
+      perchWatchTarget: 'the shadowed abbey ledges above',
+      bluntImpactProp: 'a mossy granite standing stone',
       scavengeStashSpot: 'behind a cracked stone sarcophagus',
-      scavengeWeaponSpot: 'resting against a wrought-iron fence',
+      scavengeWeaponSpot: 'resting against a wrought-iron crypt gate',
       stealthBonus: 0.09,
       sponsorPriority: 'warmth',
       craftingNote: 'Warding Iron Charms halve nocturnal dread insanity buildup',
@@ -2227,8 +2227,8 @@ export const EXTRA_ARENA_THEMES: Record<
     scarcity: {
       foodHuntMultiplier: 0.92,
       waterSearchMultiplier: 1.1,
-      lakeWaterSource: 'the black Misty Tarn',
-      otherWaterSource: 'cold autumn rain pooled in stone basins',
+      lakeWaterSource: 'the cold underground cisterns of the Sunken Catacombs',
+      otherWaterSource: 'cold autumn rain pooled in stone abbey basins',
     },
     huntingGame: {
       large: { singular: 'black-antlered moor stag', plural: 'black-antlered moor stags', article: 'a', lbs: 60 },
@@ -2353,32 +2353,32 @@ export const EXTRA_ARENA_THEMES: Record<
           effectKind: 'vines',
           verbDeath: 'impaled and strangled by the Thorn-Bramble Surge',
           introText:
-            'Engineered blackthorn vines erupt from the dark soil of the Deadwood Orchard, lashing across every path in a razor-spined Thorn-Bramble Surge!',
+            'Engineered blackthorn vines burst through the cracked flagstones of the Ruined Abbey Nave, lashing across every broken aisle in a razor-spined Thorn-Bramble Surge!',
           failDetail: (n) =>
-            `${n} is ensnared by whipping blackthorn tendrils and bled dry amid the gnarled boughs.`,
+            `${n} is ensnared by whipping blackthorn tendrils and bled dry amid the shattered abbey pews.`,
           injuryKind: 'claw_gash',
           injuryText: (n, p, part, loc) =>
             `${n} slashes free of the grasping briars out of ${loc}, deeply lacerated along ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} vaults over a stone wall and clears ${loc} before the thorns close in.`,
+            `${n} vaults over a collapsed cloister wall and clears ${loc} before the thorns close in.`,
           secondaryEffect: 'vine_snare',
         },
         {
           id: 'fire_storm',
           loc: 'forest',
-          eventName: 'Cursed Ember-Lantern Wildfire',
+          eventName: 'Collapsed Bell-Tower & Spectral Flame',
           bannerKey: 'moor_ember_fire',
           effectKind: 'fire',
-          verbDeath: 'consumed in ghostly orange-violet flames during the Cursed Ember-Lantern Wildfire',
+          verbDeath: 'crushed and incinerated during the Collapsed Bell-Tower & Spectral Flame',
           introText:
-            'Wrought-iron braziers hanging from the Deadwood Orchard shatter all at once, igniting the dry skeletal timber in a raging Cursed Ember-Lantern Wildfire!',
+            'The ancient belfry above the Ruined Abbey Nave shears loose in a thunderous cascade of masonry and violet-orange altar fire—hurling blazing oak beams across the nave!',
           failDetail: (n) =>
-            `${n} is ringed by crackling gothic flames beneath falling deadwood limbs and incinerated.`,
+            `${n} is pinned beneath collapsing bell-tower masonry as ghostly gothic flames engulf the abbey floor.`,
           injuryKind: 'burn',
           injuryText: (n, p, part, loc) =>
-            `${n} leaps through a burning gap in the fence escaping ${loc}, scorched along ${p} ${part} by drifting embers.`,
+            `${n} dives through a shattered lancet window escaping ${loc}, scorched along ${p} ${part} by falling embers.`,
           escapeText: (n, loc) =>
-            `${n} sprints through the cold mist upwind and clears ${loc} untouched.`,
+            `${n} sprints clear of the falling belfry stonework and escapes ${loc} untouched.`,
           secondaryEffect: 'dehydration',
         },
       ],
@@ -2391,32 +2391,32 @@ export const EXTRA_ARENA_THEMES: Record<
           effectKind: 'acid_fog',
           verbDeath: 'choked and driven mad inside the Rolling Barrow Fog',
           introText:
-            'A bone-chilling wall of caustic, hallucinogenic grave-mist billows off the Misty Tarn in a suffocating Rolling Barrow Fog!',
+            'A bone-chilling wall of caustic, hallucinogenic crypt-vapor vents from the sealed ossuaries of the Sunken Catacombs in a suffocating Rolling Barrow Fog!',
           failDetail: (n) =>
-            `${n} loses all sense of direction in the choking gray shroud and collapses dead beside the reeds.`,
+            `${n} loses all sense of direction in the choking gray shroud and collapses dead beside the bone niches.`,
           injuryKind: 'burn',
           injuryText: (n, p, part, loc) =>
             `${n} stumbles shivering out of ${loc}, suffering caustic mist burns across ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} follows the faint glow of lanterns uphill and escapes ${loc} unharmed.`,
+            `${n} follows the faint draft of surface air up a stone stair and escapes ${loc} unharmed.`,
           secondaryEffect: 'fever_miasma',
         },
         {
           id: 'tidal_wave',
           loc: 'lake',
-          eventName: 'Freezing Black-Tarn Surge',
+          eventName: 'Catacomb Ossuary Flood & Bone-Tide',
           bannerKey: 'moor_tarn_surge',
           effectKind: 'tidal',
-          verbDeath: 'dragged into the icy depths by the Freezing Black-Tarn Surge',
+          verbDeath: 'swept into the submerged crypt vaults by the Catacomb Ossuary Flood & Bone-Tide',
           introText:
-            'The mirror-black Misty Tarn heaves violently over its mossy banks, sweeping shoreline reeds and stone markers away in a Freezing Black-Tarn Surge!',
+            'Ancient cistern sluices rupture deep inside the Sunken Catacombs—unleashing a roaring, freezing subterranean surge of black water and churning relics through the tunnels!',
           failDetail: (n) =>
-            `${n} is swept off their feet by the freezing black swell and pulled under the tangled reeds.`,
+            `${n} is swept off their feet by the freezing subterranean swell and pinned against rusted iron bars.`,
           injuryKind: 'hypothermia',
           injuryText: (n, _p, _part, loc) =>
-            `${n} hauls themselves onto wet granite fleeing ${loc}, drenched and wracked by bitter hypothermia.`,
+            `${n} hauls themselves up a mossy crypt stair fleeing ${loc}, drenched and wracked by bitter hypothermia.`,
           escapeText: (n, loc) =>
-            `${n} scrambles up a mossy cairn ridge and clears ${loc} dry.`,
+            `${n} scrambles up a stone ventilation shaft and clears ${loc} dry.`,
           secondaryEffect: 'ice_plunge',
         },
       ],
@@ -2429,14 +2429,14 @@ export const EXTRA_ARENA_THEMES: Record<
           effectKind: 'swarm',
           verbDeath: 'trampled and torn apart during the Phantom Bell Stampede',
           introText:
-            'A tolling iron bell shatters the silence—frenzied swarms of dire-ravens and pale barrow hounds stampede across the Overgrown Barrow Fields!',
+            'A tolling iron bell shatters the silence—frenzied swarms of dire-ravens and pale barrow hounds stampede across the Cursed Witch-Stone Circle!',
           failDetail: (n) =>
-            `${n} is knocked flat between ancient headstones and overwhelmed by the frenzied pack.`,
+            `${n} is knocked flat between carved standing stones and overwhelmed by the frenzied pack.`,
           injuryKind: 'claw_gash',
           injuryText: (n, p, part, loc) =>
-            `${n} scrambles over a mossy mound out of ${loc}, raked across ${p} ${part} by snapping claws and beaks.`,
+            `${n} scrambles over a fallen monolith out of ${loc}, raked across ${p} ${part} by snapping claws and beaks.`,
           escapeText: (n, loc) =>
-            `${n} slips into a shallow barrow trench and clears ${loc} unscathed.`,
+            `${n} slips beneath a hollowed megalith arch and clears ${loc} unscathed.`,
           secondaryEffect: 'ant_swarm',
         },
         {
@@ -2447,12 +2447,12 @@ export const EXTRA_ARENA_THEMES: Record<
           effectKind: 'sinkhole',
           verbDeath: 'swallowed by crumbling burial vaults in the Sinking Crypt Sinkhole Collapse',
           introText:
-            'Hollow stone chambers beneath the Overgrown Barrow Fields groan and cave inward—jagged sinkholes yawn open between tilting gravestones in a Sinking Crypt Sinkhole Collapse!',
+            'Hollow stone chambers beneath the Cursed Witch-Stone Circle groan and cave inward—jagged sinkholes yawn open between tilting megaliths in a Sinking Crypt Sinkhole Collapse!',
           failDetail: (n) =>
             `${n} plunges through collapsing turf and flagstones into a deep, bone-strewn pit.`,
           injuryKind: 'blunt',
           injuryText: (n, p, part, loc) =>
-            `${n} catches the lip of a collapsing crypt escaping ${loc}, wrenching and bruising ${p} ${part} on jagged stone.`,
+            `${n} catches the lip of a collapsing vault escaping ${loc}, wrenching and bruising ${p} ${part} on jagged stone.`,
           escapeText: (n, loc) =>
             `${n} leaps across solid basalt lintels and clears ${loc} unscathed.`,
           secondaryEffect: 'sinkhole_pull',
@@ -2479,23 +2479,23 @@ export const EXTRA_ARENA_THEMES: Record<
       },
       {
         id: 'birds',
-        title: 'Midnight Dire-Raven Swarm',
+        title: 'Tolling Midnight Bell & Poltergeist Storm',
         bannerKey: 'moor_final_ravens',
         intro:
-          'The autumn sky turns ink-black as a shrieking tempest of dire-ravens funnels every remaining tribute onto the Iron Mausoleum!',
-        failText: 'is blinded and shredded by the swirling dire-raven tempest',
-        cause: 'torn apart by the final dire-raven tempest',
+          'The great bronze bell of the abbey tolls thirteen times—unleashing a shrieking gale of hurled headstones, rusted iron spikes, and spectral gusts that funnels every survivor onto the Iron Mausoleum!',
+        failText: 'is battered and impaled by the shrieking poltergeist storm of stone and iron',
+        cause: 'killed in the Tolling Midnight Bell & Poltergeist Storm',
         useStr: false,
         hasEdgeHazard: false,
       },
       {
         id: 'blizzard',
-        title: 'Closing Barrow Wraith-Mist',
+        title: 'The Witch-Stone Soul-Drain Circle',
         bannerKey: 'moor_final_wraith_mist',
         intro:
-          'An icy, howling curtain of tomb-cold wraith-mist sweeps inward over the gravestones, freezing everything outside the wrought-iron gates of the Iron Mausoleum!',
-        failText: 'is frozen stiff and lost forever in the closing barrow wraith-mist',
-        cause: 'frozen by the closing barrow wraith-mist',
+          'Runes along the Cursed Witch-Stone Circle ignite in pale corpse-fire, projecting a contracting ring of freezing soul-sapping wraith energy that drives every living tribute to the wrought-iron gates of the Iron Mausoleum!',
+        failText: 'collapses drained and frozen stiff inside the contracting witch-stone soul-drain ring',
+        cause: 'consumed by the Witch-Stone Soul-Drain Circle',
         useStr: false,
         hasEdgeHazard: false,
       },

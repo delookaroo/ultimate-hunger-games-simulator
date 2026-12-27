@@ -15,6 +15,14 @@ import {
 import { getArenaTheme } from './arenaThemes';
 import { getPronouns } from './weaponsAndText';
 import { isCriticallyIncapacitated } from './injuriesAndNeeds';
+import {
+  HOLODECK_PROGRAM_BY_ID,
+  HolodeckProgramId,
+  getActiveHolodeckProgram,
+  pickNextHolodeckProgram,
+  runActiveHolodeckProgramEncounter,
+  setHolodeckProgramOnState,
+} from './holodeckPrograms';
 
 export type StarTrekDivision = 'command' | 'sciences' | 'operations';
 
@@ -170,6 +178,9 @@ export function initStarTrekSystem(
   sys.stBorgArmDrops = 0;
   sys.stBorgRescuesCount = 0;
   sys.stBorgEncountersCount = 0;
+  sys.stHolodeckHistoryIds = [];
+  const openingProg = pickNextHolodeckProgram(state, rng, false);
+  setHolodeckProgramOnState(state, openingProg, false);
 
   const living = getLiving(state);
   if (living.length === 0) return;
@@ -288,6 +299,15 @@ export function getStarTrekCombatBonus(
   // Q Continuum blessing or curse
   if (bs.stQMark === 'blessed') bonus += 1.2;
   else if (bs.stQMark === 'cursed') bonus -= 1.2;
+
+  // Dynamic Deck 11 Holodeck program tactical combat modifier
+  if (t.location === 'forest') {
+    const progId = (state?.biomeSystemState?.stHolodeckProgramId ??
+      bs.stHolodeckProgramId) as HolodeckProgramId | undefined;
+    if (progId && HOLODECK_PROGRAM_BY_ID[progId]) {
+      bonus += HOLODECK_PROGRAM_BY_ID[progId].combatBonus(t);
+    }
+  }
 
   return bonus;
 }
@@ -834,6 +854,34 @@ export function processStarTrekPhase(
   const totalStart = state.tributeOrder.length;
   const scaleFactor = Math.min(2.2, Math.max(1, totalStart / 24));
 
+  // --- Dynamic Deck 11 Holodeck Projection Rotation (Daily ~58% chance to shift to a new TOS/TNG/DS9/VOY world!) ---
+  if (!sys.stHolodeckProgramId) {
+    setHolodeckProgramOnState(state, pickNextHolodeckProgram(state, rng, false), false);
+  }
+  if (pageKind === 'day') {
+    if (dayNumber === 1) {
+      const opening = getActiveHolodeckProgram(state);
+      sys.stHolodeckProgramChangedToday = false;
+      logs.push({
+        id: makeLogId(),
+        category: 'arena',
+        locationId: 'forest',
+        text: `DECK 11 HOLODECK ACTIVE (${opening.series}): The emitter grid stabilizes into ${opening.name} — ${opening.subtitle}. (${opening.mechanicSummary})`,
+      });
+    } else if (rng() < 0.58) {
+      const nextProg = pickNextHolodeckProgram(state, rng, true);
+      setHolodeckProgramOnState(state, nextProg, true);
+      logs.push({
+        id: makeLogId(),
+        category: 'arena',
+        locationId: 'forest',
+        text: `${nextProg.transitionLog} (${nextProg.mechanicSummary})`,
+      });
+    } else {
+      sys.stHolodeckProgramChangedToday = false;
+    }
+  }
+
   // --- 0. Tick temporary buffs, recharge forcefields, Sciences healing & Hypospray triage ---
   for (const t of living) {
     const bs = ensureStarTrekTribute(t);
@@ -1156,93 +1204,32 @@ export function processStarTrekPhase(
     }
   }
 
-  // --- 6. Safety-Off Holodeck Programs (Deck 11 — 'forest') ---
+  // --- 6. Dynamic Safety-Off Holodeck Program Encounters & Hazards (Deck 11 — 'forest') ---
   const holodeckTributes = living.filter((t) => t.location === 'forest');
-  if (holodeckTributes.length > 0 && rng() < 0.34) {
+  if (holodeckTributes.length > 0 && rng() < 0.52) {
     const player = pickStarTrekHazardTarget(holodeckTributes, rng, 1.8, dayNumber);
-    const pbs = ensureStarTrekTribute(player);
-    const isSciHolo = pbs.stDivision === 'sciences';
-    const progRoll = rng();
-
-    if (progRoll < 0.25) {
-      // Professor Moriarty's Victorian London
-      if (player.int >= 3 || pbs.stHasTricorder || isSciHolo || rng() < 0.45) {
-        pbs.stHasTricorder = true;
-        logs.push({
-          id: makeLogId(),
-          category: 'arena',
-          text: `HOLODECK DECK 11 — MORIARTY’S LONDON: Safety protocols fail in fog-shrouded Baker Street! ${player.name} outsmarts a sentient holographic Professor Moriarty and locks his subroutine inside a salvaged Tricorder!`,
-          involvedIds: [player.id],
-        });
-      } else {
-        applyWoundCb(player, 'Professor Moriarty’s safety-off Holodeck trap');
-        logs.push({
-          id: makeLogId(),
-          category: 'hazard',
-          text: `HOLODECK DECK 11 — MORIARTY’S LONDON: Trapped in Victorian fog with safeties offline, ${player.name} is ambushed by Professor Moriarty’s holographic thugs and barely dives through the arch wounded!`,
-          involvedIds: [player.id],
-        });
-      }
-    } else if (progRoll < 0.5) {
-      // Klingon Calisthenics Arena
-      if (player.str >= 3 || isStarTrekMeleeWeapon(player.weaponId) || rng() < (isSciHolo ? 0.6 : 0.45)) {
-        const reward = rng() < 0.55 ? 'st_batleth' : 'st_mekleth';
-        const equipped = maybeEquipBetterStarTrekWeapon(player, reward);
-        pbs.stKlingonHonor = (pbs.stKlingonHonor ?? 0) + 1;
-        logs.push({
-          id: makeLogId(),
-          category: 'combat',
-          text: `HOLODECK DECK 11 — KLINGON CALISTHENICS: ${player.name} survives Worf’s level-3 holographic Klingon war-gauntlet, earning Honor${equipped ? ` and claiming a materialized ${WEAPONS[reward].name}` : ''}!`,
-          involvedIds: [player.id],
-        });
-      } else {
-        applyWoundCb(player, 'a safety-off Klingon Calisthenics holo-warrior');
-        logs.push({
-          id: makeLogId(),
-          category: 'hazard',
-          text: `HOLODECK DECK 11 — KLINGON CALISTHENICS: Roaring holographic warriors corner ${player.name} with safeties disengaged, slashing ${player.name} before the simulation flickers out!`,
-          involvedIds: [player.id],
-        });
-      }
-    } else if (progRoll < 0.75) {
-      // Wild West Deadwood Showdown
-      if (player.dex >= 3 || rng() < (isSciHolo ? 0.62 : 0.48)) {
-        const reward = rng() < 0.5 ? 'st_phaser_rifle' : 'st_klingon_disruptor';
-        const equipped = maybeEquipBetterStarTrekWeapon(player, reward);
-        logs.push({
-          id: makeLogId(),
-          category: 'combat',
-          text: `HOLODECK DECK 11 — ANCIENT WEST SHOWDOWN: At high noon on a glitching holographic Main Street, ${player.name} outdraws the holographic outlaw gang${equipped ? ` and grabs a ${WEAPONS[reward].name} left beside the arch` : ' without a scratch'}!`,
-          involvedIds: [player.id],
-        });
-      } else {
-        applyWoundCb(player, 'a safety-off Holodeck Wild West gunslinger');
-        logs.push({
-          id: makeLogId(),
-          category: 'hazard',
-          text: `HOLODECK DECK 11 — ANCIENT WEST SHOWDOWN: A holographic six-shooter fires real lead with safeties disabled—winging ${player.name} before ${getPronouns(player).subj} shoots out the emitter!`,
-          involvedIds: [player.id],
-        });
-      }
-    } else {
-      // Borg Tactical Simulation
-      if (player.int + player.dex >= 5 || isSciHolo || rng() < 0.5) {
-        pbs.stHasRemodulator = true;
-        logs.push({
-          id: makeLogId(),
-          category: 'supply',
-          text: `HOLODECK DECK 11 — BORG TACTICAL DRILL: ${player.name} masters a live-fire Starfleet Borg simulation, extracting a calibrated Frequency Remodulator from the tactical console!`,
-          involvedIds: [player.id],
-        });
-      } else {
-        applyWoundCb(player, 'a malfunctioning Borg Tactical Simulation');
-        logs.push({
-          id: makeLogId(),
-          category: 'hazard',
-          text: `HOLODECK DECK 11 — BORG TACTICAL DRILL: Simulated drones turn lethal as holodeck safeties fail—${player.name} takes a brutal blow before emergency-beaming through the corridor doors!`,
-          involvedIds: [player.id],
-        });
-      }
+    runActiveHolodeckProgramEncounter(
+      state,
+      player,
+      rng,
+      makeLogId,
+      applyWoundCb,
+      maybeEquipBetterStarTrekWeapon,
+      logs
+    );
+    // If multiple tributes are exploring Deck 11, allow a second distinct tribute to experience the active Holodeck projection too!
+    const otherHolodeck = holodeckTributes.filter((t) => t.alive && t.id !== player.id);
+    if (otherHolodeck.length > 0 && rng() < 0.36) {
+      const second = pick(otherHolodeck, rng);
+      runActiveHolodeckProgramEncounter(
+        state,
+        second,
+        rng,
+        makeLogId,
+        applyWoundCb,
+        maybeEquipBetterStarTrekWeapon,
+        logs
+      );
     }
   }
 
@@ -1734,13 +1721,17 @@ export function buildStarTrekMapOverlay(state: EngineState): BiomeMapOverlayStat
   const sectorOverlays: Partial<Record<LocationId, BiomeSectorOverlay>> = {};
   const entities: BiomeMapEntity[] = [];
 
+  const activeHolo = getActiveHolodeckProgram(state);
   for (const loc of ALL_DECKS) {
     const badges: { label: string; tone: 'danger' | 'warn' | 'info' | 'magic' }[] = [];
     if (sys.stTurboliftLockoutLoc === loc) {
       badges.push({ label: 'TURBOLIFT LOCKOUT', tone: 'warn' });
     }
     if (loc === 'forest') {
-      badges.push({ label: 'HOLODECK SAFETIES OFF', tone: 'magic' });
+      badges.push({
+        label: `HOLODECK: ${activeHolo.shortLabel.toUpperCase()} (${activeHolo.series})`,
+        tone: 'magic',
+      });
     }
     if (loc === 'cornucopia' && !sys.stRedAlertBlackout) {
       badges.push({ label: 'SICKBAY EMH ONLINE', tone: 'info' });
@@ -1767,6 +1758,7 @@ export function buildStarTrekMapOverlay(state: EngineState): BiomeMapOverlayStat
   }
 
   const details: string[] = [];
+  details.push(`Deck 11 Holodeck: ${activeHolo.name} (${activeHolo.series})`);
   if (sys.stRedAlertBlackout) details.push('Sickbay EMH & Food Replicators offline');
   else details.push('Ship power stable — EMH & Replicators online');
   if (sys.stBorgAdaptedToPhasers) details.push('Borg adapted to standard phasers!');

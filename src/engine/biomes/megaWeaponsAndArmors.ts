@@ -97,8 +97,13 @@ export const MEGA_BIOME_WEAPONS: Record<string, WeaponDef> = {
 
   // === HISTORICAL, MYTHOLOGICAL, FANTASY, HORROR & WASTELAND BIOMES ===
   dino_jaw_axe: w('dino_jaw_axe', 'Allosaurus-Jaw Battleaxe', 4, 'strength', 'slash', 'melee', 'bleed', 'Serrated Fangs', 'Fossilized predator teeth leave horrific bleeding wounds'),
+  dino_horn_club: w('dino_horn_club', 'Triceratops-Horn War Club', 4, 'strength', 'blunt', 'melee', 'stagger', 'Horned Impact', 'Heavy brow-horn club shatters bone and staggers foes'),
   amber_spear: w('amber_spear', 'Volcanic Amber-Tipped Spear', 3, 'either', 'puncture', 'melee', 'reach', 'Primeval Reach', 'Long bone-shafted spear keeps beasts and rivals at bay'),
   raptor_talons: w('raptor_talons', 'Curved Velociraptor Talon Blades', 4, 'dex', 'slash', 'melee', 'ambush', 'Pack Pounce', '+1 opening strike bonus in jungle ambushes'),
+  pterosaur_bow: w('pterosaur_bow', 'Pterosaur-Sinew Recurve Bow', 4, 'dex', 'puncture', 'ranged', 'armor_pierce', 'Obsidian Broadhead', 'High-tension sinew bow drives volcanic-glass arrows through heavy hides'),
+  smilodon_fang_blades: w('smilodon_fang_blades', 'Smilodon Saber-Fang Daggers', 4, 'dex', 'slash', 'melee', 'bleed', 'Saber Rend', 'Curved Pleistocene saber-fangs inflict deep bleeding gashes'),
+  obsidian_ice_cleaver: w('obsidian_ice_cleaver', 'Obsidian-Edged Antler Cleaver', 4, 'strength', 'slash', 'melee', 'sunder', 'Glacial Knap', 'Razor volcanic glass lashed to caribou antler splits thick hides'),
+  glacial_sinew_bow: w('glacial_sinew_bow', 'Caribou-Antler Sinew Bow', 4, 'dex', 'puncture', 'ranged', 'armor_pierce', 'Steppe Hunter', 'Composite antler-and-sinew bow drives flint broadheads through heavy fur'),
   prism_blade: w('prism_blade', 'Refracted Mirror-Glass Blade', 4, 'dex', 'slash', 'melee', 'ambush', 'Optical Illusion', 'Refracting crystal blade confounds foes for +1 ambush'),
   pendulum_flail: w('pendulum_flail', 'Escher Pendulum Chain-Flail', 4, 'strength', 'blunt', 'melee', 'echo_disorient', 'Vertigo Swing', 'Impossible-angle swings disorient opponents'),
   vampire_whip: w('vampire_whip', 'Consecrated Silver Chain-Whip', 5, 'dex', 'slash', 'melee', 'reach', 'Belmont Reach', 'Blessed chain-whip lashes across distance and sunders foes'),
@@ -244,6 +249,7 @@ export const MEGA_BIOME_ARMORS: Record<string, ArmorDef> = {
   xeno_chitin_plate: { id: 'xeno_chitin_plate', name: 'Luminous Xeno-Chitin Carapace', tier: 3 },
   // Historical, Myth & Fantasy
   dino_scale_hide: { id: 'dino_scale_hide', name: 'Stegosaur-Hide Scale Armor', tier: 3 },
+  dino_osteoderm_plate: { id: 'dino_osteoderm_plate', name: 'Ankylosaur Osteoderm Plate', tier: 4 },
   mirror_glass_mail: { id: 'mirror_glass_mail', name: 'Faceted Prism-Scale Mail', tier: 3 },
   hunter_trenchcoat: { id: 'hunter_trenchcoat', name: 'Monster-Hunter Leather Trench', tier: 2 },
   vampire_plate: { id: 'vampire_plate', name: 'Crimson Gothic Castle Plate', tier: 3 },
@@ -279,6 +285,7 @@ export const MEGA_BIOME_ARMORS: Record<string, ArmorDef> = {
   pinstripe_kevlar: { id: 'pinstripe_kevlar', name: 'Mobster Steel-Lined Pinstripe', tier: 3 },
   mammoth_hide_coat: { id: 'mammoth_hide_coat', name: 'Woolly Mammoth-Hide Armor', tier: 2 },
   bone_plate_rig: { id: 'bone_plate_rig', name: 'Lashed Megafauna Bone-Plate', tier: 3 },
+  ice_ivory_plate: { id: 'ice_ivory_plate', name: 'Dire-Bear & Mammoth Ivory Plate', tier: 4 },
   fungal_cap_mail: { id: 'fungal_cap_mail', name: 'Hardened Shelf-Fungus Cuirass', tier: 3 },
   warded_house_robes: { id: 'warded_house_robes', name: 'Spell-Warded Academy Robes', tier: 2 },
   dragonhide_cloak: { id: 'dragonhide_cloak', name: 'Enchanted Dragonhide Cloak', tier: 4 },

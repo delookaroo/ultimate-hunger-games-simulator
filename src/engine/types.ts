@@ -774,7 +774,8 @@ export type EvolvingTraitId =
   | 'silver_tongued'
   | 'capitol_darling'
   | 'survivors_instinct'
-  | 'shieldbearer';
+  | 'shieldbearer'
+  | 'heartbroken';
 
 export interface CompanionInjury {
   id: string;
@@ -811,6 +812,7 @@ export interface BondedCompanionState {
   active: boolean;
   needsFood: boolean;
   isMechanical?: boolean;
+  nonCombat?: boolean;
   baseCombatScore?: number;
   huntingBonus?: number;
   attackStyle?: CompanionAttackStyle;
@@ -844,6 +846,7 @@ export interface CompanionSnapshot {
   nightsUnfed: number;
   needsFood: boolean;
   isMechanical?: boolean;
+  nonCombat?: boolean;
   combatScore: number;
   huntingBonus?: number;
   bandagedTrustBonus?: number;
@@ -1070,6 +1073,7 @@ export interface BiomeTributeState {
   stBorgAssimilationDay?: number;
   stQMark?: 'blessed' | 'cursed' | null;
   stVulcanMindMeldBonusTurns?: number;
+  stHolodeckProgramId?: string | null;
   // Halo
   energyShieldUp?: boolean;
   isFloodInfected?: boolean;
@@ -1215,6 +1219,15 @@ export interface BiomeTributeState {
   shellshocked?: boolean;
   // Jurassic Caldera
   raptorMarked?: boolean;
+  dinoEggsCount?: number;
+  dinoParentAggroTurns?: number;
+  dinoTarSlowedTurns?: number;
+  dinoHasFlareTorch?: boolean;
+  // Pleistocene Ice-Age Steppe
+  iceFrostbiteStage?: number; // 0..2 cold exposure pressure
+  iceCaveSheltered?: boolean;
+  iceTarStuckTurns?: number;
+  iceMammothIvoryUpgrade?: boolean;
   // North Pole
   naughtyScore?: number; // >0 nice, <0 naughty
   // Cursed Fairground
@@ -1297,6 +1310,11 @@ export interface BiomeTributeState {
   immuneMarked?: boolean;
   // Sinking Luxury Ocean Liner
   hasLifejacket?: boolean;
+  shipLifeboatSecured?: boolean;
+  shipBulkheadTrappedTurns?: number;
+  shipSosBoostTurns?: number;
+  // Sunken Glass Biodome
+  biodomeDivePodSecured?: boolean;
   // Microscopic Petri Dish
   biofilmArmor?: boolean;
   atpCharges?: number;
@@ -1310,6 +1328,7 @@ export interface BiomeTributeState {
   // Abandoned Waterpark & Pier
   arcadeTokens?: number;
   waterparkSlideEscapeUsed?: boolean;
+  waterparkCameraIntelTurns?: number;
   // Alcatraz Island Penitentiary
   escapeRaftParts?: number; // 0..3
   escapeRaftUsed?: boolean; // one-time foggy-surf combat escape consumed
@@ -1317,6 +1336,9 @@ export interface BiomeTributeState {
   alcatrazLockedDownLoc?: LocationId | null; // pinned inside cellblock for 1 phase when trapped without lockpick
   alcatrazIlluminated?: boolean; // lit up by outdoor Watchtower Searchlight (boosts rival ambush odds)
   alcatrazSolitaryNights?: number; // nights endured inside Cellblock D Solitary
+  alcatrazEscaped?: boolean; // successfully broke off the Rock!
+  alcatrazEscapePhaseLabel?: string;
+  alcatrazGangBlock?: LocationId | null;
   // Tropical Island Paradise
   coconutCaches?: number; // fresh coconut hydration/stamina reserves
   hasFlareGun?: boolean; // salvaged shipwreck flare gun
@@ -1613,6 +1635,14 @@ export interface ArenaBiomeSystemState {
   stBorgArmDrops?: number;
   stBorgRescuesCount?: number;
   stBorgEncountersCount?: number;
+  // Star Trek Dynamic Deck 11 Holodeck Program State
+  stHolodeckProgramId?: string | null;
+  stHolodeckProgramLabel?: string | null;
+  stHolodeckProgramSeries?: 'TOS' | 'TNG' | 'DS9' | 'VOY' | null;
+  stHolodeckProgramBannerKey?: string | null;
+  stHolodeckProgramChangedToday?: boolean;
+  stHolodeckHistoryIds?: string[];
+  stHolodeckSafetyOverrideBy?: string | null;
   // Lovecraft portals
   eldritchPortals?: LocationId[];
   // Mirror Citadel gravity orientation
@@ -1702,9 +1732,27 @@ export interface ArenaBiomeSystemState {
   oceanFloodLevel?: number; // 0..100 (0-30 Boiler, 30-55 Promenade, 55-80 Ballroom, 80+ Boat Deck)
   floodedDecks?: LocationId[];
   oceanListMilestone?: number; // 0..3 (15° china slide, 30° dynamos/rockets, final stern rise)
+  oceanLifeboatsRemaining?: number; // 0..3 seaworthy davit lifeboats
+  oceanWirelessAlive?: boolean; // Marconi wireless room still powered
+  oceanSosBroadcasted?: boolean;
+  oceanBulkheadSealedLoc?: LocationId | null;
   biodomeHullIntegrity?: number; // 0..100 (Sunken Glass Biodome structural pressure gauge)
   biodomeSealedSector?: LocationId | null; // Temporary emergency bulkhead lockdown sector
   biodomePermanentSealedSector?: LocationId | null; // Permanently flooded outer sector when hull <= 30%
+  biodomeDivePodUnlocked?: boolean; // Emergency surface submersible unlocked at critical hull integrity
+  biodomeDivePodClaimedBy?: string | null;
+  // Jurassic Caldera deep ecology
+  dinoRaptorPackLoc?: LocationId | null;
+  dinoNestLoc?: LocationId | null;
+  dinoNestClutchesRemaining?: number;
+  dinoCalderaTremorActive?: boolean;
+  dinoStampedeLoc?: LocationId | null;
+  // Pleistocene Ice-Age Steppe
+  iceMammothHerdLoc?: LocationId | null;
+  iceHearthFireLevel?: number; // 0..100 central Mammoth-Tusk hearth fire warmth
+  iceHearthExtinguished?: boolean;
+  iceHearthControllerId?: string | null;
+  iceSmilodonDenLoc?: LocationId | null;
   swPendingDeedLogs?: LogEntry[];
   tardigradeLocation?: LocationId | null;
   pipetteTargetSector?: LocationId | null;
@@ -1719,8 +1767,17 @@ export interface ArenaBiomeSystemState {
   waterparkPowerOn?: boolean;
   waterparkSabotagedLoc?: LocationId | null;
   waterparkPowerSabotaged?: boolean;
+  waterparkCameraHubActive?: boolean;
+  waterparkCameraHubOperatorId?: string | null;
   animatronicLocation?: LocationId | null;
   searchlightLocation?: LocationId | null;
+  // Alcatraz Island Penitentiary breakouts & yard control
+  alcatrazEscapedIds?: string[];
+  alcatrazBreakoutAttemptCount?: number;
+  alcatrazSearchlightsSabotaged?: boolean;
+  alcatrazGangBlockLoc?: LocationId | null;
+  alcatrazGangControllerTeamId?: string | null;
+  alcatrazGangControllerName?: string | null;
   // Tropical Island Paradise
   islandTidePhase?: 'Low Tide' | 'Rising Tide' | 'High Tide' | 'Monsoon Surge';
   shipwreckLooted?: boolean;
@@ -1931,6 +1988,9 @@ export interface HateEntry {
   /** For unbelieved_accusation: who the whistleblower accused of cheating (so later discovery exonerates them) */
   accusedCheaterId?: string;
   accusedAffairPartnerId?: string;
+  /** Day number & phase label when this grudge first started (0 for pre-game rivalries) */
+  createdDay?: number;
+  createdPhaseLabel?: string;
 }
 
 export interface TributeAffairStat {
@@ -2210,6 +2270,7 @@ export interface SimulationConfig {
   haloSkulls?: HaloSkullId[]; // Halo: Installation 04 gameplay modifier skulls
   archipelagoMode?: 'standard' | 'breakout'; // Clockwork Archipelago: regular Quarter Quell vs Rebel Breakout escape mode
   capitolMode?: 'standard' | 'siege'; // The Capitol: regular 76th Games PvP vs Co-Op Storm President Snow's Mansion mode
+  alcatrazBreakoutMode?: 'off' | 'activated' | 'first_ends_game'; // Alcatraz Island Penitentiary: No Breakouts | Breakouts Activated (additional victors) | First Breakout Ends Game
 }
 
 export type TributesPerDistrict = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -2300,6 +2361,7 @@ export function getDefaultSimulationConfig(
     haloSkulls: [],
     archipelagoMode: 'breakout',
     capitolMode: 'siege',
+    alcatrazBreakoutMode: 'activated',
   };
 }
 
@@ -2365,6 +2427,9 @@ export interface LogEntry {
 export interface LocationLogSection {
   location: LocationId;
   entries: LogEntry[];
+  customLabel?: string;
+  customSubtitle?: string;
+  customBannerKey?: string;
 }
 
 export type PageKind =
@@ -2813,6 +2878,7 @@ export interface SimulationPage {
   dayNumber: number;
   arenaThemeId?: ArenaThemeId;
   bannerLocation?: LocationId;
+  customBannerKey?: string;
   activeWeather?: PageWeatherState;
   entries: LogEntry[];
   introEntries?: LogEntry[];
@@ -3086,6 +3152,8 @@ export interface EngineState {
     ownerId: string;
     ownerName: string;
   }[];
+  /** Deferred Character Development logs (e.g. Heartbroken from breakup/cheating) flushed into location buckets each phase */
+  pendingCharacterLogs?: LogEntry[];
   // Arctic Horror "The Thing" State
   arcticThingInitialized?: boolean;
   arcticOutbreakOccurred?: boolean;

@@ -641,16 +641,16 @@ export const EXPANSION_WAVE_2_BIOMES: BuiltMegaBiome[] = [
     },
     wildlife: {
       snake: { name: 'arctic stinging jellyfish drift', plural: 'arctic jellyfish', venomName: 'numbing cold-water toxin' },
-      boar: { name: 'panicked iron-plated Cargo Mastiff', plural: 'Cargo Mastiffs', combatScore: 8, meatLbs: 20, attackVerb: 'mauls' },
+      boar: { name: 'panicked First-Class Mastiff', plural: 'First-Class Mastiffs', combatScore: 8, meatLbs: 20, attackVerb: 'mauls' },
       bear: { name: 'gliding North Atlantic Orca', plural: 'North Atlantic Orcas', combatScore: 12, meatLbs: 40, attackVerb: 'drags down' },
-      bloodMoonApex: { singular: 'Frenzied Great White Ice-Shark', plural: 'Great White Ice-Sharks', baseCombatScore: 14, attackVerb: 'savages' },
+      bloodMoonApex: { singular: 'Massive North Atlantic Orca Bull', plural: 'North Atlantic Orca Bulls', baseCombatScore: 14, attackVerb: 'savages' },
     },
     hazards: {
       insectName: 'snapping high-tension brass deck-cables',
       insectSingular: 'snapped steel cable',
       insectVenomLabel: 'whiplash lacerations',
       quicksandName: 'a shattered flooded skylight shaft',
-      poisonPlantName: 'leaking refrigerant ammonia fumes',
+      poisonPlantName: 'tainted shipboard rat-poison pellets',
       mimicBirdName: 'haunting string-quartet echoes drifting from submerged salons',
     },
     uniqueMechanics: {
@@ -675,7 +675,7 @@ export const EXPANSION_WAVE_2_BIOMES: BuiltMegaBiome[] = [
       { id: 'flood', slug: 'final_plunge', title: 'The Final Plunge of the Liner', motif: 'abyssal_surge', intro: 'The massive iron hull splits with a thunderous crack—freezing Atlantic water devours every lower deck until only the high Boat Deck stern remains!', failText: 'is dragged into the icy suction vortex of the sinking hull', cause: 'the Final Plunge', useStr: false, edgeHazard: { noun: 'the freezing 28°F North Atlantic swells', causeNoun: 'North Atlantic Hypothermia', slipVerb: 'the icy black swell swallows {obj}' } },
       { id: 'dome', slug: 'bulkhead_lockdown', title: 'Watertight Bulkhead Seal-Off', motif: 'closing_dome', intro: 'Emergency iron watertight doors crash shut deck by deck from below, forcing every surviving tribute onto the narrow Boat Deck!', failText: 'is sealed below decks behind tons of dropping steel', cause: 'the Sealed Watertight Bulkheads', useStr: false },
       { id: 'blizzard', slug: 'arctic_gale', title: 'Subzero North Atlantic Squall', motif: 'ice_blizzard', intro: 'A razor-sharp arctic gale coats the tilting decks in black ice, freezing anyone stranded outside the Bridge shelter!', failText: 'succumbs to flash-hypothermia on the ice-glazed deck', cause: 'the North Atlantic Arctic Squall', useStr: false },
-      { id: 'mutts', slug: 'funnel_collapse', title: 'Collapsing Smokestacks & Shark Surge', motif: 'collapse_quake', intro: 'Guy-wires snap like cannon fire as towering red-and-black smokestacks crash across the outer decks while fins circle the waterline!', failText: 'is crushed beneath a toppling iron smokestack', cause: 'a Collapsing Liner Smokestack', useStr: true },
+      { id: 'mutts', slug: 'funnel_collapse', title: 'Keel Fracture & Collapsing Smokestacks', motif: 'collapse_quake', intro: 'With a cannon-shot shriek of shearing iron, the liner’s keel fractures and the towering red-and-black smokestacks topple across the listing outer decks!', failText: 'is crushed beneath a toppling iron smokestack and snapping guy-wires', cause: 'a Collapsing Liner Smokestack', useStr: true },
     ],
     weaponOverrides: {
       shortsword: 'ship_dress_saber',
@@ -848,7 +848,7 @@ export const EXPANSION_WAVE_2_BIOMES: BuiltMegaBiome[] = [
       insectSingular: 'boardwalk yellowjacket',
       insectVenomLabel: 'blistering stings',
       quicksandName: 'a collapsing rotted pier-plank sinkhole',
-      poisonPlantName: 'toxic green wave-pool algae blooms',
+      poisonPlantName: 'concentrated pool-chlorine pellets',
       mimicBirdName: 'crackling PA speakers looping warped circus jingles',
     },
     uniqueMechanics: {
@@ -873,7 +873,7 @@ export const EXPANSION_WAVE_2_BIOMES: BuiltMegaBiome[] = [
       { id: 'mutts', slug: 'mega_animatronic_hunt', title: 'Midnight Parade of the Rogue Animatronics', motif: 'apex_pack', intro: 'Every ride and dark-house bursts open—sparking metal mascots converge from the pier and coasters, driving all survivors into the Neon Arcade Plaza!', failText: 'is crushed in the hydraulic grip of a runaway mascot animatronic', cause: 'the Rogue Animatronics', useStr: true },
       { id: 'flood', slug: 'coastal_storm_surge', title: 'Hurricane Pier-Breaker Tide', motif: 'abyssal_surge', intro: 'A towering coastal storm surge smashes the rotting pier pilings and floods the wave pool until only the elevated Arcade Plaza holds!', failText: 'is swept into the churning dark surf beneath the collapsing pier', cause: 'the Hurricane Pier-Breaker Tide', useStr: false, edgeHazard: { noun: 'the violent splintered surf', causeNoun: 'the Pier-Breaker Storm Surge', slipVerb: 'the crashing breakers drag {obj} under' } },
       { id: 'dome', slug: 'neon_fence_overload', title: 'Electrified Perimeter Fence Surge', motif: 'closing_dome', intro: 'Arcing transformer towers seal the outer boardwalk in a tightening ring of blinding pink-blue electrical curtains!', failText: 'is fried instantly against the closing wall of high-voltage arcs', cause: 'the Electrified Boardwalk Perimeter', useStr: false },
-      { id: 'birds', slug: 'coaster_debris_storm', title: 'Gale-Force Seagull & Boardwalk Debris Tempest', motif: 'sky_flock', intro: 'Screaming coastal winds rip corrugated signs, carousel spires, and frantic seabirds through the air across every outer attraction!', failText: 'is impaled by a wind-hurled rusted carnival sign', cause: 'the Boardwalk Debris Tempest', useStr: false },
+      { id: 'birds', slug: 'coaster_debris_storm', title: 'Ferris Wheel & Midway Tower Collapse', motif: 'collapse_quake', intro: 'Screaming coastal gales snap the rusted cables of the towering Midway Ferris Wheel—sending giant gondolas, coaster track, and neon gantries crashing across every outer attraction!', failText: 'is crushed beneath a plunging rusted Ferris wheel gondola', cause: 'the Midway Ferris Wheel Collapse', useStr: false },
     ],
     weaponOverrides: {
       mace: 'park_coaster_chain',
@@ -943,7 +943,7 @@ export const EXPANSION_WAVE_2_BIOMES: BuiltMegaBiome[] = [
       insectSingular: 'razor-wire coil',
       insectVenomLabel: 'deep rusted steel gashes',
       quicksandName: 'a collapsing concrete sewer outfall',
-      poisonPlantName: 'toxic industrial laundry-bleach vats',
+      poisonPlantName: 'concentrated laundry-bleach crystals',
       mimicBirdName: 'deafening prison klaxons & automated PA lockdown orders',
     },
     uniqueMechanics: {
@@ -967,8 +967,8 @@ export const EXPANSION_WAVE_2_BIOMES: BuiltMegaBiome[] = [
     finalEvents: [
       { id: 'dome', slug: 'total_lockdown', title: 'Maximum-Security Steel Lockdown', motif: 'closing_dome', intro: 'Klaxons scream as automated blast-walls and razor-wire barricades seal the outer yard and cliffs, driving every survivor into the Main Cellhouse!', failText: 'is trapped outside the closing blast-walls under automated tower fire', cause: 'the Maximum-Security Lockdown', useStr: false },
       { id: 'mutts', slug: 'riot_squad_sweep', title: 'Tactical Riot-Squad Clearing Sweep', motif: 'apex_pack', intro: 'Armored tactical teams and K-9 units breach every outer sector simultaneously, herding all remaining tributes to the Main Cellhouse tiers!', failText: 'is overwhelmed by the advancing ballistic-shield riot squad', cause: 'the Tactical Riot-Squad Sweep', useStr: true },
-      { id: 'flood', slug: 'bay_tsunami', title: 'Catastrophic San Francisco Bay Tsunami', motif: 'abyssal_surge', intro: 'A massive tectonic bay surge climbs straight over the shoreline cliffs and Rec Yard, leaving only the elevated Main Cellhouse dry!', failText: 'is swept off the island into the freezing bay depths', cause: 'the Bay Tsunami', useStr: false, edgeHazard: { noun: 'the freezing shark-patrolled bay surge', causeNoun: 'the Bay Tsunami', slipVerb: 'the icy riptide drags {obj} out to sea' } },
-      { id: 'birds', slug: 'searchlight_choppers', title: 'Lockdown Chopper Aerial Perimeter', motif: 'sky_flock', intro: 'Black tactical helicopters circle low through the bay fog, blanketing every outer courtyard in blinding spotlights and suppressing fire!', failText: 'is cut down in the open by an overhead patrol helicopter', cause: 'the Lockdown Patrol Helicopters', useStr: false },
+      { id: 'flood', slug: 'bay_tsunami', title: 'Maximum-Security Tear-Gas Purge', motif: 'toxic_gas', intro: 'Federal containment sirens wail as industrial riot-gas vents flood Cellblock D, the Rec Yard, and the Cliffs—forcing every surviving inmate up into the filtered Main Cellhouse tiers!', failText: 'collapses choking inside the blinding wall of maximum-security riot gas', cause: 'the Maximum-Security Tear-Gas Purge', useStr: false },
+      { id: 'birds', slug: 'searchlight_choppers', title: 'High-Voltage Yard Fence & Tower Kill-Box', motif: 'laser_drones', intro: 'Watchtower spotlights slam to 100% power as electrified perimeter barriers seal the docks and automated tower rifles sweep every outer courtyard!', failText: 'is cut down in the blinding crossfire of the watchtower kill-box', cause: 'the Watchtower Kill-Box', useStr: false },
     ],
     weaponOverrides: {
       trident: 'alc_guard_shotgun',

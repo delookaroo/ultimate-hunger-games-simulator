@@ -154,8 +154,8 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Starfleet Uniform Divisions & Redshirt Curse: Every tribute starts in Command (Gold — alliance persuasion & squad morale), Sciences/Medical (Blue — faster wound/infection healing, starter Tricorders/Hyposprays & Borg de-assimilation bonus), or Operations/Security (Red — phaser accuracy, engineering/remodulator crafting, and classic Redshirt away-team vulnerability).',
       'Borg Adaptive Shielding, Locutus & De-Assimilation: After taking phaser hits, the Borg Collective adapts to standard energy weapons—forcing survivors to jury-rig Frequency Remodulators or fight with melee weapons (Bat’leth, Mek’leth, Lirpa, Ahn-woon, Kar’takin, or salvaged Tier 5 Borg Assimilation Arm). Mid-game a Borg Cube deploys Locutus, while Tricorder-armed officers can sever recently assimilated drones back from the Collective.',
       'Expanded Arsenal, Phaser Stun & Tactical Gear: Wield Compression Phasers, Hand Phasers (with non-lethal Heavy Stun for good/neutral officers), Klingon Bat’leths/Mek’leths/Disruptors, Romulan Plasma Disruptors, Vulcan Lirpas/Ahn-woons, and Jem’Hadar Kar’takin Polearms. Scavenge or loot Personal Cloaking Devices (countered by Tricorders), Medical Hyposprays, Personal Forcefield Emitters (shattering to prevent wounds/lethal blows), and Transporter Beacons.',
-      'Interactive Starship Systems: Use Sickbay EMH and Food Replicators when ship power is stable—until Red Alert Warp Core Power Drains knock them offline. Trigger emergency Site-to-Site Transporter beam-outs (with rare pattern-buffer glitches), crawl through Jefferies Tubes during Turbolift Lockouts, survive Deck 11 safety-off Holodeck programs (Moriarty, Klingon Calisthenics, Wild West, Borg Drill), and visit Ten Forward for Synthale or contraband Romulan Ale.',
-      'Iconic Factions & Wildcards: Face Q Continuum Trials (weapon swaps, deck teleports, and moral judgment), 1v1 Klingon Boarding Party Honor Duels, cloaked Tal Shiar Romulan Saboteurs, rapidly multiplying Tribble Infestations, and Vulcan Nerve Pinches & Mind Melds.',
+      'Dynamic Deck 11 Holodeck (TOS / TNG / DS9 / VOY): Each day, Deck 11 has a chance to reconfigure into one of 8 iconic holographic worlds—Dixon Hill’s 1941 San Francisco (TNG), Sherlock’s 1895 Whitechapel Fog (TNG), Vic Fontaine’s 1962 Las Vegas Lounge (DS9), the 1836 Alamo Frontier Bastion (DS9), Captain Proton’s 1939 Retro-Sci-Fi Fortress (VOY), Fair Haven Irish Coastal Village (VOY), Shore Leave Medieval Tournament Clearing (TOS), and Magna Roma Broadcast Colosseum (TOS)—each with its own bespoke banner, combat bonus, hazards, encounters, and unique safety-off Arena Event!',
+      'Interactive Starship Systems & Wildcards: Use Sickbay EMH and Food Replicators when ship power is stable—until Red Alert Warp Core Power Drains knock them offline. Trigger emergency Site-to-Site Transporter beam-outs, crawl through Jefferies Tubes during Turbolift Lockouts, visit Ten Forward for Synthale or Romulan Ale, and face Q Continuum Trials, Klingon Honor Duels, Tal Shiar saboteurs, Tribble Infestations, and Vulcan Mind Melds.',
     ],
   },
   halo_ring: {
@@ -309,23 +309,23 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   biodome: {
-    systemTitle: 'Hull Integrity, Bulkhead Lockdowns & Flooded-Trench Conductivity',
+    systemTitle: 'Hull Integrity, Bulkhead Lockdowns, Trench Conductivity & Emergency Dive-Pod',
     summary:
-      'Deep beneath the ocean floor, pressurized glass walkways creak under mounting depth pressure while live electrical conduits supercharge combat in the Flooded Trench.',
+      'Deep beneath the ocean floor, pressurized glass walkways creak under mounting depth pressure while live electrical conduits supercharge combat and critical hull breaches unlock an Emergency Surface Dive-Pod.',
     mechanics: [
-      'Hull Integrity % & Bulkhead Lockdowns: Structural integrity slowly erodes across phases on the Live Arena Map; emergency Bulkhead Lockdowns occasionally seal one outer chamber for a phase, steering survivors into tighter corridors.',
-      'Flooded-Trench Conductivity & Shock-Coils: INT 2+ tributes can rig Shock-Coils (+1 vs armored foes), and fighting inside the standing seawater of the Flooded Trench grants an extra +0.8 surge to Shock-Coils, Arc Batons, and Taser Tridents.',
-      'Subsea Provisions & Arsenal: Capitol emergency ration lockers, freshwater condensation mist, and subsea gear (Arc Batons, Taser Tridents, Pressurized Harpoons, Titanium Dive Knives, Glass Claymores) replace surface hunting and medieval weapons.',
+      'Hull Integrity % & Bulkhead Lockdowns: Structural integrity steadily erodes across phases on the Live Arena Map; emergency Bulkhead Lockdowns seal outer chambers, and at <= 30% integrity one outer sector permanently floods.',
+      'Emergency Surface Dive-Pod (<= 25% Hull Integrity): When hull pressure hits critical, a titanium Emergency Dive-Pod unlocks in the Central Airlock—triggering high-stakes multi-team Dive-Pod Standoffs at <= 22% hull for fortified shelter, rations, and +1.5 combat.',
+      'Flooded-Trench Conductivity & Subsea Arsenal: INT 2+ tributes rig Shock-Coils (+1 vs armored foes) that surge (+0.8) in the standing water of the Flooded Trench alongside Arc Batons, Taser Tridents, and Pressurized Harpoons.',
     ],
   },
   sinking_ocean_liner: {
-    systemTitle: 'Progressive Deck Flooding, Ship-List Milestones, Cork Lifejackets & Signal Flares',
+    systemTitle: 'Progressive Flooding, Davit Lifeboats, Watertight Bulkheads & Marconi Wireless',
     summary:
-      'An Edwardian luxury liner slowly goes down by the bow in the freezing North Atlantic—flooding deck by deck, tilting through dramatic list milestones, and driving survivors toward the Boat Deck.',
+      'An Edwardian luxury liner slowly goes down by the bow in the freezing North Atlantic—flooding deck by deck while survivors contest 3 seaworthy lifeboats, crank watertight bulkhead valves, and tap out Marconi SOS broadcasts.',
     mechanics: [
-      'Rising Waterline & Submerged Decks: Lower compartments flood progressively (Boiler Rooms → Enclosed Promenade → Grand Ballroom), shown live on the Arena Map. Survivors avoid submerged decks and suffer freezing hypothermia/drowning pressure if trapped below.',
-      'Ship-List Milestones: As the waterline climbs past 15° list (sliding grand pianos & china), 30° list (flickering dynamos & distress rockets), and Final Stern Rise, conditions tighten until only the Boat Deck stays above the waves.',
-      'Cork Lifejackets & Bridge Flare Pistols: Reinforced Cork Lifejackets cushion freezing North Atlantic cold checks as well as drowning hazards, while Bridge Brass Flare Pistols can occasionally fire distress flares that draw sponsor aid or briefly expose hidden rivals on the dark deck.',
+      'Rising Waterline & Ship-List Milestones: Lower compartments submerge progressively (Boiler Rooms → Promenade → Grand Ballroom) past 15° List, 30° List, and Final Stern Rise, tracked live on the Arena Map.',
+      'Limited Davit Lifeboats & Watertight Bulkheads: Once waterline reaches 42%, survivors contest 3 remaining Lifeboats for fortified windbreak shelter (+1.0 defense, rations, warmth). INT/STR 2+ tributes crank Watertight Bulkhead valves to slow flooding (−5%) or seal rivals below—though trapped survivors can force overhead service hatches (STR/DEX) or be freed by allies overriding the bulkhead lever!',
+      'Marconi Wireless Distress Room & Bridge Flares: While dynamos stay live (< 75% waterline), INT 2+ tributes broadcast CQD/SOS calls for Coast Guard supply drops and thermal rival sweeps; Bridge Flare Pistols expose hidden foes and Cork Lifejackets cushion cold plunges.',
     ],
   },
   microscopic_petri: {
@@ -341,7 +341,7 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     summary:
       'Haunted fog, deceptive marsh lights, and the Iron Mausoleum’s tolling bell test every tribute’s sanity across the overgrown barrows.',
     mechanics: [
-      'Will-o’-the-Wisp Lures (Night / Fog): Eerie marsh lights drift over the Overgrown Barrow Fields and Misty Tarn—desperate or low-INT tributes risk sunken pit sprains or ambushes, while sharp minds (INT 2+) or Warding Iron Charm bearers see past the trick and uncover hidden crypt stashes.',
+      'Will-o’-the-Wisp Lures (Night / Fog): Eerie marsh lights drift over the Cursed Witch-Stone Circle and Sunken Catacombs—desperate or low-INT tributes risk sunken pit sprains or ambushes, while sharp minds (INT 2+) or Warding Iron Charm bearers see past the trick and uncover hidden crypt stashes.',
       'Tolling Iron Mausoleum Bell: After dark, the rusted bell echoes across one outer sector (tracked on the Live Arena Map), rattling unwarded nerves and hardening survivors who endure multiple haunted nights into new traits.',
       'Crypt Raiding & Warding Iron Charms: Tributes in the Iron Mausoleum or Barrow Fields can pry open sealed sarcophagi for rare gothic arms and Wrought-Iron Crypt Plate (Tier 4), while Warding Iron Charms calm shaken allies and blunt Rolling Barrow Fog and Phantom Bell Echoes.',
     ],
@@ -357,23 +357,23 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   abandoned_waterpark: {
-    systemTitle: 'Backup Generator Surges, Captain-Shark Bot & Prize Arcade',
+    systemTitle: 'Backup Generator Surges, Captain-Shark Bot, Security CCTV Hub & Prize Arcade',
     summary:
-      'Daytime scavenging through sun-bleached slides and prize booths gives way to surging backup generators and nocturnal stalking by the Captain-Shark Animatronic.',
+      'Daytime scavenging through sun-bleached slides, cracked CCTV security booths, and prize arcades gives way to surging backup generators and nocturnal stalking by Captain-Shark Bot.',
     mechanics: [
-      'Day vs. Night Generator Rhythm & Adjacent Patrol: Power rarely surges in daylight, but Nightfall fires up backup generators and sends the Captain-Shark Animatronic patrolling adjacent sectors on the Live Arena Map.',
-      'Wound-First Animatronic Clashes & Sabotage: Healthy tributes can survive an encounter injured or jam the hydraulics, while INT 2+ or Pier Electrician Kit holders can short-circuit the animatronic or kill sector power for a phase.',
-      'Arcade Prize Redemption & Slide Escapes: Redeeming 4 Arcade Tokens dispenses survival gear, Pier Electrician Kits, or a Ticket-Prize Harpoon (at the risk of jackpot bells drawing Captain-Shark), and cornered fighters at the Stagnant Wave-Pool can dive down a dry fiberglass chute once to escape.',
+      'Day vs. Night Generator Rhythm & Adjacent Patrol: Power rarely surges in daylight, but Nightfall fires up backup generators and sends Captain-Shark Bot patrolling adjacent sectors on the Live Arena Map.',
+      'Security Booth Camera Hub & Remote Calliope Lure: INT 2+ or Pier Electrician Kit holders can wake the CCTV monitors to track Captain-Shark’s patrol, strip camouflage from rivals in other sectors, gain +1.1 tactical combat intel, and trip remote calliope/arcade speakers to lure Captain-Shark straight into a rival’s sector!',
+      'Arcade Prize Redemption, Power Sabotage & Slide Escapes: Redeeming 4 Arcade Tokens dispenses survival gear, Pier Electrician Kits, or Ticket-Prize Harpoons (at the risk of jackpot bells drawing Captain-Shark), while dry fiberglass chutes grant a one-time wave-pool escape.',
     ],
   },
   alcatraz_prison: {
-    systemTitle: 'Yard Time, Lights-Out Lockdowns & Escape Rafts',
+    systemTitle: 'Escape the Rock Breakouts, Cellblock Control, Yard Time & Lights-Out',
     summary:
-      'Daytime Yard Time drives contraband smuggling, trades, and yard rivalries, while Nighttime Lights-Out triggers outdoor Watchtower Searchlights, Cellblock Lockdowns, Solitary strain, and Riot Squad sweeps.',
+      'Daytime Yard Time drives contraband smuggling, Cellblock Control, and Escape Raft assembly, while Nighttime Lights-Out triggers outdoor Watchtower Searchlights, Cellblock Lockdowns, Riot Squads, and daring San Francisco Bay breakouts.',
     mechanics: [
-      'Watchtower Searchlights activate only at Night or during Storms across exposed outdoor sectors (Rec Yard & Bay Cliffs); turret fire wounds first, illuminates silhouettes for rival ambushes, and is blunted by Ballistic Vests, Bay Fog, or a 3/3 Escape Raft.',
-      'Lights-Out Cellblock Lockdowns slam iron cell doors inside the Main Cellhouse and Cellblock D (pinning inmates for 1 turn unless they hold Contraband Lockpicks), while extended nights in Cellblock D Solitary inflict Stir-Crazy strain.',
-      'Assembling 3/3 Raincoat Escape Raft parts grants immunity to bay riptides, patrol gunboats, and the San Francisco Bay Tsunami, plus a one-time foggy-surf escape from losing fights at both the Bay Cliffs and Rec Yard seawall.',
+      'Escape the Rock Breakouts (Configurable): Assembling 3/3 Raincoat Escape Raft parts lets an inmate or raft crew attempt a rare (~25% of games) bay breakout past freezing currents and Coast Guard searchlights—configurable as No Breakouts, Breakouts Activated (escaped inmates become additional Victors while the game continues), or First Breakout Ends Game.',
+      'Watchtower Searchlights, Sabotage & Lights-Out Lockdowns: Outdoor searchlights sweep Rec Yard & Bay Cliffs at Night/Storms (blunted by Ballistic Vests, Bay Fog, or Escape Rafts), while INT 3+ or Contraband Lockpick holders can sabotage the spotlight breakers to black out searchlights for the night (+12% breakout odds)!',
+      'Cellblock Control & Yard Time Contraband: Dominant inmates or crews lock down Main Cellhouse or Cellblock D tiers for +0.9 combat & contraband rations, while Yard Time fuels lockpick Guard Locker raids and prison-yard trades.',
     ],
   },
   tropical_island: {
@@ -502,11 +502,23 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   jurassic_caldera: {
-    systemTitle: 'Apex Dinosaurs & Prehistoric Ambush Zones',
+    systemTitle: 'Tracked Apex T-Rex, Dinosaur Nest Raids, Predator Baiting & Tar Tremors',
     summary:
-      'Roaming Tyrannosaurs and Velociraptor packs stalk the caldera alongside volcanic tar geysers.',
+      'A volcanic Mesozoic caldera where a tracked Tyrannosaurus Rex, enraged Velociraptor packs, herbivore stampedes, and boiling tar fissures turn every sector into a prehistoric survival chess match.',
     mechanics: [
-      'Apex dinosaur sightings shift between outer sectors, escalating encounter danger wherever they hunt.',
+      'Tracked Apex T-Rex, Blood-Scent & Tactical Counters: The T-Rex’s territory is tracked live on the Arena Map and is actively drawn toward unbandaged bleeding wounds! Counter it with prioritized Amber-Mud Scent Masks, ally distractions, pitch-flares, or by hurling stolen Dinosaur Eggs as predator bait toward rivals.',
+      'Dinosaur Nest Raiding (3 Clutches) & Enraged Raptor Pursuit: Raiding up to 3 active caldera clutches yields a tactical Dinosaur Egg (eat later for rations OR toss as predator bait) and rare Ankylosaur Osteoderm Plate—while enraged Velociraptors pursue raiders.',
+      'Herbivore Stampedes & Volcanic Tar-Pit Tremors: Triceratops/Ankylosaur stampedes scatter sectors while caldera tremors crack tar fissures on the Geyser Flats (slowing and scalding unwary tributes, or yielding blazing pitch-torches).',
+    ],
+  },
+  ice_age: {
+    systemTitle: 'Migrating Mammoth Herd, Mammoth-Tusk Hearth Fire, Painted Caves & La Brea Tar-Seep',
+    summary:
+      'Brutal Pleistocene glacial survival centered on hunting migrating Woolly Mammoths, stoking or relighting the central bone-hearth against sub-zero Night frostbite, and risking Smilodon cave dens and frozen tar seeps.',
+    mechanics: [
+      'Migrating Woolly Mammoth Herd & Smart Hunting AI: Track the roaming herd on the Live Arena Map—strong hunters & squads charge for massive winter rations and Mammoth Ivory Plate, while weaker solo tributes wisely shadow the herd to scavenge dropped tusks and bone splinters.',
+      'Mammoth-Tusk Hearth Fire, Extinction & Relighting: Stoking the central bone-hearth keeps warmth alive—if it gutters to 0%, sub-zero Night frostbite intensifies sharply across the steppe until a survivor sparks it back to life with flint and pine-resin!',
+      'Painted Cave Shelters vs. Smilodon Dens & La Brea Tar Rescues: Duck into ochre-painted caves for warmth (or face a lurking Smilodon Den), and probe the frozen La Brea Tar-Pond for Obsidian Antler Cleavers—where teammates can haul stuck allies free from the black tar.',
     ],
   },
   dragon_rider_peaks: {

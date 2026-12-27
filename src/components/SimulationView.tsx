@@ -55,7 +55,7 @@ import { GamemakerPanel } from './GamemakerPanel';
 import { KaijuLedgerPanel } from './KaijuLedgerPanel';
 import { LiveArenaMap } from './LiveArenaMap';
 import { StorylinesPanel } from './StorylinesPanel';
-import { PhaseBannerVisual } from './PhaseBannerVisual';
+import { BannerPreviewByKey, PhaseBannerVisual } from './PhaseBannerVisual';
 import { ThemeCategoryIcon } from './ThemeSymbols';
 import { MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
 import { getMonsterStageDescription } from '../engine/monsterTamerCatalog';
@@ -1314,6 +1314,9 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     .filter((sec) => selectedRegion === 'all' || sec.location === selectedRegion)
     .map((sec) => ({
       location: sec.location,
+      customLabel: sec.customLabel,
+      customSubtitle: sec.customSubtitle,
+      customBannerKey: sec.customBannerKey,
       entries: sec.entries.filter(isEntryVisible),
     }))
     .filter((sec) => sec.entries.length > 0);
@@ -2693,18 +2696,56 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     key={section.location}
                     className="rounded-lg border border-[#2A3441] bg-[#0F1419]/60 overflow-hidden"
                   >
-                    <div className="px-4 py-2.5 bg-[#131920] border-b border-[#2A3441] flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                        <h3 className="text-sm font-bold text-[#F8FAFC]">
-                          {getThemeLocationLabel(page.arenaThemeId, section.location)}
-                        </h3>
+                    {section.customBannerKey && (
+                      <div className="relative h-24 sm:h-28 w-full overflow-hidden border-b border-[#2A3441]">
+                        <BannerPreviewByKey
+                          bannerKey={section.customBannerKey}
+                          isNight={page.kind === 'night'}
+                          alt={section.customLabel ?? getThemeLocationLabel(page.arenaThemeId, section.location)}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419]/90 via-[#0F1419]/25 to-transparent pointer-events-none" />
+                        <div className="absolute bottom-2 left-3 right-3 flex items-end justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <MapPin className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
+                              <h3 className="text-sm font-bold text-[#F8FAFC] truncate drop-shadow">
+                                {section.customLabel ?? getThemeLocationLabel(page.arenaThemeId, section.location)}
+                              </h3>
+                            </div>
+                            {section.customSubtitle && (
+                              <p className="text-[11px] text-[#CBD5E1] truncate mt-0.5 drop-shadow">
+                                {section.customSubtitle}
+                              </p>
+                            )}
+                          </div>
+                          <span className="text-xs font-mono tabular-nums text-[#E2E8F0] bg-[#0F1419]/75 px-2 py-0.5 rounded border border-[#2A3441] shrink-0">
+                            {section.entries.length}{' '}
+                            {section.entries.length === 1 ? 'event' : 'events'}
+                          </span>
+                        </div>
                       </div>
-                      <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                        {section.entries.length}{' '}
-                        {section.entries.length === 1 ? 'event' : 'events'}
-                      </span>
-                    </div>
+                    )}
+                    {!section.customBannerKey && (
+                      <div className="px-4 py-2.5 bg-[#131920] border-b border-[#2A3441] flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-bold text-[#F8FAFC] truncate">
+                              {section.customLabel ?? getThemeLocationLabel(page.arenaThemeId, section.location)}
+                            </h3>
+                            {section.customSubtitle && (
+                              <p className="text-[11px] text-[#94A3B8] truncate">
+                                {section.customSubtitle}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <span className="text-xs font-mono tabular-nums text-[#94A3B8] shrink-0">
+                          {section.entries.length}{' '}
+                          {section.entries.length === 1 ? 'event' : 'events'}
+                        </span>
+                      </div>
+                    )}
                     <div className="px-4 py-2 divide-y divide-[#2A3441]">
                       {section.entries.map((entry) => (
                         <LogEntryRow

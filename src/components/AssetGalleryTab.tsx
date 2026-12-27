@@ -19,6 +19,7 @@ import {
 import { ARENA_THEMES, ARENA_THEME_LIST } from '../engine/arenaThemes';
 import { BIOME_CATEGORIES, getBiomeCatalogMeta } from '../engine/biomes/biomeCatalog';
 import { GODZILLA_KAIJU_BANNER_META } from '../engine/biomes';
+import { HOLODECK_PROGRAMS } from '../engine/holodeckPrograms';
 import { BannerStyle, useBannerExpanded, useBannerStyle } from '../engine/bannerStyle';
 import { SITE_THEMES } from '../engine/siteThemes';
 import { SoundCue, soundEngine } from '../engine/soundEffects';
@@ -80,7 +81,7 @@ interface BannerItem {
   key: string;
   title: string;
   subtitle: string;
-  section: 'location' | 'event' | 'kaiju' | 'final' | 'special';
+  section: 'location' | 'holodeck' | 'event' | 'kaiju' | 'final' | 'results' | 'special';
   eventId?: string;
 }
 
@@ -89,91 +90,162 @@ const SPECIAL_BANNERS: BannerItem[] = [
   { key: 'training', title: 'Pre-Game Training Hall', subtitle: 'Capitol Training Center', section: 'special' },
   { key: 'blood_moon', title: 'Blood Moon Night', subtitle: 'Apex Predator Phenomenon', section: 'special' },
   { key: 'fallen', title: 'Fallen Tributes Memorial', subtitle: 'Capitol Night Sky Projection', section: 'special' },
-  { key: 'victor_one', title: 'Solo Victor Crowned', subtitle: 'Capitol Results Screen · 1 Victor', section: 'special' },
-  { key: 'victor_two', title: 'Dual Victors Crowned', subtitle: 'Capitol Results Screen · 2 Victors', section: 'special' },
-  { key: 'victor_none', title: 'No Victor Survives', subtitle: 'Capitol Results Screen · Arena Fallen', section: 'special' },
-  { key: 'godzilla_res_destoroyah', title: 'Godzilla Epilogue: Destoroyah', subtitle: 'Godzilla Results Banner', section: 'special' },
-  { key: 'godzilla_res_spacegodzilla', title: 'Godzilla Epilogue: SpaceGodzilla', subtitle: 'Godzilla Results Banner', section: 'special' },
-  { key: 'godzilla_res_oxygen', title: 'Godzilla Epilogue: Oxygen Destroyer', subtitle: 'Godzilla Results Banner', section: 'special' },
-  { key: 'godzilla_res_ocean', title: 'Godzilla Epilogue: Return to the Sea', subtitle: 'Godzilla Results Banner', section: 'special' },
-  { key: 'arctic_res_one_victor', title: 'Arctic Outpost: Sole Human Survivor', subtitle: 'Arctic Horror Results Banner · 1 Victor', section: 'special' },
-  { key: 'arctic_res_two_victors', title: 'Arctic Outpost: Dual Human Extraction', subtitle: 'Arctic Horror Results Banner · 2 Victors', section: 'special' },
-  { key: 'arctic_res_no_victor', title: 'Arctic Outpost: Total Blackout', subtitle: 'Arctic Horror Results Banner · No Victor', section: 'special' },
-  { key: 'arctic_res_thing_victory', title: 'Arctic Outpost: The Thing Escapes', subtitle: 'Arctic Horror Results Banner · Assimilation Victory', section: 'special' },
-  { key: 'matrix_res_smith_victory', title: 'The Matrix: Agent Smith Assimilation', subtitle: 'Matrix Results Banner · Agent Smith Victory', section: 'special' },
-  { key: 'matrix_res_the_one_victory', title: 'The Matrix: Ascension of The One', subtitle: 'Matrix Results Banner · The One Victory', section: 'special' },
-  { key: 'matrix_res_one_victor', title: 'The Matrix: Unplugged Solo Victor', subtitle: 'Matrix Results Banner · 1 Victor', section: 'special' },
-  { key: 'matrix_res_two_victors', title: 'The Matrix: Dual Red-Pill Survivors', subtitle: 'Matrix Results Banner · 2 Victors', section: 'special' },
-  { key: 'matrix_res_no_victor', title: 'The Matrix: Machine Harvest', subtitle: 'Matrix Results Banner · No Victor (Sentinels Win)', section: 'special' },
-  { key: 'dune_res_lisan_al_gaib', title: 'Dune: Lisan al-Gaib Ascends', subtitle: 'Dune Results Banner · Kwisatz Haderach Victory', section: 'special' },
-  { key: 'dune_res_one_victor', title: 'Dune: Sole Fremen Survivor', subtitle: 'Dune Results Banner · 1 Victor', section: 'special' },
-  { key: 'dune_res_two_victors', title: 'Dune: Dual Sietch Survivors', subtitle: 'Dune Results Banner · 2 Victors', section: 'special' },
-  { key: 'dune_res_no_victor', title: 'Dune: Shai-Hulud Claims Arrakis', subtitle: 'Dune Results Banner · No Victor (Sandworm Victory)', section: 'special' },
-  { key: 'mordor_res_ring_destroyed', title: 'Mordor: The One Ring Destroyed', subtitle: 'Mordor Results Banner · Mount Doom Triumph', section: 'special' },
-  { key: 'mordor_res_ringwraith', title: 'Mordor: Corrupted Ring-Lord', subtitle: 'Mordor Results Banner · Ringwraith Ending', section: 'special' },
-  { key: 'mordor_res_two_victors', title: 'Mordor: Fellowship Co-Victors', subtitle: 'Mordor Results Banner · 2 Victors', section: 'special' },
-  { key: 'mordor_res_no_victor', title: 'Mordor: Eye of Sauron Claims All', subtitle: 'Mordor Results Banner · No Victor', section: 'special' },
-  { key: 'mk_res_champion', title: 'Mortal Kombat: Outworld Grand Champion', subtitle: 'Mortal Kombat Results Banner · 1 Victor', section: 'special' },
-  { key: 'mk_res_co_champions', title: 'Mortal Kombat: Kombat Co-Champions', subtitle: 'Mortal Kombat Results Banner · 2 Victors', section: 'special' },
-  { key: 'mk_res_no_victor', title: 'Mortal Kombat: Shao Kahn Claims Earthrealm', subtitle: 'Mortal Kombat Results Banner · No Victor', section: 'special' },
-  { key: 'halo_res_spartan_victor', title: 'Halo: Spartan Pelican Extraction', subtitle: 'Halo Results Banner · 1 Victor', section: 'special' },
-  { key: 'halo_res_fireteam_victors', title: 'Halo: Fireteam Pelican Extraction', subtitle: 'Halo Results Banner · 2 Victors', section: 'special' },
-  { key: 'halo_res_no_victor', title: 'Halo: Ring Fired / Flood Claims All', subtitle: 'Halo Results Banner · No Victor', section: 'special' },
-  { key: 'trek_res_borg_victory', title: 'Star Trek: Borg Collective Victory', subtitle: 'Star Trek Results Banner · Assimilated Victory', section: 'special' },
-  { key: 'trek_res_starfleet_solo', title: 'Star Trek: Starfleet Commendation', subtitle: 'Star Trek Results Banner · 1 Victor', section: 'special' },
-  { key: 'trek_res_starfleet_duo', title: 'Star Trek: Starfleet Bridge Co-Victors', subtitle: 'Star Trek Results Banner · 2 Victors', section: 'special' },
-  { key: 'trek_res_no_victor', title: 'Star Trek: Enterprise Adrift in the Void', subtitle: 'Star Trek Results Banner · No Victor', section: 'special' },
-  { key: 'sw_res_jedi', title: 'Star Wars: Jedi Light Side Triumph', subtitle: 'Star Wars Results Banner · Light Side Victory', section: 'special' },
-  { key: 'sw_res_sith', title: 'Star Wars: Sith Dark Side Dominion', subtitle: 'Star Wars Results Banner · Dark Side Victory', section: 'special' },
-  { key: 'sw_res_outlaw', title: 'Star Wars: Bounty Hunter / Outlaw Victor', subtitle: 'Star Wars Results Banner · Outlaw Victory', section: 'special' },
-  { key: 'sw_res_no_victor', title: 'Star Wars: Sarlacc & Twin Suns Claim All', subtitle: 'Star Wars Results Banner · No Victor', section: 'special' },
-  { key: 'simpsons_res_champion', title: 'Springfield: Town Square Champion', subtitle: 'Simpsons Results Banner · Victor(s)', section: 'special' },
-  { key: 'simpsons_res_no_victor', title: 'Springfield: Sector 7-G Meltdown & Alien Takeover', subtitle: 'Simpsons Results Banner · No Victor', section: 'special' },
-  { key: 'madmax_res_road_warrior', title: 'Mad Max: Chrome Road Warrior', subtitle: 'Mad Max Results Banner · Victor(s)', section: 'special' },
-  { key: 'madmax_res_no_victor', title: 'Mad Max: The Fury Road Claims All', subtitle: 'Mad Max Results Banner · No Victor', section: 'special' },
-  { key: 'tamer_res_hall_of_fame', title: 'Monster Tamer: Champion Hall of Fame', subtitle: 'Monster Tamer Results Banner · Solo Victor', section: 'special' },
-  { key: 'tamer_res_legendary_master', title: 'Monster Tamer: Legendary Master', subtitle: 'Monster Tamer Results Banner · Legendary Victor', section: 'special' },
-  { key: 'tamer_res_co_champions', title: 'Monster Tamer: Co-Champions', subtitle: 'Monster Tamer Results Banner · 2 Victors', section: 'special' },
-  { key: 'tamer_res_no_victor', title: 'Monster Tamer: Wild Monsters Reclaim Region', subtitle: 'Monster Tamer Results Banner · No Victor', section: 'special' },
-  { key: 'shrek_res_swamp_reclaimed', title: "Shrek's Swamp: Swamp Reclaimed", subtitle: "Shrek's Swamp Results Banner · Victor(s)", section: 'special' },
-  { key: 'shrek_res_duloc_takeover', title: "Shrek's Swamp: Duloc Claims the Swamp", subtitle: "Shrek's Swamp Results Banner · No Victor", section: 'special' },
-  { key: 'fallout_res_vault_victor', title: 'Fallout: Vault 101 Wasteland Legend', subtitle: 'Fallout Results Banner · 1 Victor (Vault / Power Armor)', section: 'special' },
-  { key: 'fallout_res_ghoul_victor', title: 'Fallout: Glowing Ghoul Wasteland Legend', subtitle: 'Fallout Results Banner · Ghoulified Solo Victor', section: 'special' },
-  { key: 'fallout_res_co_victors', title: 'Fallout: Capital Wasteland Co-Survivors', subtitle: 'Fallout Results Banner · 2 Victors', section: 'special' },
-  { key: 'fallout_res_no_victor', title: 'Fallout: War Never Changes', subtitle: 'Fallout Results Banner · No Victor', section: 'special' },
-  { key: 'hyrule_res_hero', title: 'Hyrule: Hero of Hyrule', subtitle: 'Hyrule Results Banner · Master Sword / Champion Victor', section: 'special' },
-  { key: 'hyrule_res_wild_victor', title: 'Hyrule: Champion of the Wild', subtitle: 'Hyrule Results Banner · Solo Victor', section: 'special' },
-  { key: 'hyrule_res_co_champions', title: 'Hyrule: Twinned Champions of Hyrule', subtitle: 'Hyrule Results Banner · 2 Victors', section: 'special' },
-  { key: 'hyrule_res_calamity', title: 'Hyrule: Calamity Claims Hyrule', subtitle: 'Hyrule Results Banner · No Victor (Blood Moon)', section: 'special' },
-  { key: 'xmen_res_mutants_triumph', title: 'X-Men: Mutant Victory at Xavier’s Mansion', subtitle: 'X-Men Results Banner · Victor(s)', section: 'special' },
-  { key: 'xmen_res_sentinels_win', title: 'X-Men: Sentinel Siege Claims All', subtitle: 'X-Men Results Banner · No Victor', section: 'special' },
-  { key: 'spidey_res_hero_nyc', title: 'Spider-Man: Champion of New York', subtitle: 'Spider-Man NYC Results Banner · Victor(s)', section: 'special' },
-  { key: 'spidey_res_sinister_fall', title: 'Spider-Man: Sinister Shadows Over NYC', subtitle: 'Spider-Man NYC Results Banner · No Victor', section: 'special' },
-  { key: 'marvel_res_avengers_triumph', title: 'Marvel: Earth’s Mightiest Survivor', subtitle: 'Marvel Universe Results Banner · Victor(s)', section: 'special' },
-  { key: 'marvel_res_snap_ashes', title: 'Marvel: Infinity Fall', subtitle: 'Marvel Universe Results Banner · No Victor', section: 'special' },
-  { key: 'batman_res_dark_knight', title: 'Batman: Dark Knight of Gotham', subtitle: 'Gotham Results Banner · Victor(s)', section: 'special' },
-  { key: 'batman_res_arkham_chaos', title: 'Batman: Arkham Chaos Claims Gotham', subtitle: 'Gotham Results Banner · No Victor', section: 'special' },
-  { key: 'gl_res_corps_triumph', title: 'Green Lantern: Emerald Corps Triumph', subtitle: 'Oa Results Banner · Victor(s)', section: 'special' },
-  { key: 'gl_res_blackest_night', title: 'Green Lantern: The Blackest Night', subtitle: 'Oa Results Banner · Black Lantern / No Victor', section: 'special' },
-  { key: 'dc_res_justice_dawn', title: 'DC Universe: Dawn of Justice', subtitle: 'DC Universe Results Banner · Victor(s)', section: 'special' },
-  { key: 'dc_res_apokolips_fall', title: 'DC Universe: Omega Skies of Apokolips', subtitle: 'DC Universe Results Banner · No Victor', section: 'special' },
-  { key: 'lotr_res_shire_peace', title: 'Middle-earth: Peace in the Shire', subtitle: 'The Shire Results Banner · Victor(s)', section: 'special' },
-  { key: 'lotr_res_shire_scoured', title: 'Middle-earth: Scouring of the Shire', subtitle: 'The Shire Results Banner · No Victor', section: 'special' },
-  { key: 'lotr_res_elven_haven', title: 'Middle-earth: Starlight Elven Haven', subtitle: 'Rivendell / Lothlórien / Mirkwood Results · Victor(s)', section: 'special' },
-  { key: 'lotr_res_elven_fading', title: 'Middle-earth: Fading of the Elven Woods', subtitle: 'Rivendell / Lothlórien / Mirkwood Results · No Victor', section: 'special' },
-  { key: 'lotr_res_gondor_rohan', title: 'Middle-earth: Dawn Over Gondor & Rohan', subtitle: 'Minas Tirith / Helm’s Deep / Edoras Results · Victor(s)', section: 'special' },
-  { key: 'lotr_res_kingdoms_fallen', title: 'Middle-earth: Free Kingdoms Fallen', subtitle: 'Minas Tirith / Helm’s Deep / Edoras Results · No Victor', section: 'special' },
-  { key: 'lotr_res_mountain_king', title: 'Middle-earth: King Under the Mountain', subtitle: 'Moria / Erebor / Lake-town Results · Victor(s)', section: 'special' },
-  { key: 'lotr_res_shadow_flame', title: 'Middle-earth: Shadow and Flame', subtitle: 'Moria / Erebor / Lake-town Results · No Victor', section: 'special' },
-  { key: 'lotr_res_isengard_broken', title: 'Middle-earth: Orthanc Broken', subtitle: 'Isengard Results Banner · Victor(s)', section: 'special' },
-  { key: 'lotr_res_orthanc_dominion', title: 'Middle-earth: White Hand Dominion', subtitle: 'Isengard Results Banner · No Victor', section: 'special' },
-  { key: 'archipelago_res_breakout', title: 'Clockwork Archipelago: Rebel Breakout Extraction', subtitle: 'Catching Fire Results Banner · Forcefield Shattered & D13 Extraction', section: 'special' },
-  { key: 'archipelago_res_victor', title: 'Clockwork Archipelago: Quarter Quell Victor', subtitle: 'Catching Fire Results Banner · Quarter Quell Victor(s)', section: 'special' },
-  { key: 'archipelago_res_collapse', title: 'Clockwork Archipelago: Forcefield Collapse', subtitle: 'Catching Fire Results Banner · No Victor', section: 'special' },
-  { key: 'capitol_res_rebellion_victory', title: 'The Capitol: Rebellion Victory', subtitle: 'Mockingjay Siege Results · President Snow’s Mansion Falls', section: 'special' },
-  { key: 'capitol_res_capitol_victory', title: 'The Capitol: Capitol Victory', subtitle: 'Mockingjay Siege Results · President Snow’s Regime Endures', section: 'special' },
-  { key: 'capitol_res_pvp_victor', title: 'The Capitol: 76th Games Victor', subtitle: 'Capitol Regular Mode Results · 76th Hunger Games PvP Victor', section: 'special' },
+  { key: 'victor_one', title: 'Solo Victor Crowned', subtitle: 'Default Results Screen · 1 Victor', section: 'special' },
+  { key: 'victor_two', title: 'Dual Victors Crowned', subtitle: 'Default Results Screen · 2 Victors', section: 'special' },
+  { key: 'victor_none', title: 'No Victor Survives', subtitle: 'Default Results Screen · Arena Fallen', section: 'special' },
 ];
+
+const LOTR_ELVEN_RESULTS: BannerItem[] = [
+  { key: 'lotr_res_elven_haven', title: 'Middle-earth: Starlight Elven Haven', subtitle: 'Elven Realm Results · Victor(s)', section: 'results' },
+  { key: 'lotr_res_elven_fading', title: 'Middle-earth: Fading of the Elven Woods', subtitle: 'Elven Realm Results · No Victor', section: 'results' },
+];
+
+const LOTR_KINGDOM_RESULTS: BannerItem[] = [
+  { key: 'lotr_res_gondor_rohan', title: 'Middle-earth: Dawn Over Gondor & Rohan', subtitle: 'Free Kingdoms Results · Victor(s)', section: 'results' },
+  { key: 'lotr_res_kingdoms_fallen', title: 'Middle-earth: Free Kingdoms Fallen', subtitle: 'Free Kingdoms Results · No Victor', section: 'results' },
+];
+
+const LOTR_MOUNTAIN_RESULTS: BannerItem[] = [
+  { key: 'lotr_res_mountain_king', title: 'Middle-earth: King Under the Mountain', subtitle: 'Dwarven Realm Results · Victor(s)', section: 'results' },
+  { key: 'lotr_res_shadow_flame', title: 'Middle-earth: Shadow and Flame', subtitle: 'Dwarven Realm Results · No Victor', section: 'results' },
+];
+
+const BIOME_RESULT_BANNERS: Partial<Record<ArenaThemeId, BannerItem[]>> = {
+  godzilla_tokyo: [
+    { key: 'godzilla_res_destoroyah', title: 'Godzilla Epilogue: Destoroyah', subtitle: 'Godzilla Results Banner', section: 'results' },
+    { key: 'godzilla_res_spacegodzilla', title: 'Godzilla Epilogue: SpaceGodzilla', subtitle: 'Godzilla Results Banner', section: 'results' },
+    { key: 'godzilla_res_oxygen', title: 'Godzilla Epilogue: Oxygen Destroyer', subtitle: 'Godzilla Results Banner', section: 'results' },
+    { key: 'godzilla_res_ocean', title: 'Godzilla Epilogue: Return to the Sea', subtitle: 'Godzilla Results Banner', section: 'results' },
+  ],
+  arctic_station: [
+    { key: 'arctic_res_one_victor', title: 'Arctic Outpost: Sole Human Survivor', subtitle: 'Arctic Horror Results Banner · 1 Victor', section: 'results' },
+    { key: 'arctic_res_two_victors', title: 'Arctic Outpost: Dual Human Extraction', subtitle: 'Arctic Horror Results Banner · 2 Victors', section: 'results' },
+    { key: 'arctic_res_no_victor', title: 'Arctic Outpost: Total Blackout', subtitle: 'Arctic Horror Results Banner · No Victor', section: 'results' },
+    { key: 'arctic_res_thing_victory', title: 'Arctic Outpost: The Thing Escapes', subtitle: 'Arctic Horror Results Banner · Assimilation Victory', section: 'results' },
+  ],
+  matrix_construct: [
+    { key: 'matrix_res_smith_victory', title: 'The Matrix: Agent Smith Assimilation', subtitle: 'Matrix Results Banner · Agent Smith Victory', section: 'results' },
+    { key: 'matrix_res_the_one_victory', title: 'The Matrix: Ascension of The One', subtitle: 'Matrix Results Banner · The One Victory', section: 'results' },
+    { key: 'matrix_res_one_victor', title: 'The Matrix: Unplugged Solo Victor', subtitle: 'Matrix Results Banner · 1 Victor', section: 'results' },
+    { key: 'matrix_res_two_victors', title: 'The Matrix: Dual Red-Pill Survivors', subtitle: 'Matrix Results Banner · 2 Victors', section: 'results' },
+    { key: 'matrix_res_no_victor', title: 'The Matrix: Machine Harvest', subtitle: 'Matrix Results Banner · No Victor (Sentinels Win)', section: 'results' },
+  ],
+  dune_arrakis: [
+    { key: 'dune_res_lisan_al_gaib', title: 'Dune: Lisan al-Gaib Ascends', subtitle: 'Dune Results Banner · Kwisatz Haderach Victory', section: 'results' },
+    { key: 'dune_res_one_victor', title: 'Dune: Sole Fremen Survivor', subtitle: 'Dune Results Banner · 1 Victor', section: 'results' },
+    { key: 'dune_res_two_victors', title: 'Dune: Dual Sietch Survivors', subtitle: 'Dune Results Banner · 2 Victors', section: 'results' },
+    { key: 'dune_res_no_victor', title: 'Dune: Shai-Hulud Claims Arrakis', subtitle: 'Dune Results Banner · No Victor (Sandworm Victory)', section: 'results' },
+  ],
+  lotr_mordor: [
+    { key: 'mordor_res_ring_destroyed', title: 'Mordor: The One Ring Destroyed', subtitle: 'Mordor Results Banner · Mount Doom Triumph', section: 'results' },
+    { key: 'mordor_res_ringwraith', title: 'Mordor: Corrupted Ring-Lord', subtitle: 'Mordor Results Banner · Ringwraith Ending', section: 'results' },
+    { key: 'mordor_res_two_victors', title: 'Mordor: Fellowship Co-Victors', subtitle: 'Mordor Results Banner · 2 Victors', section: 'results' },
+    { key: 'mordor_res_no_victor', title: 'Mordor: Eye of Sauron Claims All', subtitle: 'Mordor Results Banner · No Victor', section: 'results' },
+  ],
+  mortal_kombat_outworld: [
+    { key: 'mk_res_champion', title: 'Mortal Kombat: Outworld Grand Champion', subtitle: 'Mortal Kombat Results Banner · 1 Victor', section: 'results' },
+    { key: 'mk_res_co_champions', title: 'Mortal Kombat: Kombat Co-Champions', subtitle: 'Mortal Kombat Results Banner · 2 Victors', section: 'results' },
+    { key: 'mk_res_no_victor', title: 'Mortal Kombat: Shao Kahn Claims Earthrealm', subtitle: 'Mortal Kombat Results Banner · No Victor', section: 'results' },
+  ],
+  halo_ring: [
+    { key: 'halo_res_spartan_victor', title: 'Halo: Spartan Pelican Extraction', subtitle: 'Halo Results Banner · 1 Victor', section: 'results' },
+    { key: 'halo_res_fireteam_victors', title: 'Halo: Fireteam Pelican Extraction', subtitle: 'Halo Results Banner · 2 Victors', section: 'results' },
+    { key: 'halo_res_no_victor', title: 'Halo: Ring Fired / Flood Claims All', subtitle: 'Halo Results Banner · No Victor', section: 'results' },
+  ],
+  star_trek_enterprise: [
+    { key: 'trek_res_borg_victory', title: 'Star Trek: Borg Collective Victory', subtitle: 'Star Trek Results Banner · Assimilated Victory', section: 'results' },
+    { key: 'trek_res_starfleet_solo', title: 'Star Trek: Starfleet Commendation', subtitle: 'Star Trek Results Banner · 1 Victor', section: 'results' },
+    { key: 'trek_res_starfleet_duo', title: 'Star Trek: Starfleet Bridge Co-Victors', subtitle: 'Star Trek Results Banner · 2 Victors', section: 'results' },
+    { key: 'trek_res_no_victor', title: 'Star Trek: Enterprise Adrift in the Void', subtitle: 'Star Trek Results Banner · No Victor', section: 'results' },
+  ],
+  star_wars_tatooine: [
+    { key: 'sw_res_jedi', title: 'Star Wars: Jedi Light Side Triumph', subtitle: 'Star Wars Results Banner · Light Side Victory', section: 'results' },
+    { key: 'sw_res_sith', title: 'Star Wars: Sith Dark Side Dominion', subtitle: 'Star Wars Results Banner · Dark Side Victory', section: 'results' },
+    { key: 'sw_res_outlaw', title: 'Star Wars: Bounty Hunter / Outlaw Victor', subtitle: 'Star Wars Results Banner · Outlaw Victory', section: 'results' },
+    { key: 'sw_res_no_victor', title: 'Star Wars: Sarlacc & Twin Suns Claim All', subtitle: 'Star Wars Results Banner · No Victor', section: 'results' },
+  ],
+  springfield: [
+    { key: 'simpsons_res_champion', title: 'Springfield: Town Square Champion', subtitle: 'Simpsons Results Banner · Victor(s)', section: 'results' },
+    { key: 'simpsons_res_no_victor', title: 'Springfield: Sector 7-G Meltdown & Alien Takeover', subtitle: 'Simpsons Results Banner · No Victor', section: 'results' },
+  ],
+  mad_max: [
+    { key: 'madmax_res_road_warrior', title: 'Mad Max: Chrome Road Warrior', subtitle: 'Mad Max Results Banner · Victor(s)', section: 'results' },
+    { key: 'madmax_res_no_victor', title: 'Mad Max: The Fury Road Claims All', subtitle: 'Mad Max Results Banner · No Victor', section: 'results' },
+  ],
+  monster_tamer: [
+    { key: 'tamer_res_hall_of_fame', title: 'Monster Tamer: Champion Hall of Fame', subtitle: 'Monster Tamer Results Banner · Solo Victor', section: 'results' },
+    { key: 'tamer_res_legendary_master', title: 'Monster Tamer: Legendary Master', subtitle: 'Monster Tamer Results Banner · Legendary Victor', section: 'results' },
+    { key: 'tamer_res_co_champions', title: 'Monster Tamer: Co-Champions', subtitle: 'Monster Tamer Results Banner · 2 Victors', section: 'results' },
+    { key: 'tamer_res_no_victor', title: 'Monster Tamer: Wild Monsters Reclaim Region', subtitle: 'Monster Tamer Results Banner · No Victor', section: 'results' },
+  ],
+  shreks_swamp: [
+    { key: 'shrek_res_swamp_reclaimed', title: "Shrek's Swamp: Swamp Reclaimed", subtitle: "Shrek's Swamp Results Banner · Victor(s)", section: 'results' },
+    { key: 'shrek_res_duloc_takeover', title: "Shrek's Swamp: Duloc Claims the Swamp", subtitle: "Shrek's Swamp Results Banner · No Victor", section: 'results' },
+  ],
+  fallout_wasteland: [
+    { key: 'fallout_res_vault_victor', title: 'Fallout: Vault 101 Wasteland Legend', subtitle: 'Fallout Results Banner · 1 Victor (Vault / Power Armor)', section: 'results' },
+    { key: 'fallout_res_ghoul_victor', title: 'Fallout: Glowing Ghoul Wasteland Legend', subtitle: 'Fallout Results Banner · Ghoulified Solo Victor', section: 'results' },
+    { key: 'fallout_res_co_victors', title: 'Fallout: Capital Wasteland Co-Survivors', subtitle: 'Fallout Results Banner · 2 Victors', section: 'results' },
+    { key: 'fallout_res_no_victor', title: 'Fallout: War Never Changes', subtitle: 'Fallout Results Banner · No Victor', section: 'results' },
+  ],
+  zelda_hyrule: [
+    { key: 'hyrule_res_hero', title: 'Hyrule: Hero of Hyrule', subtitle: 'Hyrule Results Banner · Master Sword / Champion Victor', section: 'results' },
+    { key: 'hyrule_res_wild_victor', title: 'Hyrule: Champion of the Wild', subtitle: 'Hyrule Results Banner · Solo Victor', section: 'results' },
+    { key: 'hyrule_res_co_champions', title: 'Hyrule: Twinned Champions of Hyrule', subtitle: 'Hyrule Results Banner · 2 Victors', section: 'results' },
+    { key: 'hyrule_res_calamity', title: 'Hyrule: Calamity Claims Hyrule', subtitle: 'Hyrule Results Banner · No Victor (Blood Moon)', section: 'results' },
+  ],
+  xmen_mansion: [
+    { key: 'xmen_res_mutants_triumph', title: 'X-Men: Mutant Victory at Xavier’s Mansion', subtitle: 'X-Men Results Banner · Victor(s)', section: 'results' },
+    { key: 'xmen_res_sentinels_win', title: 'X-Men: Sentinel Siege Claims All', subtitle: 'X-Men Results Banner · No Victor', section: 'results' },
+  ],
+  spiderman_nyc: [
+    { key: 'spidey_res_hero_nyc', title: 'Spider-Man: Champion of New York', subtitle: 'Spider-Man NYC Results Banner · Victor(s)', section: 'results' },
+    { key: 'spidey_res_sinister_fall', title: 'Spider-Man: Sinister Shadows Over NYC', subtitle: 'Spider-Man NYC Results Banner · No Victor', section: 'results' },
+  ],
+  marvel_universe: [
+    { key: 'marvel_res_avengers_triumph', title: 'Marvel: Earth’s Mightiest Survivor', subtitle: 'Marvel Universe Results Banner · Victor(s)', section: 'results' },
+    { key: 'marvel_res_snap_ashes', title: 'Marvel: Infinity Fall', subtitle: 'Marvel Universe Results Banner · No Victor', section: 'results' },
+  ],
+  batman_gotham: [
+    { key: 'batman_res_dark_knight', title: 'Batman: Dark Knight of Gotham', subtitle: 'Gotham Results Banner · Victor(s)', section: 'results' },
+    { key: 'batman_res_arkham_chaos', title: 'Batman: Arkham Chaos Claims Gotham', subtitle: 'Gotham Results Banner · No Victor', section: 'results' },
+  ],
+  green_lantern_oa: [
+    { key: 'gl_res_corps_triumph', title: 'Green Lantern: Emerald Corps Triumph', subtitle: 'Oa Results Banner · Victor(s)', section: 'results' },
+    { key: 'gl_res_blackest_night', title: 'Green Lantern: The Blackest Night', subtitle: 'Oa Results Banner · Black Lantern / No Victor', section: 'results' },
+  ],
+  dc_universe: [
+    { key: 'dc_res_justice_dawn', title: 'DC Universe: Dawn of Justice', subtitle: 'DC Universe Results Banner · Victor(s)', section: 'results' },
+    { key: 'dc_res_apokolips_fall', title: 'DC Universe: Omega Skies of Apokolips', subtitle: 'DC Universe Results Banner · No Victor', section: 'results' },
+  ],
+  lotr_shire: [
+    { key: 'lotr_res_shire_peace', title: 'Middle-earth: Peace in the Shire', subtitle: 'The Shire Results Banner · Victor(s)', section: 'results' },
+    { key: 'lotr_res_shire_scoured', title: 'Middle-earth: Scouring of the Shire', subtitle: 'The Shire Results Banner · No Victor', section: 'results' },
+  ],
+  lotr_rivendell: LOTR_ELVEN_RESULTS,
+  lotr_lothlorien: LOTR_ELVEN_RESULTS,
+  lotr_mirkwood: LOTR_ELVEN_RESULTS,
+  lotr_minas_tirith: LOTR_KINGDOM_RESULTS,
+  lotr_helms_deep: LOTR_KINGDOM_RESULTS,
+  lotr_edoras: LOTR_KINGDOM_RESULTS,
+  lotr_moria: LOTR_MOUNTAIN_RESULTS,
+  lotr_erebor: LOTR_MOUNTAIN_RESULTS,
+  lotr_laketown: LOTR_MOUNTAIN_RESULTS,
+  lotr_isengard: [
+    { key: 'lotr_res_isengard_broken', title: 'Middle-earth: Orthanc Broken', subtitle: 'Isengard Results Banner · Victor(s)', section: 'results' },
+    { key: 'lotr_res_orthanc_dominion', title: 'Middle-earth: White Hand Dominion', subtitle: 'Isengard Results Banner · No Victor', section: 'results' },
+  ],
+  archipelago: [
+    { key: 'archipelago_res_breakout', title: 'Clockwork Archipelago: Rebel Breakout Extraction', subtitle: 'Catching Fire Results Banner · Forcefield Shattered & D13 Extraction', section: 'results' },
+    { key: 'archipelago_res_victor', title: 'Clockwork Archipelago: Quarter Quell Victor', subtitle: 'Catching Fire Results Banner · Quarter Quell Victor(s)', section: 'results' },
+    { key: 'archipelago_res_collapse', title: 'Clockwork Archipelago: Forcefield Collapse', subtitle: 'Catching Fire Results Banner · No Victor', section: 'results' },
+  ],
+  capitol_city: [
+    { key: 'capitol_res_rebellion_victory', title: 'The Capitol: Rebellion Victory', subtitle: 'Mockingjay Siege Results · President Snow’s Mansion Falls', section: 'results' },
+    { key: 'capitol_res_capitol_victory', title: 'The Capitol: Capitol Victory', subtitle: 'Mockingjay Siege Results · President Snow’s Regime Endures', section: 'results' },
+    { key: 'capitol_res_pvp_victor', title: 'The Capitol: 76th Games Victor', subtitle: 'Capitol Regular Mode Results · 76th Hunger Games PvP Victor', section: 'results' },
+  ],
+};
 
 const SOUND_CUE_LIST: {
   cue: SoundCue;
@@ -470,25 +542,25 @@ export const AssetGalleryTab: React.FC = () => {
       {
         key: theme.locationBannerKeys.cornucopia,
         title: theme.locationLabels.cornucopia,
-        subtitle: 'Location · Center',
+        subtitle: 'Location · Central Sector',
         section: 'location',
       },
       {
         key: theme.locationBannerKeys.forest,
         title: theme.locationLabels.forest,
-        subtitle: 'Location · Forest Sector',
+        subtitle: 'Location · Sector 2',
         section: 'location',
       },
       {
         key: theme.locationBannerKeys.field,
         title: theme.locationLabels.field,
-        subtitle: 'Location · Field Sector',
+        subtitle: 'Location · Sector 3',
         section: 'location',
       },
       {
         key: theme.locationBannerKeys.lake,
         title: theme.locationLabels.lake,
-        subtitle: 'Location · Water Sector',
+        subtitle: 'Location · Sector 4',
         section: 'location',
       },
     ];
@@ -500,6 +572,24 @@ export const AssetGalleryTab: React.FC = () => {
         subtitle: 'Special 5th Location · Jack-Out Real World',
         section: 'location',
       });
+    }
+
+    if (selectedBiome === 'star_trek_enterprise') {
+      for (const prog of HOLODECK_PROGRAMS) {
+        items.push({
+          key: prog.bannerKey,
+          title: `Deck 11 Holodeck: ${prog.name}`,
+          subtitle: `Holodeck Projection (${prog.series}) · ${prog.shortLabel}`,
+          section: 'holodeck',
+        });
+        items.push({
+          key: prog.arenaEvent.bannerKey,
+          title: prog.arenaEvent.eventName,
+          subtitle: `Holodeck Event (${prog.series}) · ${prog.shortLabel}`,
+          section: 'holodeck',
+          eventId: prog.arenaEvent.bannerKey,
+        });
+      }
     }
 
     if (selectedBiome === 'godzilla_tokyo') {
@@ -542,6 +632,11 @@ export const AssetGalleryTab: React.FC = () => {
         section: 'final',
         eventId: fe.bannerKey,
       });
+    }
+
+    const biomeResults = BIOME_RESULT_BANNERS[selectedBiome];
+    if (biomeResults) {
+      items.push(...biomeResults);
     }
 
     return items;
@@ -738,7 +833,7 @@ export const AssetGalleryTab: React.FC = () => {
                     : 'bg-[#131920] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/50'
                 }`}
               >
-                Special &amp; Results Banners ({SPECIAL_BANNERS.length})
+                Special &amp; General Banners ({SPECIAL_BANNERS.length})
               </button>
             </div>
 
@@ -809,19 +904,23 @@ export const AssetGalleryTab: React.FC = () => {
           </div>
 
           {/* Sectioned Banner Grid */}
-          {(['special', 'location', 'event', 'kaiju', 'final'] as const).map((sec) => {
+          {(['special', 'location', 'holodeck', 'event', 'kaiju', 'final', 'results'] as const).map((sec) => {
             const list = bannerItems.filter((item) => item.section === sec);
             if (list.length === 0) return null;
             const heading =
               sec === 'location'
                 ? `Locations (${list.length})`
+                : sec === 'holodeck'
+                ? `Deck 11 Holodeck Worlds & Events (${list.length})`
                 : sec === 'event'
                 ? `Regional Arena Events (${list.length})`
                 : sec === 'kaiju'
                 ? `Kaiju Arrivals & Titan Clashes (${list.length})`
                 : sec === 'final'
                 ? `Final Events (${list.length})`
-                : `Special, Staging & Results Banners (${list.length})`;
+                : sec === 'results'
+                ? `Biome Results Banners (${list.length})`
+                : `Special & General Banners (${list.length})`;
             return (
               <div key={sec} className="space-y-2.5">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
