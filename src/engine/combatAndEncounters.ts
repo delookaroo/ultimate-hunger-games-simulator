@@ -11776,10 +11776,11 @@ export function preRollRandomEncounter(
   } else {
     const probMult = rollOptions?.probMultiplier ?? 1;
     // Clockwork Archipelago Breakout Mode: Gamemakers target the Breakout Crew with escalating hazards!
-    const archStage =
+    const isArchBreakout =
       state.config.arenaThemeId === 'archipelago' &&
-      (state.config.archipelagoMode ?? 'breakout') === 'breakout' &&
-      !state.biomeSystemState?.archBreakoutSucceeded
+      (state.config.archipelagoMode ?? 'breakout') === 'breakout';
+    const archStage =
+      isArchBreakout && !state.biomeSystemState?.archBreakoutSucceeded
         ? state.biomeSystemState?.archBreakoutStage ?? 0
         : 0;
     const isBreakoutParty =
@@ -11789,10 +11790,13 @@ export function preRollRandomEncounter(
           Boolean(p.biomeState?.archInBreakoutCrew) ||
           (state.biomeSystemState?.archBreakoutCrewIds ?? []).includes(p.id)
       );
+    // Clockwork Archipelago Breakout mode keeps its boosted ~20% random encounter baseline even when global default is restored to 10%.
+    const archBreakoutBaseMult = isArchBreakout ? 2 : 1;
     const breakoutHazardMult = isBreakoutParty ? 1 + archStage * 0.25 : 1;
     const randomEncounterProb = Math.min(
       1,
       (state.config.randomEncounterChance / 100) *
+        archBreakoutBaseMult *
         theme.randomEncounterMultiplier *
         (state.isBloodMoon ? 4 : 1) *
         probMult *
@@ -15618,6 +15622,26 @@ export function resolveRandomEncounterForParty(
     return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers };
   }
 
+  const noWildNatureSupplyBiomes = new Set([
+    'star_trek_enterprise',
+    'sinking_ocean_liner',
+    'alcatraz_prison',
+    'abandoned_waterpark',
+    'fnaf_pizzeria',
+    'godzilla_tokyo',
+    'batman_gotham',
+    'abandoned_subway',
+    'green_lantern_oa',
+    'matrix_construct',
+    'capitol_city',
+    'marvel_universe',
+    'spiderman_nyc',
+    'dc_universe',
+    'xmen_mansion',
+    'fallout_wasteland',
+  ]);
+  const isUrbanOrSterileSupply = noWildNatureSupplyBiomes.has(state.config.arenaThemeId ?? '');
+
   if (preRoll.kind === 'spring_water') {
     for (const p of activeParty) {
       p.treatedWater = 2;
@@ -15626,16 +15650,22 @@ export function resolveRandomEncounterForParty(
     const pNames = formatTributeNames(activeParty);
     const tumblerRef =
       activeParty.length === 1
-        ? `${getPronouns(activeParty[0]).poss} water tumbler`
-        : 'their water tumblers';
+        ? `${getPronouns(activeParty[0]).poss} water container`
+        : 'their water containers';
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: pickRandom([
-        `${pNames} ${pv(activeParty, 'discovers', 'discover')} a fresh spring and ${pv(activeParty, 'refills', 'refill')} ${tumblerRef} completely.`,
-        `${pNames} ${pv(activeParty, 'stumbles', 'stumble')} upon a clear natural spring and ${pv(activeParty, 'tops', 'top')} off ${tumblerRef} with clean water.`,
-        `Following a trickle of cold water, ${pNames} ${pv(activeParty, 'finds', 'find')} a pure spring and ${pv(activeParty, 'fills', 'fill')} ${tumblerRef} to the brim.`,
-      ]),
+      text: isUrbanOrSterileSupply
+        ? pickRandom([
+            `${pNames} ${pv(activeParty, 'locates', 'locate')} an unbroken emergency water dispenser and ${pv(activeParty, 'refills', 'refill')} ${tumblerRef} completely.`,
+            `${pNames} ${pv(activeParty, 'uncovers', 'uncover')} a sealed case of clean bottled water in a supply closet and ${pv(activeParty, 'tops', 'top')} off ${tumblerRef}.`,
+            `${pNames} ${pv(activeParty, 'finds', 'find')} an intact clean-water tap and ${pv(activeParty, 'fills', 'fill')} ${tumblerRef} to the brim.`,
+          ])
+        : pickRandom([
+            `${pNames} ${pv(activeParty, 'discovers', 'discover')} a fresh spring and ${pv(activeParty, 'refills', 'refill')} ${tumblerRef} completely.`,
+            `${pNames} ${pv(activeParty, 'stumbles', 'stumble')} upon a clear natural spring and ${pv(activeParty, 'tops', 'top')} off ${tumblerRef} with clean water.`,
+            `Following a trickle of cold water, ${pNames} ${pv(activeParty, 'finds', 'find')} a pure spring and ${pv(activeParty, 'fills', 'fill')} ${tumblerRef} to the brim.`,
+          ]),
       involvedIds: activeParty.map((p) => p.id),
     });
   } else if (preRoll.kind === 'medicinal_plants') {
@@ -15643,7 +15673,34 @@ export function resolveRandomEncounterForParty(
       (p) => p.medicinalHerbs > 0 || rollChance(getPerceptionProbability(p.int))
     );
     const pNames = formatTributeNames(activeParty);
-    if (recognized) {
+    if (isUrbanOrSterileSupply) {
+      if (recognized) {
+        for (const p of activeParty) {
+          p.bandages += 1;
+          p.ointment = (p.ointment ?? 0) + 1;
+        }
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: pickRandom([
+            `${pNames} ${pv(activeParty, 'pries', 'pry')} open a wall-mounted first-aid cabinet and ${pv(activeParty, 'packs', 'pack')} sterile bandages and antiseptic ointment.`,
+            `${pNames} ${pv(activeParty, 'discovers', 'discover')} an untouched emergency med-locker and ${pv(activeParty, 'stashes', 'stash')} clean trauma dressings and medical salve.`,
+            `${pNames} ${pv(activeParty, 'salvages', 'salvage')} a sealed first-aid kit from a maintenance bay, stocking up on bandages and antiseptic ointment.`,
+          ]),
+          involvedIds: activeParty.map((p) => p.id),
+        });
+      } else {
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: pickRandom([
+            `${pNames} ${pv(activeParty, 'passes', 'pass')} a jammed emergency med-cabinet without noticing the latch hidden behind the debris.`,
+            `${pNames} ${pv(activeParty, 'checks', 'check')} a dimly lit supply locker but ${pv(activeParty, 'misses', 'miss')} the sealed first-aid trauma tray tucked on the top shelf.`,
+          ]),
+          involvedIds: activeParty.map((p) => p.id),
+        });
+      }
+    } else if (recognized) {
       for (const p of activeParty) p.medicinalHerbs += 1;
       logs.push({
         id: nextId('log'),
@@ -17454,9 +17511,15 @@ export function resolveTributeEncounterForParty(
         }
       }
     }
+    // Clockwork Archipelago Breakout mode keeps its boosted ~15% tribute encounter baseline even when global default is restored to 10%.
+    const isArchBreakoutTribute =
+      state.config.arenaThemeId === 'archipelago' &&
+      (state.config.archipelagoMode ?? 'breakout') === 'breakout';
     const baseEncounterProb = Math.min(
       1,
-      (state.config.tributeEncounterChance / 100) * (state.isBloodMoon ? 2 : 1)
+      (state.config.tributeEncounterChance / 100) *
+        (isArchBreakoutTribute ? 1.5 : 1) *
+        (state.isBloodMoon ? 2 : 1)
     );
     const totalBonus = rivalBoost.bonusEncounterChance + trapEncounterBonus + breakoutHuntBonus;
     const tributeEncounterProb =

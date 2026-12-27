@@ -127,12 +127,12 @@ export function checkSpringlockFailure(
 
   const baseFailOdds =
     triggerReason === 'sprinkler_water'
-      ? 0.42
+      ? 0.48
       : triggerReason === 'blunt_hit'
-      ? 0.24
-      : 0.14;
+      ? 0.28
+      : 0.18;
   // High INT technicians maintain their springlocks slightly better
-  const failOdds = Math.max(0.06, baseFailOdds - Math.max(0, victim.int) * 0.025);
+  const failOdds = Math.max(0.08, baseFailOdds - Math.max(0, victim.int) * 0.025);
   if (rng() >= failOdds) return false;
 
   const tbs = ensureTbs(victim);
@@ -148,9 +148,9 @@ export function checkSpringlockFailure(
       ? 'a bone-jarring impact rattles the rusted mascot latches loose'
       : 'a frantic full-speed sprint jolts the rusted mascot latches loose';
 
-  // 42% fatal crush, 58% brutal survivable critical wound
+  // 62% fatal crush, 38% brutal survivable critical wound
   const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
-  if (livingCount > 2 && rng() < 0.42) {
+  if (livingCount > 1 && rng() < 0.62) {
     logs.push({
       id: cb.makeEntryId(),
       category: 'hazard',
@@ -311,28 +311,80 @@ export function runFnafPhaseTick(
       });
     }
 
-    // 2. Music Box gradually unwinds even during the Day (slower than Night)
-    sys.fnafMusicBoxWind = Math.max(0, (sys.fnafMusicBoxWind ?? 100) - 18);
+    // 2. Music Box gradually unwinds even during the Day (faster on later shifts)
+    const dayBoxDrain = 26 + (state.dayNumber >= 3 ? 8 : 0);
+    sys.fnafMusicBoxWind = Math.max(0, (sys.fnafMusicBoxWind ?? 100) - dayBoxDrain);
 
-    // 3. Prize Corner Music Box winding by tributes in Lake (Prize Corner & Kitchen)
+    // 2b. Day 3+ Show Stage Servomotor Twitch ("Day-Mode Bite" malfunction if survivors linger near the stage)
+    const stageTributes = living().filter((t) => t.location === 'cornucopia' && !isWearingSpringlock(t));
+    if (state.dayNumber >= 3 && stageTributes.length > 0 && living().length > 1 && rng() < 0.30) {
+      const victim = pick(stageTributes, rng);
+      const stageBot = pick(['Freddy Fazbear', 'Bonnie', 'Chica'], rng);
+      if (living().length > 1 && rng() < 0.38) {
+        pushLoc('cornucopia', {
+          id: cb.makeEntryId(),
+          category: 'arena',
+          locationId: 'cornucopia',
+          involvedIds: [victim.id],
+          diedIds: [victim.id],
+          orangeEventIds: [victim.id],
+          text: `DAY-MODE SERVO MALFUNCTION!! As ${victim.name} cuts too close to the silent Show Stage in ${locLabel('cornucopia')}, ${stageBot}'s jaws violently snap awake in a shower of sparks—clamping down in a lethal bite before the animatronic freezes upright again!`,
+        });
+        cb.kill(victim, `killed by a Day-Mode jaw malfunction from ${stageBot}`, null);
+      } else {
+        cb.injure(
+          victim,
+          'blunt',
+          (part) =>
+            `DAY-MODE SERVO TWITCH! While scavenging near the Show Stage in ${locLabel('cornucopia')}, ${stageBot}'s hydraulic arm violently jerks out of lockdown, slamming into ${victim.name}'s ${part} before freezing rigid!`,
+          'cornucopia'
+        );
+        victim.insanityPoints = (victim.insanityPoints ?? 0) + 1;
+      }
+    }
+
+    // 3. Prize Corner Music Box winding by tributes in Lake (capped rewind so The Puppet stays a real threat!)
     const prizeCornerTributes = living().filter((t) => t.location === 'lake');
-    if (prizeCornerTributes.length > 0 && (sys.fnafMusicBoxWind ?? 100) < 80) {
+    if (prizeCornerTributes.length > 0 && (sys.fnafMusicBoxWind ?? 100) < 65) {
       const winder =
         [...prizeCornerTributes].sort((a, b) => b.int - a.int)[0];
-      if (rng() < 0.72) {
-        sys.fnafMusicBoxWind = 100;
+      if (rng() < 0.50) {
+        const gain = 30 + Math.floor(rng() * 10);
+        sys.fnafMusicBoxWind = Math.min(100, (sys.fnafMusicBoxWind ?? 0) + gain);
         sys.fnafPuppetAwake = false;
         pushLoc('lake', {
           id: cb.makeEntryId(),
           category: 'supply',
           locationId: 'lake',
           involvedIds: [winder.id],
-          text: `MUSIC BOX WOUND: Hearing the haunting lullaby slow down inside ${locLabel('lake')}, ${winder.name} cranks the striped Prize Corner Music Box back to 100%, keeping The Puppet sealed inside its gift box for now.`,
+          text: `MUSIC BOX WOUND: Hearing the haunting lullaby slow down inside ${locLabel('lake')}, ${winder.name} cranks the striped Prize Corner Music Box up to ${sys.fnafMusicBoxWind}%, buying precious time before The Puppet escapes its gift box.`,
         });
       }
     }
 
-    // 4. Parts & Service Springlock Suit Salvage (rare high-reward, high-risk find!)
+    // 4. Parts & Service Springlock Suit Maintenance / Shedding (wounded wearers can safely unlatch) & Salvage
+    const woundedSpringlockWearer = living().find(
+      (t) =>
+        t.location === 'forest' &&
+        isWearingSpringlock(t) &&
+        (t.criticalInjuries.length > 0 || (sys.fnafSprinklerWetTurns ?? 0) > 0) &&
+        t.int >= 2
+    );
+    if (woundedSpringlockWearer && rng() < 0.55) {
+      const wTbs = ensureTbs(woundedSpringlockWearer);
+      wTbs.fnafSpringlockSuit = false;
+      if (woundedSpringlockWearer.armorId === 'fnaf_springlock_suit') {
+        woundedSpringlockWearer.armorId = 'fnaf_endo_plate';
+      }
+      pushLoc('forest', {
+        id: cb.makeEntryId(),
+        category: 'supply',
+        locationId: 'forest',
+        involvedIds: [woundedSpringlockWearer.id],
+        text: `SPRINGLOCK MAINTENANCE: Sensing the rusted mascot latches weakening inside ${locLabel('forest')}, ${woundedSpringlockWearer.name} carefully uses a hand-crank to unlatch and shed the unstable Springlock Suit before it can snap—salvaging a bolted endoskeleton chestplate instead.`,
+      });
+    }
+
     const backstageTributes = living().filter(
       (t) => t.location === 'forest' && !isWearingSpringlock(t)
     );
@@ -348,7 +400,7 @@ export function runFnafPhaseTick(
         category: 'supply',
         locationId: 'forest',
         involvedIds: [finder.id],
-        text: `SPRINGLOCK SUIT SALVAGED! Deep inside ${locLabel('forest')}, ${finder.name} cranks back the rusted internal springs of a dusty golden mascot suit and climbs inside—gaining heavy armored protection and disguising ${p.refl} from roaming animatronics (though a hard blow or sprinkler water could snap the springlocks shut!).`,
+        text: `SPRINGLOCK SUIT SALVAGED! Deep inside ${locLabel('forest')}, ${finder.name} cranks back the rusted internal springs of a dusty golden mascot suit and climbs inside—gaining heavy armored protection and disguising ${p.refl} from roaming animatronics (though a hard blow, frantic sprint, or sprinkler water could snap the springlocks shut!).`,
       });
     }
 
@@ -411,30 +463,33 @@ export function runFnafPhaseTick(
   sys.fnafDoorLockerId = null;
 
   // Base overnight building power drain (fluorescent buzz, fans, emergency lights)
-  let powerDrain = 18 + Math.floor(rng() * 14); // 18–31% base drain
+  const isNight5Mode = state.dayNumber >= 4;
+  let powerDrain = 14 + Math.floor(rng() * 9); // 14–22% base drain
 
-  // 1. Security Office Operations: CCTV Monitoring & Steel Blast Doors
+  // Pre-roll roaming animatronic targets so smart CCTV operators can conserve power when halls are clear
+  anims.bonnie = pick(['cornucopia', 'field', 'forest'], rng);
+  anims.chica = pick(['cornucopia', 'lake', 'field'], rng);
+
+  // 1. Security Office Operations: CCTV Monitoring, Audio Lure & Smart Steel Blast Doors
   const officeOccupants = living().filter((t) => t.location === 'field');
   let cctvMonitoredTonight = false;
   if (officeOccupants.length > 0) {
     const operator = [...officeOccupants].sort((a, b) => b.int - a.int)[0];
     const opTbs = ensureTbs(operator);
 
-    // CCTV Monitor Scan (drains 20–28% power, resets Foxy aggro, gives +1.1 tactical intel!)
+    // CCTV Monitor Scan (drains 16–22% power, stalls Foxy by -1 instead of full wipe, gives +1.1 tactical intel!)
     if (operator.int >= 1 || rng() < 0.65) {
       cctvMonitoredTonight = true;
-      const camDrain = 22 + Math.floor(rng() * 10);
+      const camDrain = 16 + Math.floor(rng() * 7);
       powerDrain += camDrain;
-      sys.fnafFoxyAggro = 0; // Checking Pirate's Cove camera stalls Foxy!
+      sys.fnafFoxyAggro = Math.max(0, (sys.fnafFoxyAggro ?? 0) - 1);
       opTbs.fnafCameraIntelTurns = 2;
-      // Grant team intel too if operator has allies in the office
       const officeAllies = officeOccupants.filter(
         (m) => m.id === operator.id || (operator.teamId && m.teamId === operator.teamId)
       );
       for (const ally of officeAllies) {
         ensureTbs(ally).fnafCameraIntelTurns = 2;
       }
-      // Strip camouflage from a random rival elsewhere
       const camTarget = living().find(
         (t) => t.location !== 'field' && t.isCamouflaged
       );
@@ -445,17 +500,53 @@ export function runFnafPhaseTick(
         category: 'supply',
         locationId: 'field',
         involvedIds: officeAllies.map((m) => m.id),
-        text: `SECURITY CCTV MONITOR: ${operator.name} flips through the static-laced security cameras in ${locLabel('field')} (−${camDrain}% power), keeping Foxy pinned behind Pirate's Cove curtain and tracking movement across every hallway (+1.1 tactical intel${camTarget ? `; exposes camouflaged ${camTarget.name} on Cam 04` : ''}).`,
+        text: `SECURITY CCTV MONITOR: ${operator.name} flips through the static-laced security cameras in ${locLabel('field')} (−${camDrain}% power), stalling Foxy behind Pirate's Cove curtain and tracking corridor movement (+1.1 tactical intel${camTarget ? `; exposes camouflaged ${camTarget.name} on Cam 04` : ''}).`,
       });
     }
 
-    // Steel Security Blast Doors (heavy drain: 36–48% power, blocks Bonnie/Chica/Foxy/Freddy!)
-    const wantsDoorsLocked =
-      operator.courage === 'cowardly' ||
-      officeOccupants.some((t) => t.criticalInjuries.length > 0) ||
-      rng() < 0.52;
+    // FNAF 3-Style Security Audio Lure: INT 2+ operator plays Balloon Boy audio to redirect an animatronic toward rivals!
+    if (operator.int >= 2 && 100 - powerDrain > 28 && rng() < 0.30) {
+      const rivalSectors = ALL_LOCS.filter(
+        (loc) =>
+          loc !== 'field' &&
+          living().some(
+            (t) =>
+              t.location === loc &&
+              t.id !== operator.id &&
+              !(operator.teamId && t.teamId === operator.teamId)
+          )
+      );
+      if (rivalSectors.length > 0) {
+        const lureLoc = pick(rivalSectors, rng);
+        const luredBot = rng() < 0.5 ? 'bonnie' : 'chica';
+        anims[luredBot] = lureLoc;
+        powerDrain += 8;
+        const botLabel = luredBot === 'bonnie' ? 'Bonnie' : 'Chica';
+        pushLoc('field', {
+          id: cb.makeEntryId(),
+          category: 'supply',
+          locationId: 'field',
+          involvedIds: [operator.id],
+          text: `SECURITY AUDIO LURE! Playing a crackling Balloon Boy "Hi! Hello!" clip over the intercom in ${locLabel(lureLoc)} (−8% power), ${operator.name} redirects ${botLabel} straight toward rival tributes hiding there!`,
+        });
+      }
+    }
+
+    // Steel Security Blast Doors (30–40% drain; high-INT operators with CCTV conserve power if halls are clear!)
+    const hallThreatened =
+      anims.bonnie === 'field' ||
+      anims.chica === 'field' ||
+      (sys.fnafFoxyAggro ?? 0) >= 2;
+    const smartConserve = cctvMonitoredTonight && operator.int >= 3 && !hallThreatened;
+    const wantsDoorsLocked = smartConserve
+      ? rng() < 0.14
+      : hallThreatened
+      ? rng() < 0.72
+      : operator.courage === 'cowardly' ||
+        officeOccupants.some((t) => t.criticalInjuries.length > 0) ||
+        rng() < 0.36;
     if (wantsDoorsLocked) {
-      const doorDrain = 36 + Math.floor(rng() * 15);
+      const doorDrain = 30 + Math.floor(rng() * 11);
       powerDrain += doorDrain;
       sys.fnafDoorsLocked = true;
       sys.fnafDoorLockerId = operator.id;
@@ -472,35 +563,37 @@ export function runFnafPhaseTick(
     }
   }
 
-  // Extra drain if someone uses noisy gear / kitchen ovens or late-night escalation
+  // Late-shift power strain (Night 4+ "Night 5 / 20-20-20 Mode" pushes generators harder)
   if (state.dayNumber >= 3) {
-    powerDrain += Math.min(18, (state.dayNumber - 2) * 5);
+    powerDrain += Math.min(24, (state.dayNumber - 2) * 7);
   }
   sys.fnafPowerReserve = Math.max(0, 100 - powerDrain);
 
-  // 2. Relocate Roaming Animatronics for Midnight Shift
-  anims.bonnie = pick(['cornucopia', 'field', 'forest'], rng);
-  anims.chica = pick(['cornucopia', 'lake', 'field'], rng);
+  // 2. Relocate Freddy & Foxy for Midnight Shift (Night 4+ ramps Foxy aggro faster)
   anims.freddy = sys.fnafPowerReserve <= 25 ? 'field' : pick(['cornucopia', 'forest', 'field', 'lake'], rng);
   if (!cctvMonitoredTonight) {
-    sys.fnafFoxyAggro = Math.min(3, (sys.fnafFoxyAggro ?? 0) + 1 + (rng() < 0.45 ? 1 : 0));
+    sys.fnafFoxyAggro = Math.min(3, (sys.fnafFoxyAggro ?? 0) + 1 + (isNight5Mode || rng() < 0.55 ? 1 : 0));
+  } else if (isNight5Mode && rng() < 0.55) {
+    // Even with cameras, Night 4+ Foxy creeps out of Pirate's Cove faster
+    sys.fnafFoxyAggro = Math.min(3, (sys.fnafFoxyAggro ?? 0) + 1);
   }
   anims.foxy = (sys.fnafFoxyAggro ?? 0) >= 2 ? pick(['field', 'cornucopia', 'lake'], rng) : 'forest';
 
-  // 3. Prize Corner Music Box Unwinding & The Puppet Awakening
-  const nightBoxDrain = 28 + Math.floor(rng() * 18); // 28–45% drain per night
+  // 3. Prize Corner Music Box Unwinding & The Puppet Awakening (escalating Night 3+ drain!)
+  const nightBoxDrain = 38 + Math.floor(rng() * 18) + (state.dayNumber >= 3 ? (state.dayNumber - 2) * 9 : 0);
   sys.fnafMusicBoxWind = Math.max(0, (sys.fnafMusicBoxWind ?? 100) - nightBoxDrain);
   const prizeNightTributes = living().filter((t) => t.location === 'lake');
-  if (prizeNightTributes.length > 0 && sys.fnafMusicBoxWind > 0 && sys.fnafMusicBoxWind <= 45 && rng() < 0.55) {
+  if (prizeNightTributes.length > 0 && sys.fnafMusicBoxWind > 0 && sys.fnafMusicBoxWind <= 35 && rng() < 0.38) {
     const winder = pick(prizeNightTributes, rng);
-    sys.fnafMusicBoxWind = Math.min(100, sys.fnafMusicBoxWind + 55);
+    const gain = 28 + Math.floor(rng() * 10);
+    sys.fnafMusicBoxWind = Math.min(100, sys.fnafMusicBoxWind + gain);
     sys.fnafPuppetAwake = false;
     pushLoc('lake', {
       id: cb.makeEntryId(),
       category: 'supply',
       locationId: 'lake',
       involvedIds: [winder.id],
-      text: `MIDNIGHT MUSIC BOX WIND: ${winder.name} desperately cranks the Prize Corner Music Box in the flickering neon dark (wound to ${sys.fnafMusicBoxWind}%), calming the rattling lid of The Puppet's gift box.`,
+      text: `MIDNIGHT MUSIC BOX WIND: ${winder.name} desperately cranks the Prize Corner Music Box in the flickering neon dark (wound to ${sys.fnafMusicBoxWind}%), barely holding The Puppet back inside its rattling gift box.`,
     });
   }
   if (sys.fnafMusicBoxWind <= 0) {
@@ -511,10 +604,39 @@ export function runFnafPhaseTick(
     anims.puppet = 'lake';
   }
 
+  // 3b. GOLDEN FREDDY ("IT'S ME") APPARITION (~13% per night; deadlier for low-INT victims!)
+  const goldenCandidates = living().filter((t) => t.location === 'field' || t.location === 'cornucopia');
+  if (goldenCandidates.length > 0 && rng() < 0.13) {
+    const target = pick(goldenCandidates, rng);
+    const p = getPronouns(target);
+    target.insanityPoints = (target.insanityPoints ?? 0) + 2;
+    if (living().length > 1 && target.int < 3 && rng() < 0.52) {
+      pushLoc(target.location, {
+        id: cb.makeEntryId(),
+        category: 'arena',
+        locationId: target.location,
+        involvedIds: [target.id],
+        diedIds: [target.id],
+        orangeEventIds: [target.id],
+        text: `IT'S ME — GOLDEN FREDDY APPARITION!! Every monitor flashes "IT'S ME" in strobing static as a lifeless, empty-eyed golden bear slumps suddenly inside ${locLabel(target.location)}! Frozen in terror, ${target.name} cannot tear ${p.poss} eyes away before a deafening screech shatters ${p.poss} mind!`,
+      });
+      cb.kill(target, 'overwhelmed by the Golden Freddy "IT\'S ME" hallucination', null);
+    } else {
+      pushLoc(target.location, {
+        id: cb.makeEntryId(),
+        category: 'hazard',
+        locationId: target.location,
+        involvedIds: [target.id],
+        text: `IT'S ME — GOLDEN FREDDY! Static floods ${locLabel(target.location)} with flashing "IT'S ME" distortions as a slumped golden bear materializes inches from ${target.name}—${target.name} violently snaps ${p.poss} monitor up and averts ${p.poss} gaze just as the apparition vanishes (+2 Insanity)!`,
+      });
+    }
+  }
+
   // =========================================================================
   // 4. POWER OUTAGE (0%): FREDDY'S TOREADOR AMBUSH!
   // =========================================================================
-  if (sys.fnafPowerReserve <= 0) {
+  const hadPowerOutage = sys.fnafPowerReserve <= 0;
+  if (hadPowerOutage && living().length > 1) {
     sys.fnafPowerOutage = true;
     sys.fnafDoorsLocked = false;
     for (const t of living()) ensureTbs(t).fnafDoorsLocked = false;
@@ -532,7 +654,7 @@ export function runFnafPhaseTick(
         involvedIds: [victim.id],
         text: `0% POWER OUTAGE! The steel blast doors hiss open and the entire pizzeria plunges into pitch darkness—Freddy's glowing cyan eyes flicker in the doorway to the tinny chime of the Toreador March, but Freddy's facial scanner mistakes ${victim.name}'s Springlock Mascot Suit for a fellow animatronic and shuffles past!`,
       });
-    } else if (living().length > 2 && rng() < 0.48) {
+    } else if (living().length > 1 && rng() < 0.78) {
       pushLoc(victim.location, {
         id: cb.makeEntryId(),
         category: 'arena',
@@ -553,7 +675,7 @@ export function runFnafPhaseTick(
       );
       victim.insanityPoints = (victim.insanityPoints ?? 0) + 1;
     }
-    return; // Power outage is the centerpiece horror moment of this Night
+    if (living().length <= 1) return;
   }
 
   // =========================================================================
@@ -568,7 +690,7 @@ export function runFnafPhaseTick(
         ? '—gliding silently straight through the ceiling hatch past the locked steel Security Doors!'
         : '—floating soundlessly out of the dark Prize Corner corridor!';
 
-    if (living().length > 2 && rng() < 0.44) {
+    if (living().length > 1 && rng() < 0.72) {
       pushLoc(victim.location, {
         id: cb.makeEntryId(),
         category: 'arena',
@@ -590,22 +712,27 @@ export function runFnafPhaseTick(
       victim.insanityPoints = (victim.insanityPoints ?? 0) + 1;
     }
     // Reset music box partially after a Puppet strike so it doesn't chain-wipe every single night
-    sys.fnafMusicBoxWind = 55;
+    sys.fnafMusicBoxWind = 45;
     sys.fnafPuppetAwake = false;
   }
 
   // =========================================================================
   // 6. FOXY'S PIRATE COVE CORRIDOR SPRINT (IF UNMONITORED ON CCTV)
   // =========================================================================
-  if ((sys.fnafFoxyAggro ?? 0) >= 2 && living().length > 1 && rng() < 0.65) {
-    const foxyTargets = living().filter((t) => t.location === anims.foxy);
+  if ((sys.fnafFoxyAggro ?? 0) >= 2 && living().length > 1 && rng() < 0.82) {
+    let foxyTargets = living().filter((t) => t.location === anims.foxy);
+    if (foxyTargets.length === 0 && rng() < 0.70) {
+      const redirected = pick(living(), rng);
+      anims.foxy = redirected.location;
+      foxyTargets = living().filter((t) => t.location === anims.foxy);
+    }
     if (foxyTargets.length > 0) {
       const target = pick(foxyTargets, rng);
       const tbs = ensureTbs(target);
       if (target.location === 'field' && sys.fnafDoorsLocked) {
         // Steel doors block Foxy's sprint, draining extra power!
-        const bangDrain = 12;
-        sys.fnafPowerReserve = Math.max(5, (sys.fnafPowerReserve ?? 50) - bangDrain);
+        const bangDrain = 14;
+        sys.fnafPowerReserve = Math.max(0, (sys.fnafPowerReserve ?? 50) - bangDrain);
         sys.fnafFoxyAggro = 0;
         pushLoc('field', {
           id: cb.makeEntryId(),
@@ -614,7 +741,7 @@ export function runFnafPhaseTick(
           involvedIds: [target.id],
           text: `FOXY CORRIDOR SPRINT BLOCKED! Heavy metallic sprinting echoes down the West Hall—Foxy slams full-force into the locked steel Security Door in ${locLabel('field')} (−${bangDrain}% power) before screeching back toward Pirate's Cove!`,
         });
-      } else if ((tbs.fnafFlashlightCharges ?? 0) > 0) {
+      } else if ((tbs.fnafFlashlightCharges ?? 0) > 0 && rng() < 0.72) {
         tbs.fnafFlashlightCharges = (tbs.fnafFlashlightCharges ?? 1) - 1;
         sys.fnafFoxyAggro = 0;
         pushLoc(target.location, {
@@ -637,7 +764,7 @@ export function runFnafPhaseTick(
             text: `PIRATE'S COVE SPRINT: Foxy rockets through ${locLabel(target.location)}, skidding past ${target.name}'s heavy Springlock Mascot Suit in a shower of sparks as ${target.name} dives behind an arcade cabinet!`,
           });
         }
-      } else if (living().length > 2 && rng() < 0.34) {
+      } else if (living().length > 1 && rng() < (isNight5Mode ? 0.74 : 0.64)) {
         sys.fnafFoxyAggro = 0;
         pushLoc(target.location, {
           id: cb.makeEntryId(),
@@ -663,20 +790,37 @@ export function runFnafPhaseTick(
   }
 
   // =========================================================================
-  // 7. BONNIE & CHICA NIGHT PATROL PROWLS (Hallways, Dining Hall, Kitchen, Parts & Service)
+  // 7. BONNIE, CHICA & FREDDY NIGHT PATROL PROWLS (Hallways, Dining Hall, Kitchen, Parts & Service)
   // =========================================================================
-  const patrolPair: Array<{ name: string; loc: LocationId; flavor: string }> = [
+  const patrolRoster: Array<{ name: string; loc: LocationId; flavor: string; lethalBonus?: number }> = [
     { name: 'Bonnie', loc: anims.bonnie, flavor: 'the indigo rabbit animatronic stalks silently out of the flickering corridor' },
     { name: 'Chica', loc: anims.chica, flavor: 'the clattering yellow chicken animatronic bursts from the dark kitchen doorway' },
   ];
-  for (const bot of patrolPair) {
+  // Starting Night 2 (when not already handling a 0% Power Outage), Freddy Fazbear actively stalks the dark halls!
+  if (!hadPowerOutage && state.dayNumber >= 2) {
+    patrolRoster.push({
+      name: 'Freddy Fazbear',
+      loc: anims.freddy,
+      flavor: 'Freddy Fazbear laughs softly from the pitch-black shadows before lunging forward',
+      lethalBonus: 0.1,
+    });
+  }
+  const patrolChance = hadPowerOutage ? 0.80 : isNight5Mode ? 0.84 : 0.66;
+  for (const bot of patrolRoster) {
     if (living().length <= 1) break;
-    if (rng() >= 0.42) continue;
-    const targets = living().filter((t) => t.location === bot.loc);
+    if (rng() >= patrolChance) continue;
+    let botLoc = bot.loc;
+    let targets = living().filter((t) => t.location === botLoc);
+    // Sound-tracking sensors draw animatronics toward occupied rooms when their initial sector is empty
+    if (targets.length === 0 && rng() < 0.62) {
+      const tracked = pick(living(), rng);
+      botLoc = tracked.location;
+      targets = living().filter((t) => t.location === botLoc);
+    }
     if (targets.length === 0) continue;
     const target = pick(targets, rng);
 
-    if (bot.loc === 'field' && sys.fnafDoorsLocked) {
+    if (botLoc === 'field' && sys.fnafDoorsLocked) {
       pushLoc('field', {
         id: cb.makeEntryId(),
         category: 'hazard',
@@ -688,54 +832,61 @@ export function runFnafPhaseTick(
     }
 
     if (isWearingSpringlock(target)) {
-      pushLoc(bot.loc, {
-        id: cb.makeEntryId(),
-        category: 'hazard',
-        locationId: bot.loc,
-        involvedIds: [target.id],
-        text: `MASCOT DISGUISE: ${bot.name} pauses inches from ${target.name} inside ${locLabel(bot.loc)}, whirring servos scanning the salvaged Springlock Suit—before registering ${target.name} as an off-stage animatronic and lumbering away!`,
-      });
+      // Holding breath inside a Springlock Suit while an animatronic scans you still carries moisture/jolt stress
+      const snapped = rng() < 0.26
+        ? checkSpringlockFailure(state, target, 'hard_sprint', logsByLoc[botLoc] ?? outroLogs, cb)
+        : false;
+      if (!snapped) {
+        pushLoc(botLoc, {
+          id: cb.makeEntryId(),
+          category: 'hazard',
+          locationId: botLoc,
+          involvedIds: [target.id],
+          text: `MASCOT DISGUISE: ${bot.name} pauses inches from ${target.name} inside ${locLabel(botLoc)}, whirring servos scanning the salvaged Springlock Suit—before registering ${target.name} as an off-stage animatronic and lumbering away!`,
+        });
+      }
       continue;
     }
 
     const tbs = ensureTbs(target);
-    if ((tbs.fnafFlashlightCharges ?? 0) > 0 && rng() < 0.7) {
+    if ((tbs.fnafFlashlightCharges ?? 0) > 0 && rng() < 0.58) {
       tbs.fnafFlashlightCharges = (tbs.fnafFlashlightCharges ?? 1) - 1;
-      pushLoc(bot.loc, {
+      pushLoc(botLoc, {
         id: cb.makeEntryId(),
         category: 'hazard',
-        locationId: bot.loc,
+        locationId: botLoc,
         involvedIds: [target.id],
-        text: `STROBE REPEL: As ${bot.flavor} inside ${locLabel(bot.loc)}, ${target.name} flashes a blinding Security Flashlight beam into ${bot.name}'s optics and slips away unscathed!`,
+        text: `STROBE REPEL: As ${bot.flavor} inside ${locLabel(botLoc)}, ${target.name} flashes a blinding Security Flashlight beam into ${bot.name}'s optics and slips away unscathed!`,
       });
       continue;
     }
 
-    // Combat/evasion check — armed high-STR/DEX tributes can fend them off with heavy tools/shock prods!
+    // Combat/evasion check — animatronics are relentless and lethal in the compressed Night 6-10 shift!
     const hasShockWeapon =
       target.weaponId === 'fnaf_taser_baton' ||
       target.weaponId === 'fnaf_fazwrench' ||
       target.weaponId === 'fnaf_faz_blaster';
-    const fendOdds = Math.min(0.86, 0.34 + target.dex * 0.08 + target.str * 0.05 + (hasShockWeapon ? 0.28 : 0));
+    const fendOdds = Math.min(0.68, 0.18 + target.dex * 0.06 + target.str * 0.04 + (hasShockWeapon ? 0.24 : 0));
+    const killOdds = Math.min(0.88, (isNight5Mode || hadPowerOutage ? 0.74 : 0.62) + (bot.lethalBonus ?? 0));
     if (rng() < fendOdds) {
-      pushLoc(bot.loc, {
+      pushLoc(botLoc, {
         id: cb.makeEntryId(),
         category: 'combat',
-        locationId: bot.loc,
+        locationId: botLoc,
         involvedIds: [target.id],
         text: hasShockWeapon
-          ? `CONTROLLED SHOCK! As ${bot.flavor} inside ${locLabel(bot.loc)}, ${target.name} jams ${getPronouns(target).poss} electrical gear into ${bot.name}'s chest casing—sending blue sparks across the tiles and forcing ${bot.name} into emergency reboot!`
-          : `NARROW ESCAPE: ${bot.name} lunges from the checkered shadows of ${locLabel(bot.loc)}, but ${target.name} vaults over an overturned arcade cabinet and escapes down a side hall!`,
+          ? `CONTROLLED SHOCK! As ${bot.flavor} inside ${locLabel(botLoc)}, ${target.name} jams ${getPronouns(target).poss} electrical gear into ${bot.name}'s chest casing—sending blue sparks across the tiles and forcing ${bot.name} into emergency reboot!`
+          : `NARROW ESCAPE: ${bot.name} lunges from the checkered shadows of ${locLabel(botLoc)}, but ${target.name} vaults over an overturned arcade cabinet and escapes down a side hall!`,
       });
-    } else if (living().length > 2 && rng() < 0.28) {
-      pushLoc(bot.loc, {
+    } else if (living().length > 1 && rng() < killOdds) {
+      pushLoc(botLoc, {
         id: cb.makeEntryId(),
         category: 'arena',
-        locationId: bot.loc,
+        locationId: botLoc,
         involvedIds: [target.id],
         diedIds: [target.id],
         orangeEventIds: [target.id],
-        text: `ANIMATRONIC JUMPSCARE!! In pitch-black ${locLabel(bot.loc)}, ${bot.flavor}—clamping steel endo-jaws around ${target.name} and dragging ${getPronouns(target).obj} backstage!`,
+        text: `ANIMATRONIC JUMPSCARE!! In pitch-black ${locLabel(botLoc)}, ${bot.flavor}—clamping steel endo-jaws around ${target.name} and dragging ${getPronouns(target).obj} backstage!`,
       });
       cb.kill(target, `ambushed and dragged backstage by ${bot.name}`, null);
     } else {
@@ -743,8 +894,8 @@ export function runFnafPhaseTick(
         target,
         'blunt',
         (part) =>
-          `ANIMATRONIC AMBUSH! Inside ${locLabel(bot.loc)}, ${bot.flavor}—slamming a hydraulic fist into ${target.name}'s ${part} before ${target.name} scrambles behind a service counter!`,
-        bot.loc
+          `ANIMATRONIC AMBUSH! Inside ${locLabel(botLoc)}, ${bot.flavor}—slamming a hydraulic fist into ${target.name}'s ${part} before ${target.name} scrambles behind a service counter!`,
+        botLoc
       );
       target.insanityPoints = (target.insanityPoints ?? 0) + 1;
     }
@@ -826,7 +977,35 @@ export function runFnafUniqueHazard(
     return true;
   }
 
-  if (roll < 0.80) {
+  if (roll < 0.72) {
+    // Burst Overhead Sprinkler / Kitchen Pipe Leak (soaks floor & threatens Springlock Suit wearers!)
+    const sys = ensureFnafSys(state);
+    sys.fnafSprinklerWetTurns = Math.max(sys.fnafSprinklerWetTurns ?? 0, 1);
+    if (isWearingSpringlock(victim)) {
+      const snapped = checkSpringlockFailure(state, victim, 'sprinkler_water', logs, cb);
+      if (snapped) return true;
+    }
+    if (victim.dex >= 2 && rng() < 0.55) {
+      logs.push({
+        id: cb.makeEntryId(),
+        category: 'hazard',
+        locationId: loc,
+        involvedIds: [victim.id],
+        text: `BURST KITCHEN PIPE: A corroded overhead water main ruptures across ${theme.locationLabels[loc]}, showering cold spray across the checkered tile—${victim.name} leaps clear before slipping!`,
+      });
+    } else {
+      cb.injure(
+        victim,
+        'blunt',
+        (part) =>
+          `BURST STEAM & WATER PIPE! A rusted overhead sprinkler pipe bursts in ${theme.locationLabels[loc]}, soaking the tiles and sending ${victim.name} crashing hard onto ${p.poss} ${part}!`,
+        loc
+      );
+    }
+    return true;
+  }
+
+  if (roll < 0.88) {
     // Cramped Air-Vent Collapse / Loose Ceiling Grate
     if (victim.dex >= 3 && rng() < 0.6) {
       logs.push({

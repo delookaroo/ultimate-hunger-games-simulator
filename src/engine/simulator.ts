@@ -2425,6 +2425,25 @@ function checkSameTeamOrEndgame(
     return false;
   }
 
+  // Star Trek: Borg Collective Assimilation Victory (all living crew assimilated into the Collective)
+  if (state.config.arenaThemeId === 'star_trek_enterprise') {
+    const sys = state.biomeSystemState;
+    if (
+      sys?.stBorgCollectiveVictory ||
+      (living.length === 0 &&
+        sys?.borgOutbreakActive &&
+        state.deathLog.length > 0 &&
+        /borg/i.test(state.deathLog[state.deathLog.length - 1]?.causeOfDeath ?? ''))
+    ) {
+      if (sys) sys.stBorgCollectiveVictory = true;
+      state.gameOver = true;
+      state.victorIds = [];
+      state.victoryMessage =
+        'BORG COLLECTIVE VICTORY! Resistance was futile—the Collective has assimilated the U.S.S. Enterprise and every remaining survivor.';
+      return true;
+    }
+  }
+
   // Capitol Co-Op Siege Mode: all tributes fight together to storm President Snow's Mansion (Rebellion Victory vs Capitol Victory)
   if (isCapitolSiegeMode(state)) {
     const sys = state.biomeSystemState ?? (state.biomeSystemState = {});
@@ -3603,17 +3622,23 @@ function runArenaDisasterOrRestock(
   }
 
   const baseEventChance = state.config.eventChance / 100;
-  const archBreakoutStage =
+  const isArchBreakout =
     state.config.arenaThemeId === 'archipelago' &&
-    (state.config.archipelagoMode ?? 'breakout') === 'breakout' &&
-    !state.biomeSystemState?.archBreakoutSucceeded
+    (state.config.archipelagoMode ?? 'breakout') === 'breakout';
+  const archBreakoutStage =
+    isArchBreakout && !state.biomeSystemState?.archBreakoutSucceeded
       ? state.biomeSystemState?.archBreakoutStage ?? 0
       : 0;
+  // Clockwork Archipelago Breakout mode keeps its accelerated ~20% baseline event rate (+ stage escalation) even with the restored 10% global default.
+  const archEffectiveBase =
+    isArchBreakout && baseEventChance > 0
+      ? Math.min(0.92, Math.max(baseEventChance * 2, baseEventChance + 0.1))
+      : baseEventChance;
   const eventChance =
     state.config.arenaThemeId === 'godzilla_tokyo'
       ? Math.min(0.95, baseEventChance * 2)
-      : archBreakoutStage > 0
-      ? Math.min(0.92, baseEventChance + archBreakoutStage * 0.06)
+      : isArchBreakout
+      ? Math.min(0.92, archEffectiveBase + archBreakoutStage * 0.06)
       : baseEventChance;
   if (!forcedEvent && !rollChance(eventChance)) return null;
 
@@ -8292,16 +8317,22 @@ export function advanceSimulation(prevState: EngineState): {
         }
 
         if (themeId === 'star_trek_enterprise') {
+          if (
+            state.biomeSystemState?.stBorgCollectiveVictory ||
+            vTribs.some((t) => Boolean(t.biomeState?.isBorgAssimilated))
+          ) {
+            return {
+              themeResultBannerKey: 'trek_res_borg_victory',
+              themeResultHeadline:
+                vCount > 0
+                  ? `Borg Collective Victory — Resistance Was Futile: ${multiNames}`
+                  : 'Borg Collective Victory — Resistance Was Futile',
+            };
+          }
           if (vCount === 0) {
             return {
               themeResultBannerKey: 'trek_res_no_victor',
               themeResultHeadline: 'No Victor — Enterprise Adrift in the Void',
-            };
-          }
-          if (vTribs.some((t) => Boolean(t.biomeState?.isBorgAssimilated))) {
-            return {
-              themeResultBannerKey: 'trek_res_borg_victory',
-              themeResultHeadline: `Borg Collective Victory — Resistance Was Futile: ${multiNames}`,
             };
           }
           if (vCount >= 2) {
@@ -8838,10 +8869,20 @@ export function advanceSimulation(prevState: EngineState): {
     }
 
     // Weather check (uses weatherEventChance & Arena Theme weather multipliers; respects 0%)
+    // Fully enclosed / climate-controlled / spacefaring arenas skip natural outdoor weather.
     const theme = getArenaTheme(state.config.arenaThemeId);
-    const weatherEventBase = (state.config.weatherEventChance ?? 10) / 100;
+    const isEnclosedNoOutdoorWeather =
+      theme.id === 'star_trek_enterprise' ||
+      theme.id === 'fnaf_pizzeria' ||
+      theme.id === 'alcatraz_prison' ||
+      theme.id === 'abandoned_subway' ||
+      theme.id === 'matrix_construct' ||
+      theme.id === 'green_lantern_oa';
+    const weatherEventBase = isEnclosedNoOutdoorWeather
+      ? 0
+      : (state.config.weatherEventChance ?? 10) / 100;
     const rainProb =
-      state.config.rainChance <= 0
+      isEnclosedNoOutdoorWeather || state.config.rainChance <= 0
         ? 0
         : Math.min(1, (state.config.rainChance / 100) * theme.weatherMultipliers.rain);
     const heatwaveProb =
@@ -9858,9 +9899,17 @@ export function advanceSimulation(prevState: EngineState): {
             if (aliveParty.length === 0) continue;
 
             const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
-            // Allow tributes & teams to encounter more than one hazard / random encounter in the same Day!
-            const maxDayRandPasses =
-              state.isBloodMoon || state.config.randomEncounterChance >= 35 ? 3 : 2;
+            // Regular biomes use 1 random encounter roll per Day; Clockwork Archipelago Breakout mode keeps 2-3 passes to pace its compressed Night 6-10 window.
+            const isArchBreakoutDayRand =
+              state.config.arenaThemeId === 'archipelago' &&
+              (state.config.archipelagoMode ?? 'breakout') === 'breakout';
+            const maxDayRandPasses = isArchBreakoutDayRand
+              ? state.isBloodMoon || state.config.randomEncounterChance >= 35
+                ? 3
+                : 2
+              : state.isBloodMoon || state.config.randomEncounterChance >= 35
+              ? 2
+              : 1;
             const seenDayRandKinds: NonNullable<RandomEncounterPreRoll['kind']>[] = [];
             let mergedRand: RandomEncounterStepResult = {
               skipFoodHunting: false,
@@ -10111,11 +10160,17 @@ export function advanceSimulation(prevState: EngineState): {
 
             const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
             if (!isCapitolSiegeMode(state)) {
-              // Allow tributes & teams to cross paths with more than one distinct opponent in the same Day!
-              const maxDayEncPasses =
-                isPostFinalShowdown || state.isBloodMoon || state.config.tributeEncounterChance >= 35
+              // Regular biomes use 1 tribute encounter roll per Day; Clockwork Archipelago Breakout mode keeps 2-3 passes for its Night 6-10 pacing.
+              const isArchBreakoutDayEnc =
+                state.config.arenaThemeId === 'archipelago' &&
+                (state.config.archipelagoMode ?? 'breakout') === 'breakout';
+              const maxDayEncPasses = isArchBreakoutDayEnc
+                ? isPostFinalShowdown || state.isBloodMoon || state.config.tributeEncounterChance >= 35
                   ? 3
-                  : 2;
+                  : 2
+                : isPostFinalShowdown || state.isBloodMoon || state.config.tributeEncounterChance >= 35
+                ? 2
+                : 1;
               const metInDayIds = new Set<string>();
               for (let encPass = 0; encPass < maxDayEncPasses; encPass++) {
                 if (state.gameOver) break;
@@ -10603,12 +10658,16 @@ export function advanceSimulation(prevState: EngineState): {
   const dayNum = state.pendingPhase.dayNumber;
 
   // Check Final Event starting in configured window OR remaining-tribute threshold (or forced via Gamemaker Mode)
-  // Clockwork Archipelago Breakout unique mode accelerates the finale window to Nights 6–10; all other biomes use their standard roster-scaled default.
+  // Clockwork Archipelago Breakout unique mode & Freddy's After-Hours Pizzeria use a Night 6-10 finale window; all other biomes default to Night 16-20.
   const isArchBreakoutMode =
     state.config.arenaThemeId === 'archipelago' &&
     (state.config.archipelagoMode ?? 'breakout') === 'breakout';
-  const configuredFinalStart = state.config.finalEventWindowStart ?? 11;
-  const finalWindowStart = isArchBreakoutMode ? Math.min(configuredFinalStart, 6) : configuredFinalStart;
+  const isFnafNightWindow = state.config.arenaThemeId === 'fnaf_pizzeria';
+  const configuredFinalStart = state.config.finalEventWindowStart ?? 16;
+  const finalWindowStart =
+    isArchBreakoutMode || isFnafNightWindow
+      ? Math.min(configuredFinalStart, 6)
+      : configuredFinalStart;
   const finalWindowEnd = finalWindowStart + 4;
   const finalTriggerMode = state.config.finalEventTriggerMode ?? 'day';
   const livingCountForFinal = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
@@ -10836,9 +10895,18 @@ export function advanceSimulation(prevState: EngineState): {
   }
 
   const nightTheme = getArenaTheme(state.config.arenaThemeId);
-  const nightWeatherEventBase = (state.config.weatherEventChance ?? 10) / 100;
+  const isEnclosedNightNoWeather =
+    nightTheme.id === 'star_trek_enterprise' ||
+    nightTheme.id === 'fnaf_pizzeria' ||
+    nightTheme.id === 'alcatraz_prison' ||
+    nightTheme.id === 'abandoned_subway' ||
+    nightTheme.id === 'matrix_construct' ||
+    nightTheme.id === 'green_lantern_oa';
+  const nightWeatherEventBase = isEnclosedNightNoWeather
+    ? 0
+    : (state.config.weatherEventChance ?? 10) / 100;
   const nightRainProb =
-    state.config.rainChance <= 0
+    isEnclosedNightNoWeather || state.config.rainChance <= 0
       ? 0
       : Math.min(1, (state.config.rainChance / 100) * nightTheme.weatherMultipliers.rain);
   const nightFreezingProb =
@@ -10849,7 +10917,9 @@ export function advanceSimulation(prevState: EngineState): {
     nightWeatherEventBase <= 0
       ? 0
       : Math.min(1, nightWeatherEventBase * 0.5 * nightTheme.weatherMultipliers.fog);
-  const baseBloodMoonProb = Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
+  const baseBloodMoonProb = isEnclosedNightNoWeather
+    ? 0
+    : Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
   const bloodMoonProb =
     nightTheme.id === 'zelda_hyrule' && baseBloodMoonProb > 0
       ? Math.max(baseBloodMoonProb, 0.24)
@@ -11168,7 +11238,8 @@ export function advanceSimulation(prevState: EngineState): {
           locLogs,
           isFreezingNight,
           isRaining,
-          isRaining && nightTheme.id === 'tundra'
+          isRaining && nightTheme.id === 'tundra',
+          state.config.arenaThemeId
         );
         if (startedFire) {
           for (const m of living) {
@@ -11300,9 +11371,17 @@ export function advanceSimulation(prevState: EngineState): {
           );
           if (party.length === 0) continue;
           const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
-          // Allow tributes & teams to encounter more than one hazard / random encounter in the same Night!
-          const maxNightRandPasses =
-            state.isBloodMoon || state.config.randomEncounterChance >= 35 ? 3 : 2;
+          // Regular biomes use 1 random encounter roll per Night; Clockwork Archipelago Breakout mode keeps 2-3 passes.
+          const isArchBreakoutNightRand =
+            state.config.arenaThemeId === 'archipelago' &&
+            (state.config.archipelagoMode ?? 'breakout') === 'breakout';
+          const maxNightRandPasses = isArchBreakoutNightRand
+            ? state.isBloodMoon || state.config.randomEncounterChance >= 35
+              ? 3
+              : 2
+            : state.isBloodMoon || state.config.randomEncounterChance >= 35
+            ? 2
+            : 1;
           const seenNightRandKinds: NonNullable<RandomEncounterPreRoll['kind']>[] = [];
           let mergedNightRand: RandomEncounterStepResult = {
             skipFoodHunting: false,
@@ -11448,11 +11527,17 @@ export function advanceSimulation(prevState: EngineState): {
 
         const nightBeforeSnap = snapshotTeamMembershipsInLoc(state, loc);
         if (!isCapitolSiegeMode(state)) {
-          // Allow tributes & teams to encounter more than one distinct opponent in the same Night!
-          const maxNightEncPasses =
-            state.finalEventOccurred || state.isBloodMoon || state.config.tributeEncounterChance >= 35
+          // Regular biomes use 1 tribute encounter roll per Night; Clockwork Archipelago Breakout mode keeps 2-3 passes.
+          const isArchBreakoutNightEnc =
+            state.config.arenaThemeId === 'archipelago' &&
+            (state.config.archipelagoMode ?? 'breakout') === 'breakout';
+          const maxNightEncPasses = isArchBreakoutNightEnc
+            ? state.finalEventOccurred || state.isBloodMoon || state.config.tributeEncounterChance >= 35
               ? 3
-              : 2;
+              : 2
+            : state.finalEventOccurred || state.isBloodMoon || state.config.tributeEncounterChance >= 35
+            ? 2
+            : 1;
           const metInNightIds = new Set<string>();
           for (let encPass = 0; encPass < maxNightEncPasses; encPass++) {
             if (state.gameOver) break;

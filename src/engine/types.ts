@@ -695,6 +695,8 @@ export interface TributeState {
   orangePhantomTurns?: number;
   whiteLanternAscended?: boolean;
   whiteLanternAscendedTurns?: number;
+  masteredLanternColors?: string[];
+  revivedById?: string | null;
   // Batman: Gotham City Unique Systems (No-Kill Code/Arkham, Predator Fear Aura, Underworld Bounties, Riddler Case-Board, Turf, Fear-Toxin & Lazarus Madness)
   isArkhamInmate?: boolean;
   arkhamCaptorId?: string | null;
@@ -1646,6 +1648,7 @@ export interface ArenaBiomeSystemState {
   stBorgArmDrops?: number;
   stBorgRescuesCount?: number;
   stBorgEncountersCount?: number;
+  stBorgCollectiveVictory?: boolean;
   // Star Trek Dynamic Deck 11 Holodeck Program State
   stHolodeckProgramId?: string | null;
   stHolodeckProgramLabel?: string | null;
@@ -2320,12 +2323,9 @@ export function getDefaultTeamSizeCap(tributesPerDistrict: TributesPerDistrict):
 }
 
 export function getDefaultFinalEventWindowStart(
-  tributesPerDistrict: TributesPerDistrict
+  _tributesPerDistrict: TributesPerDistrict
 ): number {
-  if (tributesPerDistrict >= 7) return 26;
-  if (tributesPerDistrict >= 5) return 21;
-  if (tributesPerDistrict >= 3) return 16;
-  return 11;
+  return 16;
 }
 
 export function getDefaultDonationThreshold(
@@ -2341,9 +2341,9 @@ export function getDefaultSimulationConfig(
   tributesPerDistrict: TributesPerDistrict = 2
 ): SimulationConfig {
   return {
-    eventChance: 20,
-    randomEncounterChance: 20,
-    tributeEncounterChance: 15,
+    eventChance: 10,
+    randomEncounterChance: 10,
+    tributeEncounterChance: 10,
     rainChance: 10,
     thunderstormChance: 25,
     weatherEventChance: 10,
@@ -3329,6 +3329,8 @@ export interface EngineState {
     }[];
     preBlackestNightTeams?: Record<string, TeamState>;
     preBlackestNightTributeTeamIds?: Record<string, string | null>;
+    whiteLanternAllyRevivals?: Record<string, number>;
+    whiteLanternsFormed?: number;
     centralBatterySabotagedTurns?: number;
     centralBatterySabotageCount?: number;
     brightestDayAscended?: boolean;

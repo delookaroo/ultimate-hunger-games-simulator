@@ -5536,7 +5536,8 @@ export function treatFoodAndWaterForGroup(
   logs: LogEntry[],
   forceAttempt = false,
   isRainingNight = false,
-  isSnowingNight = false
+  isSnowingNight = false,
+  arenaThemeId: string = 'classic'
 ): boolean {
   const living = members.filter((m) => m.alive);
   if (living.length === 0) return false;
@@ -5560,6 +5561,49 @@ export function treatFoodAndWaterForGroup(
 
   const needsTreatment = living.some((m) => m.untreatedFood > 0 || m.untreatedWater > 0);
   if (!needsTreatment && !forceAttempt) return false;
+
+  // Enclosed / climate-controlled / spacefaring arenas skip outdoor firewood campfires.
+  const biomeId = arenaThemeId;
+  const isEnclosedNoCampfire =
+    biomeId === 'star_trek_enterprise' ||
+    biomeId === 'fnaf_pizzeria' ||
+    biomeId === 'alcatraz_prison' ||
+    biomeId === 'abandoned_subway' ||
+    biomeId === 'matrix_construct' ||
+    biomeId === 'green_lantern_oa';
+  if (isEnclosedNoCampfire) {
+    if (needsTreatment) {
+      for (const m of living) {
+        m.treatedFood += m.untreatedFood;
+        m.untreatedFood = 0;
+        m.untreatedGrooslingFood = 0;
+        m.treatedWater += m.untreatedWater;
+        m.untreatedWater = 0;
+      }
+      if (getArenaTheme(biomeId).scarcity.needsMode !== 'abundant_automated') {
+        const names = formatTributeNames(living);
+        const indoorPrep =
+          biomeId === 'fnaf_pizzeria'
+            ? 'warm up scavenged kitchen rations and seal clean drinks from the back-room counter'
+            : biomeId === 'alcatraz_prison'
+            ? 'prepare scavenged mess-hall rations and boil water using a prison utility heater'
+            : biomeId === 'abandoned_subway'
+            ? 'heat canned rations over a scavenged pocket stove in a dry service alcove'
+            : 'prepare sealed rations and clean drinking supplies in a sheltered room';
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text:
+            living.length === 1
+              ? `${names} uses an indoor shelter to ${indoorPrep.replace(/^warm /, 'warm ').replace(/^prepare /, 'prepare ')}.`
+              : `${names} ${indoorPrep}.`,
+          involvedIds: living.map((m) => m.id),
+          isRoutineSustenance: true,
+        });
+      }
+    }
+    return false;
+  }
 
   const getGuaranteedFireStarter = (t: TributeState): string | null => {
     const wep = WEAPONS[t.weaponId];

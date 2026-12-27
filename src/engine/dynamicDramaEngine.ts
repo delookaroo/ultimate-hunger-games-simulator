@@ -3669,7 +3669,18 @@ export function runDynamicDramaPhaseEvents(
   // =========================================================================
   // SYSTEM #10: Animal Companion Recruitment (Rare, Solo-Favored, Unique Names, Good Deed)
   // =========================================================================
-  if (!state.finalEventOccurred && rollChance(0.045)) {
+  const noWildCompanionBiomes = new Set([
+    'star_trek_enterprise',
+    'green_lantern_oa',
+    'matrix_construct',
+    'alcatraz_prison',
+    'fnaf_pizzeria',
+  ]);
+  if (
+    !state.finalEventOccurred &&
+    !noWildCompanionBiomes.has(state.config.arenaThemeId ?? '') &&
+    rollChance(0.045)
+  ) {
     const isShrekBiome = state.config.arenaThemeId === 'shreks_swamp';
     const claimedShrek = isShrekBiome ? getClaimedShrekSidekicks(state) : null;
     const eligible =

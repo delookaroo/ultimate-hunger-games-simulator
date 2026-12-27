@@ -4082,7 +4082,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Event chance
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Arena disaster or The Feast (default 20%)
+                  Arena disaster or The Feast (default 10%)
                 </span>
                 <select
                   value={simConfig.eventChance}
@@ -4103,7 +4103,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Random encounter chance
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Springs, berries, tracker jackers, drops (default 20%)
+                  Springs, berries, tracker jackers, drops (default 10%)
                 </span>
                 <select
                   value={simConfig.randomEncounterChance}
@@ -4126,7 +4126,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Tribute encounter chance
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Chance to run into another party outside Cornucopia (default 15%)
+                  Chance to run into another party outside Cornucopia (default 10%)
                 </span>
                 <select
                   value={simConfig.tributeEncounterChance}
@@ -4547,7 +4547,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Final event window
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Trigger the Cornucopia finale by night window or remaining tribute count (default Night {getDefaultFinalEventWindowStart(tributesPerDistrict)} - Night {getDefaultFinalEventWindowStart(tributesPerDistrict) + 4})
+                  Trigger the Cornucopia finale by night window or remaining tribute count (default Night {getDefaultFinalEventWindowStart(tributesPerDistrict)} - Night {getDefaultFinalEventWindowStart(tributesPerDistrict) + 4}; Clockwork Archipelago Breakout &amp; Freddy&apos;s Pizzeria use Night 6 - Night 10)
                 </span>
                 <select
                   value={
@@ -4571,7 +4571,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                       onChangeSimConfig({
                         ...simConfig,
                         finalEventTriggerMode: 'day',
-                        finalEventWindowStart: Number.isFinite(startNum) ? startNum : 6,
+                        finalEventWindowStart: Number.isFinite(startNum) ? startNum : 16,
                       });
                     }
                   }}

@@ -608,7 +608,7 @@ import machineFinEndoLegionImg from '../../assets/images/endoskeleton_ash_march_
 import machineFinHkSwarmImg from '../../assets/images/hunter_killer_swarm_1798389990884.jpg';
 import machineFinNuclearWinterImg from '../../assets/images/nuclear_winter_squall_1798389989733.jpg';
 
-// Biome #39 (next sequential): Victorian Gothic London (7 / 14 — Locations 4/4, Events 3/6)
+// Biome #39 (next sequential): Victorian Gothic London (14 / 14 — Locations 4/4, Events 6/6, Finals 4/4 — COMPLETE)
 import victorianClocktowerImg from '../../assets/images/victorian_clocktower_plaza_1798389991390.jpg';
 import victorianWhitechapelImg from '../../assets/images/victorian_whitechapel_alleys_1798391569463.jpg';
 import victorianHighgateImg from '../../assets/images/victorian_highgate_cemetery_1798391567604.jpg';
@@ -616,6 +616,20 @@ import victorianThamesImg from '../../assets/images/victorian_thames_embankment_
 import victorianEvGasExplosionImg from '../../assets/images/victorian_gas_explosion_1798391570336.jpg';
 import victorianEvGreatSmogImg from '../../assets/images/victorian_great_smog_1798391571061.jpg';
 import victorianEvBaskervilleImg from '../../assets/images/victorian_baskerville_hounds_1798391573156.jpg';
+import victorianEvCryptSinkImg from '../../assets/images/vic_ev_crypt_sink_1798395293673.jpg';
+import victorianEvThamesSurgeImg from '../../assets/images/vic_ev_thames_surge_1798395291889.jpg';
+import victorianEvBoilerBlastImg from '../../assets/images/vic_ev_boiler_blast_1798395294980.jpg';
+import victorianFinGreatFireImg from '../../assets/images/vic_fin_great_fire_1798395296074.jpg';
+import victorianFinRipperLegionImg from '../../assets/images/vic_fin_ripper_legion_1798395295936.jpg';
+import victorianFinTowerRavensImg from '../../assets/images/vic_fin_tower_ravens_1798395297864.jpg';
+import victorianFinThamesFloodImg from '../../assets/images/victorian_fin_thames_flood_1798399995579.jpg';
+
+// Biome #40 (next sequential): Infernal Brimstone Hellscape (5 / 14 — Locations 4/4, Events 1/6)
+import infernalIronCitadelImg from '../../assets/images/infernal_iron_citadel_1798399998331.jpg';
+import infernalBoneForestImg from '../../assets/images/infernal_bone_forest_1798399999326.jpg';
+import infernalBrimstonePlainsImg from '../../assets/images/infernal_brimstone_plains_1798399999530.jpg';
+import infernalRiverStyxImg from '../../assets/images/infernal_river_styx_1798399997960.jpg';
+import infernalEvImpSwarmImg from '../../assets/images/infernal_ev_imp_swarm_1798399998657.jpg';
 
 // Biome #38 (Priority Batch): The Matrix: Simulated City & Real-World Zion (18 / 20 — Locations 4/4, Zion 1/1, Events 6/6, Finals 2/4, Results 5/5)
 import matrixZionDocklandsImg from '../../assets/images/matrix_zion_docklands_1798222372557.jpg';
@@ -1352,7 +1366,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_machine_wasteland_fin_hk_swarm: { src: machineFinHkSwarmImg },
   mb_machine_wasteland_fin_nuclear_winter: { src: machineFinNuclearWinterImg },
 
-  // Victorian Gothic London — Locations (4/4), Events (3/6)
+  // Victorian Gothic London — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
   mb_victorian_london_clocktower: { src: victorianClocktowerImg, nightVeilClass: 'bg-[#080B14]/48' },
   mb_victorian_london_whitechapel: { src: victorianWhitechapelImg, nightVeilClass: 'bg-[#070910]/45' },
   mb_victorian_london_highgate: { src: victorianHighgateImg, nightVeilClass: 'bg-[#060910]/46' },
@@ -1360,6 +1374,20 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_victorian_london_ev_gas_main_inferno: { src: victorianEvGasExplosionImg },
   mb_victorian_london_ev_great_smog: { src: victorianEvGreatSmogImg },
   mb_victorian_london_ev_baskerville_pack: { src: victorianEvBaskervilleImg },
+  mb_victorian_london_ev_crypt_sink: { src: victorianEvCryptSinkImg },
+  mb_victorian_london_ev_thames_surge: { src: victorianEvThamesSurgeImg },
+  mb_victorian_london_ev_bridge_steam_blast: { src: victorianEvBoilerBlastImg },
+  mb_victorian_london_fin_great_fire_london: { src: victorianFinGreatFireImg },
+  mb_victorian_london_fin_ripper_legion: { src: victorianFinRipperLegionImg },
+  mb_victorian_london_fin_tower_ravens: { src: victorianFinTowerRavensImg },
+  mb_victorian_london_fin_great_thames_flood: { src: victorianFinThamesFloodImg },
+
+  // Infernal Brimstone Hellscape — Locations (4/4), Events (1/6), Finals (0/4)
+  mb_infernal_hellscape_iron_citadel: { src: infernalIronCitadelImg, nightVeilClass: 'bg-[#120404]/44' },
+  mb_infernal_hellscape_bone_forest: { src: infernalBoneForestImg, nightVeilClass: 'bg-[#120404]/46' },
+  mb_infernal_hellscape_brimstone_plains: { src: infernalBrimstonePlainsImg, nightVeilClass: 'bg-[#120404]/44' },
+  mb_infernal_hellscape_river_styx: { src: infernalRiverStyxImg, nightVeilClass: 'bg-[#100408]/45' },
+  mb_infernal_hellscape_ev_imp_swarm: { src: infernalEvImpSwarmImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

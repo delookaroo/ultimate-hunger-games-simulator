@@ -7178,6 +7178,10 @@ function shouldTeammateJoinMutiny(
   if (isBloodOathPair(member, currentLeader)) {
     prob *= BLOOD_OATH_BETRAYAL_MULTIPLIER;
   }
+  // A tribute revived from death by the current leader is significantly less likely to betray them
+  if (member.revivedById && member.revivedById === currentLeader.id) {
+    prob *= 0.12;
+  }
 
   // Romantic partner of the current leader
   if (
@@ -7490,9 +7494,15 @@ export function getNightBetrayalChance(
       !hasAffairGrudgeAgainst(actor, duoOther.id)
   );
   const isBloodOathDuo = Boolean(duoOther && isBloodOathPair(actor, duoOther));
+  const isRevivedByDuo = Boolean(duoOther && actor.revivedById && actor.revivedById === duoOther.id);
   let finalChance = isRomanticDuo ? adjustedBase / 6 : adjustedBase;
   if (isBloodOathDuo) {
     finalChance *= BLOOD_OATH_BETRAYAL_MULTIPLIER;
+  }
+  if (isRevivedByDuo) {
+    finalChance *= 0.12;
+  } else if (actor.revivedById && teamMembers.some((m) => m.id !== actor.id && m.id === actor.revivedById)) {
+    finalChance *= 0.45;
   }
   if (actor.biomeState?.lotrFellowshipOath && teamMembers.some((m) => m.id !== actor.id && m.biomeState?.lotrFellowshipOath)) {
     finalChance *= 0.22;
@@ -8473,6 +8483,16 @@ export function processNightBetrayalForTeam(
       !protectedPartners.some((p) => p.id === bloodOathAllyOnTeam.id)
     ) {
       protectedPartners.push(bloodOathAllyOnTeam);
+    }
+    const reviverAllyOnTeam = actor.revivedById
+      ? currentMembers.find((m) => m.alive && m.id === actor.revivedById && !loverKillerIds.has(m.id))
+      : undefined;
+    if (
+      reviverAllyOnTeam &&
+      !protectedPartners.some((p) => p.id === reviverAllyOnTeam.id) &&
+      !rollChance(0.12)
+    ) {
+      protectedPartners.push(reviverAllyOnTeam);
     }
     const protectedPartnerIds = new Set(protectedPartners.map((p) => p.id));
     const getAliveProtectedPartners = (excludeId?: string) =>
@@ -11840,6 +11860,10 @@ function runSupplyRefusalMutiny(
   ) {
     return;
   }
+  // Tributes revived by this leader are significantly less likely to mutiny against them
+  if (instigator.revivedById && instigator.revivedById === evilLeader.id && !rollChance(0.12)) {
+    return;
+  }
 
   const initialMemberIds = currentMembers.map((m) => m.id);
   const betrayalCountBefore = state.betrayalHistory.length;
@@ -12288,6 +12312,13 @@ export function attemptDayCampSupplyTheftBetrayal(
       bloodOathAlly &&
       aliveHunters.some((h) => h.id === bloodOathAlly.id) &&
       !rollChance(BLOOD_OATH_BETRAYAL_MULTIPLIER)
+    ) {
+      continue;
+    }
+    if (
+      actor.revivedById &&
+      aliveHunters.some((h) => h.id === actor.revivedById) &&
+      !rollChance(0.12)
     ) {
       continue;
     }

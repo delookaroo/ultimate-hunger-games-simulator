@@ -782,10 +782,8 @@ function pickLanternRing(t: TributeState, rng: () => number): LanternRingDef {
     ];
     return underdogPool[Math.floor(rng() * underdogPool.length)];
   }
-  // Rare White or Black ring (8% each for extreme personalities)
-  if (t.morality === 'good' && t.courage === 'brave' && rng() < 0.08) return LANTERN_RINGS.white;
-  if (t.morality === 'evil' && t.courage === 'cowardly' && rng() < 0.08) return LANTERN_RINGS.black;
-
+  // Starting rings are strictly from the 7 regular Emotional Spectrum Corps (Red, Orange, Yellow, Green, Blue, Indigo, Violet).
+  // White Lanterns only form during the Games by mastering all 7 regular Corps; Black Lanterns rise during the Blackest Night!
   if (t.morality === 'good') {
     if (t.courage === 'brave') return rng() < 0.65 ? LANTERN_RINGS.green : LANTERN_RINGS.blue;
     if (t.courage === 'cowardly') return rng() < 0.55 ? LANTERN_RINGS.blue : LANTERN_RINGS.indigo;
@@ -1065,6 +1063,7 @@ export function assignSuperpowersAndBuildPage(
       t.powerCheatDeathUsed = false;
       t.pendingPowerEvoEvents = [];
       t.lanternColor = ring.color;
+      t.masteredLanternColors = [ring.color];
       t.powerEvolutions = [];
       t.powerEvoCount = 0;
       const mechTag = ring.mechanicId
@@ -1366,6 +1365,27 @@ export function trySuperpowerPreventDeath(
       return 'a monstrous ambush';
     return 'a lethal strike';
   })();
+
+  // White Lantern self-revival: emits a dedicated 'revival' entry with white glow (not counted as a good deed)
+  if (
+    mode === 'green_lantern' &&
+    (victim.lanternColor === 'White' || victim.whiteLanternAscended) &&
+    rng() < 0.85
+  ) {
+    victim.powerCheatDeathUsed = true;
+    victim.criticalInjuries = [];
+    victim.ringCharge = Math.max(victim.ringCharge ?? 100, 150);
+    recordPowerEvolutionTrigger(state, victim, 'survived_wound', `commanding the White Light to defy ${cleanThreat}`);
+    logs.push({
+      id: makeEntryId(),
+      category: 'revival',
+      locationId: victim.location,
+      text: `WHITE LIGHT RESURRECTION! "${victim.name} of District ${victim.district}—LIVE!" Struck down by ${cleanThreat}, ${victim.name}’s White Lantern Ring erupts in blinding prismatic light, pulling ${p.obj} straight back from death!`,
+      involvedIds: [victim.id],
+      revivedIds: [victim.id],
+    });
+    return true;
+  }
 
   if (hasPowerMechanic(victim, 'healing_factor') && rng() < 0.72) {
     victim.powerCheatDeathUsed = true;
