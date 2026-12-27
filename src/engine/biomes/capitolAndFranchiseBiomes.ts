@@ -189,7 +189,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       cornucopia: { label: 'Mos Eisley Spaceport', narrative: 'Mos Eisley Spaceport', desc: 'Docking Bay 94, cantina alleys & smuggler crates', icon: 'landmark', slug: 'mos_eisley' },
       forest: { label: "Beggar's Canyon", narrative: "Beggar's Canyon", desc: 'Sun-baked sandstone ravines & Tusken lookout ridges', icon: 'mountain', slug: 'beggars_canyon' },
       field: { label: 'The Dune Sea', narrative: 'the Dune Sea', desc: 'Endless shifting dunes & Krayt dragon skeletons', icon: 'sun', slug: 'dune_sea' },
-      lake: { label: 'Moisture Vaporator Oasis', narrative: 'the Moisture Vaporator Oasis', desc: 'Lars homestead condensers & subterranean cisterns', icon: 'droplets', slug: 'moisture_farms' },
+      lake: { label: "Jabba's Palace & Rancor Pit", narrative: "Jabba's Palace", desc: 'Shadowed sandstone throne halls, trapdoor dungeons & bounty hunter alcoves', icon: 'building', slug: 'moisture_farms' },
     },
     weatherMultipliers: { rain: 0.15, heatwave: 2.2, freezing: 0.4, fog: 0.5 },
     randomEncounterMultiplier: 1.15,
@@ -212,6 +212,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'Sarlacc sand-funnel',
       poisonPlantName: 'black melon toxin',
       mimicBirdName: 'Imperial probe droids',
+      disabledHazards: ['jabber_jays', 'poison_berries'],
     },
     uniqueMechanics: {
       craftingItemName: 'Deflector Shield Belt',
@@ -228,8 +229,8 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       { id: 'tidal_wave', loc: 'field', slug: 'sarlacc_awakening', eventName: 'Sarlacc Pit Eruption', effectKind: 'sinkhole', motif: 'collapse_quake', verbDeath: 'dragged into the gnashing beak of the Sarlacc', failPhrase: 'loses footing as barbed Sarlacc tentacles erupt across the Dune Sea', introText: 'The Dune Sea floor splits open as the Great Pit of Carkoon lashes the dunes with writhing tentacles!', injuryKind: 'str_check', escapePhrase: 'severs a grasping tendril and scrambles over the ridge' },
       { id: 'monkey_mutts', loc: 'forest', slug: 'tusken_raid', eventName: 'Tusken Raider Ambush', effectKind: 'mutts', motif: 'blood_hunt', verbDeath: 'cut down by Tusken Raider cycler rifles', failPhrase: 'is cornered in Beggar’s Canyon by raiding Tusken tribesmen', introText: 'Piercing battle cries ring across Beggar’s Canyon as masked Tusken Raiders unleash an ambush from the ledges!', injuryKind: 'claw_gash', escapePhrase: 'races down a narrow dry wash out of sniper range' },
       { id: 'fire_storm', loc: 'forest', slug: 'podracer_crash', eventName: 'Runaway Podracer Explosion', effectKind: 'fire', motif: 'fire_blaze', verbDeath: 'incinerated by exploding turbine engines in Beggar’s Canyon', failPhrase: 'gets caught in the blazing plasma wake of colliding podracers', introText: 'Out-of-control podracer turbines ricochet off Beggar’s Canyon walls in catastrophic plasma fireballs!', injuryKind: 'burn', escapePhrase: 'dives into an alcove as wreckage streaks overhead' },
-      { id: 'glass_lightning', loc: 'lake', slug: 'imperial_sweep', eventName: 'Imperial Probe & Trooper Sweep', effectKind: 'drones', motif: 'laser_drones', verbDeath: 'gunned down by Imperial Sandtrooper squads', failPhrase: 'is pinned down by heavy E-Web blaster fire around the vaporators', introText: 'Imperial probe droids lock onto the Moisture Oasis as Sandtrooper squads open fire across the condensers!', injuryKind: 'burn', escapePhrase: 'slips through an underground moisture-farm conduit' },
-      { id: 'acidic_fog', loc: 'lake', slug: 'vaporator_rupture', eventName: 'Coolant Vaporator Rupture', effectKind: 'acid_fog', motif: 'toxic_gas', verbDeath: 'choked by leaking hyperdrive coolant fumes', failPhrase: 'inhales pressurized reactor coolant spewing from sabotaged vaporators', introText: 'Sabotaged moisture condensers rupture, blanketing the oasis in scalding chemical vapor!', injuryKind: 'poison', escapePhrase: 'ties a desert rebreather tight and retreats toward the spaceport' },
+      { id: 'glass_lightning', loc: 'lake', slug: 'imperial_sweep', eventName: 'Bounty Hunter Syndicate Raid', effectKind: 'drones', motif: 'laser_drones', verbDeath: 'gunned down by Outer Rim bounty hunters in Jabba’s Palace', failPhrase: 'is pinned down by heavy blaster fire and thermal detonators across the palace throne room', introText: 'Rival Outer Rim bounty hunters storm Jabba’s Palace, turning the vaulted alcoves into a lethal crossfire!', injuryKind: 'burn', escapePhrase: 'slips through a hidden palace service tunnel into the desert' },
+      { id: 'acidic_fog', loc: 'lake', slug: 'vaporator_rupture', eventName: 'Rancor Pit Escape', effectKind: 'mutts', motif: 'blood_hunt', verbDeath: 'crushed and devoured by the rampaging Rancor beneath Jabba’s Palace', failPhrase: 'drops through a sprung iron grate as the towering Rancor lunges from its shadowed pen', introText: 'The iron dungeon gate slams upward—a furious, towering Rancor bursts loose inside Jabba’s Palace!', injuryKind: 'claw_gash', escapePhrase: 'triggers a heavy portcullis door and races up the stone stairs' },
     ],
     finalEvents: [
       { id: 'dome', slug: 'orbital_blockade', title: 'Star Destroyer Orbital Bombardment', motif: 'artillery_barrage', intro: 'An Imperial Star Destroyer descends into low orbit, turbolaser fire sealing off the desert until only Mos Eisley remains!', failText: 'is vaporized by an orbital turbolaser barrage', cause: 'Orbital Turbolaser Bombardment', useStr: false },
@@ -300,6 +301,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'malfunctioning gravity-plating trap',
       poisonPlantName: 'mutated xenobotanical spores',
       mimicBirdName: 'rogue holodeck security subroutines',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'Personal Frequency Remodulator',
@@ -568,6 +570,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'Soul-Chamber vortex pit',
       poisonPlantName: 'Outworld blood-thorn',
       mimicBirdName: 'Shang Tsung soul-wisps',
+      disabledHazards: ['jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'Kombatant Dragon Medallion',
@@ -591,7 +594,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       { id: 'mutts', slug: 'tarkatan_horde', title: 'Tarkatan War-Horde Invasion', motif: 'apex_pack', intro: 'Thousands of blade-armed Tarkatans pour across Outworld, driving every surviving kombatant into Shao Kahn’s Koliseum!', failText: 'is cut down by the screaming Tarkatan horde', cause: 'the Tarkatan Horde', useStr: true },
       { id: 'dome', slug: 'realm_merge', title: 'Outworld Realm-Merge Cataclysm', motif: 'closing_dome', intro: 'Shao Kahn forces the realms to collide—shattering space shrinks inward until only the Koliseum sands remain!', failText: 'is crushed by the collapsing dimensional merge', cause: 'the Realm-Merge Cataclysm', useStr: false },
       { id: 'flood', slug: 'acid_deluge', title: 'Dead Pool Acid Deluge', motif: 'flood_wave', intro: 'The Dead Pool overflows across all of Outworld, forcing every fighter onto the raised Koliseum dais!', failText: 'is dissolved by the rising acid tide', cause: 'the Dead Pool Deluge', useStr: true },
-      { id: 'birds', slug: 'shao_kahn_wrath', title: 'Wrath of Shao Kahn’s Sky-Skiffs', motif: 'artillery_barrage', intro: 'Outworld siege barges rain green soul-fire across the outer sectors, herding survivors into the Koliseum!', failText: 'is blasted by Outworld soul-fire artillery', cause: 'Outworld Siege Artillery', useStr: false },
+      { id: 'birds', slug: 'shao_kahn_wrath', title: "Goro & Kintaro's Champion Gauntlet", motif: 'apex_pack', intro: 'Shao Kahn unleashes his four-armed Shokan Champions across every outer sector, smashing fortifications and driving every kombatant into the Koliseum!', failText: 'is pulverized by Shokan Champions Goro and Kintaro', cause: 'the Shokan Champion Gauntlet', useStr: true },
     ],
     weaponOverrides: {
       knife: 'mk_cyber_knife',
@@ -737,7 +740,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     name: 'The Matrix: Simulated City',
     tagline: 'Cascading green code, Bullet-Time rooftops & Real-World Zion jack-outs',
     description:
-      'There is no spoon. Fight across rain-slicked simulated high-rises, white Construct armories, downtown helipads, and flooded subway stations while self-replicating Agents hunt anomalies — or find a ringing hardline to jack out into the Real World of Zion.',
+      'There is no spoon. Fight across rain-slicked simulated high-rises, white Construct armories, downtown helipads, and the liminal Mobil Ave subway station while self-replicating Agents hunt anomalies — or find a ringing hardline to jack out into the Real World of Zion.',
     backdrop: 'cyber_grid',
     accentHex: '#22C55E',
     accent2Hex: '#86EFAC',
@@ -747,7 +750,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       cornucopia: { label: 'The White Construct Armory', narrative: 'the Construct Armory', desc: 'Infinite scrolling weapon racks, sparring dojo & Operator uplinks', icon: 'landmark', slug: 'construct_armory' },
       forest: { label: 'Rain-Slicked Megacity Alleys', narrative: 'the Simulated Alleys', desc: 'Green-tinted neon streets, Oracle’s apartment & hardline payphones', icon: 'building', slug: 'megacity_alleys' },
       field: { label: 'Downtown Helipad Rooftops', narrative: 'the Helipad Rooftops', desc: 'Bullet-time skybridges, shattered glass & hovering choppers', icon: 'mountain', slug: 'rooftops' },
-      lake: { label: 'Flooded Subway & Storm Drains', narrative: 'the Flooded Subway Station', desc: 'Rain-drenched tiled subway platforms, flickering green tunnels & roaring express lines', icon: 'waves', slug: 'subway_station' },
+      lake: { label: 'Mobil Ave & Abandoned Subway Station', narrative: 'Mobil Ave Subway Station', desc: 'Liminal tiled subway platform trapped between worlds, flickering lamps & roaring express lines', icon: 'building', slug: 'subway_station' },
     },
     randomEncounterMultiplier: 1.2,
     predatorEncounterWeightMultiplier: 1.15,
@@ -769,6 +772,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'corrupted geometry floor glitch',
       poisonPlantName: 'corrupted red-code data leak',
       mimicBirdName: 'Surveillance Watcher-Crows',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'Operator Hardline Uplink',
@@ -785,8 +789,8 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       { id: 'dust_storm', loc: 'forest', slug: 'brick_rewrite', eventName: 'Code-Wall Lockdown Glitch', effectKind: 'collapse', motif: 'collapse_quake', verbDeath: 'crushed inside shifting simulated brick corridors', failPhrase: 'gets trapped as solid brick walls overwrite doorways and floors collapse', introText: 'The Matrix rewrites city architecture mid-stride, sealing exits and collapsing fire escapes!', injuryKind: 'blunt', escapePhrase: 'leaps through a shattering window before the wall renders solid' },
       { id: 'glass_downdraft', loc: 'field', slug: 'chopper_barrage', eventName: 'Minigun Helicopter Sweep', effectKind: 'glass_storm', motif: 'artillery_barrage', verbDeath: 'shredded by rooftop minigun fire and cascading glass', failPhrase: 'is caught in a blinding hurricane of shattered skyscraper glass and tracer rounds', introText: 'An Agent-piloted helicopter unleashes rotary cannon fire across the rooftops, shattering entire glass facades!', injuryKind: 'claw_gash', escapePhrase: 'bends backward in bullet-time and sprints behind an HVAC unit' },
       { id: 'glass_lightning', loc: 'field', slug: 'code_cascade', eventName: 'Green Code Decompilation Storm', effectKind: 'arc_storm', motif: 'storm_lightning', verbDeath: 'decompiled into falling emerald code', failPhrase: 'is struck by crackling arcs of raw green simulation code tearing the skyline apart', introText: 'The sky fractures into waterfalls of blinding green code as system deletion lightning strikes the roofs!', injuryKind: 'burn', escapePhrase: 'rides a zip-cable off the destabilizing tower' },
-      { id: 'fire_storm', loc: 'lake', slug: 'phantom_train', eventName: 'Runaway Subway Express', effectKind: 'collapse', motif: 'collapse_quake', verbDeath: 'flattened by a glitched phantom subway express tearing through the station', failPhrase: 'is caught on the flooded tracks as a screaming steel express train phases through the tunnel wall', introText: 'Subway tiles vibrate violently—a runaway phantom express train hurtles down the flooded tracks with blinding green headlamps!', injuryKind: 'blunt', escapePhrase: 'vaults clean over the tiled turnstile just as the steel cars roar past' },
-      { id: 'acidic_fog', loc: 'lake', slug: 'third_rail_flood', eventName: 'Electrified Subway Surge', effectKind: 'arc_storm', motif: 'storm_lightning', verbDeath: 'electrocuted by 600-volt green third-rail surges ripping through the flooded station', failPhrase: 'is jolted helplessly by emerald third-rail arcs flashing across the rain-flooded subway platform', introText: 'Storm drains burst into the subway tunnels, shorting the live third rail in blinding arcs of green electricity!', injuryKind: 'burn', escapePhrase: 'leaps onto an overhead tiled beam above the surging current' },
+      { id: 'fire_storm', loc: 'lake', slug: 'phantom_train', eventName: 'Runaway Subway Express', effectKind: 'collapse', motif: 'collapse_quake', verbDeath: 'flattened by a glitched phantom subway express tearing through Mobil Ave', failPhrase: 'is caught on the tracks as a screaming steel express train phases through the Mobil Ave tunnel wall', introText: 'Subway tiles vibrate violently—a runaway phantom express train hurtles down the Mobil Ave tracks with blinding green headlamps!', injuryKind: 'blunt', escapePhrase: 'vaults clean over the tiled turnstile just as the steel cars roar past' },
+      { id: 'acidic_fog', loc: 'lake', slug: 'third_rail_flood', eventName: 'Electrified Third-Rail Surge', effectKind: 'arc_storm', motif: 'storm_lightning', verbDeath: 'electrocuted by 600-volt green third-rail surges ripping across Mobil Ave', failPhrase: 'is jolted helplessly by emerald third-rail arcs flashing across the liminal subway platform', introText: 'A corrupted Trainman substation overloads, shorting the live third rail in blinding arcs of green electricity across Mobil Ave!', injuryKind: 'burn', escapePhrase: 'leaps onto an overhead tiled beam above the surging current' },
     ],
     finalEvents: [
       { id: 'mutts', slug: 'smith_virus', title: 'The Agent Smith Virus', motif: 'apex_pack', intro: 'Millions of laughing Agent Smith clones flood every street, forcing the final anomalies into the Construct Armory!', failText: 'is overwritten by the endless horde of Agent Smiths', cause: 'the Agent Smith Virus', useStr: true },
@@ -944,6 +948,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'Krakoan energy-draining bog',
       poisonPlantName: 'Orchis suppressor gas pods',
       mimicBirdName: 'Trask Sentinel scanner drones',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'Cerebro Psi-Dampener Helmet',
@@ -1015,6 +1020,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'expanding Sandman vortex',
       poisonPlantName: 'Green Goblin knockout mist',
       mimicBirdName: 'Mysterio illusion drones',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'Acoustic Symbiote Disruptor',
@@ -1091,6 +1097,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'Dark Dimension gravity sink',
       poisonPlantName: 'Terrigen transformation mist',
       mimicBirdName: 'Stark-tech hunter drones',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'Vibranium Kinetic Absorb-Plate',
@@ -1163,6 +1170,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'Clayface shifting mud-trap',
       poisonPlantName: 'Poison Ivy pheromone spores',
       mimicBirdName: 'Riddler puzzle-bomb speakers',
+      disabledHazards: ['jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'WayneTech Grapple-Belt',
@@ -1185,8 +1193,8 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     finalEvents: [
       { id: 'dome', slug: 'no_mans_land', title: "Bane's No Man's Land Bridges Blown", motif: 'closing_dome', intro: 'Bane detonates every bridge and outer borough wall, trapping all remaining combatants around Wayne Tower!', failText: 'is buried as Bane’s demolition charges level the outer blocks', cause: 'Bane’s Demolition', useStr: false },
       { id: 'mutts', slug: 'court_of_owls', title: 'Court of Owls Talon Purge', motif: 'apex_pack', intro: 'Undead Talon assassins emerge from Gotham’s hidden labyrinths, driving every survivor up onto Wayne Tower!', failText: 'is cut down by silent Court of Owls Talons', cause: 'the Court of Owls Talons', useStr: true },
-      { id: 'flood', slug: 'riddler_seawall', title: 'Gotham Seawall Breach Flood', motif: 'flood_wave', intro: 'Demolition vans breach Gotham’s seawall! Dark storm waters submerge the streets, leaving only Wayne Tower dry!', failText: 'is swept under by the Gotham Seawall flood', cause: 'the Gotham Seawall Flood', useStr: true },
-      { id: 'birds', slug: 'scarecrow_cloudburst', title: 'The Cloudburst Fear-Storm', motif: 'toxic_gas', intro: 'A massive Cloudburst tank blankets all low-lying Gotham streets in toxic fear fog—forcing everyone atop Wayne Tower!', failText: 'succumbs to the citywide Cloudburst Fear-Storm', cause: 'the Cloudburst Fear-Storm', useStr: false },
+      { id: 'flood', slug: 'riddler_seawall', title: "Joker's Laughing-Gas Citywide Lockdown", motif: 'toxic_gas', intro: 'Blimps and street mains flood every outer borough with swirling emerald Smilex gas, driving all remaining combatants up onto Wayne Tower!', failText: 'collapses in fatal laughter inside Joker’s citywide Smilex gas', cause: 'Joker’s Laughing-Gas Lockdown', useStr: false },
+      { id: 'birds', slug: 'scarecrow_cloudburst', title: 'Arkham Knight Drone & Militia Siege', motif: 'laser_drones', intro: 'Armored militia tanks and hunter-killer attack drones sweep every Gotham avenue, trapping all survivors atop Wayne Tower!', failText: 'is cut down by Arkham Knight militia drone-fire', cause: 'the Arkham Knight Militia Siege', useStr: false },
     ],
     weaponOverrides: {
       throwing_axes: ['bat_batarangs', 'bat_fear_sprayer'],
@@ -1229,7 +1237,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       cornucopia: { label: 'Central Power Battery Plaza', narrative: 'the Central Power Battery', desc: 'Colossal emerald monolith humming with universal willpower', icon: 'landmark', slug: 'power_battery' },
       forest: { label: 'Mogo Living Planet Groves', narrative: 'Mogo’s Emerald Groves', desc: 'Sentient planetary biosphere pulsing with green plasma roots', icon: 'canopy', slug: 'mogo_groves' },
       field: { label: 'Qward Antimatter Badlands', narrative: 'the Qward Badlands', desc: 'Crackling yellow-fear thunder plains & Sinestro monoliths', icon: 'mountain', slug: 'qward_badlands' },
-      lake: { label: 'Ysmault Blood-Ocean Shores', narrative: 'the Ysmault Blood-Ocean', desc: 'Boiling crimson rage-lakes & volcanic basalt spires', icon: 'waves', slug: 'ysmault_shores' },
+      lake: { label: 'Sciencells Detention Vaults', narrative: 'the Sciencells Detention Vaults', desc: 'Emerald containment cylinders holding cosmic supervillains beneath Oa’s citadel', icon: 'building', slug: 'ysmault_shores' },
     },
     randomEncounterMultiplier: 1.2,
     predatorEncounterWeightMultiplier: 1.15,
@@ -1251,6 +1259,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'Black-Ring gravity chasm',
       poisonPlantName: 'Ysmault napalm-blood geysers',
       mimicBirdName: 'Manhunter scanner-probes',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'Portable Lantern Power Battery',
@@ -1265,14 +1274,14 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     events: [
       { id: 'glass_lightning', loc: 'field', slug: 'sinestro_fear_storm', eventName: 'Sinestro Corps Fear Tempest', effectKind: 'arc_storm', motif: 'storm_lightning', verbDeath: 'shattered by blinding yellow fear-construct lightning', failPhrase: 'is overwhelmed by towering yellow nightmare constructs across Qward', introText: 'Yellow lightning splits the Qward Badlands as Sinestro Corps fear-constructs storm the plains!', injuryKind: 'burn', escapePhrase: 'projects an emerald dome deflecting the fear bolts' },
       { id: 'monkey_mutts', loc: 'field', slug: 'manhunter_purge', eventName: 'Manhunter Android Purge', effectKind: 'drones', motif: 'laser_drones', verbDeath: 'executed by relentless Manhunter Androids', failPhrase: 'hears “NO MAN ESCAPES THE MANHUNTERS” as ruby energy staffs fire', introText: 'Ancient metallic Manhunter Androids march across Qward chanting their grim directive!', injuryKind: 'burn', escapePhrase: 'vaults through a shattered monolith trench to break lock' },
-      { id: 'fire_storm', loc: 'lake', slug: 'red_rage_eruption', eventName: 'Ysmault Red-Rage Plasma Surge', effectKind: 'fire', motif: 'fire_blaze', verbDeath: 'incinerated by boiling Red Lantern plasma waves', failPhrase: 'is engulfed by searing crimson napalm-plasma erupting from the Blood-Ocean', introText: 'The Blood-Ocean of Ysmault boils skyward in furious crimson waves of Red Lantern plasma!', injuryKind: 'burn', escapePhrase: 'lifts off on hard-light wings above the burning tide' },
-      { id: 'tidal_wave', loc: 'lake', slug: 'blood_tsunami', eventName: 'Crimson Rage Tsunami', effectKind: 'tidal', motif: 'flood_wave', verbDeath: 'drowned beneath the boiling Ysmault rage tide', failPhrase: 'is dragged from the basalt pier by a towering crimson wave', introText: 'Atrocitus’s rage shakes the ocean floor, hurling a burning tsunami across the shoreline!', injuryKind: 'str_check', escapePhrase: 'summons a hard-light anchor against the crashing surf' },
+      { id: 'fire_storm', loc: 'lake', slug: 'red_rage_eruption', eventName: 'Sciencells Containment Riot', effectKind: 'drones', motif: 'laser_drones', verbDeath: 'obliterated during a massive Sciencells prisoner breakout', failPhrase: 'is caught in blinding hard-light crossfire as dozens of cosmic inmates shatter their emerald cells', introText: 'Containment fields flicker offline across the Sciencells Detention Vaults as furious cosmic supervillains erupt into the corridors!', injuryKind: 'burn', escapePhrase: 'seals an emergency blast bulkhead and sprints toward the upper plaza' },
+      { id: 'tidal_wave', loc: 'lake', slug: 'blood_tsunami', eventName: 'Atrocitus Rage-Storm Breakout', effectKind: 'fire', motif: 'fire_blaze', verbDeath: 'incinerated by Atrocitus’s crimson Red Lantern plasma storm', failPhrase: 'is engulfed by searing crimson napalm-plasma tearing through the shattered detention tier', introText: 'Atrocitus shatters his maximum-security Sciencell, flooding the vault decks in boiling crimson Red Lantern rage-plasma!', injuryKind: 'burn', escapePhrase: 'lifts off on hard-light wings above the burning corridor' },
       { id: 'acidic_fog', loc: 'forest', slug: 'orange_avarice', eventName: 'Larfleeze Orange Avarice Swarm', effectKind: 'spores', motif: 'swarm_creatures', verbDeath: 'consumed by shrieking Orange Lantern greed constructs', failPhrase: 'is swarmed by howling orange phantoms shrieking “MINE!” across Mogo’s groves', introText: 'Glittering orange greed-constructs pour through Mogo’s forests, tearing at every tribute’s ring energy!', injuryKind: 'claw_gash', escapePhrase: 'blasts a corridor through the spectral swarm' },
       { id: 'tornado', loc: 'forest', slug: 'mogo_quake', eventName: 'Mogo Planetary Gravity Shift', effectKind: 'tornado', motif: 'gravity_warp', verbDeath: 'crushed as the living planet Mogo shifts its crust', failPhrase: 'is hurled skyward by shifting emerald tectonic plates', introText: 'The living planet Mogo groans and rearranges its canyons to expel intruders!', injuryKind: 'blunt', escapePhrase: 'stabilizes mid-air with a blazing ring aura' },
     ],
     finalEvents: [
       { id: 'mutts', slug: 'blackest_night', title: 'The Blackest Night Rising', motif: 'blood_hunt', intro: 'Black Power Rings descend from the void! Nekron’s undead Lanterns engulf the outer sectors, driving survivors to the Central Battery!', failText: 'has their heart claimed by a Black Lantern revenant', cause: 'the Blackest Night', useStr: false },
-      { id: 'dome', slug: 'anti_monitor', title: 'Anti-Monitor Antimatter Wall', motif: 'closing_dome', intro: 'A blinding white wall of antimatter consumes Mogo, Qward, and Ysmault, leaving only Oa’s Central Power Battery!', failText: 'is annihilated by the advancing Antimatter Wall', cause: 'the Antimatter Wave', useStr: false },
+      { id: 'dome', slug: 'anti_monitor', title: 'Anti-Monitor Antimatter Wall', motif: 'closing_dome', intro: 'A blinding white wall of antimatter consumes Mogo, Qward, and the Sciencells, leaving only Oa’s Central Power Battery!', failText: 'is annihilated by the advancing Antimatter Wall', cause: 'the Antimatter Wave', useStr: false },
       { id: 'birds', slug: 'parallax_entity', title: 'Parallax Unchained', motif: 'magic_vortex', intro: 'The colossal yellow Fear Entity bursts free, swarming the sky with terror and herding all Lanterns to the Central Battery!', failText: 'is devoured by the yellow Fear Entity Parallax', cause: 'Parallax', useStr: false },
       { id: 'flood', slug: 'spectrum_supernova', title: 'War of Light Spectrum Meltdown', motif: 'crystal_shatter', intro: 'All seven Emotional Spectrums collide in a blinding supernova outside the Central Power Battery!', failText: 'is obliterated by the colliding Spectrum Supernova', cause: 'the War of Light Supernova', useStr: false },
     ],

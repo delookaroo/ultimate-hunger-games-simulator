@@ -2422,6 +2422,12 @@ export interface LogEntry {
   involvedCompanions?: CompanionSnapshot[];
   isRoutineSustenance?: boolean;
   isNegativeSpotlight?: boolean;
+  narrativeLinks?: {
+    text: string;
+    targetEntryId: string;
+    targetLoc: LocationId;
+    direction: 'next' | 'prev';
+  }[];
 }
 
 export interface LocationLogSection {

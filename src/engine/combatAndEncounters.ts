@@ -3301,8 +3301,14 @@ export function resolvePendingSpares(
           });
           continue;
         }
+        const fieldHoldersHere = (isCornucopiaEvent ? allFieldHolders : downerPartyStillPresent).filter(
+          (w) => w.location === loser.location
+        );
+        if (fieldHoldersHere.length === 0) {
+          continue;
+        }
         winnerHoldsField = true;
-        winningSurvivors = isCornucopiaEvent ? allFieldHolders : downerPartyStillPresent;
+        winningSurvivors = fieldHoldersHere;
         decider = getPartyLeader(state, winningSurvivors);
         winnerTeamSize =
           decider.teamId && state.teams[decider.teamId]
@@ -3313,7 +3319,7 @@ export function resolvePendingSpares(
       }
     } else {
       const loserIncap = isCriticallyIncapacitated(state, loser);
-      if (item.winner.alive) {
+      if (item.winner.alive && item.winner.location === loser.location) {
         if (loser.teamId && item.winner.teamId === loser.teamId) {
           logs.push({
             id: nextId('log'),
@@ -5491,10 +5497,12 @@ export function resolveOutnumberedExchange(
     ]);
   };
 
+  const fightLoc = defender.location;
   let outnumberedSafety = 0;
   while (
     remainingMajority.length > 0 &&
     defender.alive &&
+    defender.location === fightLoc &&
     !isCriticallyIncapacitated(state, defender) &&
     outnumberedSafety < 60
   ) {
@@ -6339,6 +6347,7 @@ export function resolveOutnumberedExchange(
       const mem = remainingMajority[k];
       if (
         !mem.alive ||
+        mem.location !== fightLoc ||
         isCriticallyIncapacitated(state, mem) ||
         (!attackerWins && !savedBySacrifice && mem.id === attacker.id)
       ) {
@@ -6379,6 +6388,7 @@ function resolveThreeWayChaoticFight(
   const pendingSpares: PendingSpareDecision[] = [];
   const deadLosers: TributeState[] = [];
   const allStart = [...side1Init, ...side2Init, ...side3Init];
+  const fightLoc = allStart.find((t) => t.alive)?.location ?? 'cornucopia';
   const aliveAtStartIds = new Set(allStart.filter((t) => t.alive).map((t) => t.id));
   const fledIds = new Set<string>();
 
@@ -6397,7 +6407,7 @@ function resolveThreeWayChaoticFight(
     sides
       .map((s) => ({
         id: s.id,
-        active: s.members.filter((m) => m.alive && !isWoundedDown(m)),
+        active: s.members.filter((m) => m.alive && m.location === fightLoc && !isWoundedDown(m)),
       }))
       .filter((s) => s.active.length > 0);
 
@@ -6514,8 +6524,8 @@ function resolveThreeWayChaoticFight(
 
     // Resolve all engagements this round
     for (const p of pairs) {
-      const sideALive = p.aGroup.filter((t) => t.alive && !isWoundedDown(t));
-      const sideBLive = p.bGroup.filter((t) => t.alive && !isWoundedDown(t));
+      const sideALive = p.aGroup.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
+      const sideBLive = p.bGroup.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
       if (sideALive.length === 0 || sideBLive.length === 0) continue;
       if (sideALive.length === 1 && sideBLive.length === 1) {
         resolveOneOnOneExchange(
@@ -8823,8 +8833,8 @@ export function resolveTeamVsTeamCombat(
       const matchups = buildTeamRoundMatchups(activeA, activeB);
 
       for (const m of matchups) {
-        const sideALive = m.aGroup.filter((t) => t.alive && !isWoundedDown(t));
-        const sideBLive = m.bGroup.filter((t) => t.alive && !isWoundedDown(t));
+        const sideALive = m.aGroup.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
+        const sideBLive = m.bGroup.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
         if (sideALive.length === 0 || sideBLive.length === 0) continue;
         if (sideALive.length === 1 && sideBLive.length === 1) {
           resolveOneOnOneExchange(
@@ -8862,16 +8872,16 @@ export function resolveTeamVsTeamCombat(
       }
     }
 
-    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
-    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeA = sideAWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
 
     // Animal companions fight as allies (and keep fighting even if their owner falls!)
     runCompanionCombatStep('A', sideAWork, activeA, sideBWork, activeB);
-    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
-    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeA = sideAWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
     runCompanionCombatStep('B', sideBWork, activeB, sideAWork, activeA);
-    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
-    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeA = sideAWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
 
     // After each round of fighting, both sides re-evaluate between run, persuade, and fight!
     // Because a round of fighting just occurred, both run and persuade are freshly available.
@@ -9425,8 +9435,10 @@ export function resolveChaoticFight(
     pendingSpares.some((s) => s.loser.id === t.id) || isCriticallyIncapacitated(state, t);
 
   // Round 1 includes fighters + swipers
+  const chaoticFightLoc =
+    [...fighters, ...swipers].find((t) => t.alive)?.location ?? 'cornucopia';
   let roundParticipants = shuffle([...fighters, ...swipers]).filter(
-    (t) => t.alive && !isCriticallyIncapacitated(state, t)
+    (t) => t.alive && t.location === chaoticFightLoc && !isCriticallyIncapacitated(state, t)
   );
   let roundNum = 1;
 
@@ -9580,8 +9592,8 @@ export function resolveChaoticFight(
 
     // Resolve all fights this round
     for (const f of activeFights) {
-      const sideA = f.sideA.filter((t) => t.alive && !isWoundedDown(t));
-      const sideB = f.sideB.filter((t) => t.alive && !isWoundedDown(t));
+      const sideA = f.sideA.filter((t) => t.alive && t.location === chaoticFightLoc && !isWoundedDown(t));
+      const sideB = f.sideB.filter((t) => t.alive && t.location === chaoticFightLoc && !isWoundedDown(t));
       if (sideA.length === 0 || sideB.length === 0) continue;
       if (sideA.length === 1 && sideB.length === 1) {
         resolveOneOnOneExchange(
@@ -9625,14 +9637,16 @@ export function resolveChaoticFight(
     // After round 1, swipers who survived and aren't wounded-down escape!
     if (roundNum === 1 && swipers.length > 0) {
       for (const sw of swipers) {
-        if (sw.alive && !isWoundedDown(sw)) {
+        if (sw.alive && sw.location === chaoticFightLoc && !isWoundedDown(sw)) {
           escapedSwipers.push(sw);
         }
       }
     }
 
     roundNum += 1;
-    roundParticipants = fighters.filter((t) => t.alive && !isWoundedDown(t));
+    roundParticipants = fighters.filter(
+      (t) => t.alive && t.location === chaoticFightLoc && !isWoundedDown(t)
+    );
     if (activeFights.length === 0) break;
   }
 
@@ -10706,7 +10720,7 @@ export function resolveCornucopiaFight(
   }
 
   let roundParticipants = fighters.filter(
-    (t) => t.alive && !isWoundedDown(t) && !fledFighterIds.has(t.id)
+    (t) => t.alive && t.location === 'cornucopia' && !isWoundedDown(t) && !fledFighterIds.has(t.id)
   );
   let roundNum = 2;
   while (!state.gameOver && hasMultipleParties(roundParticipants) && roundNum <= 60) {
@@ -11378,7 +11392,7 @@ export function resolveCornucopiaFight(
 
     roundNum += 1;
     roundParticipants = fighters.filter(
-      (t) => t.alive && !isWoundedDown(t) && !fledFighterIds.has(t.id)
+      (t) => t.alive && t.location === 'cornucopia' && !isWoundedDown(t) && !fledFighterIds.has(t.id)
     );
   }
 
@@ -11389,6 +11403,7 @@ export function resolveCornucopiaFight(
     for (const f of [...fighters, ...swipers]) {
       if (
         f.alive &&
+        f.location === 'cornucopia' &&
         !fledFighterIds.has(f.id) &&
         !escapedSwiperIds.has(f.id) &&
         isCriticallyIncapacitated(state, f) &&
@@ -11416,7 +11431,7 @@ export function resolveCornucopiaFight(
   }
 
   const finalWinners = fighters.filter(
-    (t) => t.alive && !isWoundedDown(t) && !fledFighterIds.has(t.id)
+    (t) => t.alive && t.location === 'cornucopia' && !isWoundedDown(t) && !fledFighterIds.has(t.id)
   );
   if (!state.gameOver && finalWinners.length > 0 && deadLosers.length > 0) {
     lootDefeatedLosers(state, finalWinners, deadLosers, logs, phaseLabel);
@@ -11731,9 +11746,10 @@ export function preRollRandomEncounter(
     )
   );
   const isGood = state.isBloodMoon ? false : rollChance(goodChance);
-  const excludedKindSet = new Set<NonNullable<RandomEncounterPreRoll['kind']>>(
-    rollOptions?.excludeKinds ?? []
-  );
+  const excludedKindSet = new Set<NonNullable<RandomEncounterPreRoll['kind']>>([
+    ...(rollOptions?.excludeKinds ?? []),
+    ...(theme.hazards.disabledHazards ?? []),
+  ]);
 
   if (isGood) {
     const campCandidatesFromTargets = (campTargetsInArea ?? []).filter((ct) =>
@@ -11812,13 +11828,21 @@ export function preRollRandomEncounter(
       if (combinedTrapCandidates.length > 0) {
         bloodMoonPool.push('enemy_trap');
       }
-      kind = pickRandom(bloodMoonPool);
+      const filteredBloodMoonPool = bloodMoonPool.filter(
+        (k) => k !== undefined && !excludedKindSet.has(k)
+      );
+      kind = pickRandom(
+        filteredBloodMoonPool.length > 0 ? filteredBloodMoonPool : bloodMoonPool
+      );
     } else {
       const predMult = theme.predatorEncounterWeightMultiplier * userPredMult;
-      const snakeCutoff = predMult <= 0 ? 0 : Math.min(0.28, 0.05 * predMult);
+      const snakeCutoff =
+        predMult <= 0 || excludedKindSet.has('snake') ? 0 : Math.min(0.28, 0.05 * predMult);
       const boarCutoff = predMult <= 0 ? 0 : Math.min(0.56, snakeCutoff + 0.05 * predMult);
       const bearCutoff = predMult <= 0 ? 0 : Math.min(0.84, boarCutoff + 0.05 * predMult);
-      const quicksandCutoff = Math.min(0.88, bearCutoff + 0.015);
+      const quicksandCutoff = excludedKindSet.has('quicksand')
+        ? bearCutoff
+        : Math.min(0.88, bearCutoff + 0.015);
       if (specialBadRoll < snakeCutoff) {
         kind = 'snake';
       } else if (specialBadRoll < boarCutoff) {
@@ -11828,13 +11852,21 @@ export function preRollRandomEncounter(
       } else if (specialBadRoll < quicksandCutoff) {
         kind = 'quicksand';
       } else {
-        const options: RandomEncounterPreRoll['kind'][] = [
+        const rawOptions: NonNullable<RandomEncounterPreRoll['kind']>[] = [
           'tracker_jackers',
           'jabber_jays',
           'poison_berries',
         ];
-        if (combinedTrapCandidates.length > 0) options.push('enemy_trap');
-        kind = pickRandom(options);
+        if (combinedTrapCandidates.length > 0) rawOptions.push('enemy_trap');
+        const options = rawOptions.filter((k) => !excludedKindSet.has(k));
+        if (options.length > 0) {
+          kind = pickRandom(options);
+        } else {
+          const fallbackPool: NonNullable<RandomEncounterPreRoll['kind']>[] = (
+            ['tracker_jackers', 'quicksand', 'snake', 'boar', 'bear'] as const
+          ).filter((k) => !excludedKindSet.has(k));
+          kind = pickRandom(fallbackPool.length > 0 ? fallbackPool : rawOptions);
+        }
       }
     }
     if (kind !== undefined && excludedKindSet.has(kind)) {
@@ -13021,6 +13053,7 @@ export function resolveChaseWithOptionalTrapLure(
             ...relevantPursuers.map((c) => c.id),
           ],
         });
+        const sacFightLoc = aliveSaved[0]?.location ?? relevantPursuers[0]?.location ?? 'cornucopia';
         let curR = aliveSaved;
         let curC = relevantPursuers;
         let sacCombatSafety = 0;
@@ -13036,8 +13069,8 @@ export function resolveChaseWithOptionalTrapLure(
             deadLosers,
             isWoundedDown
           );
-          curR = aliveSaved.filter((r) => r.alive && !isWoundedDown(r));
-          curC = relevantPursuers.filter((c) => c.alive && !isWoundedDown(c));
+          curR = aliveSaved.filter((r) => r.alive && r.location === sacFightLoc && !isWoundedDown(r));
+          curC = relevantPursuers.filter((c) => c.alive && c.location === sacFightLoc && !isWoundedDown(c));
         }
         // They fought and defeated their own & their ally's pursuers
         for (const r of aliveSaved) sacrificeSavedRunnerIds.delete(r.id);
@@ -13165,6 +13198,7 @@ export function resolveChaseWithOptionalTrapLure(
       involvedIds: [...aliveR.map((r) => r.id), ...aliveC.map((c) => c.id)],
     });
 
+    const standFightLoc = aliveR[0]?.location ?? aliveC[0]?.location ?? 'cornucopia';
     let curR = aliveR;
     let curC = aliveC;
     let standFightSafety = 0;
@@ -13180,8 +13214,8 @@ export function resolveChaseWithOptionalTrapLure(
         deadLosers,
         isWoundedDown
       );
-      curR = sk.runners.filter((r) => r.alive && !isWoundedDown(r));
-      curC = sk.chasers.filter((c) => c.alive && !isWoundedDown(c));
+      curR = sk.runners.filter((r) => r.alive && r.location === standFightLoc && !isWoundedDown(r));
+      curC = sk.chasers.filter((c) => c.alive && c.location === standFightLoc && !isWoundedDown(c));
     }
   }
   }
@@ -13246,6 +13280,8 @@ export function resolveChaseWithOptionalTrapLure(
         text: fightText,
         involvedIds: [...activeFightingRunners.map((r) => r.id), ...activeChasers.map((c) => c.id)],
       });
+      const pressLoc =
+        activeFightingRunners[0]?.location ?? activeChasers[0]?.location ?? 'cornucopia';
       let pressSafety = 0;
       while (activeFightingRunners.length > 0 && activeChasers.length > 0 && pressSafety < 60) {
         pressSafety += 1;
@@ -13259,8 +13295,12 @@ export function resolveChaseWithOptionalTrapLure(
           deadLosers,
           isWoundedDown
         );
-        activeFightingRunners = allFightingRunners.filter((r) => r.alive && !isWoundedDown(r));
-        activeChasers = participatingChasers.filter((f) => f.alive && !isWoundedDown(f));
+        activeFightingRunners = allFightingRunners.filter(
+          (r) => r.alive && r.location === pressLoc && !isWoundedDown(r)
+        );
+        activeChasers = participatingChasers.filter(
+          (f) => f.alive && f.location === pressLoc && !isWoundedDown(f)
+        );
       }
     }
   }
@@ -15522,6 +15562,17 @@ export function resolveRandomEncounterForParty(
           id: nextId('log'),
           category: 'supply',
           text: `Starving, ${tester.name} risks eating unidentified wild forage—it turns out to be ${edibleForage}, and ${activeParty.length > 1 ? 'the team harvests' : `${getPronouns(tester).subj} ${v(tester, 'harvests', 'harvest')}`} 6 lbs of food.`,
+          involvedIds: activeParty.map((p) => p.id),
+        });
+      } else if (theme.hazards.disabledHazards?.includes('poison_berries')) {
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: pickRandom([
+            `${pNames} ${pv(activeParty, 'finds', 'find')} unfamiliar supplies and ${pv(activeParty, 'decides', 'decide')} not to risk using them.`,
+            `${pNames} ${pv(activeParty, 'inspects', 'inspect')} an unlabeled ration container warily before leaving it behind.`,
+            `Unsure whether the scavenged rations are safe, ${pNames} ${pv(activeParty, 'passes', 'pass')} by untouched.`,
+          ]),
           involvedIds: activeParty.map((p) => p.id),
         });
       } else {

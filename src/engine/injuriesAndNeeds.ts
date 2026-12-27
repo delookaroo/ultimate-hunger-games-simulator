@@ -1900,6 +1900,24 @@ export function killTribute(
   if (!victim.alive) return;
 
   const makeBioLogId = () => `blog_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const logsLenBeforePrevent = logs.length;
+
+  const suppressPrematureDeathLog = () => {
+    if (logsLenBeforePrevent <= 0) return;
+    const prevIdx = logsLenBeforePrevent - 1;
+    const prev = logs[prevIdx];
+    if (!prev || prev.diedIds?.length) return;
+    const involved = prev.involvedIds ?? [];
+    if (!involved.includes(victim.id)) return;
+    const looksLikeDeathBlow =
+      /\b(killing|kills|slays|slaying|ending the fight|dropping .+ dead|drops .+ dead|fatal|lethal|caving in|breaks? .+? neck|snaps? .+? neck|severs? .+? throat|carv(?:es|ing) across .+? throat|pierces? .+? heart|dies?|dead|slain|crushed|vaporiz|incinerat|bleeds? out|succumbs?|drowns?|falls? dead|takes? .+? life|cuts? down|puts? a fatal|delivers? a fatal|sends? .+? crashing|splits? .+? skull)\b/i.test(
+        prev.text
+      );
+    if (looksLikeDeathBlow && (prev.category === 'combat' || prev.category === 'hazard' || prev.category === 'wildlife' || prev.category === 'arena')) {
+      logs.splice(prevIdx, 1);
+    }
+  };
+
   if (
     tryBiomePreventDeath(
       victim,
@@ -1911,6 +1929,7 @@ export function killTribute(
       Boolean(state.isNightPhase)
     )
   ) {
+    suppressPrematureDeathLog();
     return;
   }
 
@@ -1924,6 +1943,7 @@ export function killTribute(
       makeBioLogId
     )
   ) {
+    suppressPrematureDeathLog();
     return;
   }
 
@@ -1936,6 +1956,7 @@ export function killTribute(
       makeBioLogId
     )
   ) {
+    suppressPrematureDeathLog();
     return;
   }
 

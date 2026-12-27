@@ -234,6 +234,7 @@ export interface ArenaThemeDef {
       cover: string;
       wreath: string;
     };
+    disabledHazards?: ('poison_berries' | 'jabber_jays' | 'quicksand' | 'tracker_jackers' | 'snake')[];
   };
   arenaEvents: Record<'forest' | 'lake' | 'field', BiomeAreaEventDef[]>;
   finalEvents: BiomeFinalEventDef[];

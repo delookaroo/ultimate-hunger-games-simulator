@@ -274,6 +274,7 @@ export type CompactHazardsSpec =
       quicksandName: string;
       poisonPlantName: string;
       mimicBirdName: string;
+      disabledHazards?: ArenaThemeDef['hazards']['disabledHazards'];
     };
 
 export type CompactUniqueMechanicsSpec =
@@ -448,6 +449,7 @@ function normalizeHazards(raw: CompactHazardsSpec): ArenaThemeDef['hazards'] {
       cover: 'a woven shroud of arena foliage',
       wreath: 'a solemn wreath of salvaged stems',
     },
+    ...(raw.disabledHazards ? { disabledHazards: raw.disabledHazards } : {}),
   };
 }
 

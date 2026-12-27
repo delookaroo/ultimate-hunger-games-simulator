@@ -157,6 +157,16 @@ function escapeNameRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+interface NarrativeJumpRequest {
+  targetEntryId?: string;
+  targetLoc?: LocationId;
+  direction: 'next' | 'prev';
+  rawText: string;
+  sourceEntry: LogEntry;
+}
+
+const CROSS_LOC_NOTE_RE = /(\[(?:Continue |Arrived from )[^\]]+\])/g;
+
 function FormattedChronicleText({
   entry,
   involvedTributes,
@@ -164,6 +174,7 @@ function FormattedChronicleText({
   deathMap,
   onInspectTribute,
   onInspectCompanion,
+  onJumpToNarrativeLink,
 }: {
   entry: LogEntry;
   involvedTributes: TributeSnapshot[];
@@ -171,9 +182,13 @@ function FormattedChronicleText({
   deathMap: PageDeathRevealMap;
   onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
   onInspectCompanion?: (companion: CompanionSnapshot) => void;
+  onJumpToNarrativeLink?: (req: NarrativeJumpRequest) => void;
 }) {
   const comps = involvedCompanions ?? [];
-  if (!entry.text || (involvedTributes.length === 0 && comps.length === 0)) {
+  const hasCrossLocNotes =
+    Boolean(entry.text) &&
+    (entry.text.includes('[Continue ') || entry.text.includes('[Arrived from '));
+  if (!entry.text || (involvedTributes.length === 0 && comps.length === 0 && !hasCrossLocNotes)) {
     return <>{entry.text}</>;
   }
 
@@ -196,94 +211,140 @@ function FormattedChronicleText({
   const candidates = Array.from(candidateMap.values()).sort(
     (a, b) => b.name.length - a.name.length
   );
-  if (candidates.length === 0) {
-    return <>{entry.text}</>;
-  }
 
-  const pattern = candidates.map((c) => escapeNameRegex(c.name)).join('|');
-  const re = new RegExp(`(?<![A-Za-z0-9_])(${pattern})(?![A-Za-z0-9_])`, 'g');
+  const renderTributeSegment = (segmentText: string, segPrefix: string): React.ReactNode => {
+    if (candidates.length === 0) return segmentText;
+    const pattern = candidates.map((c) => escapeNameRegex(c.name)).join('|');
+    const re = new RegExp(`(?<![A-Za-z0-9_])(${pattern})(?![A-Za-z0-9_])`, 'g');
 
-  const nodes: React.ReactNode[] = [];
-  let lastIdx = 0;
-  let match: RegExpExecArray | null;
-  let keyIdx = 0;
+    const segNodes: React.ReactNode[] = [];
+    let lastIdx = 0;
+    let match: RegExpExecArray | null;
+    let keyIdx = 0;
 
-  while ((match = re.exec(entry.text)) !== null) {
-    const start = match.index;
-    const matchedName = match[1];
-    const end = start + matchedName.length;
-    const candidate = candidateMap.get(matchedName);
+    while ((match = re.exec(segmentText)) !== null) {
+      const start = match.index;
+      const matchedName = match[1];
+      const end = start + matchedName.length;
+      const candidate = candidateMap.get(matchedName);
 
-    // Guard "Victor" in normal English title phrases ("the Victor of the Hunger Games", "Victor Quell")
-    if (matchedName.toLowerCase() === 'victor') {
-      const before = entry.text.slice(Math.max(0, start - 26), start);
-      const after = entry.text.slice(end, Math.min(entry.text.length, end + 26));
-      if (
-        /(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new)\s+$/i.test(before) ||
-        /^\s+(?:of|quell|from|crowned)\b/i.test(after)
-      ) {
-        continue;
+      // Guard "Victor" in normal English title phrases ("the Victor of the Hunger Games", "Victor Quell")
+      if (matchedName.toLowerCase() === 'victor') {
+        const before = segmentText.slice(Math.max(0, start - 26), start);
+        const after = segmentText.slice(end, Math.min(segmentText.length, end + 26));
+        if (
+          /(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new)\s+$/i.test(before) ||
+          /^\s+(?:of|quell|from|crowned)\b/i.test(after)
+        ) {
+          continue;
+        }
       }
+
+      if (start > lastIdx) {
+        segNodes.push(segmentText.slice(lastIdx, start));
+      }
+
+      if (candidate?.kind === 'tribute') {
+        const tribute = candidate.tribute;
+        const previouslyDead = isTributePreviouslyDeadAtEntry(tribute, entry, deathMap);
+        const revealedDead = isTributeRevealedDeadAtEntry(tribute, entry, deathMap);
+        const liveColor =
+          entry.tributeColorAtMessage?.[tribute.id] ??
+          tribute.teamColor ??
+          tribute.nameColor;
+        const snap = entry.pointInTimeSnapshots?.[tribute.id] ?? tribute;
+
+        segNodes.push(
+          <button
+            key={`${segPrefix}-tn-${keyIdx++}-${tribute.id}`}
+            type="button"
+            onClick={() => onInspectTribute?.(tribute.id, snap)}
+            title={`Inspect ${tribute.name} at this moment`}
+            style={{ color: previouslyDead ? '#94A3B8' : liveColor }}
+            className={`inline font-bold hover:underline cursor-pointer align-baseline ${
+              previouslyDead ? 'opacity-85' : revealedDead ? 'opacity-90' : ''
+            }`}
+          >
+            {matchedName}
+          </button>
+        );
+      } else if (candidate?.kind === 'companion') {
+        const comp = candidate.companion;
+        const compColor =
+          entry.tributeColorAtMessage?.[comp.ownerId] ??
+          comp.ownerColor ??
+          '#34D399';
+        segNodes.push(
+          <button
+            key={`${segPrefix}-cn-${keyIdx++}-${comp.id}`}
+            type="button"
+            onClick={() => onInspectCompanion?.(comp)}
+            title={`Inspect companion ${comp.name} (${comp.species})`}
+            style={{ color: comp.status === 'dead' ? '#94A3B8' : compColor }}
+            className="inline font-bold hover:underline cursor-pointer align-baseline"
+          >
+            {matchedName}
+          </button>
+        );
+      } else {
+        segNodes.push(matchedName);
+      }
+
+      lastIdx = end;
     }
 
-    if (start > lastIdx) {
-      nodes.push(entry.text.slice(lastIdx, start));
+    if (lastIdx < segmentText.length) {
+      segNodes.push(segmentText.slice(lastIdx));
     }
 
-    if (candidate?.kind === 'tribute') {
-      const tribute = candidate.tribute;
-      const previouslyDead = isTributePreviouslyDeadAtEntry(tribute, entry, deathMap);
-      const revealedDead = isTributeRevealedDeadAtEntry(tribute, entry, deathMap);
-      const liveColor =
-        entry.tributeColorAtMessage?.[tribute.id] ??
-        tribute.teamColor ??
-        tribute.nameColor;
-      const snap = entry.pointInTimeSnapshots?.[tribute.id] ?? tribute;
+    return <React.Fragment key={segPrefix}>{segNodes}</React.Fragment>;
+  };
 
-      nodes.push(
-        <button
-          key={`tn-${keyIdx++}-${tribute.id}`}
-          type="button"
-          onClick={() => onInspectTribute?.(tribute.id, snap)}
-          title={`Inspect ${tribute.name} at this moment`}
-          style={{ color: previouslyDead ? '#94A3B8' : liveColor }}
-          className={`inline font-bold hover:underline cursor-pointer align-baseline ${
-            previouslyDead ? 'opacity-85' : revealedDead ? 'opacity-90' : ''
-          }`}
-        >
-          {matchedName}
-        </button>
-      );
-    } else if (candidate?.kind === 'companion') {
-      const comp = candidate.companion;
-      const compColor =
-        entry.tributeColorAtMessage?.[comp.ownerId] ??
-        comp.ownerColor ??
-        '#34D399';
-      nodes.push(
-        <button
-          key={`cn-${keyIdx++}-${comp.id}`}
-          type="button"
-          onClick={() => onInspectCompanion?.(comp)}
-          title={`Inspect companion ${comp.name} (${comp.species})`}
-          style={{ color: comp.status === 'dead' ? '#94A3B8' : compColor }}
-          className="inline font-bold hover:underline cursor-pointer align-baseline"
-        >
-          {matchedName}
-        </button>
-      );
-    } else {
-      nodes.push(matchedName);
-    }
-
-    lastIdx = end;
+  if (!hasCrossLocNotes) {
+    return <>{renderTributeSegment(entry.text, 'body')}</>;
   }
 
-  if (lastIdx < entry.text.length) {
-    nodes.push(entry.text.slice(lastIdx));
-  }
-
-  return <>{nodes}</>;
+  const segments = entry.text.split(CROSS_LOC_NOTE_RE);
+  return (
+    <>
+      {segments.map((seg, idx) => {
+        if (!seg) return null;
+        if (
+          (seg.startsWith('[Continue ') || seg.startsWith('[Arrived from ')) &&
+          seg.endsWith(']')
+        ) {
+          const matchedLink = entry.narrativeLinks?.find((l) => l.text === seg);
+          const direction: 'next' | 'prev' =
+            matchedLink?.direction ??
+            (seg.startsWith('[Arrived from ') ? 'prev' : 'next');
+          return (
+            <button
+              key={`nl-${idx}`}
+              type="button"
+              onClick={() =>
+                onJumpToNarrativeLink?.({
+                  targetEntryId: matchedLink?.targetEntryId,
+                  targetLoc: matchedLink?.targetLoc,
+                  direction,
+                  rawText: seg,
+                  sourceEntry: entry,
+                })
+              }
+              title={
+                direction === 'next'
+                  ? 'Jump to later events in that location'
+                  : 'Jump to earlier events in that location'
+              }
+              className="inline text-left text-[#F5D76E] hover:text-[#FEF08A] underline decoration-[#F5D76E]/55 underline-offset-2 hover:decoration-[#FEF08A] cursor-pointer font-medium transition-colors align-baseline"
+            >
+              {seg}
+            </button>
+          );
+        }
+        return renderTributeSegment(seg, `seg-${idx}`);
+      })}
+    </>
+  );
 }
 
 function StandingsTributeChip({
@@ -522,8 +583,10 @@ function LogEntryRow({
   sortedRosterByLongestName,
   deathMap,
   highlighted = false,
+  flashHighlight = false,
   onInspectTribute,
   onInspectCompanion,
+  onJumpToNarrativeLink,
 }: {
   entry: LogEntry;
   page: SimulationPage;
@@ -533,8 +596,10 @@ function LogEntryRow({
   sortedRosterByLongestName: TributeSnapshot[];
   deathMap: PageDeathRevealMap;
   highlighted?: boolean;
+  flashHighlight?: boolean;
   onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
   onInspectCompanion?: (companion: CompanionSnapshot) => void;
+  onJumpToNarrativeLink?: (req: NarrativeJumpRequest) => void;
 }) {
   const involvedTributes = resolveInvolvedTributesForEntry(
     entry,
@@ -729,8 +794,11 @@ function LogEntryRow({
 
   return (
     <div
-      className={`py-3.5 first:pt-1 last:pb-1 flex gap-3.5 transition-colors ${
-        isVictorAnnouncement
+      id={`log-entry-${entry.id}`}
+      className={`py-3.5 first:pt-1 last:pb-1 flex gap-3.5 transition-all duration-300 scroll-mt-24 ${
+        flashHighlight
+          ? 'bg-[#D4AF37]/20 ring-1 ring-[#F5D76E]/80 -mx-3 px-3 rounded-lg'
+          : isVictorAnnouncement
           ? 'bg-[#FACC15]/[0.08] border-l-2 border-[#FACC15] -mx-3 px-3 rounded-r-lg'
           : highlighted
           ? 'bg-[#D4AF37]/10 -mx-3 px-3 rounded-lg'
@@ -773,6 +841,7 @@ function LogEntryRow({
             deathMap={deathMap}
             onInspectTribute={onInspectTribute}
             onInspectCompanion={onInspectCompanion}
+            onJumpToNarrativeLink={onJumpToNarrativeLink}
           />
         </p>
         {(involvedTributes.length > 0 || involvedCompanions.length > 0) && (
@@ -890,12 +959,14 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const [watchedTributeIds, setWatchedTributeIds] = useState<string[]>([]);
   const [watchlistFilterActive, setWatchlistFilterActive] = useState(false);
   const [watchlistPickerOpen, setWatchlistPickerOpen] = useState(false);
+  const [flashEntryId, setFlashEntryId] = useState<string | null>(null);
 
   const lastPlayedPageIdRef = useRef<string | null>(null);
   const prevPageIdForAutoPauseRef = useRef<string | null>(null);
   const autoPlayMenuRef = useRef<HTMLDivElement | null>(null);
   const watchlistPickerRef = useRef<HTMLDivElement | null>(null);
   const firstPageIdRef = useRef<string | null>(pages[0]?.id ?? null);
+  const flashTimeoutRef = useRef<number | null>(null);
 
   const handleInspectTribute = (tributeId: string, snapshot?: TributeSnapshot) => {
     setInspectedCompanion(null);
@@ -1303,6 +1374,106 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     setWatchlistFilterActive(false);
     setFocusedStoryline(null);
     setSelectedRegion('all');
+  };
+
+  useEffect(() => {
+    return () => {
+      if (flashTimeoutRef.current !== null) {
+        window.clearTimeout(flashTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const handleJumpToNarrativeLink = (req: NarrativeJumpRequest) => {
+    const sections = page.locationSections ?? [];
+    const entryById = new Map<string, { entry: LogEntry; loc?: LocationId }>();
+    for (const e of page.introEntries ?? []) entryById.set(e.id, { entry: e });
+    for (const sec of sections) {
+      for (const e of sec.entries) entryById.set(e.id, { entry: e, loc: sec.location });
+    }
+    for (const e of page.outroEntries ?? []) entryById.set(e.id, { entry: e });
+    for (const e of page.entries) {
+      if (!entryById.has(e.id)) entryById.set(e.id, { entry: e, loc: e.locationId });
+    }
+
+    let resolved: { entry: LogEntry; loc?: LocationId } | undefined = req.targetEntryId
+      ? entryById.get(req.targetEntryId)
+      : undefined;
+
+    if (!resolved && sections.length > 0) {
+      let targetSec = req.targetLoc
+        ? sections.find((s) => s.location === req.targetLoc)
+        : undefined;
+      if (!targetSec) {
+        const lowerRaw = req.rawText.toLowerCase();
+        targetSec = sections.find((s) => {
+          const lbl = (
+            s.customLabel ?? getThemeLocationLabel(page.arenaThemeId, s.location)
+          ).toLowerCase();
+          return lbl.length > 0 && lowerRaw.includes(lbl);
+        });
+      }
+      if (targetSec && targetSec.entries.length > 0) {
+        const sourceIds = new Set(req.sourceEntry.involvedIds ?? []);
+        const candidates = targetSec.entries.filter(
+          (e) =>
+            e.id !== req.sourceEntry.id &&
+            (sourceIds.size === 0 || (e.involvedIds ?? []).some((id) => sourceIds.has(id)))
+        );
+        const picked =
+          candidates.length > 0
+            ? req.direction === 'prev'
+              ? candidates[candidates.length - 1]
+              : candidates[0]
+            : req.direction === 'prev'
+            ? targetSec.entries[targetSec.entries.length - 1]
+            : targetSec.entries[0];
+        resolved = { entry: picked, loc: targetSec.location };
+      }
+    }
+
+    if (!resolved) return;
+    const { entry: targetEntry, loc: targetLoc } = resolved;
+
+    if (selectedRegion !== 'all' && targetLoc && selectedRegion !== targetLoc) {
+      setSelectedRegion('all');
+    }
+    if (categoryFilter !== 'all' && targetEntry.category !== categoryFilter) {
+      setCategoryFilter('all');
+    }
+    if (normalizedQuery && !targetEntry.text.toLowerCase().includes(normalizedQuery)) {
+      setSearchQuery('');
+    }
+    if (keyMomentsOnly && !isKeyMomentEntry(targetEntry)) {
+      onToggleKeyMomentsOnly();
+    }
+    if (hideRoutineSustenance && targetEntry.isRoutineSustenance) {
+      onToggleHideRoutineSustenance();
+    }
+    if (spotlightTribute && spotlightMode === 'filter' && !matchesSpotlight(targetEntry)) {
+      setSpotlightMode('highlight');
+    }
+    if (watchlistFilterActive && watchedTributes.length > 0 && !matchesWatchlist(targetEntry)) {
+      setWatchlistFilterActive(false);
+    }
+    if (liveFocusedStoryline && !matchesFocusedStoryline(targetEntry)) {
+      setFocusedStoryline(null);
+    }
+
+    const targetId = targetEntry.id;
+    window.setTimeout(() => {
+      const el = document.getElementById(`log-entry-${targetId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      setFlashEntryId(targetId);
+      if (flashTimeoutRef.current !== null) {
+        window.clearTimeout(flashTimeoutRef.current);
+      }
+      flashTimeoutRef.current = window.setTimeout(() => {
+        setFlashEntryId((curr) => (curr === targetId ? null : curr));
+      }, 2400);
+    }, 60);
   };
 
   const hasLocationSections =
@@ -2233,8 +2404,10 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     rosterById={rosterById}
                     sortedRosterByLongestName={sortedRosterByLongestName}
                     deathMap={deathRevealMap}
+                    flashHighlight={flashEntryId === entry.id}
                     onInspectTribute={handleInspectTribute}
                     onInspectCompanion={handleInspectCompanion}
+                    onJumpToNarrativeLink={handleJumpToNarrativeLink}
                   />
                 ))}
               </div>
@@ -2679,8 +2852,10 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         rosterById={rosterById}
                         sortedRosterByLongestName={sortedRosterByLongestName}
                         deathMap={deathRevealMap}
+                        flashHighlight={flashEntryId === entry.id}
                         onInspectTribute={handleInspectTribute}
                         onInspectCompanion={handleInspectCompanion}
+                        onJumpToNarrativeLink={handleJumpToNarrativeLink}
                         highlighted={
                           Boolean(spotlightTribute) &&
                           spotlightMode === 'highlight' &&
@@ -2757,8 +2932,10 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           rosterById={rosterById}
                           sortedRosterByLongestName={sortedRosterByLongestName}
                           deathMap={deathRevealMap}
+                          flashHighlight={flashEntryId === entry.id}
                           onInspectTribute={handleInspectTribute}
                           onInspectCompanion={handleInspectCompanion}
+                          onJumpToNarrativeLink={handleJumpToNarrativeLink}
                           highlighted={
                             Boolean(spotlightTribute) &&
                             spotlightMode === 'highlight' &&
@@ -2782,8 +2959,10 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         rosterById={rosterById}
                         sortedRosterByLongestName={sortedRosterByLongestName}
                         deathMap={deathRevealMap}
+                        flashHighlight={flashEntryId === entry.id}
                         onInspectTribute={handleInspectTribute}
                         onInspectCompanion={handleInspectCompanion}
+                        onJumpToNarrativeLink={handleJumpToNarrativeLink}
                         highlighted={
                           Boolean(spotlightTribute) &&
                           spotlightMode === 'highlight' &&
@@ -2806,8 +2985,10 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     rosterById={rosterById}
                     sortedRosterByLongestName={sortedRosterByLongestName}
                     deathMap={deathRevealMap}
+                    flashHighlight={flashEntryId === entry.id}
                     onInspectTribute={handleInspectTribute}
                     onInspectCompanion={handleInspectCompanion}
+                    onJumpToNarrativeLink={handleJumpToNarrativeLink}
                     highlighted={
                       Boolean(spotlightTribute) &&
                       spotlightMode === 'highlight' &&

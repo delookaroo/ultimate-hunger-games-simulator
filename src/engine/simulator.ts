@@ -5921,8 +5921,14 @@ function annotateCrossLocationTransitions(
   }
 
   // Group annotations per entry so parties moving together receive one clean note per transition
-  const leaveNotes = new Map<LogEntry, Map<LocationId, Set<string>>>();
-  const arriveNotes = new Map<LogEntry, Map<LocationId, Set<string>>>();
+  const leaveNotes = new Map<
+    LogEntry,
+    Map<LocationId, { names: Set<string>; targetEntryId: string }>
+  >();
+  const arriveNotes = new Map<
+    LogEntry,
+    Map<LocationId, { names: Set<string>; targetEntryId: string }>
+  >();
 
   for (const [tid, items] of timelineByTribute.entries()) {
     if (items.length < 2) continue;
@@ -5942,50 +5948,78 @@ function annotateCrossLocationTransitions(
         lMap = new Map();
         leaveNotes.set(prev.entry, lMap);
       }
-      let lNames = lMap.get(curr.loc);
-      if (!lNames) {
-        lNames = new Set();
-        lMap.set(curr.loc, lNames);
+      let lBucket = lMap.get(curr.loc);
+      if (!lBucket) {
+        lBucket = { names: new Set(), targetEntryId: curr.entry.id };
+        lMap.set(curr.loc, lBucket);
       }
-      lNames.add(tributeName);
+      lBucket.names.add(tributeName);
 
       let aMap = arriveNotes.get(curr.entry);
       if (!aMap) {
         aMap = new Map();
         arriveNotes.set(curr.entry, aMap);
       }
-      let aNames = aMap.get(prev.loc);
-      if (!aNames) {
-        aNames = new Set();
-        aMap.set(prev.loc, aNames);
+      let aBucket = aMap.get(prev.loc);
+      if (!aBucket) {
+        aBucket = { names: new Set(), targetEntryId: prev.entry.id };
+        aMap.set(prev.loc, aBucket);
       }
-      aNames.add(tributeName);
+      aBucket.names.add(tributeName);
     }
   }
 
   for (const [entry, toMap] of leaveNotes.entries()) {
-    const parts: string[] = [];
-    for (const [toLoc, names] of toMap.entries()) {
+    if (entry.text.includes('Continue ')) continue;
+    const bracketedParts: string[] = [];
+    const links: NonNullable<LogEntry['narrativeLinks']> = [
+      ...(entry.narrativeLinks ?? []),
+    ];
+    for (const [toLoc, bucket] of toMap.entries()) {
       const toLabel = labelOf(toLoc);
       const who =
-        names.size <= 2 ? `${Array.from(names).join(' & ')}'s` : 'their';
-      parts.push(`Continue ${who} narrative in ${toLabel} (see arrival there).`);
+        bucket.names.size <= 2
+          ? `${Array.from(bucket.names).join(' & ')}'s`
+          : 'their';
+      const noteText = `[Continue ${who} narrative in ${toLabel} (see arrival there).]`;
+      bracketedParts.push(noteText);
+      links.push({
+        text: noteText,
+        targetEntryId: bucket.targetEntryId,
+        targetLoc: toLoc,
+        direction: 'next',
+      });
     }
-    if (parts.length > 0 && !entry.text.includes('Continue ')) {
-      entry.text = `${entry.text} [${parts.join(' ')}]`;
+    if (bracketedParts.length > 0) {
+      entry.text = `${entry.text} ${bracketedParts.join(' ')}`;
+      entry.narrativeLinks = links;
     }
   }
 
   for (const [entry, fromMap] of arriveNotes.entries()) {
-    const parts: string[] = [];
-    for (const [fromLoc, names] of fromMap.entries()) {
+    if (entry.text.includes('Arrived from ')) continue;
+    const bracketedParts: string[] = [];
+    const links: NonNullable<LogEntry['narrativeLinks']> = [
+      ...(entry.narrativeLinks ?? []),
+    ];
+    for (const [fromLoc, bucket] of fromMap.entries()) {
       const fromLabel = labelOf(fromLoc);
       const who =
-        names.size <= 2 ? `${Array.from(names).join(' & ')}'s` : 'their';
-      parts.push(`Arrived from ${fromLabel} — see ${fromLabel} for ${who} earlier events.`);
+        bucket.names.size <= 2
+          ? `${Array.from(bucket.names).join(' & ')}'s`
+          : 'their';
+      const noteText = `[Arrived from ${fromLabel} — see ${fromLabel} for ${who} earlier events.]`;
+      bracketedParts.push(noteText);
+      links.push({
+        text: noteText,
+        targetEntryId: bucket.targetEntryId,
+        targetLoc: fromLoc,
+        direction: 'prev',
+      });
     }
-    if (parts.length > 0 && !entry.text.includes('Arrived from ')) {
-      entry.text = `${entry.text} [${parts.join(' ')}]`;
+    if (bracketedParts.length > 0) {
+      entry.text = `${entry.text} ${bracketedParts.join(' ')}`;
+      entry.narrativeLinks = links;
     }
   }
 }

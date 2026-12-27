@@ -592,7 +592,7 @@ import cyberpunkFinCyberHoundsImg from '../../assets/images/cyberpunk_fin_cyber_
 import cyberpunkFinHunterSwarmsImg from '../../assets/images/cyberpunk_fin_hunter_swarms_1798366620674.jpg';
 import cyberpunkFinEmpBlackoutImg from '../../assets/images/cyberpunk_fin_emp_blackout_1798366622137.jpg';
 
-// Biome #38 (next sequential): Post-Apoc Machine Wasteland (9 / 14 — Locations 4/4, Events 5/6, Finals 0/4)
+// Biome #38 (next sequential): Post-Apoc Machine Wasteland (14 / 14 — Locations 4/4, Events 6/6, Finals 4/4 — COMPLETE)
 import machineBunkerImg from '../../assets/images/machine_bunker_1798366623689.jpg';
 import machineScrapyardImg from '../../assets/images/machine_scrapyard_1798366621131.jpg';
 import machineHighwayImg from '../../assets/images/machine_highway_1798366623066.jpg';
@@ -602,6 +602,14 @@ import machineEvOrbitalPlasmaImg from '../../assets/images/machine_ev_orbital_pl
 import machineEvMechCollapseImg from '../../assets/images/machine_ev_mech_collapse_1798387347991.jpg';
 import machineEvEndoPatrolImg from '../../assets/images/machine_ev_endo_patrol_1798387347288.jpg';
 import machineEvFalloutCloudImg from '../../assets/images/machine_ev_fallout_cloud_1798387347227.jpg';
+import machineEvEmpReservoirImg from '../../assets/images/emp_reservoir_arc_1798389988721.jpg';
+import machineFinPlasmaRingImg from '../../assets/images/orbital_laser_ring_1798389990406.jpg';
+import machineFinEndoLegionImg from '../../assets/images/endoskeleton_ash_march_1798389989176.jpg';
+import machineFinHkSwarmImg from '../../assets/images/hunter_killer_swarm_1798389990884.jpg';
+import machineFinNuclearWinterImg from '../../assets/images/nuclear_winter_squall_1798389989733.jpg';
+
+// Biome #39 (next sequential): Victorian Gothic London (1 / 14 — Locations 1/4)
+import victorianClocktowerImg from '../../assets/images/victorian_clocktower_plaza_1798389991390.jpg';
 
 // Biome #38 (Priority Batch): The Matrix: Simulated City & Real-World Zion (18 / 20 — Locations 4/4, Zion 1/1, Events 6/6, Finals 2/4, Results 5/5)
 import matrixZionDocklandsImg from '../../assets/images/matrix_zion_docklands_1798222372557.jpg';
@@ -1332,6 +1340,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_machine_wasteland_ev_scrap_avalanche: { src: machineEvMechCollapseImg },
   mb_machine_wasteland_ev_endo_patrol: { src: machineEvEndoPatrolImg },
   mb_machine_wasteland_ev_fallout_cloud: { src: machineEvFalloutCloudImg },
+  mb_machine_wasteland_ev_emp_reservoir: { src: machineEvEmpReservoirImg },
+  mb_machine_wasteland_fin_plasma_ring: { src: machineFinPlasmaRingImg },
+  mb_machine_wasteland_fin_endo_legion: { src: machineFinEndoLegionImg },
+  mb_machine_wasteland_fin_hk_swarm: { src: machineFinHkSwarmImg },
+  mb_machine_wasteland_fin_nuclear_winter: { src: machineFinNuclearWinterImg },
+
+  // Victorian Gothic London — Locations (1/4)
+  mb_victorian_london_clocktower: { src: victorianClocktowerImg, nightVeilClass: 'bg-[#080B14]/48' },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

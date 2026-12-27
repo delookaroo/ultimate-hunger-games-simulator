@@ -1290,7 +1290,7 @@ export function processMadMaxPhase(
           id: makeEntryId(),
           category: 'supply',
           locationId: 'lake',
-          text: `AQUIFER PUMP REPAIRED! Patching the blown iron manifolds with scrap wire, ${mechanic.name} restores freshwater flow at ${locLabel(state, 'lake')} and fills ${getPronouns(mechanic).poss} canteens!`,
+          text: `CISTERN PUMP REPAIRED! Patching the blown iron manifolds with scrap wire, ${mechanic.name} restores coolant-condensate flow at ${locLabel(state, 'lake')} and fills ${getPronouns(mechanic).poss} canteens!`,
           involvedIds: [mechanic.id],
         });
       } else if (sys.madMaxAquiferSabotagedTurns === 0) {
@@ -1298,11 +1298,11 @@ export function processMadMaxPhase(
           id: makeEntryId(),
           category: 'arena',
           locationId: 'lake',
-          text: `Pressure slowly builds back inside the Green-Place Aquifer Well pipes—water once again trickles through ${locLabel(state, 'lake')}.`,
+          text: `Pressure slowly builds back inside the Gas Town Refinery condensate pipes—reclaimed water once again trickles through ${locLabel(state, 'lake')}.`,
         });
       }
     } else if (dayNumber >= 2 && rng() < 0.16) {
-      // Ruthless/cunning survivor sabotages the Aquifer pump to deny rivals water!
+      // Ruthless/cunning survivor sabotages the Gas Town cistern pump to deny rivals water!
       const saboteur = living
         .filter((t) => t.location === 'lake' && (t.morality !== 'good' || t.int >= 3))
         .sort(() => rng() - 0.5)[0];
@@ -1314,7 +1314,7 @@ export function processMadMaxPhase(
           id: makeEntryId(),
           category: 'hazard',
           locationId: 'lake',
-          text: `AQUIFER PUMP SABOTAGED! After topping off ${getPronouns(saboteur).poss} canteens, ${saboteur.name} smashes the rusty pump valves at ${locLabel(state, 'lake')}—cutting off water flow for 3 phases!`,
+          text: `CISTERN PUMP SABOTAGED! After topping off ${getPronouns(saboteur).poss} canteens, ${saboteur.name} smashes the rusty condenser valves at ${locLabel(state, 'lake')}—cutting off water flow for 3 phases!`,
           involvedIds: [saboteur.id],
         });
       }
@@ -1885,7 +1885,7 @@ export function buildMadMaxMapOverlay(state: EngineState): BiomeMapOverlayState 
     bannerDetail: `${activeRigs.length} Active Rig${activeRigs.length === 1 ? '' : 's'}${
       sys.madMaxDustWallActive ? ' · Dust-Wall Blinding' : ''
     }${sys.madMaxAquaSurgeActive ? ' · Aqua-Cola Open' : ''}${
-      (sys.madMaxAquiferSabotagedTurns ?? 0) > 0 ? ' · Aquifer Sabotaged' : ''
+      (sys.madMaxAquiferSabotagedTurns ?? 0) > 0 ? ' · Cistern Sabotaged' : ''
     }`,
     entities,
     sectorOverlays,

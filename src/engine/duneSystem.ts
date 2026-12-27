@@ -705,7 +705,7 @@ export function runDuneArrakisPhase(
         logs.push({
           id: makeEntryId(),
           category: 'supply',
-          text: `BOTANICAL TESTING STATION: ${actor.name} unlocks Dr. Kynes’s hidden ecological vault beneath the Imperial Windtrap Basin, drinking pure condensate and claiming refined Spice vials (${bs.spiceLevel}%)!`,
+          text: `BOTANICAL TESTING STATION: ${actor.name} unlocks Dr. Kynes’s hidden ecological conservatory beneath Arrakeen Imperial Keep, drinking pure condensate and claiming refined Spice vials (${bs.spiceLevel}%)!`,
           involvedIds: [actor.id],
         });
       } else if (r < 0.64) {
@@ -714,7 +714,7 @@ export function runDuneArrakisPhase(
           logs.push({
             id: makeEntryId(),
             category: 'supply',
-            text: `${actor.name} salvages a gleaming Imperial Holtzman Personal Shield Belt from a downed Sardaukar drop-pod in the Windtrap Basin — wearing it over their armor to deflect fast projectiles!`,
+            text: `${actor.name} salvages a gleaming Imperial Holtzman Personal Shield Belt from a downed Sardaukar drop-pod along the Shield Wall ramparts — wearing it over their armor to deflect fast projectiles!`,
             involvedIds: [actor.id],
           });
         } else if (rng() < 0.48 && actor.armorId !== 'dune_sardaukar_plate') {
@@ -722,7 +722,7 @@ export function runDuneArrakisPhase(
           logs.push({
             id: makeEntryId(),
             category: 'supply',
-            text: `${actor.name} loots a downed Sardaukar drop-pod in the Imperial Windtrap Basin, strapping on stark white Sardaukar Imperial Armor!`,
+            text: `${actor.name} loots a downed Sardaukar drop-pod at Arrakeen Imperial Keep, strapping on stark white Sardaukar Imperial Armor!`,
             involvedIds: [actor.id],
           });
         } else {
@@ -731,7 +731,7 @@ export function runDuneArrakisPhase(
           logs.push({
             id: makeEntryId(),
             category: 'supply',
-            text: `${actor.name} pries ${wName} from a smoked Imperial drop-pod along the Windtrap Basin!`,
+            text: `${actor.name} pries ${wName} from a smoked Imperial drop-pod inside Arrakeen Imperial Keep!`,
             involvedIds: [actor.id],
           });
         }
@@ -759,7 +759,7 @@ export function runDuneArrakisPhase(
             logs.push({
               id: makeEntryId(),
               category: 'arena',
-              text: `WINDTRAP SABOTAGE: ${actor.name} bleeds an auxiliary Imperial Windtrap valve dry and dumps the reserve line — leaving ${victim.name}’s forward water cache parched in the Arrakis heat!`,
+              text: `PALACE CISTERN SABOTAGE: ${actor.name} bleeds an auxiliary Arrakeen Keep cistern valve dry and dumps the reserve line — leaving ${victim.name}’s forward water cache parched in the Arrakis heat!`,
               involvedIds: [actor.id, victim.id],
             });
           } else {
@@ -768,7 +768,7 @@ export function runDuneArrakisPhase(
             logs.push({
               id: makeEntryId(),
               category: 'supply',
-              text: `STILLSUIT SEAL CHECK: ${actor.name} tightens their stillsuit nose-plugs and heel-pumps beside the cool louvers of the Imperial Windtrap Basin, reclaiming precious dew.`,
+              text: `STILLSUIT SEAL CHECK: ${actor.name} tightens their stillsuit nose-plugs and heel-pumps beside the shaded palm courtyard of Arrakeen Imperial Keep, reclaiming precious dew.`,
               involvedIds: [actor.id],
             });
           }
@@ -797,7 +797,7 @@ export function runDuneArrakisPhase(
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
-            text: `HUNTER-SEEKER! Hovering silent as a shadow in the Imperial Windtrap Basin, a poisoned Imperial Hunter-Seeker needle plunges straight into ${highProfile.name}’s neck before they can react!`,
+            text: `HUNTER-SEEKER! Hovering silent as a shadow inside Arrakeen Imperial Keep, a poisoned Imperial Hunter-Seeker needle plunges straight into ${highProfile.name}’s neck before they can react!`,
             involvedIds: [highProfile.id],
           });
           killTributeCb(highProfile, 'an Imperial Hunter-Seeker assassination drone', null, logs);
@@ -805,7 +805,7 @@ export function runDuneArrakisPhase(
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
-            text: `HUNTER-SEEKER! A suspensor-driven Imperial Hunter-Seeker ambushes ${highProfile.name} in the Windtrap Basin, slicing a poisoned gash across their shoulder before shattering against stone!`,
+            text: `HUNTER-SEEKER! A suspensor-driven Imperial Hunter-Seeker ambushes ${highProfile.name} in Arrakeen Imperial Keep, slicing a poisoned gash across their shoulder before shattering against stone!`,
             involvedIds: [highProfile.id],
           });
           injureCb(highProfile, 'an Imperial Hunter-Seeker drone');

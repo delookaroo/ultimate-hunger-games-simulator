@@ -554,13 +554,39 @@ export function tryStarTrekPreventDeath(
     return false;
   }
 
+  const formatStarTrekThreatPhrase = (rawCause: string): string => {
+    const c = rawCause.trim().replace(/[.!?]+$/, '');
+    if (!c) return 'a lethal blow';
+    const stripped = c
+      .replace(
+        /^(?:killed|slain|murdered|executed|felled|cut down|gunned down|shot dead|shot|stabbed to death|stabbed|slashed to death|slashed|hacked to death|hacked|beaten to death|beaten|bludgeoned to death|bludgeoned|strangled to death|strangled|choked to death|choked|crushed to death|crushed|impaled|skewered|decapitated|mauled|torn apart|torn to pieces|blown apart|vaporized|disintegrated|burned alive|burned|incinerated|electrocuted|struck down|thrown [^.]+?|slammed [^.]+?|smashed [^.]+?)\s+(?:by|with|from|in)\s+/i,
+        ''
+      )
+      .trim();
+    if (!stripped || stripped.toLowerCase() === c.toLowerCase()) {
+      return /^(?:a|an|the)\s/i.test(c) ? c : `a lethal blow (${c})`;
+    }
+    if (/^(?:gunfire|blaster fire|phaser fire|plasma fire|shrapnel|flames|fire|lightning|acid|radiation)/i.test(stripped)) {
+      return `lethal ${stripped}`;
+    }
+    if (/'s\s/i.test(stripped) || /’s\s/i.test(stripped)) {
+      return `a lethal strike from ${stripped}`;
+    }
+    if (/^(?:a|an|the)\s/i.test(stripped)) {
+      return `a lethal blow from ${stripped}`;
+    }
+    return `a lethal attack from ${stripped}`;
+  };
+  const threatPhrase = formatStarTrekThreatPhrase(cause);
+
   // 1. Personal Forcefield Emitter absorbs sudden lethal blow
   if (bs?.stHasForcefield && bs.stForcefieldUp) {
     const burnedOut = consumeStarTrekForcefieldCharge(bs);
     logs.push({
       id: makeLogId(),
       category: 'combat',
-      text: `FORCEFIELD FLARE! ${victim.name}’s Personal Forcefield Emitter flashes across ${getPronouns(victim).obj} and absorbs the fatal blow (${cause}), ${burnedOut ? 'burning out permanently' : 'overloading'} just in time to save ${victim.name}’s life!`,
+      locationId: victim.location,
+      text: `FORCEFIELD FLARE! ${victim.name}’s Personal Forcefield Emitter flashes across ${getPronouns(victim).obj} and deflects ${threatPhrase}, ${burnedOut ? 'burning out permanently' : 'overloading'} just in time to save ${victim.name}’s life!`,
       involvedIds: [victim.id],
     });
     return true;
@@ -600,7 +626,8 @@ export function tryStarTrekPreventDeath(
         logs.push({
           id: makeLogId(),
           category: 'arena',
-          text: `TRANSPORTER BUFFER GLITCH! ${victim.name} triggers an emergency site-to-site beam-out to escape ${cause}—rematerializing in ${locLabel(state, dest)}, but the crossed pattern buffer accidentally swaps ${swapped.name} straight back to ${locLabel(state, prevDeck)}!`,
+          locationId: prevDeck,
+          text: `TRANSPORTER BUFFER GLITCH! ${victim.name} beams out of ${locLabel(state, prevDeck)} a split second before ${threatPhrase} can land—rematerializing safely in ${locLabel(state, dest)}, while the crossed pattern buffer accidentally pulls ${swapped.name} out of ${locLabel(state, dest)} and drops ${getPronouns(swapped).obj} into ${locLabel(state, prevDeck)} in ${victim.name}’s place!`,
           involvedIds: [victim.id, swapped.id],
         });
       } else {
@@ -609,7 +636,8 @@ export function tryStarTrekPreventDeath(
         logs.push({
           id: makeLogId(),
           category: 'arena',
-          text: `TRANSPORTER BUFFER GLITCH! ${victim.name} beams out in a frantic shimmer of blue particles to escape ${cause}, rematerializing dizzy in ${locLabel(state, dest)} with half ${getPronouns(victim).poss} pack left in the pattern buffer!`,
+          locationId: prevDeck,
+          text: `TRANSPORTER BUFFER GLITCH! ${victim.name} beams out of ${locLabel(state, prevDeck)} in a frantic shimmer of blue particles just before ${threatPhrase} can land, rematerializing dizzy in ${locLabel(state, dest)} with part of ${getPronouns(victim).poss} pack lost in the pattern buffer!`,
           involvedIds: [victim.id],
         });
       }
@@ -617,7 +645,8 @@ export function tryStarTrekPreventDeath(
       logs.push({
         id: makeLogId(),
         category: 'arena',
-        text: `EMERGENCY BEAM-OUT! ${victim.name} slaps ${usedBeacon ? `${getPronouns(victim).poss} Transporter Beacon` : 'an emergency commbadge lock'} a split second before ${cause} hits—dissolving into a shimmering blue column and rematerializing safely in ${locLabel(state, dest)}!`,
+        locationId: prevDeck,
+        text: `EMERGENCY BEAM-OUT! ${victim.name} slaps ${usedBeacon ? `${getPronouns(victim).poss} Transporter Beacon` : 'an emergency commbadge lock'} a split second before ${threatPhrase} can land—dissolving out of ${locLabel(state, prevDeck)} in a shimmering blue column and rematerializing safely in ${locLabel(state, dest)}!`,
         involvedIds: [victim.id],
       });
     }
@@ -1287,18 +1316,26 @@ export function processStarTrekPhase(
     }
   }
 
-  // --- 8. Vulcan Mind Meld (social bonding / mental clarity / grudge exposure) ---
+  // --- 8. Vulcan Mind Meld (social bonding / mental clarity / grudge exposure — ALLIES ONLY) ---
   if (rng() < 0.2) {
+    const isAllyPair = (a: TributeState, b: TributeState): boolean =>
+      Boolean(
+        (a.teamId && a.teamId === b.teamId) ||
+          a.loverId === b.id ||
+          a.loverIds?.includes(b.id)
+      );
     const melders = living.filter(
       (t) =>
         (t.int >= 3 || t.biomeState?.stDivision === 'sciences' || STAR_TREK_VULCAN_WEAPON_IDS.has(t.weaponId)) &&
-        t.morality !== 'evil'
+        t.morality !== 'evil' &&
+        living.some((o) => o.id !== t.id && o.location === t.location && isAllyPair(t, o))
     );
     if (melders.length > 0) {
       const melder = pick(melders, rng);
-      const partner = living.find(
-        (o) => o.id !== melder.id && o.location === melder.location
+      const alliedPartners = living.filter(
+        (o) => o.id !== melder.id && o.location === melder.location && isAllyPair(melder, o)
       );
+      const partner = alliedPartners.length > 0 ? pick(alliedPartners, rng) : null;
       if (partner) {
         ensureStarTrekTribute(melder).stVulcanMindMeldBonusTurns = 2;
         ensureStarTrekTribute(partner).stVulcanMindMeldBonusTurns = 2;
@@ -1307,9 +1344,10 @@ export function processStarTrekPhase(
         logs.push({
           id: makeLogId(),
           category: 'social',
+          locationId: melder.location,
           text: hasGrudge
-            ? `VULCAN MIND MELD: "My mind to your mind..." ${melder.name} links thoughts with ${partner.name} in ${locLabel(state, melder.location)}—calming ${partner.name}’s fears while uncovering hidden grudges and cementing deep mutual trust!`
-            : `VULCAN MIND MELD: "My mind to your mind..." ${melder.name} shares a brief Mind Meld with ${partner.name} in ${locLabel(state, melder.location)}, clearing panic and sharpening their diplomatic resonance!`,
+            ? `VULCAN MIND MELD: "My mind to your mind..." ${melder.name} links thoughts with ${getPronouns(melder).poss} ally ${partner.name} in ${locLabel(state, melder.location)}—calming ${partner.name}’s fears while uncovering hidden grudges and cementing deep mutual trust!`
+            : `VULCAN MIND MELD: "My mind to your mind..." ${melder.name} shares a brief Mind Meld with ${getPronouns(melder).poss} ally ${partner.name} in ${locLabel(state, melder.location)}, clearing panic and sharpening their diplomatic resonance!`,
           involvedIds: [melder.id, partner.id],
         });
       }

@@ -857,7 +857,7 @@ export function runFalloutWastelandPhase(
         }
       }
     } else if (actor.location === 'forest') {
-      // Irradiated Wasteland Woods — Super-Duper Mart, Chems, Stealth Boys & Bobbleheads
+      // Rivet City Aircraft Carrier — Carrier Market, Chems, Stealth Boys & Bobbleheads
       const roll = rng();
       if (roll < 0.36) {
         const chem = pick(['Jet', 'Psycho', 'Buffout'] as const, rng);
@@ -867,18 +867,18 @@ export function runFalloutWastelandPhase(
         logs.push({
           id: makeEntryId(),
           category: 'supply',
-          text: `SUPER-DUPER MART PHARMACY: ${actor.name} pops a salvaged ${chem} inhaler behind the rusted register (+combat boost for 2 phases, addiction risk) and pockets 15 Bottlecaps!`,
+          text: `RIVET CITY MARKET CLINIC: ${actor.name} pops a salvaged ${chem} inhaler behind a rusted hangar counter (+combat boost for 2 phases, addiction risk) and pockets 15 Bottlecaps!`,
           involvedIds: [actor.id],
         });
-      } else if (roll < 0.54 && awardRandomBobblehead(actor, 'the ruined Super-Duper Mart manager’s office', logs, rng, makeEntryId)) {
-        // bobblehead found in outer forest!
+      } else if (roll < 0.54 && awardRandomBobblehead(actor, 'the Rivet City Science Lab terminal desk', logs, rng, makeEntryId)) {
+        // bobblehead found in Rivet City!
       } else if (roll < 0.74) {
         if (!bs.foStealthBoy && rng() < 0.52) {
           bs.foStealthBoy = true;
           logs.push({
             id: makeEntryId(),
             category: 'supply',
-            text: `NIGHTKIN STASH: Hidden inside a hollow oak in the Irradiated Woods, ${actor.name} salvages a working RobCo Stealth Boy optical cloaking unit!`,
+            text: `NIGHTKIN STASH: Hidden inside a sealed lower bulkhead aboard Rivet City Aircraft Carrier, ${actor.name} salvages a working RobCo Stealth Boy optical cloaking unit!`,
             involvedIds: [actor.id],
           });
         } else {
@@ -890,7 +890,7 @@ export function runFalloutWastelandPhase(
           logs.push({
             id: makeEntryId(),
             category: 'medical',
-            text: `NUKA-COLA QUANTUM & RADAWAY: ${actor.name} raids a glowing blue vending machine in the Woods, downing an ice-cold Nuka-Cola Quantum (+50 V.A.T.S. AP) and a RadAway IV pack!`,
+            text: `NUKA-COLA QUANTUM & RADAWAY: ${actor.name} raids a glowing blue vending machine on Rivet City’s flight deck, downing an ice-cold Nuka-Cola Quantum (+50 V.A.T.S. AP) and a RadAway IV pack!`,
             involvedIds: [actor.id],
           });
         }
@@ -898,7 +898,7 @@ export function runFalloutWastelandPhase(
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
-          text: `RAIDER BOTTLECAP MINE! ${actor.name} trips a lunchbox proximity mine outside Super-Duper Mart — shrapnel blasts across the dead pines!`,
+          text: `RAIDER BOTTLECAP MINE! ${actor.name} trips a lunchbox proximity mine along Rivet City’s rusted bridge ramp — shrapnel blasts across the steel deck!`,
           involvedIds: [actor.id],
         });
         injureCb(actor, 'Bottlecap Mine shrapnel');
@@ -948,7 +948,7 @@ export function runFalloutWastelandPhase(
         });
       }
     } else if (actor.location === 'lake') {
-      // Glowing Potomac Basin — Project Purity (tuned), Sunken Barge + Bobbleheads & Mirelurks
+      // Megaton Crater & Springvale Ruins — Water Processing Plant, Armory Cache + Bobbleheads & Radscorpions
       const roll = rng();
       if (roll < 0.34) {
         bs.rads = Math.max(0, (bs.rads ?? 0) - 50);
@@ -958,11 +958,11 @@ export function runFalloutWastelandPhase(
         logs.push({
           id: makeEntryId(),
           category: 'medical',
-          text: `PROJECT PURITY PURIFIER: ${actor.name} cranks an auxiliary G.E.C.K. water-purification valve at the Glowing Potomac Basin, drinking pure Aqua Pura that purges 50% RADs and cures thirst!`,
+          text: `MEGATON WATER PROCESSING PLANT: ${actor.name} cranks an auxiliary purification valve inside Megaton Crater, drinking pure Aqua Pura that purges 50% RADs and cures thirst!`,
           involvedIds: [actor.id],
         });
-      } else if (roll < 0.50 && awardRandomBobblehead(actor, 'the captain’s cabin of a sunken Potomac barge', logs, rng, makeEntryId)) {
-        // bobblehead found at lake!
+      } else if (roll < 0.50 && awardRandomBobblehead(actor, 'Sheriff Simms’s shack overlooking Megaton Crater', logs, rng, makeEntryId)) {
+        // bobblehead found at Megaton!
       } else if (roll < 0.74) {
         const heavyWep = pick(['fo_gauss_rifle', 'fo_plasma_rifle', 'fo_railway_rifle'] as const, rng);
         actor.weaponId = heavyWep;
@@ -975,17 +975,17 @@ export function runFalloutWastelandPhase(
         logs.push({
           id: makeEntryId(),
           category: 'supply',
-          text: `SUNKEN ENCLAVE BARGE: Wading into the luminescent reeds of the Potomac Basin, ${actor.name} hauls a waterproof military case containing a ${wepName}!`,
+          text: `MEGATON ARMORY STASH: Prying open a welded munitions crate in the Springvale ruins, ${actor.name} claims a ${wepName}!`,
           involvedIds: [actor.id],
         });
       } else {
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
-          text: `MIRELURK NEST AMBUSH! Armored Mirelurk Hunters burst from the glowing silt of the Potomac Basin, slashing ${actor.name} before they scramble back to the concrete bank!`,
+          text: `SPRINGVALE RADSCORPION AMBUSH! Giant armored Radscorpions burst from the cracked pavement around Megaton Crater, slashing ${actor.name} before they scramble over the scrap-iron rim!`,
           involvedIds: [actor.id],
         });
-        injureCb(actor, 'Mirelurk claw slash');
+        injureCb(actor, 'Radscorpion claw slash');
       }
     }
     refreshTagsCb(actor);
