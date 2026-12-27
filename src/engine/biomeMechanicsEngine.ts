@@ -96,6 +96,11 @@ import {
   tryStarWarsPreventDeath,
 } from './starWarsSystem';
 import {
+  buildFnafMapOverlay,
+  initFnafPizzeriaState,
+  runFnafPhaseTick,
+} from './fnafSystem';
+import {
   buildStarTrekMapOverlay,
   getStarTrekCombatBonus,
   getStarTrekDivisionLabel,
@@ -268,6 +273,10 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.stQMark === 'blessed' && t.alive) tags.push('Q Blessed');
   else if (bs.stQMark === 'cursed' && t.alive) tags.push('Q Cursed');
   if (bs.energyShieldUp && t.alive) tags.push('Energy Shield');
+  if ((bs.fnafSpringlockSuit || t.armorId === 'fnaf_springlock_suit') && t.alive) tags.push('Springlock Suit');
+  if ((bs.fnafCameraIntelTurns ?? 0) > 0 && t.alive) tags.push('CCTV Intel');
+  if ((bs.fnafFlashlightCharges ?? 0) > 0 && t.alive) tags.push(`Flashlight x${bs.fnafFlashlightCharges}`);
+  if (bs.fnafDoorsLocked && t.alive) tags.push('Blast Doors Locked');
   if (bs.haloOvershield && t.alive) tags.push('Overshield');
   if ((bs.haloActiveCamoTurns ?? 0) > 0 && t.alive) tags.push('Active Camo');
   if (bs.haloOffhandWeaponId && t.alive) tags.push('Dual-Wield');
@@ -839,6 +848,9 @@ export function initBiomeMechanics(
     sys.waterparkCameraHubOperatorId = null;
     sys.animatronicLocation = pick(OUTER_LOCATIONS, rng);
   }
+  if (biomeId === 'fnaf_pizzeria') {
+    initFnafPizzeriaState(state, rng);
+  }
   if (biomeId === 'alcatraz_prison') {
     sys.searchlightLocation = pick(['field', 'lake'], rng);
     sys.alcatrazEscapedIds = [];
@@ -1102,6 +1114,9 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if ((bs.atpCharges ?? 0) > 0) bonus += Math.min(2.5, (bs.atpCharges ?? 0) * 1.1);
   if (bs.hasFlareGun) bonus += 1.6;
   if ((bs.coconutCaches ?? 0) >= 2) bonus += 0.9;
+  if ((bs.fnafCameraIntelTurns ?? 0) > 0) bonus += 1.1;
+  if (bs.fnafSpringlockSuit || t.armorId === 'fnaf_springlock_suit') bonus += 1.2;
+  if (bs.fnafDoorsLocked && t.location === 'field') bonus += 1.0;
 
   // Godzilla: Tokyo Kaiju Zone Combat Modifiers
   if (bs.kaijuRelicId === 'dorsal_bone_axe') bonus += 3.0;
@@ -1947,9 +1962,10 @@ export function handleBiomeDeathHook(
     state.deathLog = state.deathLog.filter((d) => d.tributeId !== victim.id);
     logs.push({
       id: makeEntryId(),
-      category: 'gamemaker',
+      category: 'revival',
       text: `BARGAIN WITH HADES: Standing before the Obsidian Throne, ${victim.name} strikes a daring wager with the Lord of the Dead and bursts back out of the Asphodel Rift among the living!`,
       involvedIds: [victim.id],
+      revivedIds: [victim.id],
     });
   }
 
@@ -8159,6 +8175,31 @@ export function processBiomePhaseEffects(
     }
   }
 
+  // --- 40b. FREDDY'S AFTER-HOURS PIZZERIA (FNAF-INSPIRED) ---
+  if (biomeId === 'fnaf_pizzeria') {
+    const fnafLocLogs: Record<LocationId, LogEntry[]> = {
+      cornucopia: logs,
+      forest: logs,
+      field: logs,
+      lake: logs,
+    };
+    runFnafPhaseTick(state, isNight, fnafLocLogs, logs, {
+      kill: (victim, cause, killerId) => killTributeCb(victim, cause, killerId, logs),
+      injure: (victim, _kind, makeText, loc) => {
+        injureSimpleCb(victim, 'animatronic strike');
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: loc ?? victim.location,
+          involvedIds: [victim.id],
+          text: makeText('shoulder'),
+        });
+      },
+      makeEntryId,
+      rng,
+    });
+  }
+
   // --- 41. ALCATRAZ ISLAND PENITENTIARY — Yard Time vs Lights-Out, Outdoor Searchlights, Cellblock Lockdowns, Solitary & Escape Rafts ---
   if (biomeId === 'alcatraz_prison') {
     // Clear previous phase's searchlight illumination and 1-turn cellblock lockdown pins
@@ -11116,6 +11157,9 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     biomeId === 'tundra' ||
     biomeId === 'jungle' ||
     biomeId === 'ruins';
+  if (biomeId === 'fnaf_pizzeria') {
+    return buildFnafMapOverlay(state);
+  }
   if (!sys && !isComicBiome && !isGodzillaBiome && !isArcticBiome && !isOriginalFour) return undefined;
 
   const entities: BiomeMapEntity[] = [];

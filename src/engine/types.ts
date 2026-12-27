@@ -113,7 +113,8 @@ export type ArenaThemeId =
   | 'abandoned_waterpark'
   | 'alcatraz_prison'
   | 'tropical_island'
-  | 'dragon_rider_peaks';
+  | 'dragon_rider_peaks'
+  | 'fnaf_pizzeria';
 
 export type BiomeCategory =
   | 'original'
@@ -878,8 +879,11 @@ export interface CycleHighlightRecord {
 
 export interface ActiveTruceState {
   id: string;
+  groupId?: string;
   tributeAId: string;
   tributeBId: string;
+  sideAIds?: string[];
+  sideBIds?: string[];
   expiresAfterDay: number;
   reason: string;
   resolved?: boolean;
@@ -1455,6 +1459,13 @@ export interface BiomeTributeState {
   mkSoulsHarvested?: number;
   mkMercySparedById?: string | null;
   mkTestYourMightLevel?: number;
+  // Freddy's After-Hours Pizzeria (fnaf_pizzeria)
+  fnafSpringlockSuit?: boolean;
+  fnafCameraIntelTurns?: number;
+  fnafFlashlightCharges?: number;
+  fnafVentEscapeUsed?: boolean;
+  fnafDoorsLocked?: boolean;
+  fnafSurvivedNights?: number;
 }
 
 export interface MonsterHistoryEntry {
@@ -1758,6 +1769,23 @@ export interface ArenaBiomeSystemState {
   pipetteTargetSector?: LocationId | null;
   // Haunted Autumn Moor
   moorBellLoc?: LocationId | null;
+  // Freddy's After-Hours Pizzeria (fnaf_pizzeria)
+  fnafPowerReserve?: number; // 0..100, starts each Night at 100%
+  fnafPowerOutage?: boolean; // 0% power triggers Freddy Power-Outage Ambush
+  fnafMusicBoxWind?: number; // 0..100, Prize Corner Music Box; 0% awakens The Puppet
+  fnafDoorsLocked?: boolean; // Security Office blast doors sealed
+  fnafDoorLockerId?: string | null;
+  fnafAnimatronics?: {
+    freddy: LocationId;
+    bonnie: LocationId;
+    chica: LocationId;
+    foxy: LocationId;
+    puppet: LocationId;
+  };
+  fnafFoxyAggro?: number; // 0..3; escalates when unmonitored on CCTV
+  fnafPuppetAwake?: boolean;
+  fnafShiftCount?: number; // 6:00 AM chimes survived
+  fnafSprinklerWetTurns?: number; // active moisture hazard from Kitchen Grease Fire / sprinklers
   moorWispLoc?: LocationId | null;
   // Abandoned Subway Network
   subwayBlackout?: boolean;
@@ -2292,9 +2320,12 @@ export function getDefaultTeamSizeCap(tributesPerDistrict: TributesPerDistrict):
 }
 
 export function getDefaultFinalEventWindowStart(
-  _tributesPerDistrict: TributesPerDistrict
+  tributesPerDistrict: TributesPerDistrict
 ): number {
-  return 6;
+  if (tributesPerDistrict >= 7) return 26;
+  if (tributesPerDistrict >= 5) return 21;
+  if (tributesPerDistrict >= 3) return 16;
+  return 11;
 }
 
 export function getDefaultDonationThreshold(
@@ -2398,11 +2429,13 @@ export interface LogEntry {
     | 'medical'
     | 'sponsor'
     | 'character'
+    | 'revival'
     | 'system';
   text: string;
   locationId?: LocationId;
   involvedIds?: string[];
   diedIds?: string[];
+  revivedIds?: string[];
   victorIds?: string[];
   betrayerIds?: string[];
   donationRecipientIds?: string[];

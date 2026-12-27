@@ -12,7 +12,8 @@ export type TributeGlowColor =
   | 'betrayal'
   | 'thing'
   | 'borg'
-  | 'cursed';
+  | 'cursed'
+  | 'revival';
 
 export interface GlowPaletteDef {
   id: TributeGlowColor;
@@ -148,10 +149,22 @@ export const GLOW_PALETTE: Record<TributeGlowColor, GlowPaletteDef> = {
     avatarClass: 'tribute-avatar-event-pulse',
     textClass: 'text-[#FCD34D]',
   },
+  revival: {
+    id: 'revival',
+    label: 'Revived from death',
+    shortLabel: 'Revived',
+    hex: '#FFFFFF',
+    brightHex: '#FFFFFF',
+    rgb: '255, 255, 255',
+    cardClass: 'tribute-card-revival-pulse bg-white/[0.15]',
+    avatarClass: 'tribute-avatar-revival-pulse',
+    textClass: 'text-white',
+  },
 };
 
 export const GLOW_ORDER: TributeGlowColor[] = [
   'victor',
+  'revival',
   'thing',
   'borg',
   'cursed',
@@ -273,6 +286,7 @@ export function resolveInvolvedTributesForEntry(
 
   for (const id of entry.involvedIds ?? []) addId(id);
   for (const id of entry.victorIds ?? []) addId(id);
+  for (const id of entry.revivedIds ?? []) addId(id);
   for (const id of entry.diedIds ?? []) addId(id);
   for (const id of entry.betrayerIds ?? []) addId(id);
   for (const id of entry.donationRecipientIds ?? []) addId(id);
@@ -492,6 +506,9 @@ export function isTributeRevealedDeadAtEntry(
 ): boolean {
   const entry = typeof entryOrId === 'string' ? undefined : entryOrId;
   const entryId = typeof entryOrId === 'string' ? entryOrId : entryOrId.id;
+  if (entry?.revivedIds?.includes(t.id) || (entry?.category === 'revival' && entry?.involvedIds?.includes(t.id))) {
+    return false;
+  }
   if (entry?.diedIds?.includes(t.id)) {
     return true;
   }
@@ -523,6 +540,8 @@ export function isTributePreviouslyDeadAtEntry(
   deathMap: PageDeathRevealMap
 ): boolean {
   if (
+    entry.revivedIds?.includes(t.id) ||
+    (entry.category === 'revival' && entry.involvedIds?.includes(t.id)) ||
     entry.diedIds?.includes(t.id) ||
     deathMap.deathEntryIdByTributeId.get(t.id) === entry.id
   ) {
@@ -590,6 +609,14 @@ export function getEntryGlowsForTribute(
   // 0. Assimilated by The Thing (Magenta)
   if (isAssimilatedHere) {
     colors.add('thing');
+  }
+
+  // 0.5. Revived from death on this exact message (Pure White)
+  if (
+    entry.revivedIds?.includes(tributeId) ||
+    (entry.category === 'revival' && (!entry.revivedIds || entry.revivedIds.length === 0) && entry.involvedIds?.includes(tributeId))
+  ) {
+    colors.add('revival');
   }
 
   // 1. Victor (Yellow)

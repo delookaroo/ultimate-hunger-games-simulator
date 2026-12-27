@@ -292,10 +292,10 @@ export const GENRE_FANTASY_BIOMES: BuiltMegaBiome[] = [
     dayOverlayTint: 'rgba(245, 158, 11, 0.08)',
     nightOverlayTint: 'rgba(5, 7, 10, 0.50)',
     locations: {
-      cornucopia: { label: 'Grand Central Concourse', narrative: 'Grand Central Concourse', desc: 'Shattered ticket booths & emergency supply crates under a flickering departure board', icon: 'building', slug: 'central_concourse' },
+      cornucopia: { label: 'Grand Central Concourse', narrative: 'Grand Central Concourse', desc: 'Shattered ticket booths & emergency supply crates under a flickering departure board', icon: 'train', slug: 'central_concourse' },
       forest: { label: 'Derailment Maintenance Tunnels', narrative: 'the Derailment Tunnels', desc: 'Tangled steel support pillars & rusted train cars choked with tunnel fungus', icon: 'skull', slug: 'derailment_tunnels' },
       field: { label: 'Electrified Express Tracks', narrative: 'the Express Tracks', desc: 'Long subterranean concrete trackbeds buzzing with sparking 600-volt third rails', icon: 'zap', slug: 'express_tracks' },
-      lake: { label: 'Signal Control Tower & Dispatch Hub', narrative: 'the Signal Control Tower', desc: 'Glass-walled transit switchboard deck, glowing route boards & humming breaker banks', icon: 'building', slug: 'signal_control' },
+      lake: { label: 'Signal Control Tower & Dispatch Hub', narrative: 'the Signal Control Tower', desc: 'Glass-walled transit switchboard deck, glowing route boards & humming breaker banks', icon: 'radio', slug: 'signal_control' },
     },
     terrain: {
       climbFeatureNoun: 'derailed stainless-steel subway car',
@@ -308,7 +308,7 @@ export const GENRE_FANTASY_BIOMES: BuiltMegaBiome[] = [
     randomEncounterMultiplier: 1.3,
     predatorEncounterWeightMultiplier: 1.25,
     weatherMultipliers: { rain: 0, thunderstorm: 0, heatwave: 0, freezing: 0.55, fog: 1.7 },
-    scarcity: { foodFindMult: 0.85, waterFindMult: 0.9, forageFindMult: 0.7, woodFindMult: 0.6, dehydrationRateMult: 1.05 },
+    scarcity: { foodFindMult: 0.9, waterFindMult: 0.9, forageFindMult: 0.7, woodFindMult: 0.6, dehydrationRateMult: 1.05, needsMode: 'scavenge' },
     huntingGame: {
       large: ['feral tunnel boar', 'feral tunnel boars', 'a'],
       small: ['oversized metro rat', 'metro rats', 'an'],
@@ -327,6 +327,7 @@ export const GENRE_FANTASY_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'sunken concrete-slurry pit',
       poisonPlantName: 'bioluminescent black-mold spores',
       mimicBirdName: 'echoing PA-system ghost announcements',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'Transit Insulator Kit',

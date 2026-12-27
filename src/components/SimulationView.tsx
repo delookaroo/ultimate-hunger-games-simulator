@@ -150,6 +150,8 @@ function GlowColorIcon({
       return <Skull className={cls} aria-label="Hive-Mind / Undead" />;
     case 'cursed':
       return <Sparkles className={cls} aria-label="Biome Effect" />;
+    case 'revival':
+      return <Sparkles className={cls} aria-label="Revived" />;
   }
 }
 
@@ -439,6 +441,7 @@ const CATEGORY_FILTERS: { id: CategoryFilter; label: string }[] = [
   { id: 'gamemaker', label: 'Gamemaker' },
   { id: 'social', label: 'Alliance' },
   { id: 'medical', label: 'Medical' },
+  { id: 'revival', label: 'Revival' },
   { id: 'hazard', label: 'Hazard' },
   { id: 'supply', label: 'Supplies' },
   { id: 'sponsor', label: 'Sponsor' },
@@ -447,7 +450,7 @@ const CATEGORY_FILTERS: { id: CategoryFilter; label: string }[] = [
 ];
 
 const KEY_MOMENT_KEYWORDS =
-  /\b(kill|killed|kills|slain|slays|dead|died|dies|death|perish|perished|fatally|bleed|bled|maul|mauled|torn|gored|detonat|landmine|poison|poisoned|betray|betrayed|betrayal|defect|defected|mutiny|ambush|ambushed|romance|romantic|kiss|kissed|seduc|affair|cheat|cheated|broke up|breakup|orgy|critical injur|severe wound|insanity|snapped|spotlight|parachute|blood moon|dire wolf|gamemaker|rule change|two-victor|feast|final event|countdown|gong|training score|interview|formed a team|alliance|joined team|merged|abandoned|spared|revenge|vengeance|fire storm|monkey mutt|acidic fog|tidal wave|dust storm|tornado|blizzard|wolf mutt|lizard mutt|barrier dome|flood|carnivorous bird|suicide|herpes|victor|solar flare|sinkhole|crevasse|strangler|arc storm|demolition|avalanche|monsoon|sandstorm|geyser|scorpion|chlorine|cryo|lightning|hypothermia)\b/i;
+  /\b(kill|killed|kills|slain|slays|dead|died|dies|death|perish|perished|fatally|bleed|bled|maul|mauled|torn|gored|detonat|landmine|poison|poisoned|betray|betrayed|betrayal|defect|defected|mutiny|ambush|ambushed|romance|romantic|kiss|kissed|seduc|affair|cheat|cheated|broke up|breakup|orgy|critical injur|severe wound|insanity|snapped|spotlight|parachute|blood moon|dire wolf|gamemaker|rule change|two-victor|feast|final event|countdown|gong|training score|interview|formed a team|alliance|joined team|merged|abandoned|spared|revenge|vengeance|fire storm|monkey mutt|acidic fog|tidal wave|dust storm|tornado|blizzard|wolf mutt|lizard mutt|barrier dome|flood|carnivorous bird|suicide|herpes|victor|solar flare|sinkhole|crevasse|strangler|arc storm|demolition|avalanche|monsoon|sandstorm|geyser|scorpion|chlorine|cryo|lightning|hypothermia|reviv|resurrect)\b/i;
 
 function isKeyMomentEntry(entry: LogEntry): boolean {
   if (entry.isRoutineSustenance) return false;
@@ -456,7 +459,8 @@ function isKeyMomentEntry(entry: LogEntry): boolean {
     entry.category === 'sponsor' ||
     entry.category === 'arena' ||
     entry.category === 'betrayal' ||
-    entry.category === 'gamemaker'
+    entry.category === 'gamemaker' ||
+    entry.category === 'revival'
   ) {
     return true;
   }
@@ -543,6 +547,8 @@ function getCategoryLabel(cat: LogEntry['category']): string {
       return 'Hazard';
     case 'medical':
       return 'Medical';
+    case 'revival':
+      return 'Revival';
     case 'sponsor':
       return 'Sponsor';
     case 'character':
@@ -800,6 +806,8 @@ function LogEntryRow({
           ? 'bg-[#D4AF37]/20 ring-1 ring-[#F5D76E]/80 -mx-3 px-3 rounded-lg'
           : isVictorAnnouncement
           ? 'bg-[#FACC15]/[0.08] border-l-2 border-[#FACC15] -mx-3 px-3 rounded-r-lg'
+          : entry.category === 'revival'
+          ? 'bg-white/[0.06] border-l-2 border-white -mx-3 px-3 rounded-r-lg'
           : highlighted
           ? 'bg-[#D4AF37]/10 -mx-3 px-3 rounded-lg'
           : ''
@@ -815,13 +823,16 @@ function LogEntryRow({
       </div>
       <div className="space-y-1.5 min-w-0 flex-1">
         <div className="text-xs text-[#94A3B8] flex items-center gap-2">
-          <span>
+          <span className={entry.category === 'revival' ? 'text-white font-semibold' : ''}>
             {isVictorAnnouncement
               ? 'Victor Crowning'
               : getCategoryLabel(entry.category)}
           </span>
           {isVictorAnnouncement && (
             <span className="text-[#FDE047] font-semibold">· Official Broadcast</span>
+          )}
+          {entry.category === 'revival' && !isVictorAnnouncement && (
+            <span className="text-white/90 font-semibold">· Returned From Death</span>
           )}
           {highlighted && (
             <span className="text-[#D4AF37] font-semibold">· Spotlight</span>
@@ -831,6 +842,8 @@ function LogEntryRow({
           className={`text-sm sm:text-[15px] leading-relaxed ${
             isVictorAnnouncement
               ? 'text-[#FEF9C3] font-semibold'
+              : entry.category === 'revival'
+              ? 'text-white font-medium'
               : 'text-[#E6ECF2]'
           }`}
         >

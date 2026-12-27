@@ -608,8 +608,14 @@ import machineFinEndoLegionImg from '../../assets/images/endoskeleton_ash_march_
 import machineFinHkSwarmImg from '../../assets/images/hunter_killer_swarm_1798389990884.jpg';
 import machineFinNuclearWinterImg from '../../assets/images/nuclear_winter_squall_1798389989733.jpg';
 
-// Biome #39 (next sequential): Victorian Gothic London (1 / 14 — Locations 1/4)
+// Biome #39 (next sequential): Victorian Gothic London (7 / 14 — Locations 4/4, Events 3/6)
 import victorianClocktowerImg from '../../assets/images/victorian_clocktower_plaza_1798389991390.jpg';
+import victorianWhitechapelImg from '../../assets/images/victorian_whitechapel_alleys_1798391569463.jpg';
+import victorianHighgateImg from '../../assets/images/victorian_highgate_cemetery_1798391567604.jpg';
+import victorianThamesImg from '../../assets/images/victorian_thames_embankment_1798391570475.jpg';
+import victorianEvGasExplosionImg from '../../assets/images/victorian_gas_explosion_1798391570336.jpg';
+import victorianEvGreatSmogImg from '../../assets/images/victorian_great_smog_1798391571061.jpg';
+import victorianEvBaskervilleImg from '../../assets/images/victorian_baskerville_hounds_1798391573156.jpg';
 
 // Biome #38 (Priority Batch): The Matrix: Simulated City & Real-World Zion (18 / 20 — Locations 4/4, Zion 1/1, Events 6/6, Finals 2/4, Results 5/5)
 import matrixZionDocklandsImg from '../../assets/images/matrix_zion_docklands_1798222372557.jpg';
@@ -1346,8 +1352,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_machine_wasteland_fin_hk_swarm: { src: machineFinHkSwarmImg },
   mb_machine_wasteland_fin_nuclear_winter: { src: machineFinNuclearWinterImg },
 
-  // Victorian Gothic London — Locations (1/4)
+  // Victorian Gothic London — Locations (4/4), Events (3/6)
   mb_victorian_london_clocktower: { src: victorianClocktowerImg, nightVeilClass: 'bg-[#080B14]/48' },
+  mb_victorian_london_whitechapel: { src: victorianWhitechapelImg, nightVeilClass: 'bg-[#070910]/45' },
+  mb_victorian_london_highgate: { src: victorianHighgateImg, nightVeilClass: 'bg-[#060910]/46' },
+  mb_victorian_london_thames: { src: victorianThamesImg, nightVeilClass: 'bg-[#060A12]/46' },
+  mb_victorian_london_ev_gas_main_inferno: { src: victorianEvGasExplosionImg },
+  mb_victorian_london_ev_great_smog: { src: victorianEvGreatSmogImg },
+  mb_victorian_london_ev_baskerville_pack: { src: victorianEvBaskervilleImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

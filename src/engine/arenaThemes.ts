@@ -30,7 +30,41 @@ export type BiomeLocationIconId =
   | 'marsh'
   | 'landmark'
   | 'building'
-  | 'rubble';
+  | 'rubble'
+  | 'ship'
+  | 'anchor'
+  | 'lock'
+  | 'train'
+  | 'camera'
+  | 'wrench'
+  | 'utensils'
+  | 'flame'
+  | 'skull'
+  | 'castle'
+  | 'rocket'
+  | 'zap'
+  | 'flask'
+  | 'shield'
+  | 'eye'
+  | 'cpu'
+  | 'gamepad'
+  | 'radio'
+  | 'clapperboard'
+  | 'tent'
+  | 'music'
+  | 'ghost'
+  | 'siren'
+  | 'crosshair'
+  | 'atom'
+  | 'crown'
+  | 'wind'
+  | 'gift'
+  | 'home'
+  | 'hexagon'
+  | 'factory'
+  | 'footprints'
+  | 'swords'
+  | 'microscope';
 
 export interface BiomeAreaEventDef {
   id: Exclude<GamemakerForcedEvent, 'feast'>;
@@ -185,6 +219,8 @@ export interface ArenaThemeDef {
     waterSearchMultiplier: number;
     lakeWaterSource: string;
     otherWaterSource: string;
+    /** Controls whether tributes hunt wildlife ('standard'), scavenge rations/pantries ('scavenge'), or have automated/abundant sustenance ('abundant_automated') */
+    needsMode?: 'standard' | 'scavenge' | 'abundant_automated';
   };
   huntingGame: {
     large: BiomeGameSpecies;
@@ -1249,6 +1285,7 @@ const BASE_ARENA_THEMES: Record<
       poisonShortName: 'winter aconite',
       edibleForageName: 'edible tundra cloudberries',
       suspiciousForageName: 'frost-rimmed, suspicious berries',
+      disabledHazards: ['tracker_jackers'],
       gamemakerLabels: {
         snake: 'Arctic Ambush Predator (Gyrfalcon / Rabid Fox / Wolverine)',
         quicksand: 'Thin Glacial Ice Collapse (Freezing Plunge)',
@@ -1921,8 +1958,9 @@ const BASE_ARENA_THEMES: Record<
     predatorEncounterWeightMultiplier: 1.1,
     weatherMultipliers: { rain: 1.3, heatwave: 0.85, freezing: 1.2, fog: 1.6 },
     scarcity: {
-      foodHuntMultiplier: 0.72,
+      foodHuntMultiplier: 0.78,
       waterSearchMultiplier: 0.85,
+      needsMode: 'scavenge',
       lakeWaterSource: 'the Flooded Reservoir',
       otherWaterSource: 'a cracked municipal water main',
     },
@@ -2054,6 +2092,7 @@ const BASE_ARENA_THEMES: Record<
       poisonShortName: 'chemical',
       edibleForageName: 'wild rooftop figs and courtyard vines',
       suspiciousForageName: 'corroded, chemical-stained ration tins',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
       gamemakerLabels: {
         snake: 'Urban Alley Ambush (Plague Rats / Rabid Hound / Drain Viper)',
         quicksand: 'Electrified Floor Collapse (Structural Hazard)',

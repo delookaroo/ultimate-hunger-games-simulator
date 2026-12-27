@@ -175,6 +175,7 @@ export const EXTRA_ARENA_THEMES: Record<
       poisonShortName: 'sulfur-blister',
       edibleForageName: 'charred cactus bulbs',
       suspiciousForageName: 'glossy black sulfur-blister pods',
+      disabledHazards: ['jabber_jays'],
       gamemakerLabels: {
         snake: 'Cinder Viper',
         quicksand: 'Magma Sinkhole',
@@ -1616,6 +1617,7 @@ export const EXTRA_ARENA_THEMES: Record<
       poisonShortName: 'monkshood',
       edibleForageName: 'wild alpine bilberries',
       suspiciousForageName: 'hooded purple monkshood flowers',
+      disabledHazards: ['jabber_jays'],
       gamemakerLabels: {
         snake: 'Alpine Frost Viper',
         quicksand: 'Scree Cliff-Edge',
@@ -1835,8 +1837,8 @@ export const EXTRA_ARENA_THEMES: Record<
       lake: 'Deep flooded basin & live power lines',
     },
     locationIcons: {
-      cornucopia: 'landmark',
-      forest: 'leaf',
+      cornucopia: 'hexagon',
+      forest: 'microscope',
       field: 'compass',
       lake: 'waves',
     },
@@ -1868,8 +1870,9 @@ export const EXTRA_ARENA_THEMES: Record<
     predatorEncounterWeightMultiplier: 1.1,
     weatherMultipliers: { rain: 0.6, heatwave: 0.2, freezing: 1.1, fog: 1.4 },
     scarcity: {
-      foodHuntMultiplier: 0.72,
+      foodHuntMultiplier: 0.82,
       waterSearchMultiplier: 1.35,
+      needsMode: 'scavenge',
       lakeWaterSource: 'a freshwater filtration tap near the Flooded Trench',
       otherWaterSource: 'a leaking desalination pipe along the bulkhead',
     },
@@ -1973,6 +1976,7 @@ export const EXTRA_ARENA_THEMES: Record<
       poisonShortName: 'coolant toxin',
       edibleForageName: 'sealed Capitol kelp-ration bars',
       suspiciousForageName: 'unlabeled glowing blue ration vials',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
       gamemakerLabels: {
         snake: 'Electric Eel Mutt',
         quicksand: 'Ballast Intake Drain',
@@ -2192,10 +2196,10 @@ export const EXTRA_ARENA_THEMES: Record<
       lake: 'Half-flooded ossuary tunnels, bone alcoves & cold spring cisterns',
     },
     locationIcons: {
-      cornucopia: 'landmark',
-      forest: 'building',
+      cornucopia: 'ghost',
+      forest: 'castle',
       field: 'sparkles',
-      lake: 'compass',
+      lake: 'skull',
     },
     locationBannerKeys: {
       cornucopia: 'theme_moor',
@@ -2685,6 +2689,7 @@ export const EXTRA_ARENA_THEMES: Record<
       poisonShortName: 'thorn-apple',
       edibleForageName: 'sweet baobab fruit',
       suspiciousForageName: 'spiky pale thorn-apple pods',
+      disabledHazards: ['jabber_jays'],
       gamemakerLabels: {
         snake: 'Black Mamba',
         quicksand: 'Termite Sink-Pit',

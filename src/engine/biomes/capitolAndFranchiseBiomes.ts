@@ -80,9 +80,9 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#0F172A', '#334155', '#94A3B8'],
     groundHex: '#181C24',
     locations: {
-      cornucopia: { label: 'City Circle Plaza', narrative: 'City Circle Plaza', desc: 'Snow’s Mansion steps & barricaded parade ring', icon: 'landmark', slug: 'city_circle' },
-      forest: { label: 'Transfer Sewer Tunnels', narrative: 'the Transfer Sewer Tunnels', desc: 'Flooded underground conduits crawling with lizard mutts', icon: 'rubble', slug: 'transfer_sewers' },
-      field: { label: 'Pod-Mined Boulevards', narrative: 'the Pod-Mined Boulevards', desc: 'Grand marble avenues wired with hidden Gamemaker traps', icon: 'building', slug: 'pod_boulevards' },
+      cornucopia: { label: 'City Circle Plaza', narrative: 'City Circle Plaza', desc: 'Snow’s Mansion steps & barricaded parade ring', icon: 'crown', slug: 'city_circle' },
+      forest: { label: 'Transfer Sewer Tunnels', narrative: 'the Transfer Sewer Tunnels', desc: 'Flooded underground conduits crawling with lizard mutts', icon: 'skull', slug: 'transfer_sewers' },
+      field: { label: 'Pod-Mined Boulevards', narrative: 'the Pod-Mined Boulevards', desc: 'Grand marble avenues wired with hidden Gamemaker traps', icon: 'crosshair', slug: 'pod_boulevards' },
       lake: { label: 'Presidential Rose Gardens', narrative: 'the Presidential Rose Gardens', desc: 'Marble fountains, white-rose trellises & greenhouse glass', icon: 'sparkles', slug: 'rose_gardens' },
     },
     terrain: {
@@ -93,6 +93,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       scavengeWeaponSpot: 'beside a fallen Peacekeeper transport',
       craftingNote: 'Rebel Holo-Scanners & explosive arrows salvaged from Capitol pods',
     },
+    scarcity: { foodHuntMultiplier: 1.0, waterSearchMultiplier: 1.0, needsMode: 'scavenge', lakeWaterSource: 'the Presidential Rose Gardens fountains', otherWaterSource: 'a Capitol apartment water tap' },
     randomEncounterMultiplier: 1.25,
     predatorEncounterWeightMultiplier: 1.15,
     huntingGame: {
@@ -186,12 +187,13 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#1E3A8A', '#D97706', '#FDE68A'],
     groundHex: '#451A03',
     locations: {
-      cornucopia: { label: 'Mos Eisley Spaceport', narrative: 'Mos Eisley Spaceport', desc: 'Docking Bay 94, cantina alleys & smuggler crates', icon: 'landmark', slug: 'mos_eisley' },
+      cornucopia: { label: 'Mos Eisley Spaceport', narrative: 'Mos Eisley Spaceport', desc: 'Docking Bay 94, cantina alleys & smuggler crates', icon: 'rocket', slug: 'mos_eisley' },
       forest: { label: "Beggar's Canyon", narrative: "Beggar's Canyon", desc: 'Sun-baked sandstone ravines & Tusken lookout ridges', icon: 'mountain', slug: 'beggars_canyon' },
       field: { label: 'The Dune Sea', narrative: 'the Dune Sea', desc: 'Endless shifting dunes & Krayt dragon skeletons', icon: 'sun', slug: 'dune_sea' },
-      lake: { label: "Jabba's Palace & Rancor Pit", narrative: "Jabba's Palace", desc: 'Shadowed sandstone throne halls, trapdoor dungeons & bounty hunter alcoves', icon: 'building', slug: 'moisture_farms' },
+      lake: { label: "Jabba's Palace & Rancor Pit", narrative: "Jabba's Palace", desc: 'Shadowed sandstone throne halls, trapdoor dungeons & bounty hunter alcoves', icon: 'castle', slug: 'moisture_farms' },
     },
     weatherMultipliers: { rain: 0.15, heatwave: 2.2, freezing: 0.4, fog: 0.5 },
+    scarcity: { foodHuntMultiplier: 0.85, waterSearchMultiplier: 0.72, needsMode: 'scavenge', lakeWaterSource: 'a moisture vaporator cistern outside Jabba’s Palace', otherWaterSource: 'a smuggler canteen cache in Mos Eisley' },
     randomEncounterMultiplier: 1.15,
     predatorEncounterWeightMultiplier: 1.2,
     huntingGame: {
@@ -276,11 +278,12 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#040916', '#0F1F3D', '#1E3A5F'],
     groundHex: '#0F172A',
     locations: {
-      cornucopia: { label: 'Main Bridge & Ready Room', narrative: 'the Main Bridge', desc: 'Command consoles, turbolift shafts & phaser lockers', icon: 'landmark', slug: 'main_bridge' },
+      cornucopia: { label: 'Main Bridge & Ready Room', narrative: 'the Main Bridge', desc: 'Command consoles, turbolift shafts & phaser lockers', icon: 'rocket', slug: 'main_bridge' },
       forest: { label: 'Deck 11 Holodeck', narrative: 'Deck 11 Holodeck', desc: 'Shifting safety-off Holodeck projecting worlds from TOS, TNG, DS9 & Voyager', icon: 'sparkles', slug: 'holodeck' },
-      field: { label: 'Main Engineering & Warp Core', narrative: 'Main Engineering', desc: 'Pulsing dilithium core, catwalks & Jeffries tubes', icon: 'building', slug: 'engineering' },
-      lake: { label: 'Ten Forward & Sickbay', narrative: 'Ten Forward & Sickbay', desc: 'Panoramic observation lounge, EMH medical bay & Transporter Room 3', icon: 'building', slug: 'ten_forward_sickbay' },
+      field: { label: 'Main Engineering & Warp Core', narrative: 'Main Engineering', desc: 'Pulsing dilithium core, catwalks & Jeffries tubes', icon: 'atom', slug: 'engineering' },
+      lake: { label: 'Ten Forward & Sickbay', narrative: 'Ten Forward & Sickbay', desc: 'Panoramic observation lounge, EMH medical bay & Transporter Room 3', icon: 'utensils', slug: 'ten_forward_sickbay' },
     },
+    scarcity: { foodHuntMultiplier: 1.0, waterSearchMultiplier: 1.0, needsMode: 'abundant_automated', lakeWaterSource: 'a Ten Forward food replicator', otherWaterSource: 'a corridor starship replicator' },
     randomEncounterMultiplier: 1.2,
     predatorEncounterWeightMultiplier: 1.1,
     huntingGame: {
@@ -365,9 +368,9 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#071428', '#154266', '#38BDF8'],
     groundHex: '#13241E',
     locations: {
-      cornucopia: { label: 'Forerunner Control Spire', narrative: 'the Control Spire', desc: 'Gleaming metallic monolith & crashed Pelican supply drops', icon: 'landmark', slug: 'control_spire' },
+      cornucopia: { label: 'Forerunner Control Spire', narrative: 'the Control Spire', desc: 'Gleaming metallic monolith & crashed Pelican supply drops', icon: 'hexagon', slug: 'control_spire' },
       forest: { label: '343 Guilty Spark Swamp', narrative: 'the 343 Swamp', desc: 'Fog-choked bog hiding ancient Flood containment ruins', icon: 'marsh', slug: 'flood_swamp' },
-      field: { label: 'Two Betrayals Snow Canyon', narrative: 'the Snow Canyon', desc: 'Bridged alpine chasms & Covenant plasma mortar positions', icon: 'mountain', slug: 'snow_canyon' },
+      field: { label: 'Two Betrayals Snow Canyon', narrative: 'the Snow Canyon', desc: 'Bridged alpine chasms & Covenant plasma mortar positions', icon: 'snowflake', slug: 'snow_canyon' },
       lake: { label: 'Silent Cartographer Shores', narrative: 'the Silent Cartographer Shores', desc: 'Turquoise ringworld island beach & subterranean map vault', icon: 'waves', slug: 'silent_cartographer' },
     },
     randomEncounterMultiplier: 1.2,
@@ -390,6 +393,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'swamp containment sinkhole',
       poisonPlantName: 'toxic Flood biomass spores',
       mimicBirdName: 'Forerunner Aggressor Sentinels',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'Active Camo Module',
@@ -747,11 +751,12 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#020B05', '#062612', '#14532D'],
     groundHex: '#041209',
     locations: {
-      cornucopia: { label: 'The White Construct Armory', narrative: 'the Construct Armory', desc: 'Infinite scrolling weapon racks, sparring dojo & Operator uplinks', icon: 'landmark', slug: 'construct_armory' },
+      cornucopia: { label: 'The White Construct Armory', narrative: 'the Construct Armory', desc: 'Infinite scrolling weapon racks, sparring dojo & Operator uplinks', icon: 'cpu', slug: 'construct_armory' },
       forest: { label: 'Rain-Slicked Megacity Alleys', narrative: 'the Simulated Alleys', desc: 'Green-tinted neon streets, Oracle’s apartment & hardline payphones', icon: 'building', slug: 'megacity_alleys' },
-      field: { label: 'Downtown Helipad Rooftops', narrative: 'the Helipad Rooftops', desc: 'Bullet-time skybridges, shattered glass & hovering choppers', icon: 'mountain', slug: 'rooftops' },
-      lake: { label: 'Mobil Ave & Abandoned Subway Station', narrative: 'Mobil Ave Subway Station', desc: 'Liminal tiled subway platform trapped between worlds, flickering lamps & roaring express lines', icon: 'building', slug: 'subway_station' },
+      field: { label: 'Downtown Helipad Rooftops', narrative: 'the Helipad Rooftops', desc: 'Bullet-time skybridges, shattered glass & hovering choppers', icon: 'crosshair', slug: 'rooftops' },
+      lake: { label: 'Mobil Ave & Abandoned Subway Station', narrative: 'Mobil Ave Subway Station', desc: 'Liminal tiled subway platform trapped between worlds, flickering lamps & roaring express lines', icon: 'train', slug: 'subway_station' },
     },
+    scarcity: { foodHuntMultiplier: 1.0, waterSearchMultiplier: 1.0, needsMode: 'scavenge', lakeWaterSource: 'a vending machine along Mobil Ave', otherWaterSource: 'a simulated convenience store cooler' },
     randomEncounterMultiplier: 1.2,
     predatorEncounterWeightMultiplier: 1.15,
     huntingGame: {
@@ -839,11 +844,12 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#070E1F', '#1E293B', '#7C2D12'],
     groundHex: '#0F172A',
     locations: {
-      cornucopia: { label: 'Imperial Palace Bunker', narrative: 'the Imperial Palace Bunker', desc: 'Reinforced JSDF safe-zone — Kaiju never enter here', icon: 'landmark', slug: 'imperial_bunker' },
+      cornucopia: { label: 'Imperial Palace Bunker', narrative: 'the Imperial Palace Bunker', desc: 'Reinforced JSDF safe-zone — Kaiju never enter here', icon: 'shield', slug: 'imperial_bunker' },
       forest: { label: 'Shinjuku Skyscraper District', narrative: 'Shinjuku District', desc: 'Shattered high-rises shadowed by Godzilla’s dorsal spines', icon: 'building', slug: 'shinjuku' },
-      field: { label: 'Shibuya & Tokyo Tower', narrative: 'Shibuya & Tokyo Tower', desc: 'Evacuated boulevards, JSDF roadblocks & looming titan silhouettes', icon: 'rubble', slug: 'tokyo_tower' },
-      lake: { label: 'Tokyo Bay Harbor', narrative: 'Tokyo Bay Harbor', desc: 'Naval destroyers, docks & glowing atomic surf', icon: 'waves', slug: 'tokyo_bay' },
+      field: { label: 'Shibuya & Tokyo Tower', narrative: 'Shibuya & Tokyo Tower', desc: 'Evacuated boulevards, JSDF roadblocks & looming titan silhouettes', icon: 'siren', slug: 'tokyo_tower' },
+      lake: { label: 'Tokyo Bay Harbor', narrative: 'Tokyo Bay Harbor', desc: 'Naval destroyers, docks & glowing atomic surf', icon: 'anchor', slug: 'tokyo_bay' },
     },
+    scarcity: { foodHuntMultiplier: 1.1, waterSearchMultiplier: 1.05, needsMode: 'scavenge', lakeWaterSource: 'a JSDF field hydration tanker near Tokyo Bay', otherWaterSource: 'an unbroken convenience store stockroom' },
     randomEncounterMultiplier: 1.15,
     predatorEncounterWeightMultiplier: 1.0,
     huntingGame: {
@@ -864,6 +870,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'collapsed subway crater',
       poisonPlantName: 'Hedorah toxic sludge pools',
       mimicBirdName: 'civil defense evacuation sirens',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'JSDF Radiation Geiger-Shield',
@@ -923,11 +930,12 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#0B1736', '#1D4ED8', '#60A5FA'],
     groundHex: '#101B2E',
     locations: {
-      cornucopia: { label: 'Xavier Mansion Courtyard', narrative: 'Xavier Mansion Courtyard', desc: 'Cerebro dome beneath, manicured lawns & Blackbird hangar', icon: 'landmark', slug: 'xavier_mansion' },
+      cornucopia: { label: 'Xavier Mansion Courtyard', narrative: 'Xavier Mansion Courtyard', desc: 'Cerebro dome beneath, manicured lawns & Blackbird hangar', icon: 'home', slug: 'xavier_mansion' },
       forest: { label: 'Krakoan Living Woods', narrative: 'the Krakoan Woods', desc: 'Glowing mutant island flora & bioluminescent portal gates', icon: 'canopy', slug: 'krakoa_woods' },
-      field: { label: 'The Danger Room', narrative: 'the Danger Room', desc: 'Holographic steel combat chamber with shifting death-traps', icon: 'building', slug: 'danger_room' },
+      field: { label: 'The Danger Room', narrative: 'the Danger Room', desc: 'Holographic steel combat chamber with shifting death-traps', icon: 'crosshair', slug: 'danger_room' },
       lake: { label: 'Alkali Lake Dam', narrative: 'Alkali Lake Dam', desc: 'Reinforced Weapon-X concrete spillway & icy reservoir', icon: 'waves', slug: 'alkali_lake' },
     },
+    scarcity: { foodHuntMultiplier: 1.0, waterSearchMultiplier: 1.0, needsMode: 'abundant_automated', lakeWaterSource: 'Xavier Mansion kitchen & Krakoan spring', otherWaterSource: 'estate supply dispensers' },
     randomEncounterMultiplier: 1.2,
     predatorEncounterWeightMultiplier: 1.1,
     huntingGame: {
@@ -995,11 +1003,12 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#0F172A', '#1E3A8A', '#DC2626'],
     groundHex: '#111827',
     locations: {
-      cornucopia: { label: 'Daily Bugle Plaza', narrative: 'Daily Bugle Plaza', desc: 'Newspaper rooftop, helicopter pad & Midtown crossroads', icon: 'landmark', slug: 'daily_bugle' },
+      cornucopia: { label: 'Daily Bugle Plaza', narrative: 'Daily Bugle Plaza', desc: 'Newspaper rooftop, helicopter pad & Midtown crossroads', icon: 'building', slug: 'daily_bugle' },
       forest: { label: 'Central Park Night Woods', narrative: 'Central Park', desc: 'Lamplit bridges, ambush thickets & Kraven hunting grounds', icon: 'trees', slug: 'central_park' },
-      field: { label: 'Oscorp Tower & Midtown Spires', narrative: 'Oscorp Tower', desc: 'Glass-walled biolabs, glider bays & rooftop cranes', icon: 'building', slug: 'oscorp_tower' },
+      field: { label: 'Oscorp Tower & Midtown Spires', narrative: 'Oscorp Tower', desc: 'Glass-walled biolabs, glider bays & rooftop cranes', icon: 'flask', slug: 'oscorp_tower' },
       lake: { label: 'Brooklyn Bridge & East River', narrative: 'the Brooklyn Bridge', desc: 'Suspension cables, tugboats & dark harbor waters', icon: 'waves', slug: 'brooklyn_bridge' },
     },
+    scarcity: { foodHuntMultiplier: 1.15, waterSearchMultiplier: 1.15, needsMode: 'scavenge', lakeWaterSource: 'a Midtown bodega cooler', otherWaterSource: 'an unsealed street-vendor cart' },
     randomEncounterMultiplier: 1.2,
     predatorEncounterWeightMultiplier: 1.15,
     huntingGame: {
@@ -1072,11 +1081,12 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#1E0A26', '#4C1D95', '#DC2626'],
     groundHex: '#130E24',
     locations: {
-      cornucopia: { label: 'Avengers Tower Plaza', narrative: 'Avengers Tower Plaza', desc: 'Helicarrier landing pad, vibranium vaults & holographic tactical ring', icon: 'landmark', slug: 'avengers_tower' },
+      cornucopia: { label: 'Avengers Tower Plaza', narrative: 'Avengers Tower Plaza', desc: 'Helicarrier landing pad, vibranium vaults & holographic tactical ring', icon: 'shield', slug: 'avengers_tower' },
       forest: { label: 'Wakandan Vibranium Jungle', narrative: 'the Wakandan Jungle', desc: 'Glowing vibranium ridges, rhino trails & cloaked canopies', icon: 'canopy', slug: 'wakanda_jungle' },
-      field: { label: 'Sanctum Mirror Streets', narrative: 'the Mirror Streets', desc: 'Kaleidoscopic folding avenues & mystic portals', icon: 'building', slug: 'mirror_streets' },
+      field: { label: 'Sanctum Mirror Streets', narrative: 'the Mirror Streets', desc: 'Kaleidoscopic folding avenues & mystic portals', icon: 'eye', slug: 'mirror_streets' },
       lake: { label: "Asgard's Rainbow Bifrost", narrative: 'the Rainbow Bifrost', desc: 'Prismatic cosmic bridge over turbulent starry waters', icon: 'sparkles', slug: 'asgard_bifrost' },
     },
+    scarcity: { foodHuntMultiplier: 1.0, waterSearchMultiplier: 1.0, needsMode: 'abundant_automated', lakeWaterSource: 'Avengers Tower supply bays', otherWaterSource: 'Stark field supply caches' },
     randomEncounterMultiplier: 1.25,
     predatorEncounterWeightMultiplier: 1.15,
     huntingGame: {
@@ -1144,12 +1154,13 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#05070C', '#141B29', '#2A3347'],
     groundHex: '#0A0D14',
     locations: {
-      cornucopia: { label: 'Wayne Tower Bat-Signal Roof', narrative: 'Wayne Tower Plaza', desc: 'Glowing Bat-Signal spotlight, WayneTech crates & gothic gargoyles', icon: 'landmark', slug: 'wayne_tower' },
-      forest: { label: 'Arkham Asylum Grounds', narrative: 'Arkham Asylum', desc: 'Wrought-iron gates, fog-choked cellblocks & Poison Ivy vines', icon: 'rubble', slug: 'arkham_asylum' },
+      cornucopia: { label: 'Wayne Tower Bat-Signal Roof', narrative: 'Wayne Tower Plaza', desc: 'Glowing Bat-Signal spotlight, WayneTech crates & gothic gargoyles', icon: 'eye', slug: 'wayne_tower' },
+      forest: { label: 'Arkham Asylum Grounds', narrative: 'Arkham Asylum', desc: 'Wrought-iron gates, fog-choked cellblocks & Poison Ivy vines', icon: 'lock', slug: 'arkham_asylum' },
       field: { label: 'Crime Alley & Narrows', narrative: 'the Gotham Narrows', desc: 'Monorail tracks, steaming grates & neon theater marquees', icon: 'building', slug: 'gotham_narrows' },
-      lake: { label: 'Ace Chemicals Harbor', narrative: 'Ace Chemicals Harbor', desc: 'Bubbling chemical vats, rusted cranes & fogbound docks', icon: 'waves', slug: 'ace_chemicals' },
+      lake: { label: 'Ace Chemicals Harbor', narrative: 'Ace Chemicals Harbor', desc: 'Bubbling chemical vats, rusted cranes & fogbound docks', icon: 'flask', slug: 'ace_chemicals' },
     },
     weatherMultipliers: { rain: 2.0, heatwave: 0.3, freezing: 1.2, fog: 2.0 },
+    scarcity: { foodHuntMultiplier: 1.05, waterSearchMultiplier: 1.05, needsMode: 'scavenge', lakeWaterSource: 'a Gotham harbor warehouse supply crate', otherWaterSource: 'a locked corner-store stockroom in the Narrows' },
     randomEncounterMultiplier: 1.25,
     predatorEncounterWeightMultiplier: 1.2,
     huntingGame: {
@@ -1234,11 +1245,12 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#02140D', '#064E3B', '#10B981'],
     groundHex: '#051A13',
     locations: {
-      cornucopia: { label: 'Central Power Battery Plaza', narrative: 'the Central Power Battery', desc: 'Colossal emerald monolith humming with universal willpower', icon: 'landmark', slug: 'power_battery' },
+      cornucopia: { label: 'Central Power Battery Plaza', narrative: 'the Central Power Battery', desc: 'Colossal emerald monolith humming with universal willpower', icon: 'zap', slug: 'power_battery' },
       forest: { label: 'Mogo Living Planet Groves', narrative: 'Mogo’s Emerald Groves', desc: 'Sentient planetary biosphere pulsing with green plasma roots', icon: 'canopy', slug: 'mogo_groves' },
-      field: { label: 'Qward Antimatter Badlands', narrative: 'the Qward Badlands', desc: 'Crackling yellow-fear thunder plains & Sinestro monoliths', icon: 'mountain', slug: 'qward_badlands' },
-      lake: { label: 'Sciencells Detention Vaults', narrative: 'the Sciencells Detention Vaults', desc: 'Emerald containment cylinders holding cosmic supervillains beneath Oa’s citadel', icon: 'building', slug: 'ysmault_shores' },
+      field: { label: 'Qward Antimatter Badlands', narrative: 'the Qward Badlands', desc: 'Crackling yellow-fear thunder plains & Sinestro monoliths', icon: 'flame', slug: 'qward_badlands' },
+      lake: { label: 'Sciencells Detention Vaults', narrative: 'the Sciencells Detention Vaults', desc: 'Emerald containment cylinders holding cosmic supervillains beneath Oa’s citadel', icon: 'lock', slug: 'ysmault_shores' },
     },
+    scarcity: { foodHuntMultiplier: 1.0, waterSearchMultiplier: 1.0, needsMode: 'abundant_automated', lakeWaterSource: 'Oa Citadel energy sustenance', otherWaterSource: 'Power Ring life-support matrix' },
     randomEncounterMultiplier: 1.2,
     predatorEncounterWeightMultiplier: 1.15,
     huntingGame: {
@@ -1306,11 +1318,12 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     skyPalette: ['#0A1633', '#1D4ED8', '#F59E0B'],
     groundHex: '#0F172A',
     locations: {
-      cornucopia: { label: 'Hall of Justice Plaza', narrative: 'the Hall of Justice', desc: 'Golden domed rotunda, Watchtower teleporters & Metropolis promenade', icon: 'landmark', slug: 'hall_of_justice' },
-      forest: { label: 'Themyscira Marble Groves', narrative: 'Themyscira’s Groves', desc: 'Sunlit Amazon olive cliffs, marble ruins & sacred springs', icon: 'trees', slug: 'themyscira' },
-      field: { label: 'Apokolips Fire Pits', narrative: 'the Apokolips Fire Pits', desc: 'Cracked obsidian plains, roaring magma vents & Boom Tube rifts', icon: 'mountain', slug: 'apokolips' },
+      cornucopia: { label: 'Hall of Justice Plaza', narrative: 'the Hall of Justice', desc: 'Golden domed rotunda, Watchtower teleporters & Metropolis promenade', icon: 'shield', slug: 'hall_of_justice' },
+      forest: { label: 'Themyscira Marble Groves', narrative: 'Themyscira’s Groves', desc: 'Sunlit Amazon olive cliffs, marble ruins & sacred springs', icon: 'swords', slug: 'themyscira' },
+      field: { label: 'Apokolips Fire Pits', narrative: 'the Apokolips Fire Pits', desc: 'Cracked obsidian plains, roaring magma vents & Boom Tube rifts', icon: 'flame', slug: 'apokolips' },
       lake: { label: 'Atlantean Trench Outpost', narrative: 'the Atlantean Outpost', desc: 'Bioluminescent sea-spires & hydro-barrier domes', icon: 'waves', slug: 'atlantis_dc' },
     },
+    scarcity: { foodHuntMultiplier: 1.0, waterSearchMultiplier: 1.0, needsMode: 'abundant_automated', lakeWaterSource: 'Hall of Justice supply quarters', otherWaterSource: 'Watchtower transport rations' },
     randomEncounterMultiplier: 1.25,
     predatorEncounterWeightMultiplier: 1.15,
     huntingGame: {
@@ -1331,6 +1344,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       quicksandName: 'Speed Force temporal rift',
       poisonPlantName: 'green Kryptonite crystal dust',
       mimicBirdName: 'OMAC surveillance units',
+      disabledHazards: ['poison_berries', 'jabber_jays'],
     },
     uniqueMechanics: {
       craftingItemName: 'Mother Box Pocket Shield',

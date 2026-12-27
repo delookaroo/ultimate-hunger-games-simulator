@@ -1064,6 +1064,23 @@ function BlueprintSquareIcon({ className }: { className: string }) {
   );
 }
 
+function RevivalHaloIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Revival')}>
+      {/* Luminous pure-white starburst & phoenix-halo emblem */}
+      <circle cx="12" cy="12" r="9.2" fill="#FFFFFF" fillOpacity="0.16" stroke="#FFFFFF" strokeWidth="1.35" />
+      <path
+        d="M12 3.2L14.1 9.4L20.8 12L14.1 14.6L12 20.8L9.9 14.6L3.2 12L9.9 9.4L12 3.2Z"
+        fill="#FFFFFF"
+        stroke="#FFFFFF"
+        strokeWidth="0.9"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="2.1" fill="#F8FAFC" />
+    </svg>
+  );
+}
+
 export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
   cat,
   themeId,
@@ -1071,6 +1088,10 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
   isVictorAnnouncement = false,
   className = 'w-4 h-4 shrink-0',
 }) => {
+  // Universal luminous white Revival emblem across all themes and biomes
+  if (cat === 'revival' && !isVictorAnnouncement) {
+    return <RevivalHaloIcon className={className} />;
+  }
   const eventCat = isVictorAnnouncement ? null : cat;
   // ===== 1. HOLIDAY THEMES (STRICTLY UNIQUE ICON PER CATEGORY) =====
   if (themeId === 'holiday_christmas') {
@@ -2049,6 +2070,14 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'sponsor') return <LifebuoyIcon className={className} />;
     if (cat === 'hazard') return <GhostIcon className={className} />;
     if (cat === 'supply') return <GlassOrbIcon className={className} />;
+  }
+  if (themeId === 'arena_fnaf_pizzeria') {
+    if (eventCat === 'arena') return <ThunderBoltIcon className={className} />;
+    if (cat === 'hazard') return <GhostIcon className={className} />;
+    if (cat === 'combat') return <CrossedRiotBatonsIcon className={className} />;
+    if (cat === 'gamemaker') return <VhsTapeIcon className={className} />;
+    if (cat === 'supply') return <GlassOrbIcon className={className} />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
   }
   if (themeId === 'arena_alcatraz_prison') {
     if (eventCat === 'arena') return <PrisonBarsIcon className={className} />;

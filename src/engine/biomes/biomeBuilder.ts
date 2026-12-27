@@ -164,34 +164,10 @@ function normalizeEventId(id: CompactEventId): Exclude<GamemakerForcedEvent, 'fe
   }
 }
 
-export type CompactLocationIconId =
-  | BiomeLocationIconId
-  | 'castle'
-  | 'flame'
-  | 'gift'
-  | 'hexagon'
-  | 'home'
-  | 'skull'
-  | 'wind'
-  | 'zap';
+export type CompactLocationIconId = BiomeLocationIconId;
 
 function normalizeLocationIcon(icon: CompactLocationIconId): BiomeLocationIconId {
-  switch (icon) {
-    case 'castle':
-    case 'hexagon':
-    case 'skull':
-      return 'building';
-    case 'flame':
-    case 'zap':
-      return 'sun';
-    case 'gift':
-    case 'home':
-      return 'cornucopia';
-    case 'wind':
-      return 'wheat';
-    default:
-      return icon;
-  }
+  return icon;
 }
 
 export type CompactInjuryKind = BiomeAreaEventDef['injuryKind'] | 'frostbite';
@@ -298,6 +274,9 @@ export type CompactScarcitySpec =
       forageFindMult?: number;
       woodFindMult?: number;
       dehydrationRateMult?: number;
+      lakeWaterSource?: string;
+      otherWaterSource?: string;
+      needsMode?: 'standard' | 'scavenge' | 'abundant_automated';
     };
 
 export type CompactTerrainSpec = Partial<ArenaThemeDef['terrain']> & {
@@ -520,8 +499,9 @@ function normalizeScarcity(
   return {
     foodHuntMultiplier: raw.foodFindMult ?? 1,
     waterSearchMultiplier: raw.waterFindMult ?? 1,
-    lakeWaterSource: lakeNarrative,
-    otherWaterSource: 'a hidden trickle of fresh water',
+    lakeWaterSource: raw.lakeWaterSource ?? lakeNarrative,
+    otherWaterSource: raw.otherWaterSource ?? 'a hidden trickle of fresh water',
+    ...(raw.needsMode ? { needsMode: raw.needsMode } : {}),
   };
 }
 

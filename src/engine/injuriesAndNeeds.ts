@@ -5561,21 +5561,54 @@ export function treatFoodAndWaterForGroup(
   const needsTreatment = living.some((m) => m.untreatedFood > 0 || m.untreatedWater > 0);
   if (!needsTreatment && !forceAttempt) return false;
 
-  // Every living member rolls to start a fire using their own INT; any success starts the fire.
-  // Rain/snow at night cuts fire-starting odds in half.
-  const succeededMembers: TributeState[] = [];
-  for (const m of living) {
-    let memberFireChance = m.int <= -1 ? 0 : Math.min(1, 0.2 + m.int * 0.2);
-    if (isRainingNight) {
-      memberFireChance *= 0.5;
+  const getGuaranteedFireStarter = (t: TributeState): string | null => {
+    const wep = WEAPONS[t.weaponId];
+    if (wep && t.weaponId !== 'fists') {
+      if (
+        wep.biomeTrait === 'burn' ||
+        /lightsaber|darksaber|saberstaff|crossguard|blaster|phaser|disruptor|flamethrower|flame|plasma|laser|thermal|shishkebab|pyro|incinerat|melta|volcanic|flare gun|magma|solar|torch|fire/i.test(
+          wep.name
+        )
+      ) {
+        return wep.name.toLowerCase();
+      }
     }
-    if (rollChance(memberFireChance)) {
-      succeededMembers.push(m);
+    const firePowerRegex =
+      /pyro|fire|flame|human torch|phoenix|heat vision|solar|plasma|magma|inferno|sunfire|hellfire/i;
+    const matchedPower = [t.powerName, t.secondaryPowerName].find(
+      (pName): pName is string => Boolean(pName && firePowerRegex.test(pName))
+    );
+    if (matchedPower) {
+      return `${matchedPower} power`;
+    }
+    return null;
+  };
+
+  // Every living member rolls to start a fire using their own INT; any success starts the fire.
+  // Carrying an energy/fire weapon (lightsaber, blaster, phaser, flamethrower, etc.) or fire power guarantees ignition even in rain/snow!
+  const guaranteedMembers = living
+    .map((m) => ({ member: m, starterTool: getGuaranteedFireStarter(m) }))
+    .filter((x): x is { member: TributeState; starterTool: string } => Boolean(x.starterTool));
+
+  const succeededMembers: TributeState[] = [];
+  let guaranteedStarterUsed: { member: TributeState; starterTool: string } | null = null;
+  if (guaranteedMembers.length > 0) {
+    guaranteedStarterUsed = pickRandom(guaranteedMembers);
+    succeededMembers.push(guaranteedStarterUsed.member);
+  } else {
+    for (const m of living) {
+      let memberFireChance = m.int <= -1 ? 0 : Math.min(1, 0.2 + m.int * 0.2);
+      if (isRainingNight) {
+        memberFireChance *= 0.5;
+      }
+      if (rollChance(memberFireChance)) {
+        succeededMembers.push(m);
+      }
     }
   }
 
   if (succeededMembers.length > 0) {
-    const starter = pickRandom(succeededMembers);
+    const starter = guaranteedStarterUsed ? guaranteedStarterUsed.member : pickRandom(succeededMembers);
     recordFireStarted(starter);
     const hadUntreatedSupplies = needsTreatment;
     for (const m of living) {
@@ -5586,7 +5619,23 @@ export function treatFoodAndWaterForGroup(
       m.untreatedWater = 0;
     }
     const actorText =
-      living.length === 1
+      guaranteedStarterUsed
+        ? (() => {
+            const sp = getPronouns(starter);
+            const tool = guaranteedStarterUsed.starterTool;
+            if (living.length === 1) {
+              if (!hadUntreatedSupplies && forceAttempt) {
+                return `${starter.name} effortlessly ignites a roaring campfire with ${sp.poss} ${tool} to stave off the freezing night.`;
+              }
+              return `${starter.name} effortlessly lights a fire using ${sp.poss} ${tool}, cooking ${sp.poss} rations and boiling water safe to drink.`;
+            }
+            const names = formatTributeNames(living);
+            if (!hadUntreatedSupplies && forceAttempt) {
+              return `${starter.name} effortlessly ignites a warming blaze with ${sp.poss} ${tool}, shielding ${names} from the bitter freeze.`;
+            }
+            return `${starter.name} instantly lights a campfire using ${sp.poss} ${tool}, letting ${names} cook their rations and purify water.`;
+          })()
+        : living.length === 1
         ? (() => {
             const p = getPronouns(living[0]);
             if (!hadUntreatedSupplies && forceAttempt) {
@@ -6167,6 +6216,12 @@ export function eatAndDrinkForTribute(
   if (!t.alive) return;
   // Unexposed Things mimic humans when teamed, and never starve or dehydrate when solo (since solo Things skip food/water hunting)
   if (t.isAssimilatedThing && t.isInfiltratorThing) {
+    t.hunger = 0;
+    t.thirst = 0;
+    return;
+  }
+  // Biomes with abundant automated sustenance (Enterprise replicators, Xavier Mansion, Avengers Tower, Oa Power Rings, Hall of Justice) keep tributes fed & hydrated automatically
+  if (getArenaTheme(state.config.arenaThemeId).scarcity.needsMode === 'abundant_automated') {
     t.hunger = 0;
     t.thirst = 0;
     return;

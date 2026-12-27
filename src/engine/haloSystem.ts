@@ -1552,6 +1552,14 @@ export interface SpawnedHaloEnemy {
   crewDefs?: HaloEnemyDef[];
   /** If spawned from a Flood-infected former tribute */
   isInfectedTribute?: boolean;
+  /** Metadata to persist into haloInfectedTributeForms if this newly mutated combat form survives the battle */
+  infectedFormOrigin?: {
+    id: string;
+    tributeName: string;
+    location: LocationId;
+    weaponId: string;
+    combatScore: number;
+  };
 }
 
 function instantiateHaloEnemy(def: HaloEnemyDef, rng: () => number = Math.random): SpawnedHaloEnemy {
@@ -2920,12 +2928,25 @@ export function runHaloEnemyEncounterForParty(
                   killCb(victim, `blown apart by a self-detonating ${targetEnemy.name}`, null);
                 } else if (targetEnemy.def.isInfectionSwarm) {
                   const formScore = Math.max(4, WEAPONS[victim.weaponId]?.tier ?? 4);
-                  sys.haloInfectedTributeForms!.push({
+                  const infectedOrigin = {
                     id: nextHaloUid('inf_trib'),
                     tributeName: victim.name,
                     location,
                     weaponId: victim.weaponId,
                     combatScore: formScore,
+                  };
+                  const wepLabel = WEAPONS[victim.weaponId]?.name ?? 'fists';
+                  const hasLivingAlliesInFight = activeParty.some((m) => m.alive && m.id !== victim.id);
+                  // Spawn the newly mutated Human Combat Form straight into the active firefight!
+                  enemies.push({
+                    uid: nextHaloUid('hinf_live'),
+                    def: HALO_ENEMIES.flood_human_combat,
+                    name: `Flood-Infected ${victim.name} (${wepLabel === 'fists' ? 'Combat Form' : wepLabel})`,
+                    combatScore: formScore + (hasHaloSkull(state, 'mythic') ? 2.5 : 0),
+                    weaponIds: victim.weaponId && victim.weaponId !== 'fists' ? [victim.weaponId] : [],
+                    alive: true,
+                    isInfectedTribute: true,
+                    infectedFormOrigin: infectedOrigin,
                   });
                   sys.haloFloodInfestation![location] = Math.min(
                     5,
@@ -2937,7 +2958,9 @@ export function runHaloEnemyEncounterForParty(
                     category: 'combat',
                     locationId: location,
                     involvedIds: [victim.id],
-                    text: `FLOOD INFECTION! A ${targetEnemy.name} overwhelms ${victim.name}, mutating ${victim.name} into a shambling Human Combat Form still clutching ${poss(victim)} ${WEAPONS[victim.weaponId]?.name ?? 'fists'}!`,
+                    text: hasLivingAlliesInFight
+                      ? `FLOOD INFECTION! A ${targetEnemy.name} overwhelms ${victim.name}, violently twisting ${victim.name} into a shambling Human Combat Form still clutching ${poss(victim)} ${wepLabel}—which immediately lurches back into the fight against ${poss(victim)} former allies!`
+                      : `FLOOD INFECTION! A ${targetEnemy.name} overwhelms ${victim.name}, mutating ${victim.name} into a shambling Human Combat Form still clutching ${poss(victim)} ${wepLabel}!`,
                   });
                   fallenTributeNames.push(victim.name);
                   killCb(victim, `consumed and mutated by a Flood Infection Form Swarm`, null);
@@ -3039,6 +3062,13 @@ export function runHaloEnemyEncounterForParty(
           });
         }
       }
+    }
+  }
+
+  // Persist any newly mutated tribute Combat Forms that survived this firefight so they continue roaming the sector
+  for (const en of enemies) {
+    if (en.alive && en.infectedFormOrigin) {
+      sys.haloInfectedTributeForms!.push(en.infectedFormOrigin);
     }
   }
 

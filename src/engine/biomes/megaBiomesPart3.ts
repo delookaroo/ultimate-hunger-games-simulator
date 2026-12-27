@@ -16,10 +16,10 @@ export const MEGA_BIOMES_PART_3: BuiltMegaBiome[] = [
     dayOverlayTint: 'rgba(186, 230, 253, 0.14)',
     nightOverlayTint: 'rgba(4, 12, 28, 0.56)',
     locations: {
-      cornucopia: { label: 'Main Generator Compound', narrative: 'the Generator Compound', desc: 'Fuel drums, diesel heaters, flare guns & flamethrowers', icon: 'building', slug: 'generator' },
-      forest: { label: 'Buried Radio-Tower Drifts', narrative: 'the Radio-Tower Drifts', desc: 'Half-buried steel masts, snow-cats & icicle caves', icon: 'snowflake', slug: 'radio_drifts' },
-      field: { label: 'Helipad & Blood-Snow Trench', narrative: 'the Helipad Trench', desc: 'Crashed chopper wreckage, red flares & wind-scoured ice', icon: 'ice', slug: 'helipad' },
-      lake: { label: 'Excavated Alien Ice-Crater', narrative: 'the Excavated Ice-Crater', desc: 'Deep blue glacier shaft & frozen saucer hull', icon: 'mountain', slug: 'ice_crater' },
+      cornucopia: { label: 'Main Generator Compound', narrative: 'the Generator Compound', desc: 'Fuel drums, diesel heaters, flare guns & flamethrowers', icon: 'zap', slug: 'generator' },
+      forest: { label: 'Buried Radio-Tower Drifts', narrative: 'the Radio-Tower Drifts', desc: 'Half-buried steel masts, snow-cats & icicle caves', icon: 'radio', slug: 'radio_drifts' },
+      field: { label: 'Helipad & Blood-Snow Trench', narrative: 'the Helipad Trench', desc: 'Crashed chopper wreckage, red flares & wind-scoured ice', icon: 'snowflake', slug: 'helipad' },
+      lake: { label: 'Excavated Alien Ice-Crater', narrative: 'the Excavated Ice-Crater', desc: 'Deep blue glacier shaft & frozen saucer hull', icon: 'microscope', slug: 'ice_crater' },
     },
     terrain: {
       climbFeatureNoun: 'iced-over radio relay tower',
@@ -39,7 +39,7 @@ export const MEGA_BIOMES_PART_3: BuiltMegaBiome[] = [
     randomEncounterMultiplier: 0.72,
     predatorEncounterWeightMultiplier: 0.58,
     weatherMultipliers: { rain: 0.05, heatwave: 0.02, freezing: 2.4, fog: 1.9 },
-    scarcity: { foodHuntMultiplier: 0.7, waterSearchMultiplier: 0.9, lakeWaterSource: 'melted glacier core-ice from the Ice-Crater', otherWaterSource: 'emergency station water tanks & melted clean snow' },
+    scarcity: { foodHuntMultiplier: 0.78, waterSearchMultiplier: 0.9, needsMode: 'scavenge', lakeWaterSource: 'melted glacier core-ice from the Ice-Crater', otherWaterSource: 'emergency station water tanks & melted clean snow' },
     huntingGame: {
       large: ['sled-kennel malamute', 'feral sled-dogs', 'a feral sled-dog'],
       small: ['burrowing ice-lemming', 'ice-lemmings', 'an ice-lemming'],
@@ -70,6 +70,7 @@ export const MEGA_BIOMES_PART_3: BuiltMegaBiome[] = [
       poisonShortName: 'bio-contaminated rations',
       edibleForageName: 'canned station stew, pilot biscuits & cocoa tins',
       suspiciousForageName: 'thawed, oozing specimen-fridge tins',
+      disabledHazards: ['poison_berries', 'tracker_jackers'],
       memorialOfferings: { scatter: 'spent red magnesium flares', cover: 'a heavy orange parka', wreath: 'a ring of braided steel cable and frost crystals' },
     },
     uniqueMechanics: {
@@ -830,10 +831,10 @@ export const MEGA_BIOMES_PART_3: BuiltMegaBiome[] = [
     dayOverlayTint: 'rgba(186, 230, 253, 0.14)',
     nightOverlayTint: 'rgba(8, 20, 42, 0.5)',
     locations: {
-      cornucopia: { label: 'Mammoth-Tusk Bone Circle', narrative: 'the Mammoth-Tusk Circle', desc: 'Colossal curved ivory arches, fire-pit & flint armory', icon: 'landmark', slug: 'tusk_circle' },
+      cornucopia: { label: 'Mammoth-Tusk Bone Circle', narrative: 'the Mammoth-Tusk Circle', desc: 'Colossal curved ivory arches, fire-pit & flint armory', icon: 'footprints', slug: 'tusk_circle' },
       forest: { label: 'Boreal Mammoth-Steppe Taiga', narrative: 'the Steppe Taiga', desc: 'Frost-crusted larch groves, cave-paintings & ambush ledges', icon: 'trees', slug: 'steppe_taiga' },
       field: { label: 'Continental Glacier Wall', narrative: 'the Glacier Wall', desc: 'Mile-high blue ice cliffs, snow-bridges & mammoth trails', icon: 'ice', slug: 'glacier_wall' },
-      lake: { label: 'La Brea Frozen Tar-Pond', narrative: 'the Frozen Tar-Pond', desc: 'Black steaming oil-seep rimmed by fossilized ice-sheets', icon: 'waves', slug: 'tar_pond' },
+      lake: { label: 'La Brea Frozen Tar-Pond', narrative: 'the Frozen Tar-Pond', desc: 'Black steaming oil-seep rimmed by fossilized ice-sheets', icon: 'skull', slug: 'tar_pond' },
     },
     terrain: {
       climbFeatureNoun: 'curved prehistoric mammoth-rib arch',
@@ -885,6 +886,7 @@ export const MEGA_BIOMES_PART_3: BuiltMegaBiome[] = [
       poisonShortName: 'toxic tundra berries',
       edibleForageName: 'dried mammoth jerky, lichen tea & arctic berries',
       suspiciousForageName: 'frost-blackened toxic tundra berries',
+      disabledHazards: ['jabber_jays'],
       memorialOfferings: { scatter: 'red ochre pigment and flint flakes', cover: 'a heavy tanned caribou hide', wreath: 'a braided cord of sinew and pine sprigs' },
     },
     uniqueMechanics: {

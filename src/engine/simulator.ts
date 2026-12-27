@@ -5344,6 +5344,11 @@ function runArenaDisasterOrRestock(
     deadTributeNames: disasterDeaths.map((d) => d.name),
   });
 
+  if (state.config.arenaThemeId === 'fnaf_pizzeria' && chosenEvent.id === 'fire_storm') {
+    if (!state.biomeSystemState) state.biomeSystemState = {};
+    state.biomeSystemState.fnafSprinklerWetTurns = 2;
+  }
+
   syncStorylinesAfterPhase(state, logs, `${isNight ? 'Night' : 'Day'} ${dayNumber} Event`, {
     awardPhaseBuzz: false,
     allowBroadcasts: !state.gameOver,
@@ -7521,6 +7526,8 @@ function handleDayFoodHunting(
   if (hunters.length === 0) return;
 
   const huntTheme = getArenaTheme(state.config.arenaThemeId);
+  const needsMode = huntTheme.scarcity.needsMode ?? 'standard';
+  if (needsMode === 'abundant_automated') return;
   const runIndividualHunt = (
     hunter: TributeState
   ): { meatLbs: number; deer: number; rabbits: number; grooslings: number } => {
@@ -7662,7 +7669,52 @@ function handleDayFoodHunting(
         ? `, filling food capacity for ${allLiving.length > 1 ? 'the group' : getPronouns(allLiving[0]).refl}`
         : '';
 
-    if (totalDeer > 0 && totalRabbits === 0 && totalGrooslings === 0) {
+    const isScavengeMode = needsMode === 'scavenge';
+    if (isScavengeMode) {
+      const totalLbsFound = Math.round(totalRegMeat + totalGrooslingMeat);
+      // In scavenging biomes (pizzerias, ships, vaults, cities), salvaged rations are packaged/ready-to-eat!
+      for (const m of allLiving) {
+        if (m.untreatedFood > 0) {
+          m.treatedFood += m.untreatedFood;
+          m.untreatedFood = 0;
+          m.untreatedGrooslingFood = 0;
+        }
+      }
+      const scavengeFinds =
+        huntTheme.id === 'fnaf_pizzeria'
+          ? [
+              `sealed pizza-kitchen ingredients and dry pantry boxes (${totalLbsFound} lbs)`,
+              `unopened Fazbear concession-counter snacks and canned sauces (${totalLbsFound} lbs)`,
+              `cold-storage dough packs, cheese blocks, and party-room rations (${totalLbsFound} lbs)`,
+            ]
+          : huntTheme.id === 'sinking_ocean_liner'
+          ? [
+              `watertight First-Class galley tins and biscuits (${totalLbsFound} lbs)`,
+              `salvaged steward-pantry preserves and dried meats (${totalLbsFound} lbs)`,
+            ]
+          : huntTheme.id === 'fallout_wasteland'
+          ? [
+              `pre-war Cram tins, Salisbury Steak, and Vault-Tec rations (${totalLbsFound} lbs)`,
+              `salvaged Nuka-Cola snacks and sealed military MRE packs (${totalLbsFound} lbs)`,
+            ]
+          : [
+              `sealed emergency ration packs and canned goods (${totalLbsFound} lbs)`,
+              `salvaged pantry supplies and dry foodstuffs (${totalLbsFound} lbs)`,
+              `unopened ration crates and packaged provisions (${totalLbsFound} lbs)`,
+            ];
+      const foundDesc = pickRandom(scavengeFinds);
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        text: pickRandom([
+          `${hNames} ${pv(hunters, 'scavenges', 'scavenge')} through ${locText(state, hunters[0].location)} and ${pv(hunters, 'uncovers', 'uncover')} ${foundDesc}${excessNote}.`,
+          `Rummaging through locked cabinets and supply shelves in ${locText(state, hunters[0].location)}, ${hNames} ${pv(hunters, 'salvages', 'salvage')} ${foundDesc}${excessNote}.`,
+          `${hNames} ${pv(hunters, 'raids', 'raid')} an overlooked stash in ${locText(state, hunters[0].location)}, coming away with ${foundDesc}${excessNote}.`,
+        ]),
+        involvedIds: allLiving.map((m) => m.id),
+        isRoutineSustenance: true,
+      });
+    } else if (totalDeer > 0 && totalRabbits === 0 && totalGrooslings === 0) {
       logs.push({
         id: nextId('log'),
         category: 'wildlife',
@@ -7720,14 +7772,21 @@ function handleDayFoodHunting(
     }
   } else {
     const isMatrixArena = state.config.arenaThemeId === 'matrix_construct';
+    const isScavengeMode = needsMode === 'scavenge';
     logs.push({
       id: nextId('log'),
-      category: isMatrixArena ? 'supply' : 'wildlife',
+      category: isMatrixArena || isScavengeMode ? 'supply' : 'wildlife',
       text: isMatrixArena
         ? pickRandom([
             `${hNames} ${pv(hunters, 'scours', 'scour')} abandoned neon-lit bodegas and coded drop-boxes in ${locText(state, hunters[0].location)} for rations, but ${pv(hunters, 'comes', 'come')} up empty-handed.`,
             `${hNames} ${pv(hunters, 'checks', 'check')} flickering vending kiosks and shuttered diner counters in ${locText(state, hunters[0].location)}, finding only glitched empty wrappers.`,
             `Supply nodes in ${locText(state, hunters[0].location)} have already been stripped clean—${hNames} ${pv(hunters, 'returns', 'return')} from scavenging empty-handed.`,
+          ])
+        : isScavengeMode
+        ? pickRandom([
+            `${hNames} ${pv(hunters, 'scavenges', 'scavenge')} cabinets and storage lockers in ${locText(state, hunters[0].location)} for food, but ${pv(hunters, 'comes', 'come')} up empty-handed.`,
+            `${hNames} ${pv(hunters, 'searches', 'search')} supply crates and shelves in ${locText(state, hunters[0].location)}, finding everything already picked clean.`,
+            `Rations are scarce in ${locText(state, hunters[0].location)} today—${hNames} ${pv(hunters, 'returns', 'return')} from scavenging empty-handed.`,
           ])
         : atCornucopia
         ? pickRandom([
@@ -7778,6 +7837,8 @@ function handleDayWaterHunting(
   }
 
   const waterTheme = getArenaTheme(state.config.arenaThemeId);
+  const waterNeedsMode = waterTheme.scarcity.needsMode ?? 'standard';
+  if (waterNeedsMode === 'abundant_automated') return;
   // Every eligible tribute on the team rolls to find water; if at least 1 succeeds, the whole team gets water
   let foundWater = false;
   for (const m of searchers) {
@@ -7800,9 +7861,11 @@ function handleDayWaterHunting(
       ? waterTheme.scarcity.lakeWaterSource
       : waterTheme.scarcity.otherWaterSource;
   const hasFilter = partyHasWaterFilter(allLiving);
+  const isScavengeWater = waterNeedsMode === 'scavenge';
   if (foundWater) {
+    const autoCleanBottle = isScavengeWater && (waterTheme.id === 'fnaf_pizzeria' || hasFilter);
     for (const m of allLiving) {
-      addWaterToTribute(m, 2, hasFilter);
+      addWaterToTribute(m, 2, hasFilter || autoCleanBottle);
     }
     if (hasFilter) {
       purifyPartyWaterIfFiltered(allLiving);
@@ -7810,10 +7873,20 @@ function handleDayWaterHunting(
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: hasFilter
+      text: autoCleanBottle && !hasFilter
+        ? pickRandom([
+            `${lNames} ${pv(allLiving, 'scavenges', 'scavenge')} sealed drinks and bottled water from ${waterSource}.`,
+            `${lNames} ${pv(allLiving, 'raids', 'raid')} ${waterSource}, salvaging clean bottled beverages.`,
+          ])
+        : hasFilter
         ? pickRandom([
             `${lNames} ${pv(allLiving, 'collects', 'collect')} water from ${waterSource} and immediately ${pv(allLiving, 'purifies', 'purify')} it with a water filter.`,
             `${lNames} ${pv(allLiving, 'draws', 'draw')} water from ${waterSource}, running it cleanly through a water filter.`,
+          ])
+        : isScavengeWater
+        ? pickRandom([
+            `${lNames} ${pv(allLiving, 'salvages', 'salvage')} questionable water containers from ${waterSource} (needs purifying before drinking safely).`,
+            `${lNames} ${pv(allLiving, 'collects', 'collect')} untreated water from ${waterSource} to boil or filter later.`,
           ])
         : pickRandom([
             `${lNames} ${pv(allLiving, 'collects', 'collect')} fresh water from ${waterSource} (needs purifying before drinking safely).`,
@@ -7827,11 +7900,16 @@ function handleDayWaterHunting(
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: pickRandom([
-        `${lNames} ${pv(allLiving, 'searches', 'search')} ${locText(state, loc)} for water, but ${pv(allLiving, 'comes', 'come')} up dry.`,
-        `${lNames} ${pv(allLiving, 'scours', 'scour')} ${locText(state, loc)} for a water source without finding a drop.`,
-        `Despite searching ${locText(state, loc)}, ${lNames} ${pv(allLiving, 'fails', 'fail')} to locate any water.`,
-      ]),
+      text: isScavengeWater
+        ? pickRandom([
+            `${lNames} ${pv(allLiving, 'scavenges', 'scavenge')} ${locText(state, loc)} for bottled water or working taps, but ${pv(allLiving, 'comes', 'come')} up dry.`,
+            `${lNames} ${pv(allLiving, 'searches', 'search')} supply rooms across ${locText(state, loc)} without finding any drinkable water.`,
+          ])
+        : pickRandom([
+            `${lNames} ${pv(allLiving, 'searches', 'search')} ${locText(state, loc)} for water, but ${pv(allLiving, 'comes', 'come')} up dry.`,
+            `${lNames} ${pv(allLiving, 'scours', 'scour')} ${locText(state, loc)} for a water source without finding a drop.`,
+            `Despite searching ${locText(state, loc)}, ${lNames} ${pv(allLiving, 'fails', 'fail')} to locate any water.`,
+          ]),
       involvedIds: allLiving.map((m) => m.id),
       isRoutineSustenance: true,
     });
@@ -10525,7 +10603,12 @@ export function advanceSimulation(prevState: EngineState): {
   const dayNum = state.pendingPhase.dayNumber;
 
   // Check Final Event starting in configured window OR remaining-tribute threshold (or forced via Gamemaker Mode)
-  const finalWindowStart = state.config.finalEventWindowStart ?? 6;
+  // Clockwork Archipelago Breakout unique mode accelerates the finale window to Nights 6–10; all other biomes use their standard roster-scaled default.
+  const isArchBreakoutMode =
+    state.config.arenaThemeId === 'archipelago' &&
+    (state.config.archipelagoMode ?? 'breakout') === 'breakout';
+  const configuredFinalStart = state.config.finalEventWindowStart ?? 11;
+  const finalWindowStart = isArchBreakoutMode ? Math.min(configuredFinalStart, 6) : configuredFinalStart;
   const finalWindowEnd = finalWindowStart + 4;
   const finalTriggerMode = state.config.finalEventTriggerMode ?? 'day';
   const livingCountForFinal = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;

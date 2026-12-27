@@ -2997,18 +2997,20 @@ export function processComicUniversePhase(
             }
             logs.push({
               id: makeEntryId(),
-              category: 'gamemaker',
+              category: 'revival',
               locationId: gateLoc,
               text: `KRAKOA RESURRECTION GATE!! Living golden vines erupt in ${theme.locationLabels[gateLoc]} as a Krakoan resurrection egg cracks open—${reborn.name} steps back among the living with full X-Gene power and burning memories of ${prevKiller.name}, swearing immediate Arch-Nemesis vengeance!`,
               involvedIds: [reborn.id, prevKiller.id],
+              revivedIds: [reborn.id],
             });
           } else {
             logs.push({
               id: makeEntryId(),
-              category: 'gamemaker',
+              category: 'revival',
               locationId: gateLoc,
               text: `KRAKOA RESURRECTION GATE!! Living golden vines bloom across ${theme.locationLabels[gateLoc]}—a Krakoan pod bursts open and ${reborn.name} returns from death with full X-Gene power to rejoin the fight!`,
               involvedIds: [reborn.id],
+              revivedIds: [reborn.id],
             });
           }
         }
@@ -4675,10 +4677,11 @@ export function processComicUniversePhase(
 
         logs.push({
           id: makeEntryId(),
-          category: 'gamemaker',
+          category: 'revival',
           locationId: reviveLoc,
           text: `LAZARUS PIT RESURRECTION!! ${ally.name} defies death by lowering fallen ally ${dead.name}’s body into the boiling emerald Lazarus Pit hidden beneath ${theme.locationLabels[reviveLoc]}! Gasping in glowing green steam, ${dead.name} claws back from the dead—forever changed in mind and temperament (${warpSummary})${vendettaNote}!`,
           involvedIds: prevKiller && prevKiller.alive ? [ally.id, dead.id, prevKiller.id] : [ally.id, dead.id],
+          revivedIds: [dead.id],
         });
       };
 

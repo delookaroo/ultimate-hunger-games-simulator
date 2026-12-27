@@ -1070,9 +1070,9 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     dayOverlayTint: 'rgba(101, 163, 13, 0.14)',
     nightOverlayTint: 'rgba(10, 22, 12, 0.5)',
     locations: {
-      cornucopia: { label: 'Colossal Rex-Skull Mound', narrative: 'the Rex-Skull Mound', desc: 'Fossilized ribcage hub & bone-forged weaponry', icon: 'mountain', slug: 'rex_mound' },
+      cornucopia: { label: 'Colossal Rex-Skull Mound', narrative: 'the Rex-Skull Mound', desc: 'Fossilized ribcage hub & bone-forged weaponry', icon: 'skull', slug: 'rex_mound' },
       forest: { label: 'Giant Fern Canopy', narrative: 'the Giant Fern Canopy', desc: 'Prehistoric cycads, raptor nests & amber-sap trunks', icon: 'canopy', slug: 'fern_canopy' },
-      field: { label: 'Geyser & Tar Flats', narrative: 'the Geyser & Tar Flats', desc: 'Steaming fumaroles, bubbling tar & herd trails', icon: 'sun', slug: 'tar_flats' },
+      field: { label: 'Geyser & Tar Flats', narrative: 'the Geyser & Tar Flats', desc: 'Steaming fumaroles, bubbling tar & herd trails', icon: 'flame', slug: 'tar_flats' },
       lake: { label: 'Plesiosaur Lagoon', narrative: 'the Plesiosaur Lagoon', desc: 'Warm misty waters & fossil-rimmed reed banks', icon: 'waves', slug: 'dino_lagoon' },
     },
     terrain: {
@@ -1125,6 +1125,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
       poisonShortName: 'toxic cycad seeds',
       edibleForageName: 'wild fern fiddleheads & giant prehistoric figs',
       suspiciousForageName: 'bright orange toxic cycad seeds',
+      disabledHazards: ['jabber_jays'],
       memorialOfferings: { scatter: 'giant fern fronds and amber chips', cover: 'broad prehistoric palm leaves', wreath: 'a woven ring of flowering cycad vines' },
     },
     uniqueMechanics: {

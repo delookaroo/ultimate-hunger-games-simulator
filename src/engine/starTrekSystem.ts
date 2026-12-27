@@ -1432,9 +1432,10 @@ export function processStarTrekPhase(
           state.deathLog = state.deathLog.filter((d) => d.tributeId !== drone.id);
           logs.push({
             id: makeLogId(),
-            category: 'medical',
+            category: 'revival',
             text: `SEVERED FROM THE COLLECTIVE! Using a Medical Tricorder and a neural-neutralizer pulse in ${locLabel(state, rescuer.location)}, ${rescuer.name} severs ${drone.name}’s cortical node from the Borg hive-mind—bringing ${drone.name} back among the living with cybernetic reflexes!`,
             involvedIds: [rescuer.id, drone.id],
+            revivedIds: [drone.id],
           });
         }
       }

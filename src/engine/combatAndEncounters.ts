@@ -59,6 +59,8 @@ import {
   MonsterElement,
 } from './monsterTamerCatalog';
 import { isCapitolSiegeMode } from './capitolSiegeSystem';
+import { hasUniqueBiomeHazards, runUniqueBiomeHazard } from './biomeUniqueHazards';
+import { checkSpringlockFailure, tryFnafVentCombatEscape } from './fnafSystem';
 
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
@@ -2774,16 +2776,33 @@ export function lootDefeatedLosers(
   let totalWaterFilters = 0;
 
   const disarmedWeaponIds = new Set<string>();
+  const reclaimedWinnerIds = new Set<string>();
   for (const dw of disarmedWeapons) {
-    if (dw.weaponId !== 'fists') {
-      weaponPool.push(dw.weaponId);
-      disarmedWeaponIds.add(dw.weaponId);
-      if (dw.poisoned) {
-        poisonedWeaponCounts.set(
-          dw.weaponId,
-          (poisonedWeaponCounts.get(dw.weaponId) ?? 0) + 1
-        );
-      }
+    if (dw.weaponId === 'fists') continue;
+    const ownerWinner = orderedWinners.find(
+      (w) => w.id === dw.ownerId && w.alive && w.weaponId === 'fists' && !reclaimedWinnerIds.has(w.id)
+    );
+    if (ownerWinner) {
+      ownerWinner.weaponId = dw.weaponId;
+      ownerWinner.weaponPoisoned = Boolean(dw.poisoned);
+      reclaimedWinnerIds.add(ownerWinner.id);
+      updateTributePeaks(state, ownerWinner);
+      const wp = getPronouns(ownerWinner);
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        text: `${ownerWinner.name} retrieves ${wp.poss} dropped ${ownerWinner.weaponPoisoned ? 'poison-coated ' : ''}${WEAPONS[ownerWinner.weaponId].name.toLowerCase()} from the ground.`,
+        involvedIds: [ownerWinner.id],
+      });
+      continue;
+    }
+    weaponPool.push(dw.weaponId);
+    disarmedWeaponIds.add(dw.weaponId);
+    if (dw.poisoned) {
+      poisonedWeaponCounts.set(
+        dw.weaponId,
+        (poisonedWeaponCounts.get(dw.weaponId) ?? 0) + 1
+      );
     }
   }
 
@@ -4982,6 +5001,40 @@ export function resolveOneOnOneExchange(
         text: `WATERSLIDE CHUTE ESCAPE! Cornered by ${winner.name} beside the Stagnant Wave-Pool & Slides, ${loser.name} hurls ${lp.refl} headfirst down a dry enclosed fiberglass tube—shooting out near ${getArenaTheme(state.config.arenaThemeId).locationNarrativeLabels[escapeDest]} battered but alive!`,
         involvedIds: [winner.id, loser.id],
       });
+    } else if (
+      state.config.arenaThemeId === 'fnaf_pizzeria' &&
+      tryFnafVentCombatEscape(state, loser, winner, logs, {
+        kill: (v, cause, killerId) => killTribute(state, v, cause, phaseLabel, logs, killerId ?? undefined),
+        injure: (v, kind, makeText, loc) => {
+          const bp = chooseWoundBodyPart(v);
+          const msg = makeText(bp);
+          logs.push({ id: nextId('log'), category: 'hazard', locationId: loc ?? v.location, text: msg, involvedIds: [v.id] });
+          applyCriticalInjury(
+            state,
+            v,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              bodyPart: bp,
+              woundType: kind === 'blunt' ? 'blunt trauma' : kind === 'burn' ? 'burn' : 'laceration',
+              isBlunt: kind === 'blunt',
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: getWoundDuration(v.initialStr),
+            },
+            logs,
+            phaseLabel,
+            undefined,
+            true
+          );
+        },
+        makeEntryId: () => nextId('log'),
+      })
+    ) {
+      if (loser.teamId && state.teams[loser.teamId] && state.teams[loser.teamId].memberIds.length === 1) {
+        state.teams[loser.teamId].location = loser.location;
+      }
+      loserActuallySurvivedWounded = true;
     } else if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
       loserActuallySurvivedWounded = true;
     } else if (
@@ -5160,6 +5213,36 @@ export function resolveOneOnOneExchange(
                 true
               );
             });
+            if (state.config.arenaThemeId === 'fnaf_pizzeria' && loser.alive && wInfo.isBlunt) {
+              checkSpringlockFailure(state, loser, 'blunt_hit', logs, {
+                kill: (v, cause, killerId) => killTribute(state, v, cause, phaseLabel, logs, killerId ?? undefined),
+                injure: (v, kind, makeText, loc) => {
+                  const bp = chooseWoundBodyPart(v);
+                  const msg = makeText(bp);
+                  logs.push({ id: nextId('log'), category: 'hazard', locationId: loc ?? v.location, text: msg, involvedIds: [v.id] });
+                  applyCriticalInjury(
+                    state,
+                    v,
+                    {
+                      id: nextId('inj'),
+                      kind: 'wound',
+                      bodyPart: bp,
+                      woundType: kind === 'blunt' ? 'crushed springlock wound' : 'laceration',
+                      isBlunt: kind === 'blunt',
+                      isBandaged: false,
+                      halfDaysUnbandaged: 0,
+                      daysRemaining: getWoundDuration(v.initialStr),
+                    },
+                    logs,
+                    phaseLabel,
+                    undefined,
+                    true
+                  );
+                },
+                makeEntryId: () => nextId('log'),
+              });
+              if (!loser.alive) deadLosersCollector.push(loser);
+            }
           }
         }
       }
@@ -11518,7 +11601,8 @@ export interface RandomEncounterPreRoll {
     | 'monster_wild'
     | 'monster_rocketeer'
     | 'monster_gym'
-    | 'halo_enemy';
+    | 'halo_enemy'
+    | 'biome_unique_hazard';
   targetEnemyParty?: TributeState[];
   targetCamp?: RandomEncounterCampTarget;
   gamemakerForced?: boolean;
@@ -11852,6 +11936,7 @@ export function preRollRandomEncounter(
       } else if (specialBadRoll < quicksandCutoff) {
         kind = 'quicksand';
       } else {
+        const biomeHasUnique = hasUniqueBiomeHazards(state.config.arenaThemeId);
         const rawOptions: NonNullable<RandomEncounterPreRoll['kind']>[] = [
           'tracker_jackers',
           'jabber_jays',
@@ -11859,7 +11944,14 @@ export function preRollRandomEncounter(
         ];
         if (combinedTrapCandidates.length > 0) rawOptions.push('enemy_trap');
         const options = rawOptions.filter((k) => !excludedKindSet.has(k));
-        if (options.length > 0) {
+        if (biomeHasUnique && !excludedKindSet.has('biome_unique_hazard')) {
+          // Give authentic biome-specific unique hazards priority (100% if all classic trio are disabled, ~55% otherwise)
+          if (options.length === 0 || (options.length === 1 && options[0] === 'enemy_trap' ? Math.random() < 0.72 : Math.random() < 0.58)) {
+            kind = 'biome_unique_hazard';
+          } else {
+            kind = pickRandom(options);
+          }
+        } else if (options.length > 0) {
           kind = pickRandom(options);
         } else {
           const fallbackPool: NonNullable<RandomEncounterPreRoll['kind']>[] = (
@@ -11876,6 +11968,9 @@ export function preRollRandomEncounter(
         'poison_berries',
         'quicksand',
       ];
+      if (hasUniqueBiomeHazards(state.config.arenaThemeId)) {
+        fallbackBadCandidates.push('biome_unique_hazard', 'biome_unique_hazard');
+      }
       if (userPredMult > 0) {
         fallbackBadCandidates.push('snake', 'boar', 'bear');
       }
@@ -14955,6 +15050,81 @@ export function resolveRandomEncounterForParty(
       woundCb
     );
     return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers, avoidTargetIds };
+  }
+
+  if (preRoll.kind === 'biome_unique_hazard') {
+    const handled = runUniqueBiomeHazard(state, activeParty, logs, {
+      kill: (victim, cause, killerId) =>
+        killTribute(state, victim, cause, phaseLabel, logs, killerId ?? undefined),
+      injure: (victim, kind, makeText) => {
+        const bp = chooseWoundBodyPart(victim);
+        const msg = makeText(bp);
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          locationId: victim.location,
+          text: msg,
+          involvedIds: [victim.id],
+        });
+        if (kind === 'poison') {
+          applyCriticalInjury(
+            state,
+            victim,
+            {
+              id: nextId('inj'),
+              kind: 'poison',
+              daysRemaining: 2,
+              causedByName: 'environmental toxin',
+              poisonStatPenalties: ['str', 'dex'],
+            },
+            logs,
+            phaseLabel,
+            undefined,
+            true
+          );
+        } else if (kind === 'hypothermia') {
+          applyCriticalInjury(
+            state,
+            victim,
+            {
+              id: nextId('inj'),
+              kind: 'illness',
+              illnessSubtype: 'hypothermia',
+              daysRemaining: 2,
+              causedByName: 'severe cold exposure',
+            },
+            logs,
+            phaseLabel,
+            undefined,
+            true
+          );
+        } else {
+          applyCriticalInjury(
+            state,
+            victim,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              bodyPart: bp,
+              woundType:
+                kind === 'burn' ? 'burn' : kind === 'blunt' ? 'blunt trauma' : 'laceration',
+              isBlunt: kind === 'blunt',
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: getWoundDuration(victim.initialStr),
+            },
+            logs,
+            phaseLabel,
+            undefined,
+            true
+          );
+        }
+      },
+      makeLogId: () => nextId('log'),
+    });
+    if (handled) {
+      return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers, avoidTargetIds };
+    }
   }
 
   if (preRoll.kind === 'jabber_jays') {

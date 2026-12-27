@@ -311,6 +311,16 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   trop_volcanic_axe: { id: 'trop_volcanic_axe', name: 'Basalt-Edge Island Hatchet', tier: 3, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Caldera Cleave', traitDescription: 'Dense volcanic-rock axe lashed with braided coconut husk' },
   trop_sharktooth_club: { id: 'trop_sharktooth_club', name: 'Tiger-Shark Leiomano Club', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Serrated Reef-Teeth', traitDescription: 'Hardwood island war-paddle lined with razor tiger-shark teeth' },
   trop_conquistador_rapier: { id: 'trop_conquistador_rapier', name: 'Shipwreck Conquistador Rapier', tier: 4, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'ambush', traitLabel: 'Galleon Steel', traitDescription: 'Salt-etched Spanish dueling sword pulled from the sunken wreck' },
+
+  // Freddy's After-Hours Pizzeria (FNAF-inspired)
+  fnaf_pizza_cutter: { id: 'fnaf_pizza_cutter', name: 'Heavy Kitchen Pizza-Cutter Wheel', tier: 2, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Kitchen Steel', traitDescription: 'Oversized restaurant stainless blade honed from the prep counter' },
+  fnaf_security_flashlight: { id: 'fnaf_security_flashlight', name: 'Heavy Security Mag-Light', tier: 2, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Strobe Dazzle', traitDescription: 'Weighted D-cell guard flashlight that blinds prowlers and bashes endoskeletons' },
+  fnaf_crowbar: { id: 'fnaf_crowbar', name: 'Parts & Service Pry-Crowbar', tier: 3, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Servo Breaker', traitDescription: 'Bent maintenance crowbar used to wrench open animatronic casing plates' },
+  fnaf_fazwrench: { id: 'fnaf_fazwrench', name: 'Technician Servo-Wrench', tier: 3, statType: 'either', damageType: 'blunt', style: 'melee', biomeTrait: 'shock', traitLabel: 'Short-Circuit', traitDescription: 'Insulated animatronic repair tool that shorts out security panels and metal joints' },
+  fnaf_taser_baton: { id: 'fnaf_taser_baton', name: 'Controlled-Shock Prod', tier: 4, statType: 'dex', damageType: 'blunt', style: 'melee', biomeTrait: 'shock', traitLabel: 'High-Voltage Jolt', traitDescription: 'Authorized Fazbear maintenance stun-prod designed to reboot rogue animatronics' },
+  fnaf_guitar_axe: { id: 'fnaf_guitar_axe', name: 'Reinforced Stage Electric Guitar', tier: 4, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Showstage Smash', traitDescription: 'Heavy steel-necked animatronic stage guitar swung like a battleaxe' },
+  fnaf_fire_axe: { id: 'fnaf_fire_axe', name: 'Backstage Emergency Fire Axe', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Endo Cleaver', traitDescription: 'Red-handled hallway fire axe built to smash through locked doors and metal plating' },
+  fnaf_faz_blaster: { id: 'fnaf_faz_blaster', name: 'Overclocked Laser-Tag Blaster', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Optic Flash', traitDescription: 'Jury-rigged arcade laser blaster modified to scorch targets and dazzle animatronic optics' },
 };
 
 export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
@@ -423,4 +433,9 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   trop_shell_armor: { id: 'trop_shell_armor', name: 'Tortoiseshell & Coral Brigandine', tier: 2 },
   trop_conquistador_cuirass: { id: 'trop_conquistador_cuirass', name: 'Shipwreck Conquistador Cuirass', tier: 3 },
   trop_obsidian_reef_plate: { id: 'trop_obsidian_reef_plate', name: 'Volcanic-Basalt Reef Plate', tier: 4 },
+  // Freddy's After-Hours Pizzeria Armors
+  fnaf_nightguard_vest: { id: 'fnaf_nightguard_vest', name: 'Night-Guard Utility Vest', tier: 1 },
+  fnaf_arcade_pads: { id: 'fnaf_arcade_pads', name: 'Laser-Tag Composite Pads', tier: 2 },
+  fnaf_endo_plate: { id: 'fnaf_endo_plate', name: 'Bolted Endoskeleton Chestplate', tier: 3 },
+  fnaf_springlock_suit: { id: 'fnaf_springlock_suit', name: 'Salvaged Springlock Mascot Suit', tier: 4 },
 };

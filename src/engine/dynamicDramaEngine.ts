@@ -3395,55 +3395,87 @@ export function runDynamicDramaPhaseEvents(
   // =========================================================================
   if (!state.activeTruces) state.activeTruces = [];
   const nextTruces: ActiveTruceState[] = [];
+  const expiredByGroup = new Map<string, ActiveTruceState[]>();
   for (const tr of state.activeTruces) {
     const a = state.tributes[tr.tributeAId];
     const b = state.tributes[tr.tributeBId];
     if (!a || !a.alive || !b || !b.alive || tr.resolved) continue;
     if (dayNumber > tr.expiresAfterDay) {
       tr.resolved = true;
-      const sameLocation = a.location === b.location;
-      const canAlly =
-        sameLocation &&
-        !a.teamId &&
-        !b.teamId &&
-        (state.config.teamSizeCap ?? 6) >= 2 &&
-        rollChance(0.5);
-      if (canAlly) {
-        const teamId = nextId('team');
-        state.teams[teamId] = {
-          id: teamId,
-          leaderId: a.cha >= b.cha ? a.id : b.id,
-          memberIds: [a.id, b.id],
-          location: a.location,
-          trap: null,
-        };
-        a.teamId = teamId;
-        b.teamId = teamId;
-        a.hatedTributes = a.hatedTributes.filter((h) => h.targetId !== b.id);
-        b.hatedTributes = b.hatedTributes.filter((h) => h.targetId !== a.id);
-        pushToLoc(a.location, {
-          id: nextId('log'),
-          category: 'social',
-          text: `TRUCE FORGES ALLIANCE: After surviving side-by-side under their ceasefire, ${a.name} and ${b.name} set aside old hostilities and form a genuine alliance!`,
-          involvedIds: [a.id, b.id],
-        });
-      } else if (sameLocation) {
-        pushToLoc(a.location, {
-          id: nextId('log'),
-          category: 'social',
-          text: `CEASEFIRE EXPIRED: With the temporary truce over, ${a.name} and ${b.name} lock eyes in a tense standoff before backing away in opposite directions—enemies once more.`,
-          involvedIds: [a.id, b.id],
-        });
-      } else {
-        outroLogs.push({
-          id: nextId('log'),
-          category: 'social',
-          text: `CEASEFIRE EXPIRED: Having drifted into separate sectors, ${a.name} and ${b.name}'s temporary truce quietly expires—the two are rivals once more.`,
-          involvedIds: [a.id, b.id],
-        });
-      }
+      const gKey = tr.groupId ?? tr.id;
+      const arr = expiredByGroup.get(gKey) ?? [];
+      arr.push(tr);
+      expiredByGroup.set(gKey, arr);
     } else {
       nextTruces.push(tr);
+    }
+  }
+  const formatCeasefireSide = (members: TributeState[]): string => {
+    const list = members.map((m) => m.name);
+    if (list.length <= 1) return list[0] ?? '';
+    const joined =
+      list.length === 2
+        ? `${list[0]} & ${list[1]}`
+        : `${list.slice(0, -1).join(', ')} & ${list[list.length - 1]}`;
+    return `${joined}'s team`;
+  };
+  for (const groupTruces of expiredByGroup.values()) {
+    const rep = groupTruces[0];
+    const sideAIds = rep.sideAIds && rep.sideAIds.length > 0 ? rep.sideAIds : [rep.tributeAId];
+    const sideBIds = rep.sideBIds && rep.sideBIds.length > 0 ? rep.sideBIds : [rep.tributeBId];
+    const sideA = sideAIds.map((id) => state.tributes[id]).filter((t): t is TributeState => Boolean(t && t.alive));
+    const sideB = sideBIds.map((id) => state.tributes[id]).filter((t): t is TributeState => Boolean(t && t.alive));
+    if (sideA.length === 0 || sideB.length === 0) continue;
+    const isSoloPair = sideA.length === 1 && sideB.length === 1;
+    const a = sideA[0];
+    const b = sideB[0];
+    const sameLocation = sideA.some((ma) => sideB.some((mb) => ma.location === mb.location));
+    const sharedLoc = sideA.find((ma) => sideB.some((mb) => ma.location === mb.location))?.location ?? a.location;
+    const involvedIds = Array.from(new Set([...sideA.map((m) => m.id), ...sideB.map((m) => m.id)]));
+    const canAlly =
+      isSoloPair &&
+      sameLocation &&
+      !a.teamId &&
+      !b.teamId &&
+      (state.config.teamSizeCap ?? 6) >= 2 &&
+      rollChance(0.5);
+    if (canAlly) {
+      const teamId = nextId('team');
+      state.teams[teamId] = {
+        id: teamId,
+        leaderId: a.cha >= b.cha ? a.id : b.id,
+        memberIds: [a.id, b.id],
+        location: a.location,
+        trap: null,
+      };
+      a.teamId = teamId;
+      b.teamId = teamId;
+      a.hatedTributes = a.hatedTributes.filter((h) => h.targetId !== b.id);
+      b.hatedTributes = b.hatedTributes.filter((h) => h.targetId !== a.id);
+      pushToLoc(a.location, {
+        id: nextId('log'),
+        category: 'social',
+        text: `TRUCE FORGES ALLIANCE: After surviving side-by-side under their ceasefire, ${a.name} and ${b.name} set aside old hostilities and form a genuine alliance!`,
+        involvedIds: [a.id, b.id],
+      });
+    } else if (sameLocation) {
+      pushToLoc(sharedLoc, {
+        id: nextId('log'),
+        category: 'social',
+        text: isSoloPair
+          ? `CEASEFIRE EXPIRED: With the temporary truce over, ${a.name} and ${b.name} lock eyes in a tense standoff before backing away in opposite directions—enemies once more.`
+          : `CEASEFIRE EXPIRED: With the temporary team ceasefire over, ${formatCeasefireSide(sideA)} and ${formatCeasefireSide(sideB)} draw weapons in a tense standoff before backing away—rivals once more.`,
+        involvedIds,
+      });
+    } else {
+      outroLogs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: isSoloPair
+          ? `CEASEFIRE EXPIRED: Having drifted into separate sectors, ${a.name} and ${b.name}'s temporary truce quietly expires—the two are rivals once more.`
+          : `CEASEFIRE EXPIRED: Having drifted into separate sectors, the temporary ceasefire between ${formatCeasefireSide(sideA)} and ${formatCeasefireSide(sideB)} quietly expires—they are rivals once more.`,
+        involvedIds,
+      });
     }
   }
   state.activeTruces = nextTruces;
@@ -3457,7 +3489,7 @@ export function runDynamicDramaPhaseEvents(
   if (
     !state.finalEventOccurred &&
     state.activeTruces.length < 1 &&
-    rollChance(harshConditions ? 0.09 : 0.04)
+    rollChance(harshConditions ? 0.1 : 0.045)
   ) {
     const aliveList = living();
     const candidates = aliveList.filter(
@@ -3474,21 +3506,56 @@ export function runDynamicDramaPhaseEvents(
           (!a.teamId || other.teamId !== a.teamId)
       );
       if (b) {
-        state.activeTruces.push({
-          id: nextId('truce'),
-          tributeAId: a.id,
-          tributeBId: b.id,
-          expiresAfterDay: dayNumber,
-          reason: harshConditions ? 'brutal arena weather' : 'mutual exhaustion',
-        });
-        a.hunger = Math.max(0, a.hunger - 1);
-        b.hunger = Math.max(0, b.hunger - 1);
-        pushToLoc(a.location, {
-          id: nextId('log'),
-          category: 'social',
-          text: `TEMPORARY CEASEFIRE: Exhausted by ${harshConditions ? 'brutal arena conditions' : 'hunger and wounds'} in ${locName(a.location)}, rivals ${a.name} and ${b.name} call a one-phase truce to share shelter and catch their breath.`,
-          involvedIds: [a.id, b.id],
-        });
+        const sideA = a.teamId
+          ? aliveList.filter((m) => m.teamId === a.teamId)
+          : [a];
+        const sideB = b.teamId
+          ? aliveList.filter((m) => m.teamId === b.teamId)
+          : [b];
+        // Larger teams are progressively MUCH less likely to enter temporary ceasefires
+        const maxSideSize = Math.max(sideA.length, sideB.length);
+        const teamSizeCeasefireMult =
+          maxSideSize <= 1
+            ? 1.0
+            : maxSideSize === 2
+            ? 0.58
+            : maxSideSize === 3
+            ? 0.34
+            : maxSideSize === 4
+            ? 0.18
+            : 0.1;
+        if (rollChance(teamSizeCeasefireMult)) {
+          const groupId = nextId('truce_grp');
+          const sideAIds = sideA.map((m) => m.id);
+          const sideBIds = sideB.map((m) => m.id);
+          for (const ma of sideA) {
+            for (const mb of sideB) {
+              state.activeTruces.push({
+                id: nextId('truce'),
+                groupId,
+                tributeAId: ma.id,
+                tributeBId: mb.id,
+                sideAIds,
+                sideBIds,
+                expiresAfterDay: dayNumber,
+                reason: harshConditions ? 'brutal arena weather' : 'mutual exhaustion',
+              });
+            }
+          }
+          for (const m of [...sideA, ...sideB]) {
+            m.hunger = Math.max(0, m.hunger - 1);
+          }
+          const isTeamCeasefire = sideA.length > 1 || sideB.length > 1;
+          const involvedIds = Array.from(new Set([...sideAIds, ...sideBIds]));
+          pushToLoc(a.location, {
+            id: nextId('log'),
+            category: 'social',
+            text: isTeamCeasefire
+              ? `TEMPORARY CEASEFIRE: Exhausted by ${harshConditions ? 'brutal arena conditions' : 'hunger and wounds'} in ${locName(a.location)}, ${formatCeasefireSide(sideA)} and ${formatCeasefireSide(sideB)} agree to a one-phase team-wide ceasefire to share shelter and catch their breath.`
+              : `TEMPORARY CEASEFIRE: Exhausted by ${harshConditions ? 'brutal arena conditions' : 'hunger and wounds'} in ${locName(a.location)}, rivals ${a.name} and ${b.name} call a one-phase truce to share shelter and catch their breath.`,
+            involvedIds,
+          });
+        }
       }
     }
   }

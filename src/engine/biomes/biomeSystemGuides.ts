@@ -366,6 +366,16 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Arcade Prize Redemption, Power Sabotage & Slide Escapes: Redeeming 4 Arcade Tokens dispenses survival gear, Pier Electrician Kits, or Ticket-Prize Harpoons (at the risk of jackpot bells drawing Captain-Shark), while dry fiberglass chutes grant a one-time wave-pool escape.',
     ],
   },
+  fnaf_pizzeria: {
+    systemTitle: 'Night-Shift Power Reserve, Roaming Animatronics, Springlock Suits & Ventilation Crawlspaces',
+    summary:
+      'Daytime pizzeria scavenging gives way at midnight to a 100% Night-Shift Power Reserve, patrolling haunted animatronics (Freddy, Bonnie, Chica, Foxy & The Puppet), salvageable Springlock Suits, Security Office CCTV/blast doors, and stealth Ventilation Crawlspaces.',
+    mechanics: [
+      'Night-Shift Power Reserve (0–100%) & Security Office: Every Night begins at 100% reserve power. Using CCTV monitors or slamming the steel Security Doors blocks animatronics and rival attackers while draining power—hitting 0% triggers a Pitch-Black Power Outage and Freddy’s Toreador Ambush!',
+      'Five Roaming Animatronics & The Music Box: Active at Night (dormant/glitching by Day), Bonnie & Chica patrol hallways and kitchens, Freddy hunts low-power sectors, Foxy launches Pirate’s Cove corridor sprints if unmonitored on CCTV, and The Puppet awakens if the Prize Corner Music Box unwinds—slipping straight past locked steel doors!',
+      'Springlock Suits, Vent Crawlspaces & 6:00 AM Shift Chime: Salvaged Springlock Suits from Parts & Service grant high armor and disguise wearers from animatronics, but heavy blunt hits, hard sprints, or sprinkler water risk catastrophic Springlock Failure. Tight Air Vents allow stealth escapes (risking a Mangle ambush), while surviving to 6:00 AM resets animatronics to Day Mode and eases insanity.',
+    ],
+  },
   alcatraz_prison: {
     systemTitle: 'Escape the Rock Breakouts, Cellblock Control, Yard Time & Lights-Out',
     summary:
