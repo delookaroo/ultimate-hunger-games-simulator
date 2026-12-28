@@ -146,8 +146,10 @@ function GlowColorIcon({
       return <Users className={cls} aria-label="Alliance" />;
     case 'thing':
       return <Skull className={cls} aria-label="Assimilated by The Thing" />;
+    case 'black_lantern':
+      return <Skull className={cls} aria-label="Black Lantern" />;
     case 'borg':
-      return <Skull className={cls} aria-label="Hive-Mind / Undead" />;
+      return <Skull className={cls} aria-label="Borg Collective" />;
     case 'cursed':
       return <Sparkles className={cls} aria-label="Biome Effect" />;
     case 'revival':
@@ -230,13 +232,13 @@ function FormattedChronicleText({
       const end = start + matchedName.length;
       const candidate = candidateMap.get(matchedName);
 
-      // Guard "Victor" in normal English title phrases ("the Victor of the Hunger Games", "Victor Quell")
+      // Guard "Victor" in normal English title/status phrases ("the Victor of the Hunger Games", "secured Victor status", "Victor Quell")
       if (matchedName.toLowerCase() === 'victor') {
-        const before = segmentText.slice(Math.max(0, start - 26), start);
-        const after = segmentText.slice(end, Math.min(segmentText.length, end + 26));
+        const before = segmentText.slice(Math.max(0, start - 32), start);
+        const after = segmentText.slice(end, Math.min(segmentText.length, end + 32));
         if (
-          /(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new)\s+$/i.test(before) ||
-          /^\s+(?:of|quell|from|crowned)\b/i.test(after)
+          /(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new|secured|claim(?:s|ed|ing)?|earn(?:s|ed|ing)?|win(?:s|ning)?|won|achieve(?:s|d)?|granted|true|official|final|reigning|last)\s+$/i.test(before) ||
+          /^\s+(?:of|quell|from|crowned|status|title|honors?|crown|circle|victory|rank|badge|privileges?)\b/i.test(after)
         ) {
           continue;
         }
@@ -603,7 +605,11 @@ function LogEntryRow({
   deathMap: PageDeathRevealMap;
   highlighted?: boolean;
   flashHighlight?: boolean;
-  onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
+  onInspectTribute?: (
+    tributeId: string,
+    snapshot?: TributeSnapshot,
+    entryId?: string
+  ) => void;
   onInspectCompanion?: (companion: CompanionSnapshot) => void;
   onJumpToNarrativeLink?: (req: NarrativeJumpRequest) => void;
 }) {
@@ -655,7 +661,7 @@ function LogEntryRow({
       <button
         key={t.id}
         type="button"
-        onClick={() => onInspectTribute?.(t.id, pointInTimeSnap)}
+        onClick={() => onInspectTribute?.(t.id, pointInTimeSnap, entry.id)}
         title={tooltip}
         style={cardGlow.style}
         className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${
@@ -852,7 +858,7 @@ function LogEntryRow({
             involvedTributes={involvedTributes}
             involvedCompanions={involvedCompanions}
             deathMap={deathMap}
-            onInspectTribute={onInspectTribute}
+            onInspectTribute={(tid, snap) => onInspectTribute?.(tid, snap, entry.id)}
             onInspectCompanion={onInspectCompanion}
             onJumpToNarrativeLink={onJumpToNarrativeLink}
           />
@@ -955,6 +961,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const [inspectedTarget, setInspectedTarget] = useState<{
     id: string;
     snapshot?: TributeSnapshot;
+    entryId?: string;
   } | null>(null);
   const [inspectedCompanion, setInspectedCompanion] =
     useState<CompanionSnapshot | null>(null);
@@ -981,9 +988,13 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const firstPageIdRef = useRef<string | null>(pages[0]?.id ?? null);
   const flashTimeoutRef = useRef<number | null>(null);
 
-  const handleInspectTribute = (tributeId: string, snapshot?: TributeSnapshot) => {
+  const handleInspectTribute = (
+    tributeId: string,
+    snapshot?: TributeSnapshot,
+    entryId?: string
+  ) => {
     setInspectedCompanion(null);
-    setInspectedTarget({ id: tributeId, snapshot });
+    setInspectedTarget({ id: tributeId, snapshot, entryId });
   };
 
   const handleInspectCompanion = (companion: CompanionSnapshot) => {
@@ -3685,12 +3696,17 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
       <TributeInspectorModal
         tribute={inspectedTribute}
         roster={page.rosterSnapshot}
+        storyPages={pages}
+        storyCutoff={{
+          pageIndex: currentIndex,
+          entryId: inspectedTarget?.entryId,
+        }}
         onClose={() => setInspectedTarget(null)}
         onSpotlight={(tid) => {
           setSpotlightTributeId(tid);
           setSpotlightMode('filter');
         }}
-        onInspectTribute={(tid) => handleInspectTribute(tid)}
+        onInspectTribute={(tid) => handleInspectTribute(tid, undefined, inspectedTarget?.entryId)}
         onInspectCompanion={handleInspectCompanion}
       />
 

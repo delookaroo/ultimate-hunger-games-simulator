@@ -2437,9 +2437,36 @@ export function getPersuadeAttemptHateMultiplier(
     ? 2.0
     : 1;
 
-  if (hasKilledLover) return 0.25 * bountyMult;
-  if (hasKilledAlly) return 0.5 * bountyMult * bestFriendBoost;
-  return bountyMult * bestFriendBoost;
+  // Green Lantern Corps team affinity & Black Lantern Power Battery isolation
+  let lanternAffinityMult = 1;
+  if (state.config.arenaThemeId === 'green_lantern_oa') {
+    const hasBearerOffer = expandedOffering.some((m) => m.hasBlackPowerBattery);
+    const hasBearerTarget = expandedTarget.some((m) => m.hasBlackPowerBattery);
+    const hasNonMinionOffer = expandedOffering.some((m) => !m.isBlackLanternMinion && !m.hasBlackPowerBattery);
+    const hasNonMinionTarget = expandedTarget.some((m) => !m.isBlackLanternMinion && !m.hasBlackPowerBattery);
+    if ((hasBearerOffer && hasNonMinionTarget) || (hasBearerTarget && hasNonMinionOffer)) {
+      lanternAffinityMult = 0.22;
+    } else {
+      const GOOD_CORPS = new Set(['Green', 'Blue', 'Indigo', 'Violet', 'White']);
+      const BAD_CORPS = new Set(['Yellow', 'Red', 'Orange', 'Black']);
+      const repA = expandedOffering.find((m) => m.lanternColor)?.lanternColor;
+      const repB = expandedTarget.find((m) => m.lanternColor)?.lanternColor;
+      if (repA && repB) {
+        if (repA === repB) {
+          lanternAffinityMult = 2.0;
+        } else if (GOOD_CORPS.has(repA) && GOOD_CORPS.has(repB)) {
+          lanternAffinityMult = 1.4;
+        } else if (BAD_CORPS.has(repA) && BAD_CORPS.has(repB)) {
+          lanternAffinityMult = 1.35;
+        } else {
+          lanternAffinityMult = 0.38;
+        }
+      }
+    }
+  }
+
+  const baseScale = hasKilledLover ? 0.25 : hasKilledAlly ? 0.5 : 1;
+  return baseScale * bountyMult * bestFriendBoost * lanternAffinityMult;
 }
 
 function pickLeaderBetweenTwo(a: TributeState, b: TributeState): TributeState {
@@ -7400,8 +7427,16 @@ export function getNightBetrayalChance(
 ): number {
   if (betrayalMult <= 0) return 0;
   // Unexposed Things infiltrate & assimilate rather than snapping out of human Thing-paranoia;
-  // quarantined captives cannot initiate a night betrayal while tied up
+  // quarantined captives cannot initiate a night betrayal while tied up;
+  // Black Lantern Minions can NEVER betray or attack their Black Power Battery master!
   if (isUnexposedThing(actor) || (actor.arcticQuarantinedPhases ?? 0) > 0) return 0;
+  if (
+    actor.isBlackLanternMinion &&
+    actor.blackLanternMasterId &&
+    teamMembers.some((m) => m.id === actor.blackLanternMasterId && m.alive)
+  ) {
+    return 0;
+  }
   const hateBetrayalBonusOn = state?.config.hateBetrayalBonusEnabled !== false;
   // Guaranteed night betrayal if on a team with someone who killed their romantic partner
   if (hateBetrayalBonusOn && getLoverKillersOnTeam(actor, teamMembers).length > 0) {
@@ -7416,9 +7451,14 @@ export function getNightBetrayalChance(
   }
   const isArcticParanoia = state?.config.arenaThemeId === 'arctic_station';
   const profile = getBetrayalProfile(actor, teamMembers, leaderId, state);
+  const nonMinionWithBatteryBearer =
+    !actor.isBlackLanternMinion &&
+    !actor.hasBlackPowerBattery &&
+    teamMembers.some((m) => m.id !== actor.id && m.alive && m.hasBlackPowerBattery);
 
   if (
     !isArcticParanoia &&
+    !nonMinionWithBatteryBearer &&
     profile.eff === 'good' &&
     !profile.fullBetrayalAllowed &&
     !profile.goodHasEvilLeader &&
@@ -7539,6 +7579,9 @@ export function getNightBetrayalChance(
     if (darlingCount > 0) {
       const ratio = darlingCount / otherTeammates.length;
       finalChance *= 1 - ratio * 0.28;
+    }
+    if (nonMinionWithBatteryBearer) {
+      finalChance = Math.max(finalChance * 2.5, 0.22);
     }
   }
   return Math.min(1, finalChance);
@@ -8383,7 +8426,9 @@ export function processNightBetrayalForTeam(
       const currentMembers = getTeamMembers(state, team.id);
       if (currentMembers.length < 2) break;
 
-      const loverKillersOnTeam = getLoverKillersOnTeam(actor, currentMembers);
+      const loverKillersOnTeam = actor.isBlackLanternMinion
+        ? []
+        : getLoverKillersOnTeam(actor, currentMembers);
       const hasLoverKillerOnTeam = hateBetrayalBonusOn && loverKillersOnTeam.length > 0;
       const loverKillerIds = new Set(loverKillersOnTeam.map((m) => m.id));
 

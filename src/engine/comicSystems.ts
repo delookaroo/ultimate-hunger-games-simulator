@@ -1068,11 +1068,7 @@ function isRegularLanternColor(color?: string | null): color is RegularLanternCo
 }
 
 function getBlackestNightTargetDeaths(totalRoster: number): number {
-  if (totalRoster <= 16) return Math.max(4, Math.round(totalRoster * 0.48));
-  if (totalRoster <= 30) return Math.round(totalRoster * 0.56);
-  if (totalRoster <= 56) return Math.round(totalRoster * 0.65);
-  if (totalRoster <= 80) return Math.round(totalRoster * 0.72);
-  return Math.round(totalRoster * 0.76);
+  return Math.max(4, Math.round(totalRoster * 0.50));
 }
 
 export function extractRegularLanternColor(text?: string | null): RegularLanternColor | null {
@@ -1169,6 +1165,10 @@ function attemptMasterLanternColor(
     t.powerDescription =
       'An extraordinarily rare incandescent ring commanding all seven hues of the Emotional Spectrum and defying death.';
     t.powerMechanicId = 'healing_factor';
+    t.secondaryPowerName = undefined;
+    t.secondaryPowerCategory = undefined;
+    t.secondaryPowerDescription = undefined;
+    t.secondaryPowerMechanicId = undefined;
     t.powerCheatDeathUsed = false;
     t.powerLevel = 12;
     t.ringCharge = 200;
@@ -1185,7 +1185,7 @@ function attemptMasterLanternColor(
       id: makeEntryId(),
       category: 'arena',
       locationId: t.location,
-      text: `WHITE LANTERN ASCENSION!! Mastering ${color} (${emotion}) ${sourceDescription}, ${t.name} completes all 7 Emotional Spectrum Corps! Prismatic fire fuses ${getPronouns(t).poss} ring into a blazing WHITE LANTERN RING OF LIFE in ${theme.locationLabels[t.location]} (Power Lv 12/12 · 200% Life-Light)!`,
+      text: `WHITE LANTERN ASCENSION!! Mastering ${color} (${emotion}) ${sourceDescription}, ${t.name} completes all 7 Emotional Spectrum Corps! Prismatic fire fuses ${getPronouns(t).poss} ring into a blazing WHITE LANTERN RING OF LIFE in ${theme.locationLabels[t.location]} (Power Lv 12/12 · 200% Life-Light · All 7 Corps Mastery)!`,
       involvedIds: Array.from(new Set([t.id, ...involvedIds])),
     });
     return { mastered: true, ascendedWhite: true };
@@ -1202,7 +1202,9 @@ function attemptMasterLanternColor(
 }
 
 export function hasLanternColor(t: TributeState, color: string): boolean {
-  if (color === 'White' && t.whiteLanternAscended) return true;
+  const isWhite = t.lanternColor === 'White' || Boolean(t.whiteLanternAscended);
+  if (color === 'White' && isWhite) return true;
+  if (isWhite && isRegularLanternColor(color)) return true;
   if (t.lanternColor === color) return true;
   if (t.secondaryPowerName && new RegExp(`\\b${color}\\b`, 'i').test(t.secondaryPowerName)) return true;
   return false;
@@ -1942,9 +1944,16 @@ export function tryComicArtifactPreventDeath(
   if (!def?.grantsLethalSave) return false;
 
   victim.comicArtifactSaveUsed = true;
-  const otherLocs = OUTER_LOCATIONS.filter((l) => l !== victim.location);
-  if (otherLocs.length > 0) {
-    victim.location = otherLocs[Math.floor(Math.random() * otherLocs.length)];
+  const isFinalBattle = Boolean(state.finalEventOccurred || state.inFinalePhase);
+  const prevLocation = victim.location;
+  if (!isFinalBattle) {
+    const otherLocs = OUTER_LOCATIONS.filter((l) => l !== victim.location);
+    if (otherLocs.length > 0) {
+      victim.location = otherLocs[Math.floor(Math.random() * otherLocs.length)];
+    }
+    if (victim.location !== prevLocation) {
+      victim.teleportedAwayThisAction = true;
+    }
   }
   const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
   const p = getPronouns(victim);
@@ -1953,29 +1962,40 @@ export function tryComicArtifactPreventDeath(
     logs.push({
       id: makeEntryId(),
       category: 'gamemaker',
-      text: `COSMIC CUBE REALITY WARP! Faced with a fatal blow, ${victim.name} shatters space around ${p.refl} with the Cosmic Cube and materializes alive in ${locName}!`,
+      locationId: prevLocation,
+      text: isFinalBattle
+        ? `COSMIC CUBE REALITY WARP! Faced with a fatal blow, ${victim.name} shatters space around ${p.refl} with the Cosmic Cube and rematerializes across ${locName} out of immediate reach!`
+        : `COSMIC CUBE REALITY WARP! Faced with a fatal blow, ${victim.name} shatters space around ${p.refl} with the Cosmic Cube and materializes alive in ${locName}!`,
       involvedIds: [victim.id],
     });
   } else if (def.id === 'phoenix_shard') {
     logs.push({
       id: makeEntryId(),
       category: 'gamemaker',
-      text: `PHOENIX REBIRTH! Engulfed in blinding cosmic fire, ${victim.name} rises from the ashes via the Phoenix Force Ember Shard and streaks across the sky to ${locName}!`,
+      locationId: prevLocation,
+      text: isFinalBattle
+        ? `PHOENIX REBIRTH! Engulfed in blinding cosmic fire, ${victim.name} rises from the ashes via the Phoenix Force Ember Shard and streaks across ${locName} to rejoin the fray!`
+        : `PHOENIX REBIRTH! Engulfed in blinding cosmic fire, ${victim.name} rises from the ashes via the Phoenix Force Ember Shard and streaks across the sky to ${locName}!`,
       involvedIds: [victim.id],
     });
   } else if (def.id === 'iron_spider_harness') {
     logs.push({
       id: makeEntryId(),
       category: 'gamemaker',
-      text: `IRON SPIDER EMERGENCY EJECT! Four titanium Stark waldoes lock down to deflect the lethal strike and catapult ${victim.name} safely across the rooftops into ${locName}!`,
+      locationId: prevLocation,
+      text: isFinalBattle
+        ? `IRON SPIDER EMERGENCY EJECT! Four titanium Stark waldoes lock down to deflect the lethal strike and catapult ${victim.name} across ${locName} clear of the blow!`
+        : `IRON SPIDER EMERGENCY EJECT! Four titanium Stark waldoes lock down to deflect the lethal strike and catapult ${victim.name} safely across the rooftops into ${locName}!`,
       involvedIds: [victim.id],
     });
   } else if (def.id === 'blue_battery_core') {
     logs.push({
       id: makeEntryId(),
       category: 'gamemaker',
-      locationId: victim.location,
-      text: `BLUE HOPE AEGIS! Radiant sapphire light erupts from ${victim.name}’s Blue Power Battery Core, shattering the lethal blow and whisking ${p.obj} alive to ${locName}!`,
+      locationId: prevLocation,
+      text: isFinalBattle
+        ? `BLUE HOPE AEGIS! Radiant sapphire light erupts from ${victim.name}’s Blue Power Battery Core, shattering the lethal blow and whisking ${p.obj} alive to the far side of ${locName}!`
+        : `BLUE HOPE AEGIS! Radiant sapphire light erupts from ${victim.name}’s Blue Power Battery Core, shattering the lethal blow and whisking ${p.obj} alive to ${locName}!`,
       involvedIds: [victim.id],
     });
   } else if (def.id === 'lazarus_vial') {
@@ -1987,15 +2007,20 @@ export function tryComicArtifactPreventDeath(
     logs.push({
       id: makeEntryId(),
       category: 'gamemaker',
-      locationId: victim.location,
-      text: `LAZARUS ELIXIR EMERGENCY SAVE! Crushing Ra’s al Ghul’s Lazarus Pit Vial just before the strike turns fatal, ${victim.name} seals the mortal wound in a flash of emerald vapor and escapes to ${locName}—though the volatile elixir warps ${p.poss} mind and temperament (${warpSummary})!`,
+      locationId: prevLocation,
+      text: isFinalBattle
+        ? `LAZARUS ELIXIR EMERGENCY SAVE! Crushing Ra’s al Ghul’s Lazarus Pit Vial just before the strike turns fatal, ${victim.name} seals the mortal wound in a flash of emerald vapor and scrambles across ${locName}—though the volatile elixir warps ${p.poss} mind and temperament (${warpSummary})!`
+        : `LAZARUS ELIXIR EMERGENCY SAVE! Crushing Ra’s al Ghul’s Lazarus Pit Vial just before the strike turns fatal, ${victim.name} seals the mortal wound in a flash of emerald vapor and escapes to ${locName}—though the volatile elixir warps ${p.poss} mind and temperament (${warpSummary})!`,
       involvedIds: [victim.id],
     });
   } else {
     logs.push({
       id: makeEntryId(),
       category: 'gamemaker',
-      text: `MOTHER BOX BOOM TUBE! A blinding Apokoliptian Boom Tube snaps open beneath ${victim.name}, whisking ${p.obj} clear of a fatal strike to ${locName}!`,
+      locationId: prevLocation,
+      text: isFinalBattle
+        ? `MOTHER BOX BOOM TUBE! A blinding Apokoliptian Boom Tube snaps open beneath ${victim.name}, whisking ${p.obj} clear of a fatal strike to the far side of ${locName}!`
+        : `MOTHER BOX BOOM TUBE! A blinding Apokoliptian Boom Tube snaps open beneath ${victim.name}, whisking ${p.obj} clear of a fatal strike to ${locName}!`,
       involvedIds: [victim.id],
     });
   }
@@ -2192,14 +2217,223 @@ export function handleComicDeathHook(
     const livingNow = state.tributeOrder
       .map((id) => state.tributes[id])
       .filter((t) => t && t.alive);
+    const phaseTag = `${state.isNightPhase ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
+    const theme = getArenaTheme(state.config.arenaThemeId);
 
-    // Killer Ring Claim & Emotional Spectrum Mastery (tributes still actively wield only 1–2 rings normally!)
+    // Track Black Lantern kills when a Black Lantern Battery Bearer or Minion scores a combat kill
+    if (killer && killer.isBlackLantern && killer.id !== victim.id) {
+      killer.blackLanternKills = (killer.blackLanternKills ?? 0) + 1;
+    }
+
+    // 1. Looting the Black Lantern Power Battery when the Battery Bearer falls!
+    if (victim.hasBlackPowerBattery) {
+      victim.hasBlackPowerBattery = false;
+      const livingMinions = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((m) => m && m.alive && m.isBlackLanternMinion && m.blackLanternMasterId === victim.id);
+      const validKiller = killer && killer.alive && killer.id !== victim.id ? killer : null;
+      const killerTakesControl =
+        validKiller &&
+        !validKiller.isBlackLanternMinion &&
+        (validKiller.morality === 'evil' ||
+          (validKiller.morality === 'neutral' && Math.random() < 0.5));
+
+      if (killerTakesControl && validKiller) {
+        validKiller.hasBlackPowerBattery = true;
+        validKiller.isBlackLantern = true;
+        validKiller.becameBlackLanternWhen = validKiller.becameBlackLanternWhen ?? phaseTag;
+        validKiller.blackLanternKills = validKiller.blackLanternKills ?? 0;
+        validKiller.lanternColor = 'Black';
+        validKiller.powerName = 'Black Lantern Power Battery';
+        validKiller.powerCategory = 'Death Spectrum';
+        validKiller.powerDescription =
+          'Commands the Black Lantern Power Battery, raising slain foes and fallen allies as obedient Black Lantern Minions.';
+        validKiller.secondaryPowerName = undefined;
+        validKiller.secondaryPowerCategory = undefined;
+        validKiller.secondaryPowerDescription = undefined;
+        validKiller.secondaryPowerMechanicId = undefined;
+        validKiller.powerLevel = Math.max(validKiller.powerLevel ?? 6, 8);
+        if (livingMinions.length > 0) {
+          let masterTeamId = validKiller.teamId;
+          if (!masterTeamId || !state.teams[masterTeamId]) {
+            masterTeamId = `bl_battery_${validKiller.id}`;
+            state.teams[masterTeamId] = {
+              id: masterTeamId,
+              leaderId: validKiller.id,
+              memberIds: [validKiller.id],
+              location: validKiller.location,
+              trap: null,
+            };
+            validKiller.teamId = masterTeamId;
+          }
+          const mTeam = state.teams[masterTeamId];
+          for (const min of livingMinions) {
+            if (min.teamId && min.teamId !== masterTeamId && state.teams[min.teamId]) {
+              state.teams[min.teamId].memberIds = state.teams[min.teamId].memberIds.filter((id) => id !== min.id);
+            }
+            min.blackLanternMasterId = validKiller.id;
+            min.blackLanternMasterName = validKiller.name;
+            min.teamId = masterTeamId;
+            min.location = validKiller.location;
+            if (!mTeam.memberIds.includes(min.id)) mTeam.memberIds.push(min.id);
+          }
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: victim.location,
+          text: `BLACK POWER BATTERY SEIZED!! Ripping the obsidian Black Lantern Power Battery from fallen ${victim.name}’s grasp, ${validKiller.name} binds ${getPronouns(validKiller).refl} to Death’s light${livingMinions.length > 0 ? ` and seizes command of ${livingMinions.map((m) => m.name).join(', ')}` : ''}!`,
+          involvedIds: [validKiller.id, victim.id, ...livingMinions.map((m) => m.id)],
+          blackLanternIds: [validKiller.id, ...livingMinions.map((m) => m.id)],
+        });
+      } else {
+        // Good killer (or Neutral choosing mercy, or hazard death) purifies the Battery & frees minions to the afterlife!
+        const freedNames: string[] = [];
+        const freedIds: string[] = [];
+        for (const min of livingMinions) {
+          min.alive = false;
+          min.isBlackLanternMinion = false;
+          min.blackLanternMasterId = null;
+          min.blackLanternMasterName = null;
+          min.teamId = null;
+          min.causeOfDeath = 'released to the afterlife when the Black Power Battery was purified';
+          freedNames.push(min.name);
+          freedIds.push(min.id);
+          const deathRec = {
+            tributeId: min.id,
+            tributeName: min.name,
+            district: min.district,
+            causeOfDeath: min.causeOfDeath,
+            dayNumber: state.dayNumber,
+            phaseLabel: phaseTag,
+            locationId: min.location,
+            witnessIds: validKiller ? [validKiller.id] : [],
+          };
+          state.deathsThisCycle.push(deathRec);
+          state.deathLog.push(deathRec);
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: victim.location,
+          text: validKiller
+            ? `BLACK POWER BATTERY SHATTERED! ${validKiller.name} smashes fallen ${victim.name}’s Black Lantern Power Battery—recalling every Black Ring into the void${freedNames.length > 0 ? ` and releasing ${freedNames.join(', ')} peacefully to the afterlife` : ''}!`
+            : `BLACK POWER BATTERY EXTINGUISHED! With ${victim.name}’s fall, the Black Lantern Power Battery collapses into ash${freedNames.length > 0 ? `, freeing ${freedNames.join(', ')} to the afterlife` : ''}!`,
+          involvedIds: [...(validKiller ? [validKiller.id] : []), victim.id, ...freedIds],
+          diedIds: freedIds.length > 0 ? freedIds : undefined,
+        });
+      }
+    }
+
+    // 2. While Nekron is alive during Blackest Night: EVERY dying tribute is 100% guaranteed to rise as a Black Lantern!
+    if (world.blackestNightActive && world.nekronState?.alive) {
+      if (!world.blackLanterns) world.blackLanterns = [];
+      const alreadyBL = world.blackLanterns.some((b) => b.tributeId === victim.id && b.alive);
+      if (!alreadyBL) {
+        victim.isBlackLantern = true;
+        victim.becameBlackLanternWhen = victim.becameBlackLanternWhen ?? phaseTag;
+        victim.blackLanternKills = victim.blackLanternKills ?? 0;
+        world.blackLanterns.push(createBlackLanternFromDead(state, victim));
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: victim.location,
+          text: `“${victim.name.toUpperCase()} OF DISTRICT ${victim.district} — RISE!” Drawn instantly by Nekron’s eclipse, a Black Power Ring slams onto fallen ${victim.name} in ${theme.locationLabels[victim.location]}, raising them into the Black Lantern Corps!`,
+          involvedIds: [victim.id],
+          blackLanternIds: [victim.id],
+        });
+      }
+    } else if (!victim.isBlackLanternMinion && !victim.hasBlackPowerBattery) {
+      // 3. Post-Nekron Black Lantern Power Battery Bearer raises slain foes & dead teammates as Evil Black Lantern Minions!
+      const activeBearer = livingNow.find((t) => t.hasBlackPowerBattery && t.id !== victim.id);
+      if (activeBearer) {
+        const killerIsBearerOrTeammate = Boolean(
+          killer &&
+            (killer.id === activeBearer.id ||
+              (activeBearer.teamId !== null && killer.teamId === activeBearer.teamId))
+        );
+        const victimWasBearerTeammate = Boolean(
+          activeBearer.teamId !== null &&
+            (victim.teamId === activeBearer.teamId ||
+              victim.teammateIdsAtDeath?.includes(activeBearer.id))
+        );
+        if (killerIsBearerOrTeammate || victimWasBearerTeammate) {
+          // Raise victim as an Evil Black Lantern Minion bound to activeBearer!
+          victim.alive = true;
+          victim.causeOfDeath = undefined;
+          victim.criticalInjuries = [];
+          victim.pendingCriticalDeath = false;
+          victim.morality = 'evil';
+          victim.isBlackLantern = true;
+          victim.isBlackLanternMinion = true;
+          victim.blackLanternMasterId = activeBearer.id;
+          victim.blackLanternMasterName = activeBearer.name;
+          victim.becameBlackLanternWhen = victim.becameBlackLanternWhen ?? phaseTag;
+          victim.blackLanternKills = victim.blackLanternKills ?? 0;
+          victim.lanternColor = 'Black';
+          victim.powerName = 'Black Lantern Ring (Minion)';
+          victim.powerCategory = 'Death Spectrum';
+          victim.powerDescription = `Reanimated Black Lantern Minion bound unconditionally to ${activeBearer.name}’s Black Power Battery.`;
+          victim.secondaryPowerName = undefined;
+          victim.secondaryPowerCategory = undefined;
+          victim.secondaryPowerDescription = undefined;
+          victim.secondaryPowerMechanicId = undefined;
+          victim.powerLevel = Math.max(3, Math.min(5, Math.round((victim.powerLevel ?? 4) * 0.75)));
+          victim.ringCharge = 100;
+          victim.location = activeBearer.location;
+
+          // Remove from deathsThisCycle so Fallen page only shows tributes permanently dead at cycle end
+          const cycIdx = state.deathsThisCycle.findIndex((d) => d.tributeId === victim.id);
+          if (cycIdx !== -1) state.deathsThisCycle.splice(cycIdx, 1);
+
+          // Add minion to activeBearer's team (creating one if solo)
+          let bearerTeamId = activeBearer.teamId;
+          if (!bearerTeamId || !state.teams[bearerTeamId]) {
+            bearerTeamId = `bl_battery_${activeBearer.id}`;
+            state.teams[bearerTeamId] = {
+              id: bearerTeamId,
+              leaderId: activeBearer.id,
+              memberIds: [activeBearer.id],
+              location: activeBearer.location,
+              trap: null,
+            };
+            activeBearer.teamId = bearerTeamId;
+          }
+          const bTeam = state.teams[bearerTeamId];
+          victim.teamId = bearerTeamId;
+          if (!bTeam.memberIds.includes(victim.id)) {
+            bTeam.memberIds.push(victim.id);
+          }
+
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: activeBearer.location,
+            text: `BLACK POWER BATTERY — “${victim.name.toUpperCase()}, RISE!” Channeling the Black Power Battery, ${activeBearer.name} forces a Black Power Ring onto fallen ${victim.name}—reanimating them as an obedient Evil Black Lantern Minion on ${activeBearer.name}’s team!`,
+            involvedIds: [activeBearer.id, victim.id],
+            blackLanternIds: [activeBearer.id, victim.id],
+          });
+        }
+      }
+    }
+
+    // Killer Ring Claim & Emotional Spectrum Mastery (dual-wielding rings is rare; White Lanterns NEVER dual-wield!)
     const victimRegularColors = getActivelyHeldRegularColors(victim);
-    if (killer && killer.alive && killer.id !== victim.id && victimRegularColors.length > 0 && killer.lanternColor !== 'White') {
+    if (
+      killer &&
+      killer.alive &&
+      killer.id !== victim.id &&
+      victimRegularColors.length > 0 &&
+      killer.lanternColor !== 'White' &&
+      !killer.whiteLanternAscended &&
+      !killer.hasBlackPowerBattery &&
+      !killer.isBlackLanternMinion
+    ) {
       const killerMastered = ensureMasteredLanternColors(killer);
       const unmasteredFromVictim = victimRegularColors.filter((c) => !killerMastered.includes(c));
       for (const stolenColor of unmasteredFromVictim) {
-        const equippingSecondRing = !killer.secondaryPowerName && killer.lanternColor !== stolenColor && Math.random() < 0.42;
+        const equippingSecondRing =
+          !killer.secondaryPowerName && killer.lanternColor !== stolenColor && Math.random() < 0.10;
         if (equippingSecondRing) {
           killer.secondaryPowerName = `${stolenColor} Lantern Ring (Claimed)`;
           killer.secondaryPowerCategory = `${stolenColor} Spectrum`;
@@ -2210,7 +2444,7 @@ export function handleComicDeathHook(
           state,
           killer,
           stolenColor,
-          0.58,
+          0.56,
           equippingSecondRing
             ? `claiming fallen ${victim.name}’s ${stolenColor} Ring as a second band`
             : `temporarily channeling fallen ${victim.name}’s ${stolenColor} Ring before letting it fly off`,
@@ -2223,27 +2457,43 @@ export function handleComicDeathHook(
       }
     }
 
-    // Ring Succession ("Ring Seeks a New Bearer") — happens SOMETIMES (~32%), strictly for living-spectrum rings!
+    // Ring Succession ("Ring Seeks a New Bearer") — happens SOMETIMES (~28%), strictly for living-spectrum rings!
     const LIVING_SUCCESSION_COLORS = new Set(['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Indigo', 'Violet']);
     if (
+      !victim.alive &&
       victim.lanternColor &&
       LIVING_SUCCESSION_COLORS.has(victim.lanternColor) &&
       (victim.powerLevel ?? 0) >= 3 &&
       livingNow.length >= 2 &&
-      Math.random() < 0.32
+      Math.random() < 0.28
     ) {
       const succColor = victim.lanternColor as RegularLanternColor;
       const rookies = livingNow
-        .filter((t) => (t.powerLevel ?? 0) <= 4 && !t.secondaryPowerName && t.lanternColor !== 'White')
+        .filter(
+          (t) =>
+            (t.powerLevel ?? 0) <= 3 &&
+            !t.secondaryPowerName &&
+            t.lanternColor !== 'White' &&
+            !t.whiteLanternAscended &&
+            !t.hasBlackPowerBattery &&
+            !t.isBlackLanternMinion
+        )
         .sort((a, b) => (a.powerLevel ?? 0) - (b.powerLevel ?? 0));
       const dualCandidates = livingNow
-        .filter((t) => !t.secondaryPowerName && t.lanternColor !== succColor && t.lanternColor !== 'White')
+        .filter(
+          (t) =>
+            !t.secondaryPowerName &&
+            t.lanternColor !== succColor &&
+            t.lanternColor !== 'White' &&
+            !t.whiteLanternAscended &&
+            !t.hasBlackPowerBattery &&
+            !t.isBlackLanternMinion
+        )
         .sort(() => Math.random() - 0.5);
-      const theme = getArenaTheme(state.config.arenaThemeId);
       if (rookies.length > 0) {
         const heir = rookies[0];
         const prevName = heir.powerName ?? 'Rookie Ring';
-        const upgradedLv = Math.min(10, Math.max((heir.powerLevel ?? 0) + 3, Math.round((victim.powerLevel ?? 5) * 0.8)));
+        const upgradedLv = Math.min(10, Math.max((heir.powerLevel ?? 0) + 2, Math.round((victim.powerLevel ?? 5) * 0.78)));
         heir.lanternColor = succColor;
         heir.powerName = `${succColor} Lantern Ring (Inherited)`;
         heir.powerLevel = upgradedLv;
@@ -2267,7 +2517,7 @@ export function handleComicDeathHook(
           Math.random,
           false
         );
-      } else if (dualCandidates.length > 0) {
+      } else if (dualCandidates.length > 0 && Math.random() < 0.14) {
         const heir = dualCandidates[0];
         heir.secondaryPowerName = `${succColor} Lantern Ring (Succession)`;
         heir.secondaryPowerCategory = `${succColor} Spectrum`;
@@ -2295,7 +2545,7 @@ export function handleComicDeathHook(
       }
     }
 
-    // Dynamic Blackest Night Meter scaled to starting tribute count!
+    // Dynamic Blackest Night Meter consistently triggers at ~50% of roster dead across ALL roster sizes!
     if (!world.blackestNightTriggered && !world.blackestNightPendingEvent && !state.finalEventOccurred) {
       const totalRoster = Math.max(8, state.tributeOrder.length);
       const targetDeaths = getBlackestNightTargetDeaths(totalRoster);
@@ -2303,7 +2553,7 @@ export function handleComicDeathHook(
       const totalDead = state.tributeOrder.filter((id) => state.tributes[id] && !state.tributes[id].alive).length;
       const nextMeter = Math.min(100, Math.round((totalDead / targetDeaths) * 100));
       world.blackestNightMeter = nextMeter;
-      if (nextMeter >= 100 && livingNow.length >= 2) {
+      if (totalDead >= targetDeaths && livingNow.length >= 2) {
         world.blackestNightPendingEvent = true;
       }
     }
@@ -2360,12 +2610,13 @@ export function processComicUniversePhase(
   isNight: boolean,
   rng: () => number,
   makeEntryId: () => string,
-  killFn: (victim: TributeState, cause: string) => void
+  rawKillFn: (victim: TributeState, cause: string, targetLogs?: LogEntry[]) => void
 ): LogEntry[] {
   const universe = getComicUniverseForTheme(state.config.arenaThemeId);
   if (!universe) return [];
 
   const logs: LogEntry[] = [];
+  const killFn = (victim: TributeState, cause: string) => rawKillFn(victim, cause, logs);
   const world = ensureComicWorldState(state);
   const theme = getArenaTheme(state.config.arenaThemeId);
   const living = state.tributeOrder
@@ -4107,10 +4358,12 @@ export function processComicUniversePhase(
       }
     }
 
-    // 7E. Persistent Blackest Night Resolution (Black Lanterns seek relationships; Coalition of Light battles to topple Nekron)
+    // 7E. Persistent Blackest Night Resolution (Black Lantern hunting squads vs Coalition hunting groups; toned-down Nekron; Black Power Battery claim)
     if (world.blackestNightActive && world.nekronState) {
       const nekron = world.nekronState;
       const blackLanterns = world.blackLanterns ?? [];
+      const phaseTag = `${isNight ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
+      const allSectors: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
 
       // Keep temporary Coalition of Light alliance synced to all currently living tributes
       const liveIds = currentLiving.map((t) => t.id);
@@ -4136,130 +4389,185 @@ export function processComicUniversePhase(
         }
       }
 
-      // Step 1: Each living Black Lantern hunts a living tribute from its relationships (killer, ally, lover, district partner, enemy)
+      // Step 1: Group active Black Lanterns into hunting squads (2–4 per squad) that patrol & track living prey organically
       const activeBLs = blackLanterns.filter((bl) => bl.alive);
-      for (const bl of activeBLs) {
+      if (activeBLs.length > 0) {
+        const blSquadSize = activeBLs.length >= 9 ? 3 : activeBLs.length >= 4 ? 2 : activeBLs.length;
+        const blSquads: typeof activeBLs[] = [];
+        for (let i = 0; i < activeBLs.length; i += blSquadSize) {
+          blSquads.push(activeBLs.slice(i, i + blSquadSize));
+        }
+
         const currentAliveNow = state.tributeOrder
           .map((id) => state.tributes[id])
           .filter((t) => t && t.alive);
-        if (currentAliveNow.length === 0) break;
 
-        const livingRelTargets = bl.targetIds
-          .map((tid) => state.tributes[tid])
-          .filter((t): t is TributeState => Boolean(t && t.alive));
-        const prey =
-          livingRelTargets.length > 0
-            ? livingRelTargets[0]
-            : currentAliveNow[Math.floor(rng() * currentAliveNow.length)];
-
-        if (prey && bl.location !== prey.location) {
-          bl.location = prey.location;
-          const deadSrc = state.tributes[bl.tributeId];
-          const relNote = describeBlackLanternRelationship(deadSrc, prey);
-          logs.push({
-            id: makeEntryId(),
-            category: 'arena',
-            locationId: bl.location,
-            text: `BLACK LANTERN HUNT! Chanting “FLESH…”, Black Lantern ${bl.name} streaks into ${theme.locationLabels[bl.location]}, locking cold undead eyes onto ${prey.name} (${relNote})!`,
-            involvedIds: [bl.tributeId, prey.id],
-          });
+        for (const blSquad of blSquads) {
+          if (currentAliveNow.length === 0) break;
+          const leadBL = blSquad[0];
+          // Pick a sector to hunt: 58% track a relationship prey's sector, 42% patrol a sector organically (no instant guaranteed lock!)
+          const relTargets = blSquad
+            .flatMap((b) => b.targetIds)
+            .map((tid) => state.tributes[tid])
+            .filter((t): t is TributeState => Boolean(t && t.alive));
+          let destSector: LocationId = leadBL.location;
+          if (relTargets.length > 0 && rng() < 0.58) {
+            const prey = relTargets[Math.floor(rng() * relTargets.length)];
+            destSector = prey.location;
+          } else if (rng() < 0.65) {
+            destSector = allSectors[Math.floor(rng() * allSectors.length)];
+          }
+          const moved = blSquad.some((b) => b.location !== destSector);
+          for (const b of blSquad) b.location = destSector;
+          if (moved && blSquad.length >= 2) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              locationId: destSector,
+              text: `BLACK LANTERN HUNTING PACK! Moving in dead silence, Black Lanterns ${blSquad.map((b) => b.name).join(', ')} sweep into ${theme.locationLabels[destSector]} hunting living Lanterns!`,
+              involvedIds: blSquad.map((b) => b.tributeId),
+              blackLanternIds: blSquad.map((b) => b.tributeId),
+            });
+          } else if (moved && relTargets.length > 0) {
+            const prey = relTargets[0];
+            const deadSrc = state.tributes[leadBL.tributeId];
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              locationId: destSector,
+              text: `BLACK LANTERN HUNT! Chanting “FLESH…”, Black Lantern ${leadBL.name} drifts into ${theme.locationLabels[destSector]}, tracking ${prey.name} (${describeBlackLanternRelationship(deadSrc, prey)})!`,
+              involvedIds: [leadBL.tributeId, prey.id],
+              blackLanternIds: [leadBL.tributeId],
+            });
+          }
         }
       }
 
-      // Step 2: Coalition tributes confront active Black Lanterns in their sectors
-      for (const bl of blackLanterns) {
-        if (!bl.alive) continue;
-        const aliveList = state.tributeOrder
+      // Step 2: Organic Sector Clashes — Black Lantern hunting squads collide with living hunting groups in the SAME sector
+      // (Never teleports a random scout; allows time for squads to patrol & run into each other naturally!)
+      for (const sector of allSectors) {
+        const sectorBLs = blackLanterns.filter((bl) => bl.alive && bl.location === sector);
+        if (sectorBLs.length === 0) continue;
+
+        const sectorLiving = state.tributeOrder
           .map((id) => state.tributes[id])
-          .filter((t) => t && t.alive);
-        if (aliveList.length === 0) break;
+          .filter((t) => t && t.alive && t.location === sector);
+        if (sectorLiving.length === 0) continue;
 
-        let defenders = aliveList.filter((t) => t.location === bl.location);
-        if (defenders.length === 0 && aliveList.length >= 2) {
-          // Coalition scout intercepts an uncontested Black Lantern
-          const scout = aliveList[Math.floor(rng() * aliveList.length)];
-          scout.location = bl.location;
-          defenders = [scout];
+        // ~76% chance a Black Lantern hunting pack collides with living Lanterns in the same sector this phase
+        if (rng() > 0.76) continue;
+
+        const blPack = sectorBLs.slice(0, 4);
+        const livingGroup = [...sectorLiving]
+          .sort(() => rng() - 0.5)
+          .slice(0, Math.min(4, sectorLiving.length));
+
+        const distinctColors = new Set<string>();
+        for (const d of livingGroup) {
+          if (d.lanternColor && d.lanternColor !== 'Black') distinctColors.add(d.lanternColor);
+          const secC = extractRegularLanternColor(d.secondaryPowerName ?? d.secondaryPowerCategory);
+          if (secC) distinctColors.add(secC);
         }
-        if (defenders.length === 0) continue;
+        const hasWhite = livingGroup.some((d) => hasLanternColor(d, 'White'));
+        const isMultiCorpsTeam = distinctColors.size >= 2 || hasWhite;
+        const multiCorpsTier = hasWhite ? 3 : distinctColors.size >= 3 ? 2 : distinctColors.size >= 2 ? 1 : 0;
 
-        const squad = defenders.slice(0, 4);
-        const hasWhite = squad.some((d) => hasLanternColor(d, 'White'));
-        const hasBlueGreen =
-          squad.some((d) => hasLanternColor(d, 'Blue')) &&
-          squad.some((d) => hasLanternColor(d, 'Green'));
-        const squadPower = squad.reduce(
+        const squadPower = livingGroup.reduce(
           (sum, d) =>
             sum +
             (d.powerLevel ?? 2) +
-            (d.secondaryPowerName ? 2 : 0) +
-            (d.comicArtifactId ? 2 : 0) +
-            (d.blueHopeOvercharged ? 2 : 0),
+            (d.secondaryPowerName ? 1.5 : 0) +
+            (d.comicArtifactId ? 1.5 : 0) +
+            (d.blueHopeOvercharged ? 1.5 : 0),
           0
         );
-        const blDmg =
-          (hasWhite ? 3 : 0) +
-          (hasBlueGreen ? 2 : 0) +
-          (squadPower >= 22 ? 2 : squadPower >= 10 || rng() < 0.72 ? 1 : 0);
+        const blPackPower = blPack.reduce((sum, b) => sum + b.powerLevel, 0);
 
-        bl.hp = Math.max(0, bl.hp - blDmg);
-        const squadNames = squad.map((d) => d.name).join(', ');
+        // Living hunting group strikes the Black Lantern pack — weak to White Lanterns & multi-corps squads!
+        const totalLivingDmg =
+          (hasWhite ? 5 : 0) +
+          (multiCorpsTier >= 2 ? 3 : multiCorpsTier === 1 ? 2 : 0) +
+          (squadPower >= 24 ? 3 : squadPower >= 12 ? 2 : 1);
 
-        if (bl.hp <= 0) {
-          bl.alive = false;
-          for (const d of squad) {
+        let dmgPool = totalLivingDmg;
+        const shatteredThisClash: typeof blPack = [];
+        for (const bl of blPack) {
+          if (dmgPool <= 0) break;
+          const hit = Math.min(bl.hp, Math.max(1, Math.ceil(dmgPool / Math.max(1, blPack.length - shatteredThisClash.length))));
+          bl.hp = Math.max(0, bl.hp - hit);
+          dmgPool -= hit;
+          if (bl.hp <= 0) {
+            bl.alive = false;
+            shatteredThisClash.push(bl);
+          }
+        }
+
+        const livingNames = livingGroup.map((d) => d.name).join(', ');
+        const blNames = blPack.map((b) => b.name).join(', ');
+
+        if (shatteredThisClash.length > 0) {
+          for (const d of livingGroup) {
             d.spotlightPopularityBonus = (d.spotlightPopularityBonus ?? 0) + 1.5;
           }
           logs.push({
             id: makeEntryId(),
             category: 'combat',
-            locationId: bl.location,
-            text: `BLACK LANTERN SHATTERED! Uniting their rings in ${theme.locationLabels[bl.location]}, ${squadNames} blast Black Lantern ${bl.name} with ${hasWhite ? 'purifying White Light' : hasBlueGreen ? '200% Hope-and-Will light' : 'combined Spectrum fire'}, turning its Black Ring to ash!`,
-            involvedIds: [...squad.map((d) => d.id), bl.tributeId],
+            locationId: sector,
+            text: `BLACK LANTERNS SHATTERED! In ${theme.locationLabels[sector]}, ${livingNames} unite ${hasWhite ? 'blinding White Life-Light' : isMultiCorpsTeam ? `combined ${distinctColors.size}-Corps Spectrum fire` : 'desperate hard-light volleys'} against ${blNames}—destroying ${shatteredThisClash.map((b) => b.name).join(', ')}!`,
+            involvedIds: [...livingGroup.map((d) => d.id), ...blPack.map((b) => b.tributeId)],
+            blackLanternIds: blPack.map((b) => b.tributeId),
           });
         } else {
           logs.push({
             id: makeEntryId(),
             category: 'combat',
-            locationId: bl.location,
-            text: `COALITION SKIRMISH! ${squadNames} cross beams against Black Lantern ${bl.name} in ${theme.locationLabels[bl.location]} (${bl.hp}/${bl.maxHp} HP left)!`,
-            involvedIds: [...squad.map((d) => d.id), bl.tributeId],
+            locationId: sector,
+            text: `HUNTING SQUAD CLASH! Living Lanterns ${livingNames} lock beams with Black Lantern hunting pack ${blNames} across ${theme.locationLabels[sector]}!`,
+            involvedIds: [...livingGroup.map((d) => d.id), ...blPack.map((b) => b.tributeId)],
+            blackLanternIds: blPack.map((b) => b.tributeId),
           });
+        }
 
-          // Lethal Black Lantern counter-strike: genuinely terrifying across all roster sizes!
-          const targetDef =
-            squad.find((d) => bl.targetIds.includes(d.id)) ??
-            [...squad].sort((a, b) => (a.powerLevel ?? 0) - (b.powerLevel ?? 0))[0];
-          if (targetDef && targetDef.alive) {
-            const groupSafety = squad.length >= 3 ? 0.36 : squad.length === 2 ? 0.48 : 0.64;
-            const whiteShield = hasWhite ? 0.5 : hasBlueGreen ? 0.74 : 1;
-            const killChance = Math.max(0.14, Math.min(0.82, groupSafety * whiteShield));
+        // Surviving Black Lanterns counter-attack with terrifying lethality (especially vs single-corps or outnumbered living groups!)
+        const survivingBLs = blPack.filter((b) => b.alive);
+        if (survivingBLs.length > 0) {
+          const strikes = Math.min(livingGroup.length, survivingBLs.length >= 3 ? 2 : 1);
+          for (let s = 0; s < strikes; s++) {
+            const attackerBL = survivingBLs[s % survivingBLs.length];
+            const aliveTargets = livingGroup.filter((d) => d.alive);
+            if (aliveTargets.length === 0) break;
+            const targetDef =
+              aliveTargets.find((d) => attackerBL.targetIds.includes(d.id)) ??
+              [...aliveTargets].sort((a, b) => (a.powerLevel ?? 0) - (b.powerLevel ?? 0))[0];
+            if (!targetDef) break;
+
+            const ratioEdge = Math.max(0.75, Math.min(1.45, blPackPower / Math.max(8, squadPower)));
+            const baseKill =
+              livingGroup.length === 1
+                ? 0.72
+                : livingGroup.length === 2
+                ? 0.58
+                : 0.44;
+            const multiCorpsShield = hasWhite ? 0.42 : multiCorpsTier >= 2 ? 0.62 : multiCorpsTier === 1 ? 0.78 : 1.12;
+            const killChance = Math.max(0.14, Math.min(0.86, baseKill * ratioEdge * multiCorpsShield));
+
             if (rng() < killChance) {
               logs.push({
                 id: makeEntryId(),
                 category: 'combat',
-                locationId: bl.location,
-                text: `BLACK RING HARVEST! Black Lantern ${bl.name} lunges through the fray in ${theme.locationLabels[bl.location]} and tears the light straight from ${targetDef.name}!`,
-                involvedIds: [bl.tributeId, targetDef.id],
+                locationId: sector,
+                text: `BLACK RING HARVEST! Leading the undead pack in ${theme.locationLabels[sector]}, Black Lantern ${attackerBL.name} rips straight through ${targetDef.name}’s shield and tears the light from ${getPronouns(targetDef).poss} chest!`,
+                involvedIds: [attackerBL.tributeId, targetDef.id],
+                blackLanternIds: [attackerBL.tributeId],
               });
-              killFn(targetDef, `slain by Black Lantern ${bl.name} during the Blackest Night`);
+              killFn(targetDef, `slain by Black Lantern ${attackerBL.name} during the Blackest Night`);
               if (!targetDef.alive) {
-                bl.kills += 1;
-                bl.killedNames.push(targetDef.name);
-                // Fallen Coalition member may rise right where they died as a new Black Lantern!
-                const maxActiveBLs = Math.min(10, Math.max(6, Math.ceil(state.tributeOrder.length / 8)));
-                if (blackLanterns.filter((x) => x.alive).length < maxActiveBLs && rng() < 0.62) {
-                  blackLanterns.push(createBlackLanternFromDead(state, targetDef));
-                  logs.push({
-                    id: makeEntryId(),
-                    category: 'arena',
-                    locationId: targetDef.location,
-                    text: `“${targetDef.name.toUpperCase()} — RISE!” A new Black Power Ring snaps onto fallen ${targetDef.name} right in ${theme.locationLabels[targetDef.location]}, adding another revenant to Nekron’s legion!`,
-                    involvedIds: [targetDef.id],
-                  });
-                }
+                attackerBL.kills += 1;
+                attackerBL.killedNames.push(targetDef.name);
+                const blOrig = state.tributes[attackerBL.tributeId];
+                if (blOrig) blOrig.blackLanternKills = (blOrig.blackLanternKills ?? 0) + 1;
               }
-            } else if (rng() < 0.42) {
+            } else if (rng() < 0.48) {
               targetDef.criticalInjuries.push({
                 id: makeEntryId(),
                 kind: 'wound',
@@ -4269,14 +4577,15 @@ export function processComicUniversePhase(
                 isBandaged: false,
                 halfDaysUnbandaged: 0,
                 daysRemaining: 2,
-                causedByName: `Black Lantern ${bl.name}`,
+                causedByName: `Black Lantern ${attackerBL.name}`,
               });
               logs.push({
                 id: makeEntryId(),
                 category: 'medical',
-                locationId: bl.location,
-                text: `Black Lantern ${bl.name} slashes ${targetDef.name} across the ribs in ${theme.locationLabels[bl.location]} before Coalition allies drive the revenant back!`,
-                involvedIds: [targetDef.id, bl.tributeId],
+                locationId: sector,
+                text: `Black Lantern ${attackerBL.name} rakes necrotic claws across ${targetDef.name} in ${theme.locationLabels[sector]} before the living Lanterns force the pack back!`,
+                involvedIds: [targetDef.id, attackerBL.tributeId],
+                blackLanternIds: [attackerBL.tributeId],
               });
             }
           }
@@ -4290,9 +4599,11 @@ export function processComicUniversePhase(
 
       if (remainingAlive.length > 0 && nekron.alive) {
         const remainingBLCount = blackLanterns.filter((bl) => bl.alive).length;
-        // Pull Coalition strike force toward Cornucopia to battle Nekron (stronger rally once outer BLs fall!)
         const alreadyAtPlaza = remainingAlive.filter((t) => t.location === 'cornucopia');
-        const rallyTarget = remainingBLCount === 0 ? Math.min(5, remainingAlive.length) : Math.min(3, remainingAlive.length);
+        const rallyTarget =
+          remainingBLCount === 0
+            ? Math.min(5, remainingAlive.length)
+            : Math.min(3, remainingAlive.length);
         if (alreadyAtPlaza.length < rallyTarget) {
           const reinforcements = remainingAlive
             .filter((t) => t.location !== 'cornucopia')
@@ -4306,29 +4617,33 @@ export function processComicUniversePhase(
 
         const strikeTeam = alreadyAtPlaza.slice(0, 5);
         if (strikeTeam.length > 0) {
+          const strikeColors = new Set<string>();
+          for (const d of strikeTeam) {
+            if (d.lanternColor && d.lanternColor !== 'Black') strikeColors.add(d.lanternColor);
+          }
           const hasWhite = strikeTeam.some((d) => hasLanternColor(d, 'White'));
-          const hasBlueGreen =
-            strikeTeam.some((d) => hasLanternColor(d, 'Blue')) &&
-            strikeTeam.some((d) => hasLanternColor(d, 'Green'));
+          const hasMultiCorps = strikeColors.size >= 2 || hasWhite;
           const hasEntity = strikeTeam.some((d) => Boolean(d.emotionalEntityName));
           const teamPower = strikeTeam.reduce(
             (sum, d) =>
               sum +
               (d.powerLevel ?? 2) +
-              (d.secondaryPowerName ? 2 : 0) +
-              (d.comicArtifactId ? 2 : 0) +
+              (d.secondaryPowerName ? 1.5 : 0) +
+              (d.comicArtifactId ? 1.5 : 0) +
               (d.emotionalEntityName ? 3 : 0),
             0
           );
 
-          // Living tributes deal coordinated Spectrum damage — active Black Lanterns tether Nekron's shield!
+          // Active Black Lanterns shield Nekron, encouraging the Coalition to shatter BL packs first!
           let dmgToNekron =
-            (teamPower >= 36 ? 3 : teamPower >= 18 ? 2 : teamPower >= 8 || rng() < 0.68 ? 1 : 0) +
-            (hasWhite ? 2 : 0) +
-            (hasBlueGreen ? 1 : 0) +
+            (teamPower >= 32 ? 3 : teamPower >= 16 ? 2 : teamPower >= 7 || rng() < 0.72 ? 1 : 0) +
+            (hasWhite ? 3 : 0) +
+            (strikeColors.size >= 3 ? 2 : strikeColors.size >= 2 ? 1 : 0) +
             (hasEntity ? 1 : 0);
-          if (remainingBLCount >= 2 && dmgToNekron > 1) {
-            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.5));
+          if (remainingBLCount >= 3 && dmgToNekron > 1) {
+            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.45));
+          } else if (remainingBLCount >= 1 && dmgToNekron > 1) {
+            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.7));
           }
 
           nekron.hp = Math.max(0, nekron.hp - dmgToNekron);
@@ -4337,7 +4652,6 @@ export function processComicUniversePhase(
           if (nekron.hp <= 0) {
             nekron.alive = false;
             nekron.slayerNames = strikeTeam.map((d) => d.name);
-            // Shatter all remaining Black Lanterns immediately!
             for (const bl of blackLanterns) {
               bl.alive = false;
               bl.hp = 0;
@@ -4360,28 +4674,63 @@ export function processComicUniversePhase(
               text: `BRIGHTEST DAY!! Combining every hue of the Emotional Spectrum at ${theme.locationLabels.cornucopia}, ${teamNames} unleash a blinding White-Light surge that SHATTERS NEKRON! Every Black Lantern crumbles to dust, the Blackest Night ends, and the temporary Coalition of Light dissolves—the Games resume!`,
               involvedIds: strikeTeam.map((d) => d.id),
             });
+
+            // Black Lantern Power Battery Villain Mechanic (~0.5 avg per game where Nekron is defeated!)
+            const evilSlayers = strikeTeam.filter((d) => d.alive && d.morality === 'evil');
+            const otherLivingEvil = state.tributeOrder
+              .map((id) => state.tributes[id])
+              .filter((t) => t && t.alive && t.morality === 'evil' && !evilSlayers.some((e) => e.id === t.id));
+            const batteryCandidate =
+              evilSlayers.length > 0 && rng() < 0.72
+                ? evilSlayers[Math.floor(rng() * evilSlayers.length)]
+                : evilSlayers.length === 0 && otherLivingEvil.length > 0 && rng() < 0.34
+                ? otherLivingEvil[Math.floor(rng() * otherLivingEvil.length)]
+                : null;
+
+            if (batteryCandidate && batteryCandidate.alive && batteryCandidate.lanternColor !== 'White') {
+              batteryCandidate.hasBlackPowerBattery = true;
+              batteryCandidate.isBlackLantern = true;
+              batteryCandidate.becameBlackLanternWhen = batteryCandidate.becameBlackLanternWhen ?? phaseTag;
+              batteryCandidate.blackLanternKills = batteryCandidate.blackLanternKills ?? 0;
+              batteryCandidate.lanternColor = 'Black';
+              batteryCandidate.powerName = 'Black Lantern Power Battery';
+              batteryCandidate.powerCategory = 'Death Spectrum';
+              batteryCandidate.powerDescription =
+                'Commands Nekron’s salvaged Black Lantern Power Battery, turning slain foes and fallen allies into loyal Black Lantern Minions.';
+              batteryCandidate.secondaryPowerName = undefined;
+              batteryCandidate.secondaryPowerCategory = undefined;
+              batteryCandidate.secondaryPowerDescription = undefined;
+              batteryCandidate.secondaryPowerMechanicId = undefined;
+              batteryCandidate.powerLevel = Math.min(10, Math.max(batteryCandidate.powerLevel ?? 6, 8));
+              batteryCandidate.ringCharge = 150;
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                locationId: 'cornucopia',
+                text: `THE BLACK POWER BATTERY LIVES!! Before the smoke clears at ${theme.locationLabels.cornucopia}, ${batteryCandidate.name} lunges into the obsidian crater and claims Nekron’s pulsing BLACK LANTERN POWER BATTERY—becoming a living Black Lantern master capable of raising slain foes and fallen allies as undead minions!`,
+                involvedIds: [batteryCandidate.id],
+                blackLanternIds: [batteryCandidate.id],
+              });
+            }
           } else {
             logs.push({
               id: makeEntryId(),
               category: 'arena',
               locationId: 'cornucopia',
-              text: `COALITION OF LIGHT ASSAULT! ${teamNames} converge on ${theme.locationLabels.cornucopia}, searing Nekron with ${hasWhite ? 'White Life-Light' : hasBlueGreen ? '200% Hope-charged Emerald constructs' : 'united Spectrum beams'}${remainingBLCount >= 2 ? ' (partially absorbed by active Black Lantern tethers)' : ''} (${nekron.hp}/${nekron.maxHp} HP left)!`,
+              text: `COALITION OF LIGHT ASSAULT! ${teamNames} converge on ${theme.locationLabels.cornucopia}, searing Nekron with ${hasWhite ? 'White Life-Light' : hasMultiCorps ? 'united multi-Corps Spectrum fire' : 'desperate ring blasts'}${remainingBLCount >= 2 ? ' (partially dampened by active Black Lanterns)' : ''} (${nekron.hp}/${nekron.maxHp} HP left)!`,
               involvedIds: strikeTeam.map((d) => d.id),
             });
 
-            // Nekron Death Scythe & Void Barrage scaled cleanly by Coalition size so Black Lanterns threaten EVERY roster size (12-96)!
+            // Toned-down Nekron personal threat (Black Lantern hunting squads now do the heavy lifting!)
             const sortedStrike = [...strikeTeam].sort(
               (a, b) => (a.powerLevel ?? 0) + a.dex - ((b.powerLevel ?? 0) + b.dex)
             );
             const victimCandidate = sortedStrike[0];
             if (victimCandidate && victimCandidate.alive) {
-              const isSmallRoster = state.tributeOrder.length <= 16;
-              const baseNekronKill = isSmallRoster
-                ? (strikeTeam.length <= 1 ? 0.56 : strikeTeam.length === 2 ? 0.46 : 0.38)
-                : (strikeTeam.length <= 1 ? 0.78 : strikeTeam.length === 2 ? 0.66 : 0.56);
-              const tetherBoost = remainingBLCount >= 2 ? 1.24 : 1.0;
-              const protectionMult = hasWhite ? 0.62 : hasBlueGreen ? 0.80 : 1.0;
-              if (rng() < Math.min(0.88, baseNekronKill * tetherBoost * protectionMult)) {
+              const baseNekronKill =
+                strikeTeam.length <= 1 ? 0.36 : strikeTeam.length === 2 ? 0.28 : 0.22;
+              const protectionMult = hasWhite ? 0.45 : hasMultiCorps ? 0.72 : 1.0;
+              if (rng() < Math.min(0.45, baseNekronKill * protectionMult)) {
                 logs.push({
                   id: makeEntryId(),
                   category: 'arena',
@@ -4393,19 +4742,8 @@ export function processComicUniversePhase(
                 if (!victimCandidate.alive) {
                   nekron.kills += 1;
                   nekron.killedNames.push(victimCandidate.name);
-                  const maxActiveBLs = Math.min(12, Math.max(6, Math.ceil(state.tributeOrder.length / 7)));
-                  if (blackLanterns.filter((x) => x.alive).length < maxActiveBLs && rng() < 0.62) {
-                    blackLanterns.push(createBlackLanternFromDead(state, victimCandidate));
-                    logs.push({
-                      id: makeEntryId(),
-                      category: 'arena',
-                      locationId: victimCandidate.location,
-                      text: `“${victimCandidate.name.toUpperCase()} — RISE!” Nekron’s Black Ring reanimates ${victimCandidate.name} on the spot at ${theme.locationLabels[victimCandidate.location]}!`,
-                      involvedIds: [victimCandidate.id],
-                    });
-                  }
                 }
-              } else if (rng() < 0.44) {
+              } else if (rng() < 0.36) {
                 victimCandidate.criticalInjuries.push({
                   id: makeEntryId(),
                   kind: 'wound',
@@ -4426,40 +4764,11 @@ export function processComicUniversePhase(
                 });
               }
             }
-            // Secondary & scaled barrage sweeps when Coalition defenders mass at the Central Battery
-            const extraSweeps =
-              remainingAlive.length >= 18 ? 5 : remainingAlive.length >= 14 ? 4 : remainingAlive.length >= 8 ? 2 : remainingAlive.length >= 4 ? 1 : 0;
-            for (let sw = 1; sw <= extraSweeps; sw++) {
-              const cand = sortedStrike[sw] ?? remainingAlive.find((r) => r.alive && r.id !== victimCandidate?.id && r.location === 'cornucopia');
-              if (!cand || !cand.alive) continue;
-              const swChance = (state.tributeOrder.length >= 80 ? 0.74 : state.tributeOrder.length >= 72 ? 0.68 : state.tributeOrder.length >= 24 ? 0.56 : 0.34) * (hasWhite ? 0.65 : 1.0);
-              if (rng() < swChance) {
-                logs.push({
-                  id: makeEntryId(),
-                  category: 'arena',
-                  locationId: 'cornucopia',
-                  text:
-                    sw === 1
-                      ? `VOID ECLIPSE SWEEP! Nekron unleashes a shockwave of pitch-black rings across ${theme.locationLabels.cornucopia} that consumes ${cand.name}!`
-                      : `BLACK RING BARRAGE! Nekron hurls a storm of necrotic blades across ${theme.locationLabels.cornucopia}, cutting down ${cand.name}!`,
-                  involvedIds: [cand.id],
-                });
-                killFn(cand, sw === 1 ? 'consumed by Nekron’s Void Eclipse Sweep' : 'cut down by Nekron’s Black Ring Barrage');
-                if (!cand.alive) {
-                  nekron.kills += 1;
-                  nekron.killedNames.push(cand.name);
-                  const maxActiveBLs = Math.min(12, Math.max(6, Math.ceil(state.tributeOrder.length / 7)));
-                  if (blackLanterns.filter((x) => x.alive).length < maxActiveBLs && rng() < 0.45) {
-                    blackLanterns.push(createBlackLanternFromDead(state, cand));
-                  }
-                }
-              }
-            }
           }
         }
       }
 
-      // Check if ALL living tributes fell during Blackest Night -> Rare Black Lantern Corps Victory!
+      // Check if ALL living tributes fell during Blackest Night -> Black Lantern Corps Victory!
       const finalAliveCheck = state.tributeOrder
         .map((id) => state.tributes[id])
         .filter((t) => t && t.alive);
@@ -5398,11 +5707,13 @@ function createBlackLanternFromDead(
  */
 export function startBlackestNightEvent(
   state: EngineState,
-  makeEntryId: () => string
+  makeEntryId: () => string,
+  phaseLabel?: string
 ): LogEntry[] {
   const world = ensureComicWorldState(state);
   const theme = getArenaTheme(state.config.arenaThemeId);
   const logs: LogEntry[] = [];
+  const bnPhaseTag = phaseLabel ?? `${state.isNightPhase ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
 
   world.blackestNightPendingEvent = false;
   world.blackestNightTriggered = true;
@@ -5465,17 +5776,17 @@ export function startBlackestNightEvent(
     };
     for (const t of living) {
       t.teamId = 'coalition_of_light';
-      t.ringCharge = Math.max(t.ringCharge ?? 100, 85); // Emergency surge as rings detect the Blackest Night
+      t.ringCharge = Math.max(t.ringCharge ?? 100, 85);
     }
   }
 
-  // Spawn Nekron at the Central Power Battery Plaza ('cornucopia') — scaled across all tribute roster sizes!
+  // Spawn Nekron at the Central Power Battery Plaza ('cornucopia') — toned down while Black Lantern squads carry the primary threat!
   const nekronMaxHp =
     state.tributeOrder.length <= 16
-      ? Math.max(9, Math.min(13, Math.round(living.length * 1.1) + 4))
+      ? Math.max(8, Math.min(12, Math.round(living.length * 1.0) + 4))
       : state.tributeOrder.length >= 80
-      ? Math.max(26, Math.min(56, Math.round(living.length * 1.85) + 12))
-      : Math.max(15, Math.min(44, Math.round(living.length * 1.55) + 8));
+      ? Math.max(22, Math.min(44, Math.round(living.length * 1.2) + 8))
+      : Math.max(12, Math.min(34, Math.round(living.length * 1.15) + 6));
   world.nekronState = {
     location: 'cornucopia',
     hp: nekronMaxHp,
@@ -5494,15 +5805,20 @@ export function startBlackestNightEvent(
     involvedIds: [],
   });
 
-  // Spawn scaled Black Lantern Revenants in the EXACT location where each tribute died
-  const desiredCount = Math.min(dead.length, Math.max(3, Math.min(12, Math.ceil(living.length * 0.52))));
+  // Spawn scaled Black Lantern hunting squads from fallen tributes in the EXACT locations where they died
+  const desiredCount = Math.min(dead.length, Math.max(4, Math.min(18, Math.ceil(living.length * 0.65))));
   const rankedDead = [...dead].sort((a, b) => {
     const scoreA = collectBlackLanternTargetIds(state, a).length * 3 + (a.powerLevel ?? 0);
     const scoreB = collectBlackLanternTargetIds(state, b).length * 3 + (b.powerLevel ?? 0);
     return scoreB - scoreA;
   });
   const chosenDead = rankedDead.slice(0, desiredCount);
-  const spawnedBLs = chosenDead.map((d) => createBlackLanternFromDead(state, d));
+  const spawnedBLs = chosenDead.map((d) => {
+    d.isBlackLantern = true;
+    d.becameBlackLanternWhen = d.becameBlackLanternWhen ?? bnPhaseTag;
+    d.blackLanternKills = d.blackLanternKills ?? 0;
+    return createBlackLanternFromDead(state, d);
+  });
   world.blackLanterns = spawnedBLs;
 
   for (const bl of spawnedBLs) {
@@ -5517,6 +5833,7 @@ export function startBlackestNightEvent(
       locationId: bl.location,
       text: `“${bl.name.toUpperCase()} OF DISTRICT ${bl.district} — RISE!” A Black Power Ring slams onto ${bl.name}’s corpse in ${theme.locationLabels[bl.location]}, reanimating them as a Black Lantern Revenant${targetPhrase}!`,
       involvedIds: primaryTarget ? [bl.tributeId, primaryTarget.id] : [bl.tributeId],
+      blackLanternIds: [bl.tributeId],
     });
   }
 
@@ -5524,7 +5841,7 @@ export function startBlackestNightEvent(
     id: makeEntryId(),
     category: 'social',
     locationId: 'cornucopia',
-    text: `COALITION OF LIGHT FORMED! Setting aside every Spectrum war and District grudge, ALL ${living.length} living tributes unite in a temporary arena-wide alliance to destroy the Black Lanterns and vanquish Nekron at ${theme.locationLabels.cornucopia}!`,
+    text: `COALITION OF LIGHT FORMED! Setting aside every Spectrum war and District grudge, ALL ${living.length} living tributes unite in a temporary arena-wide alliance to destroy the Black Lantern hunting packs and vanquish Nekron at ${theme.locationLabels.cornucopia}!`,
     involvedIds: living.map((t) => t.id),
   });
 

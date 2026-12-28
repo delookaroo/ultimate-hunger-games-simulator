@@ -245,6 +245,10 @@ const BIOME_RESULT_BANNERS: Partial<Record<ArenaThemeId, BannerItem[]>> = {
     { key: 'capitol_res_capitol_victory', title: 'The Capitol: Capitol Victory', subtitle: 'Mockingjay Siege Results · President Snow’s Regime Endures', section: 'results' },
     { key: 'capitol_res_pvp_victor', title: 'The Capitol: 76th Games Victor', subtitle: 'Capitol Regular Mode Results · 76th Hunger Games PvP Victor', section: 'results' },
   ],
+  fnaf_pizzeria: [
+    { key: 'fnaf_res_6am_survivor', title: "Freddy's Pizzeria: 6:00 AM Dawn Survivor", subtitle: 'FNAF Results Banner · Victor(s) Survive the Night Shift', section: 'results' },
+    { key: 'fnaf_res_stuffed_blackout', title: "Freddy's Pizzeria: 0% Power Blackout", subtitle: 'FNAF Results Banner · No Victor (Animatronics Claim All)', section: 'results' },
+  ],
 };
 
 const SOUND_CUE_LIST: {
@@ -439,6 +443,24 @@ const CARD_GLOW_LEGEND = [
     color: '#10B981',
     ring: 'rgba(16,185,129,0.55)',
     desc: 'Tributes forging new teams or recruiting allies during that turn.',
+  },
+  {
+    name: 'Black Lantern Corps (Black)',
+    color: '#09090B',
+    ring: 'rgba(113,113,122,0.75)',
+    desc: 'Green Lantern tributes raised as undead Black Lantern revenants, Black Power Battery bearers, or Evil Black Lantern Minions—shown from the moment they turn onward.',
+  },
+  {
+    name: 'Borg Collective (Dark Green)',
+    color: '#15803D',
+    ring: 'rgba(21,128,61,0.75)',
+    desc: 'Star Trek tributes assimilated into the Borg Collective—shown with a dark emerald Borg glow on and after assimilation.',
+  },
+  {
+    name: 'Revival (White)',
+    color: '#F8FAFC',
+    ring: 'rgba(248,250,252,0.7)',
+    desc: 'Tributes brought back to life (and the ally who revived them) on a revival message.',
   },
   {
     name: 'Fallen on Page (Black)',

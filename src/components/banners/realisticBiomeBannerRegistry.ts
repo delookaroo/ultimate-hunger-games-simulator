@@ -630,6 +630,14 @@ import infernalBoneForestImg from '../../assets/images/infernal_bone_forest_1798
 import infernalBrimstonePlainsImg from '../../assets/images/infernal_brimstone_plains_1798399999530.jpg';
 import infernalRiverStyxImg from '../../assets/images/infernal_river_styx_1798399997960.jpg';
 import infernalEvImpSwarmImg from '../../assets/images/infernal_ev_imp_swarm_1798399998657.jpg';
+import infernalEvBrimstoneMeteorsImg from '../../assets/images/infernal_ev_brimstone_meteors_1798474455128.jpg';
+import infernalEvChainQuakeImg from '../../assets/images/infernal_ev_chain_quake_1798474454394.jpg';
+import infernalEvHellfireCycloneImg from '../../assets/images/infernal_ev_hellfire_cyclone_1798474454833.jpg';
+import infernalEvStyxMagmaSurgeImg from '../../assets/images/infernal_ev_styx_magma_surge_1798474456185.jpg';
+
+// Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
+import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
+import fnafResStuffedBlackoutImg from '../../assets/images/fnaf_res_stuffed_blackout_1798474452384.jpg';
 
 // Biome #38 (Priority Batch): The Matrix: Simulated City & Real-World Zion (18 / 20 — Locations 4/4, Zion 1/1, Events 6/6, Finals 2/4, Results 5/5)
 import matrixZionDocklandsImg from '../../assets/images/matrix_zion_docklands_1798222372557.jpg';
@@ -1388,6 +1396,10 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_infernal_hellscape_brimstone_plains: { src: infernalBrimstonePlainsImg, nightVeilClass: 'bg-[#120404]/44' },
   mb_infernal_hellscape_river_styx: { src: infernalRiverStyxImg, nightVeilClass: 'bg-[#100408]/45' },
   mb_infernal_hellscape_ev_imp_swarm: { src: infernalEvImpSwarmImg },
+  mb_infernal_hellscape_ev_brimstone_meteors: { src: infernalEvBrimstoneMeteorsImg },
+  mb_infernal_hellscape_ev_chain_quake: { src: infernalEvChainQuakeImg },
+  mb_infernal_hellscape_ev_hellfire_cyclone: { src: infernalEvHellfireCycloneImg },
+  mb_infernal_hellscape_ev_styx_magma_surge: { src: infernalEvStyxMagmaSurgeImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },
@@ -1510,4 +1522,8 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   lotr_res_shadow_flame: { src: lotrResShadowFlameImg },
   lotr_res_isengard_broken: { src: lotrResIsengardBrokenImg },
   lotr_res_orthanc_dominion: { src: lotrResOrthancDominionImg },
+
+  // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
+  fnaf_res_6am_survivor: { src: fnafRes6amSurvivorImg },
+  fnaf_res_stuffed_blackout: { src: fnafResStuffedBlackoutImg },
 };

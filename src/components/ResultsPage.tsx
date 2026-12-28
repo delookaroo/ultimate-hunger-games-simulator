@@ -1919,7 +1919,15 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     <td className="py-3 px-4 whitespace-nowrap">
                       {isVictor ? (
                         <span className="text-[#D4AF37] font-semibold">
-                          Victor
+                          {r.alcatrazEscaped ? 'Victor (Escaped)' : 'Victor'}
+                        </span>
+                      ) : r.isBlackLanternMinion && r.alive ? (
+                        <span className="text-[#CBD5E1] font-semibold">
+                          Black Lantern Minion
+                        </span>
+                      ) : r.alcatrazEscaped ? (
+                        <span className="text-[#10B981] font-semibold">
+                          Escaped the Rock
                         </span>
                       ) : r.alive ? (
                         <span className="text-[#10B981]">Survived</span>

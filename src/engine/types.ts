@@ -600,6 +600,19 @@ export interface TributeState {
     partnerId: string;
     reason: string;
   } | null;
+  /** Transient flag set when a tribute teleports to a different sector mid-action so they immediately stop acting in their previous location */
+  teleportedAwayThisAction?: boolean;
+
+  // Green Lantern Black Lantern / Power Battery & Star Trek Borg dossier tracking
+  isBlackLantern?: boolean;
+  becameBlackLanternWhen?: string;
+  blackLanternKills?: number;
+  hasBlackPowerBattery?: boolean;
+  isBlackLanternMinion?: boolean;
+  blackLanternMasterId?: string | null;
+  blackLanternMasterName?: string | null;
+  becameBorgWhen?: string;
+  borgKills?: number;
 
   // Deep biome special systems: Arctic Horror "The Thing" & Superpower Origin Stories
   isAssimilatedThing?: boolean;
@@ -1061,6 +1074,9 @@ export interface BiomeTributeState {
   // Star Trek (U.S.S. Enterprise)
   isRedshirt?: boolean;
   isBorgAssimilated?: boolean;
+  stBorgDroneActive?: boolean;
+  becameBorgWhen?: string;
+  borgKills?: number;
   stDivision?: 'command' | 'sciences' | 'operations';
   stCloakingDevice?: boolean;
   stCloakCharges?: number;
@@ -1785,6 +1801,14 @@ export interface ArenaBiomeSystemState {
     foxy: LocationId;
     puppet: LocationId;
   };
+  fnafAnimatronicKills?: {
+    freddy: number;
+    bonnie: number;
+    chica: number;
+    foxy: number;
+    puppet: number;
+    goldenFreddy: number;
+  };
   fnafFoxyAggro?: number; // 0..3; escalates when unmonitored on CCTV
   fnafPuppetAwake?: boolean;
   fnafShiftCount?: number; // 6:00 AM chimes survived
@@ -2302,6 +2326,51 @@ export interface SimulationConfig {
   archipelagoMode?: 'standard' | 'breakout'; // Clockwork Archipelago: regular Quarter Quell vs Rebel Breakout escape mode
   capitolMode?: 'standard' | 'siege'; // The Capitol: regular 76th Games PvP vs Co-Op Storm President Snow's Mansion mode
   alcatrazBreakoutMode?: 'off' | 'activated' | 'first_ends_game'; // Alcatraz Island Penitentiary: No Breakouts | Breakouts Activated (additional victors) | First Breakout Ends Game
+  starTrekBorgEnabled?: boolean; // Star Trek Enterprise: toggle Borg Collective outbreak on/off (default true)
+}
+
+export interface BiomeModeDefaultVars {
+  finalEventWindowStart: number;
+  eventChance: number;
+  randomEncounterChance: number;
+  tributeEncounterChance: number;
+}
+
+/**
+ * Returns the recommended editable Game Rules variables for a given biome and biome mode,
+ * so the setup UI immediately reflects biome-specific defaults while still letting users override them.
+ */
+export function getBiomeModeDefaultVars(
+  arenaThemeId: ArenaThemeSelection | undefined,
+  options?: {
+    tributesPerDistrict?: TributesPerDistrict;
+    archipelagoMode?: 'standard' | 'breakout';
+  }
+): BiomeModeDefaultVars {
+  const tpd = options?.tributesPerDistrict ?? 2;
+  const base: BiomeModeDefaultVars = {
+    finalEventWindowStart: getDefaultFinalEventWindowStart(tpd),
+    eventChance: 10,
+    randomEncounterChance: 10,
+    tributeEncounterChance: 10,
+  };
+  if (arenaThemeId === 'archipelago' && (options?.archipelagoMode ?? 'breakout') === 'breakout') {
+    return {
+      finalEventWindowStart: 6,
+      eventChance: 20,
+      randomEncounterChance: 20,
+      tributeEncounterChance: 15,
+    };
+  }
+  if (arenaThemeId === 'fnaf_pizzeria') {
+    return {
+      finalEventWindowStart: 6,
+      eventChance: 10,
+      randomEncounterChance: 10,
+      tributeEncounterChance: 10,
+    };
+  }
+  return base;
 }
 
 export type TributesPerDistrict = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -2441,6 +2510,8 @@ export interface LogEntry {
   donationRecipientIds?: string[];
   orangeEventIds?: string[];
   assimilatedIds?: string[];
+  blackLanternIds?: string[];
+  borgAssimilatedIds?: string[];
   breakupLeftIds?: string[];
   breakupStayedIds?: string[];
   partyGroups?: {
@@ -2584,6 +2655,18 @@ export interface TributeSnapshot {
   thingFinalStatus?: 'won' | 'slain' | 'escaped' | 'alive_unexposed' | 'died_unexposed';
   arcticClearedHuman?: boolean;
   arcticQuarantined?: boolean;
+  alcatrazEscaped?: boolean;
+  alcatrazEscapePhaseLabel?: string;
+  isBlackLantern?: boolean;
+  becameBlackLanternWhen?: string;
+  blackLanternKills?: number;
+  hasBlackPowerBattery?: boolean;
+  isBlackLanternMinion?: boolean;
+  blackLanternMasterId?: string | null;
+  blackLanternMasterName?: string | null;
+  isBorgAssimilated?: boolean;
+  becameBorgWhen?: string;
+  borgKills?: number;
   powerName?: string;
   powerCategory?: string;
   powerDescription?: string;

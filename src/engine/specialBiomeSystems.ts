@@ -555,8 +555,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'slams a blazing emerald hard-light construct into',
     attackNoun: 'emerald hard-light constructs',
     damageKind: 'energy',
-    minLevel: 5,
-    maxLevel: 11,
+    minLevel: 1,
+    maxLevel: 8,
     mechanicId: 'vibranium_reflect',
   },
   yellow: {
@@ -567,8 +567,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'hurls terrifying yellow fear-constructs at',
     attackNoun: 'amber fear-light constructs',
     damageKind: 'energy',
-    minLevel: 5,
-    maxLevel: 11,
+    minLevel: 1,
+    maxLevel: 8,
     mechanicId: 'hellfire_vengeance',
   },
   red: {
@@ -579,8 +579,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'spews scorching crimson rage-plasma across',
     attackNoun: 'boiling crimson rage-plasma',
     damageKind: 'burn',
-    minLevel: 5,
-    maxLevel: 11,
+    minLevel: 1,
+    maxLevel: 8,
     mechanicId: 'gamma_rage',
   },
   blue: {
@@ -591,8 +591,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'blasts purifying sapphire hope-light at',
     attackNoun: 'sapphire hope-light blasts',
     damageKind: 'energy',
-    minLevel: 4,
-    maxLevel: 10,
+    minLevel: 1,
+    maxLevel: 8,
     mechanicId: 'healing_factor',
   },
   violet: {
@@ -603,8 +603,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'slashes with razor-sharp violet crystal constructs at',
     attackNoun: 'violet Star Sapphire crystal constructs',
     damageKind: 'slash',
-    minLevel: 4,
-    maxLevel: 10,
+    minLevel: 1,
+    maxLevel: 8,
     mechanicId: 'telepathy_read',
   },
   orange: {
@@ -615,8 +615,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'unleashes ravenous orange avarice-constructs at',
     attackNoun: 'orange avarice-light constructs',
     damageKind: 'energy',
-    minLevel: 5,
-    maxLevel: 11,
+    minLevel: 2,
+    maxLevel: 9,
     mechanicId: 'symbiote_hunger',
   },
   indigo: {
@@ -627,8 +627,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'blinks in an indigo flare discharging staff-light into',
     attackNoun: 'indigo light-staff blasts',
     damageKind: 'energy',
-    minLevel: 4,
-    maxLevel: 10,
+    minLevel: 1,
+    maxLevel: 8,
     mechanicId: 'mystic_portal',
   },
   white: {
@@ -772,33 +772,47 @@ export function getPowerCombatProfile(t: TributeState): PowerCombatProfile | nul
 }
 
 function pickLanternRing(t: TributeState, rng: () => number): LanternRingDef {
-  // ~24% chance of a Lv 0–4 Rookie / Glitched / Underdog Lantern Ring so rosters span the full 0–12 curve!
-  if (rng() < 0.24) {
-    const underdogPool = [
-      LANTERN_RINGS.gnort_rookie,
-      LANTERN_RINGS.cadet_low_charge,
-      LANTERN_RINGS.chp_acorn,
-      LANTERN_RINGS.manhunter_proto,
-    ];
-    return underdogPool[Math.floor(rng() * underdogPool.length)];
+  // Starting rings are strictly from the 7 regular Emotional Spectrum Corps (no defective/rookie rings).
+  // Overall rarity: Green (most common ~34%) > Yellow (common ~22%) > Blue (~14%) & Red (~13%) (uncommon)
+  // > Indigo (~7%) & Violet/Star Sapphire (~7%) (rare) > Orange (~3%, super rare).
+  // Morality gently tilts matching rings while preserving the overall rarity hierarchy.
+  const weights: { ring: LanternRingDef; w: number }[] = [
+    {
+      ring: LANTERN_RINGS.green,
+      w: t.morality === 'good' ? 42 : t.morality === 'neutral' ? 38 : 16,
+    },
+    {
+      ring: LANTERN_RINGS.yellow,
+      w: t.morality === 'evil' ? 38 : t.morality === 'neutral' ? 18 : 8,
+    },
+    {
+      ring: LANTERN_RINGS.blue,
+      w: t.morality === 'good' ? 24 : t.morality === 'neutral' ? 14 : 3,
+    },
+    {
+      ring: LANTERN_RINGS.red,
+      w: t.morality === 'evil' ? 28 : t.morality === 'neutral' ? 11 : 4,
+    },
+    {
+      ring: LANTERN_RINGS.indigo,
+      w: t.morality === 'good' ? 11 : t.morality === 'neutral' ? 8 : 3,
+    },
+    {
+      ring: LANTERN_RINGS.violet,
+      w: t.morality === 'good' ? 10 : t.morality === 'neutral' ? 8 : 4,
+    },
+    {
+      ring: LANTERN_RINGS.orange,
+      w: t.morality === 'evil' ? 6 : t.morality === 'neutral' ? 2.5 : 0.8,
+    },
+  ];
+  const total = weights.reduce((acc, item) => acc + item.w, 0);
+  let roll = rng() * total;
+  for (const item of weights) {
+    roll -= item.w;
+    if (roll <= 0) return item.ring;
   }
-  // Starting rings are strictly from the 7 regular Emotional Spectrum Corps (Red, Orange, Yellow, Green, Blue, Indigo, Violet).
-  // White Lanterns only form during the Games by mastering all 7 regular Corps; Black Lanterns rise during the Blackest Night!
-  if (t.morality === 'good') {
-    if (t.courage === 'brave') return rng() < 0.65 ? LANTERN_RINGS.green : LANTERN_RINGS.blue;
-    if (t.courage === 'cowardly') return rng() < 0.55 ? LANTERN_RINGS.blue : LANTERN_RINGS.indigo;
-    return rng() < 0.5 ? LANTERN_RINGS.violet : LANTERN_RINGS.blue;
-  }
-  if (t.morality === 'evil') {
-    if (t.courage === 'brave') return rng() < 0.55 ? LANTERN_RINGS.yellow : LANTERN_RINGS.red;
-    if (t.courage === 'cowardly') return rng() < 0.55 ? LANTERN_RINGS.orange : LANTERN_RINGS.yellow;
-    return rng() < 0.5 ? LANTERN_RINGS.red : LANTERN_RINGS.orange;
-  }
-  // Neutral
-  if (t.courage === 'brave') return rng() < 0.65 ? LANTERN_RINGS.green : LANTERN_RINGS.violet;
-  if (t.courage === 'cowardly') return rng() < 0.5 ? LANTERN_RINGS.orange : LANTERN_RINGS.indigo;
-  const midPool = [LANTERN_RINGS.green, LANTERN_RINGS.indigo, LANTERN_RINGS.violet, LANTERN_RINGS.yellow];
-  return midPool[Math.floor(rng() * midPool.length)];
+  return LANTERN_RINGS.green;
 }
 
 function getPoolForMode(mode: SuperpowerMode): PowerTemplate[] {
@@ -866,19 +880,21 @@ export function getBiomeSuperpowerPool(
     return {
       mode,
       ...meta,
-      powers: Object.values(LANTERN_RINGS).map((ring) => {
-        const mMeta = ring.mechanicId ? POWER_MECHANIC_META[ring.mechanicId] : undefined;
-        return {
-          name: ring.corpsName,
-          category: `${ring.emotion} Spectrum`,
-          description: ring.description,
-          minLevel: ring.minLevel,
-          maxLevel: ring.maxLevel,
-          isRanged: true,
-          mechanicLabel: mMeta?.label,
-          mechanicSummary: mMeta?.summary,
-        };
-      }),
+      powers: Object.values(LANTERN_RINGS)
+        .filter((ring) => !ring.isUnderdogRookie)
+        .map((ring) => {
+          const mMeta = ring.mechanicId ? POWER_MECHANIC_META[ring.mechanicId] : undefined;
+          return {
+            name: ring.corpsName,
+            category: `${ring.emotion} Spectrum`,
+            description: ring.description,
+            minLevel: ring.minLevel,
+            maxLevel: ring.maxLevel,
+            isRanged: true,
+            mechanicLabel: mMeta?.label,
+            mechanicSummary: mMeta?.summary,
+          };
+        }),
     };
   }
   const pool = getPoolForMode(mode);
@@ -1044,13 +1060,15 @@ export function assignSuperpowersAndBuildPage(
 
     if (mode === 'green_lantern') {
       const ring = pickLanternRing(t, rng);
-      const level = Math.min(
-        12,
-        Math.max(
-          0,
-          ring.minLevel + Math.floor(rng() * (ring.maxLevel - ring.minLevel + 1))
-        )
-      );
+      // Varied starting Lantern Power Levels across all normal rings (including low-power Lv 1–3 recruits)
+      const lvRoll = rng();
+      const baseLv =
+        lvRoll < 0.26
+          ? 1 + Math.floor(rng() * 2) // Lv 1–2 (low initial resonance)
+          : lvRoll < 0.70
+          ? 3 + Math.floor(rng() * 3) // Lv 3–5 (standard corps bearer)
+          : 6 + Math.floor(rng() * 3); // Lv 6–8 (veteran resonance)
+      const level = Math.min(ring.maxLevel, Math.max(ring.minLevel, baseLv));
       t.powerName = ring.corpsName;
       t.powerCategory = `${ring.emotion} Spectrum`;
       t.powerDescription = ring.description;
@@ -1072,9 +1090,7 @@ export function assignSuperpowersAndBuildPage(
       entries.push({
         id: makeEntryId(),
         category: 'gamemaker',
-        text: ring.isUnderdogRookie
-          ? `A sputtering ${ring.color.toLowerCase()} band clatters onto ${t.name}'s finger on Oa: ${ring.corpsName} (Power Lv ${level}/12${mechTag} — ${ring.description})`
-          : `A blazing ${ring.color} ring streaks across Oa and locks onto ${t.name}'s hand: "${t.name} of District ${t.district}—you have the capacity for great ${ring.emotion.toLowerCase()}." (${ring.corpsName} · Power Lv ${level}/12${mechTag} — ${ring.description})`,
+        text: `A blazing ${ring.color} ring streaks across Oa and locks onto ${t.name}'s hand: "${t.name} of District ${t.district}—you have the capacity for great ${ring.emotion.toLowerCase()}." (${ring.corpsName} · Power Lv ${level}/12${mechTag} — ${ring.description})`,
         involvedIds: [t.id],
       });
     } else {
@@ -1349,8 +1365,12 @@ export function trySuperpowerPreventDeath(
   const outerLocs: LocationId[] = ['forest', 'field', 'lake'];
   const otherLocs = outerLocs.filter((l) => l !== victim.location);
   const relocate = () => {
+    if (state.finalEventOccurred || state.inFinalePhase) {
+      return;
+    }
     if (otherLocs.length > 0) {
       victim.location = otherLocs[Math.floor(rng() * otherLocs.length)];
+      victim.teleportedAwayThisAction = true;
     }
   };
   // Sanitize raw kill/causeOfDeath clauses so near-death saves and evolution logs always read naturally!
@@ -1784,10 +1804,16 @@ export function tryEvolveSuperpowersForPhase(
 
     const oldLv = t.powerLevel ?? 0;
     const evoCount = t.powerEvoCount ?? 0;
+    const isWhiteLantern =
+      mode === 'green_lantern' && (t.lanternColor === 'White' || Boolean(t.whiteLanternAscended));
     const canGainSecondary =
       !t.secondaryPowerName &&
+      !isWhiteLantern &&
+      !t.hasBlackPowerBattery &&
+      !t.isBlackLanternMinion &&
       (mode === 'green_lantern' || pool.length > 1);
-    const canGainLevel = oldLv < 12 && evoCount < 2;
+    const maxEvos = mode === 'green_lantern' ? 5 : 2;
+    const canGainLevel = oldLv < 12 && evoCount < maxEvos;
     if (!canGainLevel && !canGainSecondary) continue;
 
     const priorityOrder: Record<string, number> = {
@@ -1802,14 +1828,46 @@ export function tryEvolveSuperpowersForPhase(
     )[0];
 
     let odds = 0.34;
-    if (bestTrigger.kind === 'underdog_clash') odds = 0.72;
-    else if (bestTrigger.kind === 'ally_loss') odds = 0.36;
-    else if (bestTrigger.kind === 'survived_wound') odds = 0.54;
-    else if (bestTrigger.kind === 'arena_event') odds = 0.44;
-    else if (bestTrigger.kind === 'kill') odds = 0.32;
-    if (oldLv <= 4) odds += 0.16;
-    else if (oldLv >= 10) odds *= 0.62;
-    if (rng() > odds) continue;
+    if (mode === 'green_lantern') {
+      // Graduated Lantern Power-Up Curve:
+      // Low power (Lv 1–3): powers up frequently on any meaningful trigger!
+      // Mid power (Lv 4–6): moderate odds on combat/event triggers.
+      // High power (Lv 7+): rare and ONLY on dramatic feats (underdog clash, ally loss, arena event, or surviving a severe wound).
+      if (oldLv <= 3) {
+        odds =
+          bestTrigger.kind === 'underdog_clash'
+            ? 0.88
+            : bestTrigger.kind === 'survived_wound' || bestTrigger.kind === 'ally_loss'
+            ? 0.78
+            : 0.68;
+      } else if (oldLv <= 6) {
+        odds =
+          bestTrigger.kind === 'underdog_clash'
+            ? 0.56
+            : bestTrigger.kind === 'survived_wound' || bestTrigger.kind === 'ally_loss'
+            ? 0.44
+            : bestTrigger.kind === 'arena_event'
+            ? 0.38
+            : 0.28;
+      } else {
+        if (bestTrigger.kind === 'kill') {
+          odds = 0; // High-power Lanterns need extraordinary feats, not routine kills
+        } else if (oldLv >= 9) {
+          odds = bestTrigger.kind === 'underdog_clash' ? 0.18 : 0.11;
+        } else {
+          odds = bestTrigger.kind === 'underdog_clash' ? 0.26 : 0.16;
+        }
+      }
+    } else {
+      if (bestTrigger.kind === 'underdog_clash') odds = 0.72;
+      else if (bestTrigger.kind === 'ally_loss') odds = 0.36;
+      else if (bestTrigger.kind === 'survived_wound') odds = 0.54;
+      else if (bestTrigger.kind === 'arena_event') odds = 0.44;
+      else if (bestTrigger.kind === 'kill') odds = 0.32;
+      if (oldLv <= 4) odds += 0.16;
+      else if (oldLv >= 10) odds *= 0.62;
+    }
+    if (odds <= 0 || rng() > odds) continue;
 
     const triggerClause = (() => {
       switch (bestTrigger.kind) {
@@ -1830,6 +1888,10 @@ export function tryEvolveSuperpowersForPhase(
     const secondaryChance =
       !canGainSecondary
         ? 0
+        : mode === 'green_lantern'
+        ? oldLv >= 5 && (bestTrigger.kind === 'underdog_clash' || bestTrigger.kind === 'ally_loss' || bestTrigger.kind === 'arena_event')
+          ? 0.08
+          : 0.02
         : !canGainLevel
         ? 0.8
         : oldLv >= 10
@@ -1856,7 +1918,7 @@ export function tryEvolveSuperpowersForPhase(
           t.secondaryPowerCategory = `${secRing.emotion} Spectrum`;
           t.secondaryPowerDescription = secRing.description;
           t.secondaryPowerMechanicId = secRing.mechanicId;
-          const lvBump = oldLv <= 4 ? 3 : oldLv < 12 ? 1 : 0;
+          const lvBump = oldLv <= 4 ? 2 : oldLv < 12 ? 1 : 0;
           const newLv = Math.min(12, oldLv + lvBump);
           t.powerLevel = newLv;
           const mechNote = secRing.mechanicId

@@ -2492,7 +2492,13 @@ export function lootDefeatedLosers(
     campTeamId?: string | null;
   }
 ): void {
-  const livingWinners = winners.filter((w) => w.alive);
+  const loserLocs = new Set(losers.map((l) => l.location));
+  const livingWinners = winners.filter(
+    (w) =>
+      w.alive &&
+      !w.teleportedAwayThisAction &&
+      (loserLocs.size === 0 || loserLocs.has(w.location))
+  );
   const disarmedWeapons = state.pendingDisarmedWeapons?.length
     ? [...state.pendingDisarmedWeapons]
     : [];
@@ -4982,6 +4988,8 @@ export function resolveOneOnOneExchange(
       });
     } else if (
       state.config.arenaThemeId === 'abandoned_waterpark' &&
+      !state.finalEventOccurred &&
+      !state.inFinalePhase &&
       loser.location === 'lake' &&
       !loser.biomeState?.waterparkSlideEscapeUsed
     ) {
@@ -4991,6 +4999,7 @@ export function resolveOneOnOneExchange(
       const lp = getPronouns(loser);
       const escapeDest: LocationId = Math.random() < 0.5 ? 'forest' : 'field';
       loser.location = escapeDest;
+      loser.teleportedAwayThisAction = true;
       if (loser.teamId && state.teams[loser.teamId] && state.teams[loser.teamId].memberIds.length === 1) {
         state.teams[loser.teamId].location = escapeDest;
       }
@@ -11790,13 +11799,10 @@ export function preRollRandomEncounter(
           Boolean(p.biomeState?.archInBreakoutCrew) ||
           (state.biomeSystemState?.archBreakoutCrewIds ?? []).includes(p.id)
       );
-    // Clockwork Archipelago Breakout mode keeps its boosted ~20% random encounter baseline even when global default is restored to 10%.
-    const archBreakoutBaseMult = isArchBreakout ? 2 : 1;
     const breakoutHazardMult = isBreakoutParty ? 1 + archStage * 0.25 : 1;
     const randomEncounterProb = Math.min(
       1,
       (state.config.randomEncounterChance / 100) *
-        archBreakoutBaseMult *
         theme.randomEncounterMultiplier *
         (state.isBloodMoon ? 4 : 1) *
         probMult *
@@ -17511,14 +17517,9 @@ export function resolveTributeEncounterForParty(
         }
       }
     }
-    // Clockwork Archipelago Breakout mode keeps its boosted ~15% tribute encounter baseline even when global default is restored to 10%.
-    const isArchBreakoutTribute =
-      state.config.arenaThemeId === 'archipelago' &&
-      (state.config.archipelagoMode ?? 'breakout') === 'breakout';
     const baseEncounterProb = Math.min(
       1,
       (state.config.tributeEncounterChance / 100) *
-        (isArchBreakoutTribute ? 1.5 : 1) *
         (state.isBloodMoon ? 2 : 1)
     );
     const totalBonus = rivalBoost.bonusEncounterChance + trapEncounterBonus + breakoutHuntBonus;

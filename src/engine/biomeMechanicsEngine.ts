@@ -1888,19 +1888,35 @@ export function handleBiomeDeathHook(
     }
   }
 
-  // 8. Star Trek: Borg assimilation if killed by Borg
+  // 8. Star Trek: Borg assimilation if killed by Borg (only when Borg Collective is enabled)
   if (
     biomeId === 'star_trek_enterprise' &&
+    state.config.starTrekBorgEnabled !== false &&
     (/borg/i.test(cause) || killer?.biomeState?.isBorgAssimilated)
   ) {
     const tState = ensureTributeBiome(victim);
+    const phaseWhen = state.finalEventOccurred
+      ? `Final Battle (Night ${state.dayNumber})`
+      : state.isNightPhase
+      ? `Night ${state.dayNumber}`
+      : `Day ${state.dayNumber}`;
     tState.isBorgAssimilated = true;
+    tState.stBorgDroneActive = true;
+    if (!tState.becameBorgWhen) tState.becameBorgWhen = phaseWhen;
+    tState.borgKills = tState.borgKills ?? 0;
+    victim.becameBorgWhen = tState.becameBorgWhen;
+    victim.borgKills = tState.borgKills;
+    if (killer && killer.biomeState?.isBorgAssimilated) {
+      killer.biomeState.borgKills = (killer.biomeState.borgKills ?? 0) + 1;
+      killer.borgKills = killer.biomeState.borgKills;
+    }
     sys.borgOutbreakActive = true;
     logs.push({
       id: makeEntryId(),
       category: 'arena',
       text: `Nanoprobes surge through ${victim.name}’s body — ${victim.name} rises as a drone of the Borg Collective (dead and ineligible to win, hunting living tributes as one hive-mind).`,
-      involvedIds: [victim.id],
+      involvedIds: killer?.biomeState?.isBorgAssimilated ? [victim.id, killer.id] : [victim.id],
+      borgAssimilatedIds: killer?.biomeState?.isBorgAssimilated ? [victim.id, killer.id] : [victim.id],
     });
   }
 

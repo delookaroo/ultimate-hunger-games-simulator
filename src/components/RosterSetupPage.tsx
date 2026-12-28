@@ -77,6 +77,7 @@ import {
   SimulationConfig,
   TributeSetup,
   TributesPerDistrict,
+  getBiomeModeDefaultVars,
   getDefaultArmorSpawns,
   getDefaultDonationThreshold,
   getDefaultFinalEventWindowStart,
@@ -936,12 +937,20 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
 
   const handleSelectBiome = (biomeId: ArenaThemeId) => {
     const meta = getBiomeCatalogMeta(biomeId);
+    const biomeDefaults = getBiomeModeDefaultVars(biomeId, {
+      tributesPerDistrict,
+      archipelagoMode: simConfig.archipelagoMode,
+    });
     onChangeSimConfig({
       ...simConfig,
       arenaThemeSelection: biomeId,
       arenaThemeId: biomeId,
       biomeWeaponsOnly: Boolean(meta.defaultBiomeWeaponsOnly),
       noWeaponsOrArmor: Boolean(meta.defaultNoWeaponsOrArmor),
+      finalEventWindowStart: biomeDefaults.finalEventWindowStart,
+      eventChance: biomeDefaults.eventChance,
+      randomEncounterChance: biomeDefaults.randomEncounterChance,
+      tributeEncounterChance: biomeDefaults.tributeEncounterChance,
     });
     setRecentBiomes((prev) => {
       const next = [biomeId, ...prev.filter((id) => id !== biomeId)].slice(0, 8);
@@ -954,7 +963,16 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
     });
   };
 
-  const defaultRuleCfg = getDefaultSimulationConfig(tributesPerDistrict);
+  const defaultRuleCfg = {
+    ...getDefaultSimulationConfig(tributesPerDistrict),
+    ...getBiomeModeDefaultVars(
+      simConfig.arenaThemeSelection === 'random' ? 'classic' : simConfig.arenaThemeId,
+      {
+        tributesPerDistrict,
+        archipelagoMode: simConfig.archipelagoMode,
+      }
+    ),
+  };
   const modifiedRulesCount = (() => {
     let count = 0;
     const keys: (keyof SimulationConfig)[] = [
@@ -2034,9 +2052,17 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                             <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
                               <button
                                 type="button"
-                                onClick={() =>
-                                  onChangeSimConfig({ ...simConfig, archipelagoMode: 'standard' })
-                                }
+                                onClick={() => {
+                                  const modeDefs = getBiomeModeDefaultVars('archipelago', {
+                                    tributesPerDistrict,
+                                    archipelagoMode: 'standard',
+                                  });
+                                  onChangeSimConfig({
+                                    ...simConfig,
+                                    archipelagoMode: 'standard',
+                                    ...modeDefs,
+                                  });
+                                }}
                                 aria-pressed={(simConfig.archipelagoMode ?? 'breakout') === 'standard'}
                                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                                   (simConfig.archipelagoMode ?? 'breakout') === 'standard'
@@ -2048,9 +2074,17 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                               </button>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  onChangeSimConfig({ ...simConfig, archipelagoMode: 'breakout' })
-                                }
+                                onClick={() => {
+                                  const modeDefs = getBiomeModeDefaultVars('archipelago', {
+                                    tributesPerDistrict,
+                                    archipelagoMode: 'breakout',
+                                  });
+                                  onChangeSimConfig({
+                                    ...simConfig,
+                                    archipelagoMode: 'breakout',
+                                    ...modeDefs,
+                                  });
+                                }}
                                 aria-pressed={(simConfig.archipelagoMode ?? 'breakout') === 'breakout'}
                                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                                   (simConfig.archipelagoMode ?? 'breakout') === 'breakout'
@@ -2065,6 +2099,49 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                               {(simConfig.archipelagoMode ?? 'breakout') === 'breakout'
                                 ? 'Alliances decode the 12-hour clock, claim Beetee’s wire spool, anchor it at the 12:00 Lightning Tree, and shatter the Forcefield Dome for District 13 hovercraft extraction (while rivals can sabotage the wire).'
                                 : 'Classic Quarter Quell PvP survival featuring the full 12-hour rotating Clockwork Wheel, Spinning Cornucopia, Jabberjays, Forcefield shocks, and Catching Fire gear.'}
+                            </p>
+                          </div>
+                        )}
+
+                        {!isRandomSelected && activeBiomeId === 'star_trek_enterprise' && (
+                          <div className="pt-1.5 space-y-1.5">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#22C55E]">
+                              Enterprise Threat Mode
+                            </div>
+                            <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, starTrekBorgEnabled: true })
+                                }
+                                aria-pressed={simConfig.starTrekBorgEnabled !== false}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  simConfig.starTrekBorgEnabled !== false
+                                    ? 'bg-[#15803D] text-white'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                Borg Collective Active (Default)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, starTrekBorgEnabled: false })
+                                }
+                                aria-pressed={simConfig.starTrekBorgEnabled === false}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  simConfig.starTrekBorgEnabled === false
+                                    ? 'bg-[#DC2626] text-white'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                No Borg — Klingon & Romulan War
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                              {simConfig.starTrekBorgEnabled !== false
+                                ? 'Borg outbreaks, adaptive shielding, Locutus of Borg, and assimilation threats stalk the decks — living crew must eliminate all active Borg drones before Victory can be declared.'
+                                : 'Borg Collective outbreaks are completely disabled. In their place, Klingon Bird-of-Prey boarding raids and cloaked Romulan Warbird / Tal Shiar strikes intensify across every deck.'}
                             </p>
                           </div>
                         )}

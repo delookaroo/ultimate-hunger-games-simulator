@@ -52,7 +52,49 @@ function ensureFnafSys(state: EngineState) {
       puppet: 'lake',
     };
   }
+  if (!sys.fnafAnimatronicKills) {
+    sys.fnafAnimatronicKills = {
+      freddy: 0,
+      bonnie: 0,
+      chica: 0,
+      foxy: 0,
+      puppet: 0,
+      goldenFreddy: 0,
+    };
+  }
   return sys;
+}
+
+type FnafBotKillKey = 'freddy' | 'bonnie' | 'chica' | 'foxy' | 'puppet' | 'goldenFreddy';
+
+function recordFnafAnimatronicKill(state: EngineState, bot: FnafBotKillKey): void {
+  const sys = ensureFnafSys(state);
+  if (!sys.fnafAnimatronicKills) {
+    sys.fnafAnimatronicKills = { freddy: 0, bonnie: 0, chica: 0, foxy: 0, puppet: 0, goldenFreddy: 0 };
+  }
+  sys.fnafAnimatronicKills[bot] = (sys.fnafAnimatronicKills[bot] ?? 0) + 1;
+}
+
+/**
+ * Resets FNAF pizzeria backup power to 100% and snaps animatronics to Day Mode
+ * at the very start of Day 2+ BEFORE the start-of-phase Live Arena Map snapshot is captured.
+ */
+export function resetFnafForDayStart(state: EngineState, dayNumber: number): void {
+  if (state.config.arenaThemeId !== 'fnaf_pizzeria') return;
+  const sys = ensureFnafSys(state);
+  if (dayNumber >= 2) {
+    sys.fnafPowerReserve = 100;
+    sys.fnafPowerOutage = false;
+    sys.fnafDoorsLocked = false;
+    sys.fnafDoorLockerId = null;
+    sys.fnafPuppetAwake = false;
+    const anims = sys.fnafAnimatronics!;
+    anims.freddy = 'cornucopia';
+    anims.bonnie = 'cornucopia';
+    anims.chica = 'cornucopia';
+    anims.foxy = 'forest';
+    anims.puppet = 'lake';
+  }
 }
 
 function ensureTbs(t: TributeState) {
@@ -84,6 +126,14 @@ export function initFnafPizzeriaState(state: EngineState, rng: () => number = Ma
     chica: 'lake',
     foxy: 'forest',
     puppet: 'lake',
+  };
+  sys.fnafAnimatronicKills = {
+    freddy: 0,
+    bonnie: 0,
+    chica: 0,
+    foxy: 0,
+    puppet: 0,
+    goldenFreddy: 0,
   };
 
   // Seed a few Security Flashlights across starting tributes
@@ -187,6 +237,7 @@ export function tryFnafVentCombatEscape(
   cb: FnafCallbacks
 ): boolean {
   if (state.config.arenaThemeId !== 'fnaf_pizzeria') return false;
+  if (state.finalEventOccurred || state.inFinalePhase) return false;
   if (!escapee.alive || !attacker.alive) return false;
   const tbs = ensureTbs(escapee);
   if (tbs.fnafVentEscapeUsed) return false;
@@ -203,6 +254,7 @@ export function tryFnafVentCombatEscape(
   const prevLoc = escapee.location;
   tbs.fnafVentEscapeUsed = true;
   escapee.location = dest;
+  escapee.teleportedAwayThisAction = true;
 
   const p = getPronouns(escapee);
   // 28% chance of running into Mangle / Vent-Crawler inside the duct
@@ -331,6 +383,12 @@ export function runFnafPhaseTick(
           text: `DAY-MODE SERVO MALFUNCTION!! As ${victim.name} cuts too close to the silent Show Stage in ${locLabel('cornucopia')}, ${stageBot}'s jaws violently snap awake in a shower of sparks—clamping down in a lethal bite before the animatronic freezes upright again!`,
         });
         cb.kill(victim, `killed by a Day-Mode jaw malfunction from ${stageBot}`, null);
+        if (!victim.alive) {
+          recordFnafAnimatronicKill(
+            state,
+            stageBot === 'Freddy Fazbear' ? 'freddy' : stageBot === 'Bonnie' ? 'bonnie' : 'chica'
+          );
+        }
       } else {
         cb.injure(
           victim,
@@ -665,6 +723,7 @@ export function runFnafPhaseTick(
         text: `0% POWER OUTAGE — FREDDY'S TOREADOR AMBUSH!! The backup generator flatlines and the steel doors retract into the ceiling! As the eerie music-box chime of the Toreador March echoes through pitch-black ${locLabel(victim.location)}, Freddy Fazbear's glowing eyes flare in the dark—lunging out of the static and stuffing ${victim.name} inside a spare endoskeleton suit!`,
       });
       cb.kill(victim, 'stuffed into an animatronic suit during a 0% Power Outage by Freddy Fazbear', null);
+      if (!victim.alive) recordFnafAnimatronicKill(state, 'freddy');
     } else {
       cb.injure(
         victim,
@@ -701,6 +760,7 @@ export function runFnafPhaseTick(
         text: `MUSIC BOX EMPTY — THE PUPPET AWAKENS!! Pop Goes the Weasel shrieks from the intercom as the lanky, tear-streaked Marionette descends upon ${locLabel(victim.location)} ${bypassedDoorNote} Springlock disguises and locked doors fail as The Puppet claims ${victim.name} in the dark!`,
       });
       cb.kill(victim, 'claimed by The Puppet after the Prize Corner Music Box unwound', null);
+      if (!victim.alive) recordFnafAnimatronicKill(state, 'puppet');
     } else {
       cb.injure(
         victim,
@@ -776,6 +836,7 @@ export function runFnafPhaseTick(
           text: `FOXY'S PIRATE COVE SPRINT!! Left unmonitored on the cameras, Foxy bolts down ${locLabel(target.location)} at terrifying speed—catching ${target.name} flat-footed with a lethal steel-hook lunge!`,
         });
         cb.kill(target, "mauled during Foxy's Pirate Cove corridor sprint", null);
+        if (!target.alive) recordFnafAnimatronicKill(state, 'foxy');
       } else {
         sys.fnafFoxyAggro = 0;
         cb.injure(
@@ -889,6 +950,12 @@ export function runFnafPhaseTick(
         text: `ANIMATRONIC JUMPSCARE!! In pitch-black ${locLabel(botLoc)}, ${bot.flavor}—clamping steel endo-jaws around ${target.name} and dragging ${getPronouns(target).obj} backstage!`,
       });
       cb.kill(target, `ambushed and dragged backstage by ${bot.name}`, null);
+      if (!target.alive) {
+        recordFnafAnimatronicKill(
+          state,
+          bot.name === 'Freddy Fazbear' ? 'freddy' : bot.name === 'Bonnie' ? 'bonnie' : 'chica'
+        );
+      }
     } else {
       cb.injure(
         target,
@@ -1077,55 +1144,81 @@ export function buildFnafMapOverlay(state: EngineState): BiomeMapOverlayState | 
     pushBadge('lake', 'SPRINKLERS WET', 'danger');
   }
 
+  const kills = sys.fnafAnimatronicKills ?? {
+    freddy: 0,
+    bonnie: 0,
+    chica: 0,
+    foxy: 0,
+    puppet: 0,
+    goldenFreddy: 0,
+  };
+  const fmtName = (label: string, k: number) => (k > 0 ? `${label} (${k}K)` : label);
+
   const entities: BiomeMapOverlayState['entities'] = [
     {
       id: 'fnaf_freddy',
-      name: 'Freddy Fazbear',
+      name: fmtName('Freddy Fazbear', kills.freddy),
       location: anims.freddy,
       colorHex: '#D97706',
       icon: 'beast',
-      detail: isNight ? (sys.fnafPowerOutage ? 'Toreador Ambush!' : 'Stalking Dark') : 'Day Mode',
+      detail: `${isNight ? (sys.fnafPowerOutage ? 'Toreador Ambush!' : 'Stalking Dark') : 'Day Mode'} · ${kills.freddy} kill${kills.freddy === 1 ? '' : 's'}`,
     },
     {
       id: 'fnaf_bonnie',
-      name: 'Bonnie',
+      name: fmtName('Bonnie', kills.bonnie),
       location: anims.bonnie,
       colorHex: '#8B5CF6',
       icon: 'clone',
-      detail: isNight ? 'West Hall Patrol' : 'Day Mode',
+      detail: `${isNight ? 'West Hall Patrol' : 'Day Mode'} · ${kills.bonnie} kill${kills.bonnie === 1 ? '' : 's'}`,
     },
     {
       id: 'fnaf_chica',
-      name: 'Chica',
+      name: fmtName('Chica', kills.chica),
       location: anims.chica,
       colorHex: '#EAB308',
       icon: 'clone',
-      detail: isNight ? 'Kitchen / East Hall' : 'Day Mode',
+      detail: `${isNight ? 'Kitchen / East Hall' : 'Day Mode'} · ${kills.chica} kill${kills.chica === 1 ? '' : 's'}`,
     },
     {
       id: 'fnaf_foxy',
-      name: 'Foxy',
+      name: fmtName('Foxy', kills.foxy),
       location: anims.foxy,
       colorHex: '#EF4444',
       icon: 'beast',
-      detail: isNight
-        ? (sys.fnafFoxyAggro ?? 0) >= 2
-          ? 'SPRINTING!'
-          : `Cove Aggro ${sys.fnafFoxyAggro ?? 0}/3`
-        : 'Behind Curtain',
+      detail: `${
+        isNight
+          ? (sys.fnafFoxyAggro ?? 0) >= 2
+            ? 'SPRINTING!'
+            : `Cove Aggro ${sys.fnafFoxyAggro ?? 0}/3`
+          : 'Behind Curtain'
+      } · ${kills.foxy} kill${kills.foxy === 1 ? '' : 's'}`,
     },
   ];
 
-  if (sys.fnafPuppetAwake || musicBox <= 30) {
+  if (sys.fnafPuppetAwake || musicBox <= 30 || kills.puppet > 0) {
     entities.push({
       id: 'fnaf_puppet',
-      name: 'The Puppet',
+      name: fmtName('The Puppet', kills.puppet),
       location: anims.puppet,
       colorHex: '#F43F5E',
       icon: 'ghost',
-      detail: sys.fnafPuppetAwake ? 'UNLEASHED (Ignores Doors)' : 'Stirring in Box',
+      detail: `${sys.fnafPuppetAwake ? 'UNLEASHED (Ignores Doors)' : musicBox <= 30 ? 'Stirring in Box' : 'Inside Gift Box'} · ${kills.puppet} kill${kills.puppet === 1 ? '' : 's'}`,
     });
   }
+
+  const totalAnimKills =
+    kills.freddy + kills.bonnie + kills.chica + kills.foxy + kills.puppet + kills.goldenFreddy;
+  const killBreakdownParts: string[] = [];
+  if (kills.freddy > 0) killBreakdownParts.push(`Freddy ${kills.freddy}`);
+  if (kills.bonnie > 0) killBreakdownParts.push(`Bonnie ${kills.bonnie}`);
+  if (kills.chica > 0) killBreakdownParts.push(`Chica ${kills.chica}`);
+  if (kills.foxy > 0) killBreakdownParts.push(`Foxy ${kills.foxy}`);
+  if (kills.puppet > 0) killBreakdownParts.push(`Puppet ${kills.puppet}`);
+  if (kills.goldenFreddy > 0) killBreakdownParts.push(`Golden Freddy ${kills.goldenFreddy}`);
+  const killSummaryStr =
+    totalAnimKills > 0
+      ? ` · Animatronic Kills (${totalAnimKills}): ${killBreakdownParts.join(', ')}`
+      : '';
 
   const springlockCount = state.tributeOrder
     .map((id) => state.tributes[id])
@@ -1134,10 +1227,10 @@ export function buildFnafMapOverlay(state: EngineState): BiomeMapOverlayState | 
   return {
     bannerTitle: isNight
       ? `Night Shift ${shiftNum} · Power: ${power}%${sys.fnafPowerOutage ? ' (OUTAGE!)' : ''} · Music Box: ${musicBox}%`
-      : `Daytime Pizzeria Scavenge · 6:00 AM Shift Reset · Music Box: ${musicBox}%`,
+      : `Daytime Pizzeria · Backup Power: 100% · Prize Corner Music Box: ${musicBox}%`,
     bannerDetail: isNight
-      ? `${sys.fnafDoorsLocked ? 'Security Blast Doors SEALED · ' : ''}Animatronics ACTIVE${springlockCount > 0 ? ` · ${springlockCount} Springlock Suit${springlockCount > 1 ? 's' : ''} active` : ''}`
-      : `Animatronics frozen in Day Mode — safe window to scavenge kitchen rations, wind the Music Box & salvage Springlock Suits.${springlockCount > 0 ? ` (${springlockCount} Springlock Suit${springlockCount > 1 ? 's' : ''} equipped)` : ''}`,
+      ? `${sys.fnafDoorsLocked ? 'Security Blast Doors SEALED · ' : ''}Animatronics ACTIVE${springlockCount > 0 ? ` · ${springlockCount} Springlock Suit${springlockCount > 1 ? 's' : ''}` : ''}${killSummaryStr}`
+      : `Animatronics frozen in Day Mode · Generators reset to 100% · Wind the Prize Corner Music Box (${musicBox}%)${springlockCount > 0 ? ` · ${springlockCount} Springlock Suit${springlockCount > 1 ? 's' : ''}` : ''}${killSummaryStr}`,
     meterLabel: isNight ? 'Night-Shift Power Reserve' : 'Prize Corner Music Box',
     meterPct: isNight ? power : musicBox,
     meterTone: isNight

@@ -365,10 +365,14 @@ function MapGlowIcon({ color }: { color: TributeGlowColor }) {
       return <Users className={cls} aria-label="Alliance" />;
     case 'thing':
       return <Skull className={cls} aria-label="Assimilated by The Thing" />;
+    case 'black_lantern':
+      return <Skull className={cls} aria-label="Black Lantern" />;
     case 'borg':
-      return <Skull className={cls} aria-label="Hive-Mind / Undead" />;
+      return <Skull className={cls} aria-label="Borg Collective" />;
     case 'cursed':
       return <Sparkles className={cls} aria-label="Biome Effect" />;
+    case 'revival':
+      return <Sparkles className={cls} aria-label="Revived" />;
   }
 }
 
@@ -567,7 +571,12 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
     sectorKillsByLoc.field.length +
     sectorKillsByLoc.lake.length;
 
-  const living = activeRoster.filter((t) => t.alive);
+  const escapedTributes = activeRoster.filter(
+    (t) => Boolean(t.alcatrazEscaped || t.biomeState?.alcatrazEscaped)
+  );
+  const living = activeRoster.filter(
+    (t) => t.alive && !t.alcatrazEscaped && !t.biomeState?.alcatrazEscaped
+  );
   const theme = getArenaTheme(arenaThemeId);
   const hasTruncatedRegion = REGION_ORDER.some(
     (reg) => living.filter((t) => t.location === reg.id).length > COMPACT_TRIBUTE_LIMIT
@@ -752,6 +761,18 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               <History className="w-3 h-3" />
               <span>{replayMode ? 'Exit Replay' : 'Replay Movement'}</span>
             </button>
+          )}
+
+          {expanded && escapedTributes.length > 0 && (
+            <span
+              title={escapedTributes
+                .map((e) => `${e.name}${e.alcatrazEscapePhaseLabel ? ` (${e.alcatrazEscapePhaseLabel})` : ''}`)
+                .join(', ')}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#10B981]/50 bg-[#10B981]/15 text-[#6EE7B7] text-[11px] font-medium whitespace-nowrap shrink-0"
+            >
+              <Anchor className="w-3 h-3" />
+              <span>{escapedTributes.length} Escaped the Rock</span>
+            </span>
           )}
 
           {expanded && totalKillMarkers > 0 && (

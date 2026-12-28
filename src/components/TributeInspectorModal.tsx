@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   Activity,
   Award,
+  BookOpen,
   Bot,
   Flame,
   Heart,
@@ -15,7 +16,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { CompanionSnapshot, LOCATION_NAMES, TributeSnapshot } from '../engine/types';
+import {
+  CompanionSnapshot,
+  LOCATION_NAMES,
+  LogEntry,
+  SimulationPage,
+  TributeSnapshot,
+} from '../engine/types';
 import {
   POWER_MECHANIC_META,
   PowerMechanicId,
@@ -39,10 +46,45 @@ function escapeNameRegex(s: string): string {
 interface TributeInspectorModalProps {
   tribute: TributeSnapshot | null;
   roster?: TributeSnapshot[];
+  storyPages?: SimulationPage[];
+  storyCutoff?: { pageIndex: number; entryId?: string };
   onClose: () => void;
   onSpotlight?: (tributeId: string) => void;
   onInspectTribute?: (tributeId: string) => void;
   onInspectCompanion?: (companion: CompanionSnapshot) => void;
+}
+
+function getOrderedEntriesForPage(page: SimulationPage): LogEntry[] {
+  const ordered: LogEntry[] = [];
+  const seen = new Set<string>();
+  const pushList = (list?: LogEntry[]) => {
+    if (!list) return;
+    for (const e of list) {
+      if (!e || seen.has(e.id)) continue;
+      seen.add(e.id);
+      ordered.push(e);
+    }
+  };
+  if (page.locationSections && page.locationSections.length > 0) {
+    pushList(page.introEntries);
+    for (const sec of page.locationSections) pushList(sec.entries);
+    pushList(page.outroEntries);
+  }
+  pushList(page.entries);
+  return ordered;
+}
+
+function entryInvolvesTribute(entry: LogEntry, tributeId: string): boolean {
+  if (entry.involvedIds?.includes(tributeId)) return true;
+  if (entry.diedIds?.includes(tributeId)) return true;
+  if (entry.victorIds?.includes(tributeId)) return true;
+  if (entry.revivedIds?.includes(tributeId)) return true;
+  if (entry.betrayerIds?.includes(tributeId)) return true;
+  if (entry.blackLanternIds?.includes(tributeId)) return true;
+  if (entry.borgAssimilatedIds?.includes(tributeId)) return true;
+  if (entry.assimilatedIds?.includes(tributeId)) return true;
+  if (entry.pointInTimeSnapshots && entry.pointInTimeSnapshots[tributeId]) return true;
+  return false;
 }
 
 export const TributeCardBody: React.FC<{
@@ -286,6 +328,64 @@ export const TributeCardBody: React.FC<{
                 halved alliance persuasion odds, reduced sparing odds, plus +5 popularity and a
                 sponsor fund payout equal to the donation threshold to whoever eliminates this
                 tribute.
+              </div>
+            </div>
+          )}
+
+          {tribute.alcatrazEscaped && (
+            <div className="p-3.5 rounded-lg bg-[#06B6D4]/15 border border-[#06B6D4]/50 text-xs text-[#CFFAFE] flex items-start gap-2.5">
+              <Sparkles className="w-4 h-4 text-[#22D3EE] shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold text-[#67E8F9]">Escaped Alcatraz (The Rock): </span>
+                Successfully broke out across San Francisco Bay
+                {tribute.alcatrazEscapePhaseLabel
+                  ? ` during ${tribute.alcatrazEscapePhaseLabel}`
+                  : ''}{' '}
+                — off the island and safe from remaining arena hazards.
+              </div>
+            </div>
+          )}
+
+          {(tribute.isBlackLantern || tribute.hasBlackPowerBattery || tribute.isBlackLanternMinion) && (
+            <div className="p-3.5 rounded-lg bg-[#09090B] border border-[#52525B] text-xs text-[#E4E4E7] flex items-start gap-2.5 shadow-[0_0_14px_rgba(0,0,0,0.65)]">
+              <Skull className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-semibold text-[#FAFAFA]">
+                  {tribute.hasBlackPowerBattery
+                    ? 'Black Lantern Power Battery Bearer'
+                    : tribute.isBlackLanternMinion
+                    ? `Black Lantern Minion${tribute.blackLanternMasterName ? ` (Bound to ${tribute.blackLanternMasterName})` : ''}`
+                    : 'Black Lantern Corps Revenant'}
+                </div>
+                <div className="text-[#A1A1AA] flex flex-wrap gap-x-3 gap-y-0.5">
+                  {tribute.becameBlackLanternWhen && (
+                    <span>Turned: {tribute.becameBlackLanternWhen}</span>
+                  )}
+                  <span>
+                    Black Lantern Kills:{' '}
+                    <span className="font-mono tabular-nums text-[#F4F4F5] font-semibold">
+                      {tribute.blackLanternKills ?? 0}
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tribute.isBorgAssimilated && (
+            <div className="p-3.5 rounded-lg bg-[#052E16]/85 border border-[#15803D] text-xs text-[#DCFCE7] flex items-start gap-2.5">
+              <Bot className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-semibold text-[#86EFAC]">Borg Collective Drone</div>
+                <div className="text-[#BBF7D0]/85 flex flex-wrap gap-x-3 gap-y-0.5">
+                  {tribute.becameBorgWhen && <span>Assimilated: {tribute.becameBorgWhen}</span>}
+                  <span>
+                    Borg Kills / Assimilations:{' '}
+                    <span className="font-mono tabular-nums text-[#F0FDF4] font-semibold">
+                      {tribute.borgKills ?? 0}
+                    </span>
+                  </span>
+                </div>
               </div>
             </div>
           )}
@@ -1317,6 +1417,8 @@ export const TributeCardBody: React.FC<{
 export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
   tribute,
   roster,
+  storyPages,
+  storyCutoff,
   onClose,
   onSpotlight,
   onInspectTribute,
@@ -1331,13 +1433,57 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [tribute, onClose]);
 
-  const [activeTab, setActiveTab] = React.useState<'current' | 'career'>('current');
+  const [activeTab, setActiveTab] = React.useState<'current' | 'story' | 'career'>('current');
 
   useEffect(() => {
     setActiveTab('current');
   }, [tribute?.id]);
 
+  const storySections = useMemo(() => {
+    if (!tribute || !storyPages || storyPages.length === 0) return [];
+    const maxPageIdx = Math.min(
+      storyCutoff?.pageIndex ?? storyPages.length - 1,
+      storyPages.length - 1
+    );
+    const sections: Array<{ pageId: string; title: string; entries: LogEntry[] }> = [];
+    for (let i = 0; i <= maxPageIdx; i++) {
+      const p = storyPages[i];
+      if (!p) continue;
+      const ordered = getOrderedEntriesForPage(p);
+      const matched: LogEntry[] = [];
+      for (const entry of ordered) {
+        if (entryInvolvesTribute(entry, tribute.id)) {
+          matched.push(entry);
+        }
+        if (i === maxPageIdx && storyCutoff?.entryId && entry.id === storyCutoff.entryId) {
+          break;
+        }
+      }
+      if (matched.length > 0) {
+        sections.push({ pageId: p.id, title: p.title, entries: matched });
+      }
+    }
+    return sections;
+  }, [tribute, storyPages, storyCutoff?.pageIndex, storyCutoff?.entryId]);
+
+  const totalStoryEvents = useMemo(
+    () => storySections.reduce((sum, sec) => sum + sec.entries.length, 0),
+    [storySections]
+  );
+
   if (!tribute) return null;
+
+  const statusBadge = tribute.alcatrazEscaped
+    ? { label: 'Escaped the Rock', cls: 'text-[#22D3EE]' }
+    : tribute.isBlackLanternMinion && tribute.alive
+    ? { label: 'Black Lantern Minion', cls: 'text-[#D4D4D8]' }
+    : !tribute.alive && tribute.isBlackLantern
+    ? { label: 'Black Lantern', cls: 'text-[#A1A1AA]' }
+    : !tribute.alive && tribute.isBorgAssimilated
+    ? { label: 'Borg Drone', cls: 'text-[#4ADE80]' }
+    : tribute.alive
+    ? { label: 'Alive', cls: 'text-[#10B981]' }
+    : { label: 'Deceased', cls: 'text-[#EF4444]' };
 
   return (
     <div
@@ -1374,19 +1520,15 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                 >
                   {tribute.name}
                 </h2>
-                <span
-                  className={`text-xs font-semibold ${
-                    tribute.alive ? 'text-[#10B981]' : 'text-[#EF4444]'
-                  }`}
-                >
-                  {tribute.alive ? 'Alive' : 'Deceased'}
+                <span className={`text-xs font-semibold ${statusBadge.cls}`}>
+                  {statusBadge.label}
                 </span>
               </div>
               <p className="text-xs text-[#94A3B8] mt-0.5">
                 District {tribute.district} · {tribute.pronouns} ·{' '}
                 <span className="capitalize">{tribute.morality}</span> ·{' '}
                 <span className="capitalize">{tribute.courage}</span>
-                {tribute.alive ? ` · ${LOCATION_NAMES[tribute.location]}` : ''}
+                {tribute.alive && !tribute.alcatrazEscaped ? ` · ${LOCATION_NAMES[tribute.location]}` : ''}
               </p>
             </div>
           </div>
@@ -1429,6 +1571,23 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
             <Activity className="w-3.5 h-3.5" />
             Current Game
           </button>
+          {storyPages && storyPages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('story')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                activeTab === 'story'
+                  ? 'border-[#D4AF37] text-[#F8FAFC]'
+                  : 'border-transparent text-[#94A3B8] hover:text-[#E2E8F0]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              Story So Far
+              <span className="text-[10px] font-mono tabular-nums text-[#94A3B8]">
+                ({totalStoryEvents})
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setActiveTab('career')}
@@ -1450,6 +1609,49 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
               tributeName={tribute.name}
               fallbackAvatarUrl={tribute.avatarUrl}
             />
+          ) : activeTab === 'story' ? (
+            <div className="space-y-4 text-sm">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#94A3B8]">
+                <span>
+                  Chronological log for <span className="text-[#F8FAFC] font-semibold">{tribute.name}</span> up to this exact moment (no future spoilers).
+                </span>
+                <span className="font-mono tabular-nums shrink-0">
+                  {totalStoryEvents} {totalStoryEvents === 1 ? 'event' : 'events'}
+                </span>
+              </div>
+              {storySections.length === 0 ? (
+                <div className="p-4 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#94A3B8]">
+                  No logged events for {tribute.name} up to this point yet.
+                </div>
+              ) : (
+                storySections.map((sec) => (
+                  <div key={sec.pageId} className="space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#D4AF37] border-b border-[#2A3441] pb-1">
+                      {sec.title}
+                    </div>
+                    <div className="space-y-2">
+                      {sec.entries.map((e) => (
+                        <div
+                          key={e.id}
+                          className={`p-3 rounded-lg border text-xs leading-relaxed ${
+                            e.category === 'revival'
+                              ? 'bg-white/[0.06] border-white/40 text-white'
+                              : e.diedIds?.includes(tribute.id)
+                              ? 'bg-[#EF4444]/10 border-[#EF4444]/40 text-[#FECACA]'
+                              : 'bg-[#0F1419] border-[#2A3441] text-[#E2E8F0]'
+                          }`}
+                        >
+                          <div className="text-[10px] uppercase tracking-wider text-[#94A3B8] mb-1">
+                            {e.category}
+                          </div>
+                          <div>{e.text}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           ) : (
             <TributeCardBody
               tribute={tribute}

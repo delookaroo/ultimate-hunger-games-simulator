@@ -862,6 +862,18 @@ export function buildSingleTributeSnapshot(
     thingExposedWhen: t.thingExposedWhen,
     thingExposedHow: t.thingExposedHow,
     thingFinalStatus: t.thingFinalStatus,
+    alcatrazEscaped: Boolean(t.biomeState?.alcatrazEscaped),
+    alcatrazEscapePhaseLabel: t.biomeState?.alcatrazEscapePhaseLabel,
+    isBlackLantern: Boolean(t.isBlackLantern),
+    becameBlackLanternWhen: t.becameBlackLanternWhen,
+    blackLanternKills: t.blackLanternKills ?? 0,
+    hasBlackPowerBattery: Boolean(t.hasBlackPowerBattery),
+    isBlackLanternMinion: Boolean(t.isBlackLanternMinion),
+    blackLanternMasterId: t.blackLanternMasterId ?? null,
+    blackLanternMasterName: t.blackLanternMasterName ?? null,
+    isBorgAssimilated: Boolean(t.biomeState?.isBorgAssimilated),
+    becameBorgWhen: t.biomeState?.becameBorgWhen,
+    borgKills: t.biomeState?.borgKills ?? 0,
     arcticClearedHuman: Boolean(
       t.alive &&
         t.arcticClearedUntilDay !== undefined &&
@@ -1156,14 +1168,20 @@ function hasSafeNameOccurrence(text: string, name: string, isSecondaryScan: bool
     // Skip "Team <Name>" label references during secondary scans
     if (isSecondaryScan && /\bTeam\s+$/.test(before)) continue;
 
-    // Guard "Victor" against title usages like "the Victor of the Hunger Games", "Victor Quell", "joint Victor"
+    // Guard "Victor" against title/status usages like "the Victor of the Hunger Games",
+    // "secured Victor status", "Victor Quell", "joint Victor", "Victor's crown"
     if (name.toLowerCase() === 'victor') {
-      if (/(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new)\s+$/i.test(before)) {
+      if (/(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new|secured|claim(?:s|ed|ing)?|earn(?:s|ed|ing)?|win(?:s|ning)?|won|achieve(?:s|d)?|granted|true|official|final|reigning|last)\s+$/i.test(before)) {
         continue;
       }
-      if (/^\s+(?:of|quell|from|crowned)\b/i.test(after)) {
+      if (/^\s+(?:of|quell|from|crowned|status|title|honors?|crown|circle|victory|rank|badge|privileges?)\b/i.test(after)) {
         continue;
       }
+    }
+
+    // Guard other common English words/titles when preceded by articles/modifiers or inside ALL-CAPS headers
+    if (/(?:^|[!?:]\s*)[A-Z0-9\s'-]{4,}$/.test(before) && /^[A-Z0-9\s'-]*[!:]/.test(after)) {
+      continue;
     }
 
     return true;
@@ -1256,6 +1274,9 @@ export function enrichLogEntryAtPush(state: EngineState, entry: LogEntry): void 
   for (const id of entry.donationRecipientIds ?? []) addId(id);
   for (const id of entry.orangeEventIds ?? []) addId(id);
   for (const id of entry.assimilatedIds ?? []) addId(id);
+  for (const id of entry.blackLanternIds ?? []) addId(id);
+  for (const id of entry.borgAssimilatedIds ?? []) addId(id);
+  for (const id of entry.revivedIds ?? []) addId(id);
   for (const id of entry.breakupLeftIds ?? []) addId(id);
   for (const id of entry.breakupStayedIds ?? []) addId(id);
 

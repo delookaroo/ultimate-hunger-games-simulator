@@ -1525,6 +1525,66 @@ html[data-site-theme="iridescent_foil"] .bg-\[\#E5C158\] {
   animation: tribute-thing-avatar-ring 2.3s ease-in-out infinite;
 }
 
+@keyframes tribute-black-lantern-card-glow {
+  0%, 100% {
+    border-color: rgba(15, 23, 42, 0.98);
+    box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.96), 0 0 0 1.5px rgba(0, 0, 0, 0.98), 0 0 12px 3px rgba(0, 0, 0, 0.9);
+  }
+  50% {
+    border-color: rgba(148, 163, 184, 0.72);
+    box-shadow: inset 0 0 18px rgba(0, 0, 0, 1), 0 0 0 2.5px rgba(0, 0, 0, 1), 0 0 22px 5px rgba(0, 0, 0, 0.98);
+  }
+}
+
+@keyframes tribute-black-lantern-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.98), 0 0 10px 2px rgba(0, 0, 0, 0.92);
+  }
+  50% {
+    box-shadow: 0 0 0 2.5px rgba(148, 163, 184, 0.7), 0 0 16px 4px rgba(0, 0, 0, 1);
+  }
+}
+
+.tribute-card-black-lantern-pulse {
+  border-color: rgba(15, 23, 42, 0.98);
+  animation: tribute-black-lantern-card-glow 2.5s ease-in-out infinite;
+}
+
+.tribute-avatar-black-lantern-pulse {
+  border-color: rgba(15, 23, 42, 0.98) !important;
+  animation: tribute-black-lantern-avatar-ring 2.5s ease-in-out infinite;
+}
+
+@keyframes tribute-borg-card-glow {
+  0%, 100% {
+    border-color: rgba(6, 95, 70, 0.78);
+    box-shadow: 0 0 0 1px rgba(6, 95, 70, 0.45), 0 0 10px rgba(4, 120, 87, 0.38);
+  }
+  50% {
+    border-color: rgba(16, 185, 129, 0.92);
+    box-shadow: 0 0 0 2px rgba(4, 120, 87, 0.72), 0 0 20px rgba(6, 95, 70, 0.72);
+  }
+}
+
+@keyframes tribute-borg-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(6, 95, 70, 0.85), 0 0 8px rgba(4, 120, 87, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.95), 0 0 15px rgba(6, 95, 70, 0.85);
+  }
+}
+
+.tribute-card-borg-pulse {
+  border-color: rgba(6, 95, 70, 0.85);
+  animation: tribute-borg-card-glow 2.4s ease-in-out infinite;
+}
+
+.tribute-avatar-borg-pulse {
+  border-color: rgba(6, 95, 70, 0.92) !important;
+  animation: tribute-borg-avatar-ring 2.4s ease-in-out infinite;
+}
+
 @keyframes tribute-death-card-glow-light {
   0%, 100% {
     border-color: rgba(51, 65, 85, 0.58);
@@ -1536,13 +1596,18 @@ html[data-site-theme="iridescent_foil"] .bg-\[\#E5C158\] {
   }
 }
 
-html[data-site-theme-mode="light"] .tribute-card-death-pulse {
+html[data-site-theme-mode="light"] .tribute-card-death-pulse,
+html[data-site-theme-mode="light"] .tribute-card-black-lantern-pulse {
   background-color: color-mix(in srgb, var(--theme-surface-alt) 82%, #0F172A 18%) !important;
   animation: tribute-death-card-glow-light 2.8s ease-in-out infinite !important;
 }
 
 html[data-site-theme-mode="light"] .tribute-card-thing-pulse {
   background-color: rgba(217, 70, 239, 0.14) !important;
+}
+
+html[data-site-theme-mode="light"] .tribute-card-borg-pulse {
+  background-color: rgba(6, 95, 70, 0.16) !important;
 }
 
 /* ==================== KAIJU SEISMIC THREAT RADIUS (LIVE ARENA MAP) ==================== */

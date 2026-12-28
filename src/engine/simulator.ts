@@ -21,6 +21,7 @@ import {
   TributeState,
   TributesPerDistrict,
   WEAPONS,
+  getBiomeModeDefaultVars,
   getDefaultDonationThreshold,
   getDefaultSimulationConfig,
 } from './types';
@@ -103,6 +104,13 @@ import {
   initCapitolSiegeState,
   isCapitolSiegeMode,
 } from './capitolSiegeSystem';
+import { resetFnafForDayStart } from './fnafSystem';
+import {
+  forceBorgDronesToFinalBattle,
+  getActiveStarTrekBorgDrones,
+  hasActiveStarTrekBorgDrones,
+  runStarTrekFinalBattleBorgCoalition,
+} from './starTrekSystem';
 import {
   overrideTributeTrainingScore,
   runPreGameTrainingPhase,
@@ -640,6 +648,22 @@ export function createInitialSimulation(
   }
   if (resolvedConfig.preGameTrainingEnabled && configOverrides?.donationThreshold === undefined) {
     resolvedConfig.donationThreshold = getDefaultDonationThreshold(tributesPerDistrict, true);
+  }
+  const biomeModeDefaults = getBiomeModeDefaultVars(resolvedConfig.arenaThemeId, {
+    tributesPerDistrict,
+    archipelagoMode: resolvedConfig.archipelagoMode,
+  });
+  if (configOverrides?.finalEventWindowStart === undefined) {
+    resolvedConfig.finalEventWindowStart = biomeModeDefaults.finalEventWindowStart;
+  }
+  if (configOverrides?.eventChance === undefined) {
+    resolvedConfig.eventChance = biomeModeDefaults.eventChance;
+  }
+  if (configOverrides?.randomEncounterChance === undefined) {
+    resolvedConfig.randomEncounterChance = biomeModeDefaults.randomEncounterChance;
+  }
+  if (configOverrides?.tributeEncounterChance === undefined) {
+    resolvedConfig.tributeEncounterChance = biomeModeDefaults.tributeEncounterChance;
   }
 
   const sortedSetups = ensureUniqueRosterColors(
@@ -2425,15 +2449,17 @@ function checkSameTeamOrEndgame(
     return false;
   }
 
-  // Star Trek: Borg Collective Assimilation Victory (all living crew assimilated into the Collective)
+  // Star Trek: Borg Collective Assimilation Victory & Active Drone Endgame Lock
   if (state.config.arenaThemeId === 'star_trek_enterprise') {
     const sys = state.biomeSystemState;
+    const activeBorgDrones = getActiveStarTrekBorgDrones(state);
     if (
       sys?.stBorgCollectiveVictory ||
       (living.length === 0 &&
         sys?.borgOutbreakActive &&
-        state.deathLog.length > 0 &&
-        /borg/i.test(state.deathLog[state.deathLog.length - 1]?.causeOfDeath ?? ''))
+        (activeBorgDrones.length > 0 ||
+          (state.deathLog.length > 0 &&
+            /borg/i.test(state.deathLog[state.deathLog.length - 1]?.causeOfDeath ?? ''))))
     ) {
       if (sys) sys.stBorgCollectiveVictory = true;
       state.gameOver = true;
@@ -2441,6 +2467,10 @@ function checkSameTeamOrEndgame(
       state.victoryMessage =
         'BORG COLLECTIVE VICTORY! Resistance was futile—the Collective has assimilated the U.S.S. Enterprise and every remaining survivor.';
       return true;
+    }
+    // The game CANNOT end while active Borg drones remain — living crew must destroy every remaining Borg drone first!
+    if (activeBorgDrones.length > 0 && living.length >= 1) {
+      return false;
     }
   }
 
@@ -2771,6 +2801,28 @@ function checkSameTeamOrEndgame(
     state.victorIds = [sole.id];
     state.victoryMessage = `${sole.name} of District ${sole.district} is the sole survivor and Victor of the Hunger Games!`;
     return true;
+  }
+
+  // Green Lantern: Black Lantern Power Battery Bearer wins immediately if ONLY their Black Lantern Minions remain alive!
+  if (state.config.arenaThemeId === 'green_lantern_oa') {
+    const batteryBearer = living.find((t) => t.hasBlackPowerBattery);
+    if (
+      batteryBearer &&
+      living.every(
+        (t) =>
+          t.id === batteryBearer.id ||
+          (t.isBlackLanternMinion && t.blackLanternMasterId === batteryBearer.id)
+      )
+    ) {
+      const survivingMinions = living.filter((t) => t.id !== batteryBearer.id);
+      state.gameOver = true;
+      state.victorIds = [batteryBearer.id];
+      state.victoryMessage =
+        survivingMinions.length > 0
+          ? `BLACK POWER BATTERY DOMINION! ${batteryBearer.name} of District ${batteryBearer.district} claims sole Victory over Oa, commanding ${survivingMinions.length} surviving Black Lantern Minion${survivingMinions.length === 1 ? '' : 's'} (${formatTributeNames(survivingMinions)}) without needing to destroy them!`
+          : `BLACK POWER BATTERY DOMINION! ${batteryBearer.name} of District ${batteryBearer.district} claims Victory over Oa with the Black Lantern Power Battery!`;
+      return true;
+    }
   }
 
   if (living.length === 2) {
@@ -3629,16 +3681,11 @@ function runArenaDisasterOrRestock(
     isArchBreakout && !state.biomeSystemState?.archBreakoutSucceeded
       ? state.biomeSystemState?.archBreakoutStage ?? 0
       : 0;
-  // Clockwork Archipelago Breakout mode keeps its accelerated ~20% baseline event rate (+ stage escalation) even with the restored 10% global default.
-  const archEffectiveBase =
-    isArchBreakout && baseEventChance > 0
-      ? Math.min(0.92, Math.max(baseEventChance * 2, baseEventChance + 0.1))
-      : baseEventChance;
   const eventChance =
     state.config.arenaThemeId === 'godzilla_tokyo'
       ? Math.min(0.95, baseEventChance * 2)
       : isArchBreakout
-      ? Math.min(0.92, archEffectiveBase + archBreakoutStage * 0.06)
+      ? Math.min(0.92, baseEventChance + archBreakoutStage * 0.05)
       : baseEventChance;
   if (!forcedEvent && !rollChance(eventChance)) return null;
 
@@ -5619,6 +5666,14 @@ function runFinalEventAndBattle(
       );
     }
 
+    // Star Trek: beam all active Borg drones straight to the Main Bridge ('cornucopia') for the Final Battle!
+    if (
+      state.config.arenaThemeId === 'star_trek_enterprise' &&
+      hasActiveStarTrekBorgDrones(state)
+    ) {
+      forceBorgDronesToFinalBattle(state, logs, () => nextId('log'));
+    }
+
     const tryFinalEventMercyKill = () => {
       if (!state.lastFallenIntoMuttsOrFish || !chosen.mercyKillEnabled) {
         state.lastFallenIntoMuttsOrFish = null;
@@ -5698,18 +5753,49 @@ function runFinalEventAndBattle(
           buildArcticThingCallbacks(state)
         );
       }
+      if (
+        state.config.arenaThemeId === 'star_trek_enterprise' &&
+        hasActiveStarTrekBorgDrones(state)
+      ) {
+        runStarTrekFinalBattleBorgCoalition(
+          state,
+          'The Final Battle',
+          logs,
+          Math.random,
+          () => nextId('log'),
+          (v, cause, killerId, targetLogs) =>
+            killTribute(state, v, cause, 'The Final Battle', targetLogs, killerId ?? undefined),
+          (v, desc) => {
+            if (!v.alive) return;
+            v.criticalInjuries.push({
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: 'plasma burn',
+              bodyPart: Math.random() < 0.5 ? 'left arm' : 'right arm',
+              daysRemaining: 3,
+              causedByName: desc,
+            });
+          }
+        );
+        finalizePendingCriticalDeaths(state, logs, 'The Final Battle');
+      }
       const living = state.tributeOrder
         .map((id) => state.tributes[id])
         .filter((t) => t.alive);
 
       if (
-        living.length <= 1 ||
+        living.length === 0 ||
+        (living.length === 1 && !hasActiveStarTrekBorgDrones(state)) ||
         (state.config.arenaThemeId === 'arctic_station' &&
           living.every((t) => t.isAssimilatedThing))
       ) {
         tryFinalEventMercyKill();
         checkSameTeamOrEndgame(state, logs, 'The Final Battle');
         break;
+      }
+
+      if (living.length === 1 && hasActiveStarTrekBorgDrones(state)) {
+        continue;
       }
 
       const distinctTeams = new Set(
@@ -7152,6 +7238,7 @@ function resetPhaseTransientFlags(state: EngineState): void {
     t.separatedFromTeam = false;
     t.currentSubgroupId = undefined;
     t.temporaryLeaderId = undefined;
+    t.teleportedAwayThisAction = false;
   }
 }
 
@@ -8562,6 +8649,22 @@ export function advanceSimulation(prevState: EngineState): {
             ? { themeResultBannerKey: 'lotr_res_orthanc_dominion', themeResultHeadline: 'No Victor — The White Hand Claims Isengard' }
             : { themeResultBannerKey: 'lotr_res_isengard_broken', themeResultHeadline: vCount >= 2 ? `Breakers of Orthanc: ${multiNames}` : `Victor of Isengard: ${vNames[0]}` };
         }
+        if (themeId === 'fnaf_pizzeria') {
+          return vCount === 0
+            ? {
+                themeResultBannerKey: 'fnaf_res_stuffed_blackout',
+                themeResultHeadline: '0% Power Blackout — Freddy & the Animatronics Claim the Pizzeria',
+              }
+            : {
+                themeResultBannerKey: 'fnaf_res_6am_survivor',
+                themeResultHeadline:
+                  vCount > 2
+                    ? `6:00 AM Night-Shift Survivors: ${multiNames}`
+                    : vCount === 2
+                    ? `6:00 AM Dawn Co-Survivors: ${vNames.join(' & ')}`
+                    : `6:00 AM Dawn Survivor: ${vNames[0]}`,
+              };
+        }
 
         // Hunger Games Sequel Biomes: Clockwork Archipelago (Catching Fire) & The Capitol (Mockingjay)
         if (themeId === 'archipelago') {
@@ -8689,7 +8792,7 @@ export function advanceSimulation(prevState: EngineState): {
       const startTeamsSnapshot = buildTeamsSnapshot(state);
       const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
       const startBiomeMapOverlay = buildBiomeMapOverlay(state);
-      const bnLogs = startBlackestNightEvent(state, () => nextId('log'));
+      const bnLogs = startBlackestNightEvent(state, () => nextId('log'), `Day ${dayNum}`);
       const bnPage: SimulationPage = {
         id: nextId('page'),
         kind: 'event',
@@ -8851,13 +8954,14 @@ export function advanceSimulation(prevState: EngineState): {
 
     const phaseLabel = `Day ${dayNum}`;
     setCurrentHateClock(dayNum, phaseLabel);
+    resetPhaseTransientFlags(state);
+    state.isNightPhase = false;
+    setActiveCombatNightPhase(false);
+    resetFnafForDayStart(state, dayNum);
     const startRosterSnapshot = buildRosterSnapshot(state);
     const startTeamsSnapshot = buildTeamsSnapshot(state);
     const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
     const startBiomeMapOverlay = buildBiomeMapOverlay(state);
-    resetPhaseTransientFlags(state);
-    state.isNightPhase = false;
-    setActiveCombatNightPhase(false);
     state.nightGoodDeedsThisPhase = [];
     const startBannerLocation = pickPhaseBannerLocation(state);
     const introLogs: LogEntry[] = createTrackedLogs(state);
@@ -10498,13 +10602,13 @@ export function advanceSimulation(prevState: EngineState): {
           false,
           Math.random,
           () => nextId('log'),
-          (v, cause) =>
+          (v, cause, targetLogs) =>
             killTribute(
               state,
               v,
               cause,
               phaseLabel,
-              dayLocLogsByLoc[v.location] ?? outroLogs
+              targetLogs ?? dayLocLogsByLoc[v.location] ?? outroLogs
             )
         );
         routeLogsToLocationBuckets(state, comicLogs, dayLocLogsByLoc, outroLogs);
@@ -10657,17 +10761,10 @@ export function advanceSimulation(prevState: EngineState): {
   // NIGHT PHASE
   const dayNum = state.pendingPhase.dayNumber;
 
-  // Check Final Event starting in configured window OR remaining-tribute threshold (or forced via Gamemaker Mode)
-  // Clockwork Archipelago Breakout unique mode & Freddy's After-Hours Pizzeria use a Night 6-10 finale window; all other biomes default to Night 16-20.
-  const isArchBreakoutMode =
-    state.config.arenaThemeId === 'archipelago' &&
-    (state.config.archipelagoMode ?? 'breakout') === 'breakout';
-  const isFnafNightWindow = state.config.arenaThemeId === 'fnaf_pizzeria';
-  const configuredFinalStart = state.config.finalEventWindowStart ?? 16;
-  const finalWindowStart =
-    isArchBreakoutMode || isFnafNightWindow
-      ? Math.min(configuredFinalStart, 6)
-      : configuredFinalStart;
+  // Check Final Event starting in configured window OR remaining-tribute threshold (or forced via Gamemaker Mode).
+  // Biome/mode defaults (e.g. Night 6-10 for Clockwork Archipelago Breakout & FNAF Pizzeria, Night 16-20 for standard biomes)
+  // are applied directly to state.config.finalEventWindowStart so user overrides are always respected.
+  const finalWindowStart = state.config.finalEventWindowStart ?? 16;
   const finalWindowEnd = finalWindowStart + 4;
   const finalTriggerMode = state.config.finalEventTriggerMode ?? 'day';
   const livingCountForFinal = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
@@ -10694,7 +10791,7 @@ export function advanceSimulation(prevState: EngineState): {
     const startTeamsSnapshot = buildTeamsSnapshot(state);
     const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
     const startBiomeMapOverlay = buildBiomeMapOverlay(state);
-    const bnLogs = startBlackestNightEvent(state, () => nextId('log'));
+    const bnLogs = startBlackestNightEvent(state, () => nextId('log'), `Night ${dayNum}`);
     const bnPage: SimulationPage = {
       id: nextId('page'),
       kind: 'event',
@@ -10877,13 +10974,13 @@ export function advanceSimulation(prevState: EngineState): {
 
   const phaseLabel = `Night ${dayNum}`;
   setCurrentHateClock(dayNum, phaseLabel);
+  resetPhaseTransientFlags(state);
+  state.isNightPhase = true;
+  setActiveCombatNightPhase(true);
   const startRosterSnapshot = buildRosterSnapshot(state);
   const startTeamsSnapshot = buildTeamsSnapshot(state);
   const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
   const startBiomeMapOverlay = buildBiomeMapOverlay(state);
-  resetPhaseTransientFlags(state);
-  state.isNightPhase = true;
-  setActiveCombatNightPhase(true);
   state.nightGoodDeedsThisPhase = [];
   const startBannerLocation = pickPhaseBannerLocation(state);
   const introLogs: LogEntry[] = createTrackedLogs(state);
@@ -12023,13 +12120,13 @@ export function advanceSimulation(prevState: EngineState): {
         true,
         Math.random,
         () => nextId('log'),
-        (v, cause) =>
+        (v, cause, targetLogs) =>
           killTribute(
             state,
             v,
             cause,
             phaseLabel,
-            nightLocLogsByLoc[v.location] ?? outroLogs
+            targetLogs ?? nightLocLogsByLoc[v.location] ?? outroLogs
           )
       );
       routeLogsToLocationBuckets(state, comicLogs, nightLocLogsByLoc, outroLogs);
