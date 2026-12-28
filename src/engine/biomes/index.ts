@@ -9,6 +9,7 @@ import { CAPITOL_AND_FRANCHISE_BIOMES } from './capitolAndFranchiseBiomes';
 import { MIDDLE_EARTH_BIOMES } from './middleEarthBiomes';
 import { GENRE_FANTASY_BIOMES } from './genreFantasyBiomes';
 import { EXPANSION_WAVE_2_BIOMES } from './expansionWave2Biomes';
+import { CLASSIC_HUNGER_GAMES_MEGA_BIOMES } from '../hungerGamesClassicBiomes';
 
 export const ALL_MEGA_BIOMES: BuiltMegaBiome[] = [
   ...MEGA_BIOMES_PART_1,
@@ -18,6 +19,7 @@ export const ALL_MEGA_BIOMES: BuiltMegaBiome[] = [
   ...MIDDLE_EARTH_BIOMES,
   ...GENRE_FANTASY_BIOMES,
   ...EXPANSION_WAVE_2_BIOMES,
+  ...CLASSIC_HUNGER_GAMES_MEGA_BIOMES,
 ];
 
 export const MEGA_ARENA_THEMES: Record<string, ArenaThemeDef> = {};

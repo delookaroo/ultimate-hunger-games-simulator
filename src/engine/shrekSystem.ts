@@ -602,7 +602,7 @@ export function processShrekPhaseMechanics(
   const waffleCandidates = livingNow.filter(
     (t) => !t.biomeState?.shrekHasWaffleOffering && isSwampSector(t.location)
   );
-  if (waffleCandidates.length > 0 && rng() < 0.26) {
+  if (waffleCandidates.length > 0 && rng() < 0.08) {
     const cook = pick(waffleCandidates, rng);
     ensureShrekTribute(cook).shrekHasWaffleOffering = true;
     logs.push({
@@ -664,7 +664,7 @@ export function processShrekPhaseMechanics(
       logs.push({
         id: makeEntryId(),
         category: 'social',
-        text: `Donkey regales ${t.name} with upbeat campfire songs and waffle plans, lifting ${t.name}’s spirits (+10 Sanity).`,
+        text: `Donkey regales ${t.name} with upbeat campfire songs and waffle plans, lifting ${t.name}’s spirits (+1 Sanity).`,
         involvedIds: [t.id],
       });
     } else if (hasShrekSidekick(t, 'Gingy') && t.hunger >= 1 && rng() < 0.35) {
@@ -1041,13 +1041,7 @@ export function getShrekTributeTags(t: TributeState): string[] {
   const bs = t.biomeState;
   if (!bs || !t.alive) return [];
   const tags: string[] = [];
-  if (bs.sidekick) tags.push(`Sidekick: ${bs.sidekick}`);
-  if ((bs.shrekHappilyEverAfterPhases ?? 0) > 0) tags.push('Happily Ever After');
-  if (bs.shrekHasLovePotion) tags.push('Love Potion #9');
-  if (bs.shrekHasFrogHex) tags.push('Frog Hex Vial');
   if ((bs.shrekFrogHexedPhases ?? 0) > 0) tags.push('Frog-Hexed!');
-  if (bs.shrekHasMagicMirror) tags.push('Magic Mirror');
-  if (bs.shrekHasWaffleOffering) tags.push('Waffle Offering');
   if (bs.shrekFarquaadBounty) tags.push('Farquaad Bounty!');
   if (bs.shrekRumpelCurseActive) tags.push('Rumpel Fine Print');
   return tags;

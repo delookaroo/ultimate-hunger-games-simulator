@@ -1284,7 +1284,9 @@ export function applyPreGameRelationships(
     if (!a || !b || a.id === b.id) continue;
     if (a.loverId || b.loverId) continue;
     addRomanticLink(a, b);
-    const romRec = createOfficialRomanceRecord(a, b, 'Before the Games', 0);
+    const romRec = createOfficialRomanceRecord(a, b, 'Before the Games', 0, {
+      isWhirlwind: Boolean(rel.assignBloodOath),
+    });
     state.romanceHistory.push(romRec);
     const detailBits: string[] = [];
     if (rel.backstory?.trim()) detailBits.push(rel.backstory.trim());
@@ -4684,10 +4686,11 @@ export function getBreakupProbability(
 ): number {
   const deedsByPartner = partner.permanentGoodDeedsToward?.[breaker.id] ?? 0;
   const badDeedsByPartner = partner.badDeedsToward?.[breaker.id] ?? 0;
-  return Math.min(
-    1,
-    Math.max(0, 0.025 - deedsByPartner * 0.005 + badDeedsByPartner * 0.005)
-  );
+  let prob = Math.max(0, 0.025 - deedsByPartner * 0.005 + badDeedsByPartner * 0.005);
+  if (breaker.whirlwindPactGrudgeTargetIds?.includes(partner.id)) {
+    prob = Math.max(prob * 4, prob + 0.14);
+  }
+  return Math.min(1, prob);
 }
 
 export function processNightBreakupsForTributes(
@@ -5213,14 +5216,22 @@ export function getSeductionProbabilityForPair(
     if (seducerHasPartner) {
       if (eff === 'neutral') seduceBase *= 0.5;
       else if (eff === 'good') seduceBase *= 0.25; // half of neutral's 0.5x
-      // Whirlwind Romance / Blood Oath / Protective Pact with a living romantic partner dramatically decreases cheating odds!
-      const seducerOathPartner = getLivingBloodOathPartner(state, seducer);
-      if (
-        seducerOathPartner &&
-        seducerOathPartner.id !== target.id &&
-        isInRomanceWith(seducer, seducerOathPartner)
-      ) {
-        seduceBase *= 0.12;
+      // If seducer holds a Whirlwind Pact Grudge against a living romantic partner, cheating odds rise sharply!
+      const seducerHasWhirlwindGrudgeOnPartner = (seducer.loverIds ?? []).some(
+        (lid) => lid !== target.id && seducer.whirlwindPactGrudgeTargetIds?.includes(lid)
+      );
+      if (seducerHasWhirlwindGrudgeOnPartner) {
+        seduceBase *= 2.6;
+      } else {
+        // Whirlwind Romance / Blood Oath / Protective Pact with a living romantic partner dramatically decreases cheating odds!
+        const seducerOathPartner = getLivingBloodOathPartner(state, seducer);
+        if (
+          seducerOathPartner &&
+          seducerOathPartner.id !== target.id &&
+          isInRomanceWith(seducer, seducerOathPartner)
+        ) {
+          seduceBase *= 0.12;
+        }
       }
     } else if (targetHasPartner || options?.forSecretAffairJoin) {
       // Good single tribute initiating/participating in an affair has half of neutral's odds
@@ -5229,13 +5240,20 @@ export function getSeductionProbabilityForPair(
 
     // If the target has a Whirlwind Romance / Blood Oath with their romantic partner, they are also far less likely to cheat!
     if (targetHasPartner) {
-      const targetOathPartner = getLivingBloodOathPartner(state, target);
-      if (
-        targetOathPartner &&
-        targetOathPartner.id !== seducer.id &&
-        isInRomanceWith(target, targetOathPartner)
-      ) {
-        seduceBase *= 0.15;
+      const targetHasWhirlwindGrudgeOnPartner = (target.loverIds ?? []).some(
+        (lid) => lid !== seducer.id && target.whirlwindPactGrudgeTargetIds?.includes(lid)
+      );
+      if (targetHasWhirlwindGrudgeOnPartner) {
+        seduceBase *= 2.2;
+      } else {
+        const targetOathPartner = getLivingBloodOathPartner(state, target);
+        if (
+          targetOathPartner &&
+          targetOathPartner.id !== seducer.id &&
+          isInRomanceWith(target, targetOathPartner)
+        ) {
+          seduceBase *= 0.15;
+        }
       }
     }
 
@@ -5288,6 +5306,12 @@ export function getSeductionProbabilityForPair(
     target.dumpedByIds.includes(seducer.id);
   const breakupMult = hasBreakupHistory ? 0.5 : 1;
 
+  const pactVengefulMult =
+    target.pactVengefulTargetIds?.includes(seducer.id) ||
+    seducer.pactVengefulTargetIds?.includes(target.id)
+      ? 0.15
+      : 1;
+
   const trueLoveMult = hasPastBond(state, seducer.id, target.id, 'trueLoves') ? 2.5 : 1;
   const heartbrokenMult = hasEvolvingTrait(target, 'heartbroken') ? 0.22 : 1;
   const bloodMoonMult = state.isBloodMoon ? 2 : 1;
@@ -5297,6 +5321,7 @@ export function getSeductionProbabilityForPair(
       effectiveMult *
       cheaterOrHateMult *
       breakupMult *
+      pactVengefulMult *
       bloodMoonMult *
       trueLoveMult *
       heartbrokenMult
@@ -6236,12 +6261,17 @@ export function processNightRomanceForTeam(
       updateTributePeaks(state, seducer);
       updateTributePeaks(state, target);
 
+      const isWhirlwindPairNow = Boolean(
+        (seducer.bloodOathPartnerId === target.id && seducer.bloodOathKind === 'whirlwind_romance') ||
+          (target.bloodOathPartnerId === seducer.id && target.bloodOathKind === 'whirlwind_romance')
+      );
       const newRom = createOfficialRomanceRecord(
         seducer,
         target,
         phaseLabel,
         hadSameNightSex ? 1 : 0,
         {
+          isWhirlwind: isWhirlwindPairNow || undefined,
           specialScenarios:
             romanceCtx.scenarios.length > 0 ? romanceCtx.scenarios : undefined,
         }
@@ -7456,9 +7486,22 @@ export function getNightBetrayalChance(
     !actor.hasBlackPowerBattery &&
     teamMembers.some((m) => m.id !== actor.id && m.alive && m.hasBlackPowerBattery);
 
+  const hasPactVengefulTargetOnTeam = Boolean(
+    actor.pactVengefulTargetIds?.some((tid) =>
+      teamMembers.some((m) => m.id === tid && m.alive)
+    )
+  );
+  const hasWhirlwindGrudgeTargetOnTeam = Boolean(
+    actor.whirlwindPactGrudgeTargetIds?.some((tid) =>
+      teamMembers.some((m) => m.id === tid && m.alive)
+    )
+  );
+
   if (
     !isArcticParanoia &&
     !nonMinionWithBatteryBearer &&
+    !hasPactVengefulTargetOnTeam &&
+    !hasWhirlwindGrudgeTargetOnTeam &&
     profile.eff === 'good' &&
     !profile.fullBetrayalAllowed &&
     !profile.goodHasEvilLeader &&
@@ -7582,6 +7625,11 @@ export function getNightBetrayalChance(
     }
     if (nonMinionWithBatteryBearer) {
       finalChance = Math.max(finalChance * 2.5, 0.22);
+    }
+    if (hasPactVengefulTargetOnTeam) {
+      finalChance = Math.max(finalChance * 3.5, 0.35 * betrayalMult);
+    } else if (hasWhirlwindGrudgeTargetOnTeam) {
+      finalChance = Math.max(finalChance * 2.8, 0.14 * betrayalMult);
     }
   }
   return Math.min(1, finalChance);
@@ -12721,6 +12769,9 @@ export function processNightApologiesForTeam(
       }
       if (hatedForNonLoverAlly) {
         acceptChance *= 0.5;
+      }
+      if (hater.pactVengefulTargetIds?.includes(apologizer.id)) {
+        acceptChance *= 0.20;
       }
       acceptChance = Math.max(0, Math.min(1, acceptChance));
 

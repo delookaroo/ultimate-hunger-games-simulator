@@ -1366,6 +1366,7 @@ export function trySuperpowerPreventDeath(
   const otherLocs = outerLocs.filter((l) => l !== victim.location);
   const relocate = () => {
     if (state.finalEventOccurred || state.inFinalePhase) {
+      victim.location = 'cornucopia';
       return;
     }
     if (otherLocs.length > 0) {
@@ -1806,11 +1807,16 @@ export function tryEvolveSuperpowersForPhase(
     const evoCount = t.powerEvoCount ?? 0;
     const isWhiteLantern =
       mode === 'green_lantern' && (t.lanternColor === 'White' || Boolean(t.whiteLanternAscended));
+    const isBlackLantern =
+      mode === 'green_lantern' &&
+      (Boolean(t.isBlackLantern) ||
+        t.lanternColor === 'Black' ||
+        Boolean(t.hasBlackPowerBattery) ||
+        Boolean(t.isBlackLanternMinion));
     const canGainSecondary =
       !t.secondaryPowerName &&
       !isWhiteLantern &&
-      !t.hasBlackPowerBattery &&
-      !t.isBlackLanternMinion &&
+      !isBlackLantern &&
       (mode === 'green_lantern' || pool.length > 1);
     const maxEvos = mode === 'green_lantern' ? 5 : 2;
     const canGainLevel = oldLv < 12 && evoCount < maxEvos;

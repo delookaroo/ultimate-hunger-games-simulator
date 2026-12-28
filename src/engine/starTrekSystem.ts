@@ -199,7 +199,7 @@ export function runStarTrekFinalBattleBorgCoalition(
     });
   }
 
-  const rounds = Math.min(activeDrones.length + 2, 8);
+  const rounds = Math.min(activeDrones.length + 2, 16);
   for (let r = 0; r < rounds; r++) {
     const liveNow = getLiving(state);
     const dronesNow = getActiveStarTrekBorgDrones(state);
@@ -773,11 +773,12 @@ export function tryStarTrekPreventDeath(
 
     const prevDeck = victim.location;
     if (isFinalBattle) {
+      victim.location = 'cornucopia';
       logs.push({
         id: makeLogId(),
         category: 'arena',
-        locationId: prevDeck,
-        text: `EMERGENCY MICRO-BEAM! ${victim.name} slaps ${usedBeacon ? `${getPronouns(victim).poss} Transporter Beacon` : 'an emergency commbadge lock'} a split second before ${threatPhrase} can land—dissolving in a shimmering blue column and rematerializing on the far side of ${locLabel(state, prevDeck)}!`,
+        locationId: 'cornucopia',
+        text: `EMERGENCY MICRO-BEAM! ${victim.name} slaps ${usedBeacon ? `${getPronouns(victim).poss} Transporter Beacon` : 'an emergency commbadge lock'} a split second before ${threatPhrase} can land—dissolving in a shimmering blue column and rematerializing on the far side of ${locLabel(state, 'cornucopia')}!`,
         involvedIds: [victim.id],
       });
       return true;

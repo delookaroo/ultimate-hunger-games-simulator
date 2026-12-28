@@ -2155,8 +2155,11 @@ export function killTribute(
   victim.bodyInaccessible = arkhamCapture ? true : isBodyInaccessibleFromCause(effectiveCauseOfDeath);
 
   // If victim had a living Blood Oath / Protective Pact / Whirlwind Romance partner:
-  // - If killed by another tribute, turn the surviving partner Vengeful toward the killer.
-  // - If it was a Whirlwind Romance, losing their partner (to ANY cause) leaves them Heartbroken!
+  // - If a romantic partner accidentally kills a tribute's protective pact or blood oath partner:
+  //   * Non-whirlwind romantic partner -> immediately end relationship + turn Vengeful.
+  //   * Whirlwind romance partner -> do NOT turn vengeful or immediately end relationship, but add a deep grudge (increased breakup, cheating, & betrayal odds).
+  // - If an ally kills a protective pact or blood oath partner and the survivor turns Vengeful -> track pactVengefulTargetIds and roll a chance to attack & try to kill them on the spot!
+  // - If it was a Whirlwind Romance with victim, losing their partner (to ANY cause) leaves them Heartbroken!
   if (victim.bloodOathPartnerId) {
     const oathPartner = state.tributes[victim.bloodOathPartnerId];
     if (oathPartner && oathPartner.alive) {
@@ -2173,33 +2176,229 @@ export function killTribute(
       if (killerId && killerId !== victim.id) {
         const killerObj = state.tributes[killerId];
         if (killerObj && oathPartner.id !== killerObj.id) {
-          const gainedVengeful = addVengefulTarget(state, oathPartner, killerObj);
-          if (oathPartner.morality === 'good') {
-            oathPartner.morality = 'neutral';
-          } else if (oathPartner.morality === 'neutral') {
-            oathPartner.morality = 'evil';
-          }
-          if (!oathPartner.hatedTributes.some((h) => h.targetId === killerObj.id)) {
-            oathPartner.hatedTributes.push({
-              targetId: killerObj.id,
-              kind: 'killed_ally',
-              reason: `killing ${getPronouns(oathPartner).poss} ${bondLabel} partner ${victim.name}`,
-              createdDay: state.dayNumber,
-              createdPhaseLabel: phaseLabel,
-            });
-          }
-          if (gainedVengeful) {
-            const witnessedFirsthand = oathPartner.location === victim.location;
+          const isExplicitBetrayalKill =
+            /betray|backstab|poison|murder|ambush|mutiny|executed|slit|treacher/i.test(
+              effectiveCauseOfDeath
+            );
+          const killerWasAlly = Boolean(
+            (oathPartner.teamId && killerObj.teamId === oathPartner.teamId) ||
+              victimAliveTeammateIdsBeforeDeath.includes(killerObj.id)
+          );
+          const killerIsRomanticPartner = Boolean(
+            oathPartner.loverIds?.includes(killerObj.id) ||
+              oathPartner.loverId === killerObj.id ||
+              killerObj.loverIds?.includes(oathPartner.id) ||
+              killerObj.loverId === oathPartner.id
+          );
+          const isAccidentalKill =
+            /accident|friendly fire|stray|misfire|ricochet|errant|unintentionally|by mistake|crossfire/i.test(
+              effectiveCauseOfDeath
+            ) ||
+            (!isExplicitBetrayalKill &&
+              (killerWasAlly || killerIsRomanticPartner));
+
+          const activeRomanceWithKiller = killerIsRomanticPartner
+            ? state.romanceHistory.find(
+                (r) =>
+                  r.isCurrent &&
+                  ((r.tributeAId === oathPartner.id && r.tributeBId === killerObj.id) ||
+                    (r.tributeAId === killerObj.id && r.tributeBId === oathPartner.id) ||
+                    (r.memberIds?.includes(oathPartner.id) && r.memberIds?.includes(killerObj.id)))
+              )
+            : undefined;
+          const killerIsWhirlwindPartner = Boolean(
+            activeRomanceWithKiller?.isWhirlwind ||
+              (oathPartner.bloodOathPartnerId === killerObj.id &&
+                oathPartner.bloodOathKind === 'whirlwind_romance')
+          );
+
+          if (!wasWhirlwind && killerIsRomanticPartner && isAccidentalKill && killerIsWhirlwindPartner) {
+            // Whirlwind romance partner accidentally killed oathPartner's protective pact / blood oath partner:
+            // Do NOT turn vengeful or immediately end the relationship, but plant a lasting grudge that raises breakup, cheating, & betrayal odds!
+            if (!oathPartner.whirlwindPactGrudgeTargetIds) {
+              oathPartner.whirlwindPactGrudgeTargetIds = [];
+            }
+            if (!oathPartner.whirlwindPactGrudgeTargetIds.includes(killerObj.id)) {
+              oathPartner.whirlwindPactGrudgeTargetIds.push(killerObj.id);
+            }
+            if (!oathPartner.hatedTributes.some((h) => h.targetId === killerObj.id)) {
+              oathPartner.hatedTributes.push({
+                targetId: killerObj.id,
+                kind: 'friendly_fire_kill',
+                reason: `accidentally killing ${getPronouns(oathPartner).poss} ${bondLabel} partner ${victim.name}`,
+                createdDay: state.dayNumber,
+                createdPhaseLabel: phaseLabel,
+              });
+            }
             logs.push({
               id: nextId('log'),
-              category: 'character',
+              category: 'romance',
               locationId: oathPartner.location,
-              text: witnessedFirsthand
-                ? `Witnessing ${victim.name}'s death firsthand shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`
-                : `Word of ${victim.name}'s death shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`,
-              involvedIds: [oathPartner.id, victim.id, killerObj.id],
-              orangeEventIds: [oathPartner.id],
+              text: `${oathPartner.name} is devastated that whirlwind romance partner ${killerObj.name} accidentally killed ${getPronouns(oathPartner).poss} ${bondLabel} partner ${victim.name}. Their intense bond stops ${oathPartner.name} from ending the romance or turning vengeful on the spot, but a bitter grudge takes root between them.`,
+              involvedIds: [oathPartner.id, killerObj.id, victim.id],
             });
+          } else {
+            // If a non-whirlwind romantic partner accidentally killed a protective pact / blood oath partner -> immediately end the relationship!
+            if (!wasWhirlwind && killerIsRomanticPartner && isAccidentalKill) {
+              oathPartner.loverIds = (oathPartner.loverIds ?? []).filter((id) => id !== killerObj.id);
+              if (oathPartner.loverId === killerObj.id) {
+                oathPartner.loverId = oathPartner.loverIds[0] ?? null;
+              }
+              killerObj.loverIds = (killerObj.loverIds ?? []).filter((id) => id !== oathPartner.id);
+              if (killerObj.loverId === oathPartner.id) {
+                killerObj.loverId = killerObj.loverIds[0] ?? null;
+              }
+              if (!oathPartner.brokeUpWithIds.includes(killerObj.id)) {
+                oathPartner.brokeUpWithIds.push(killerObj.id);
+              }
+              if (!killerObj.dumpedByIds.includes(oathPartner.id)) {
+                killerObj.dumpedByIds.push(oathPartner.id);
+              }
+              if (activeRomanceWithKiller) {
+                const remainingMembers = (activeRomanceWithKiller.memberIds ?? []).filter(
+                  (id) => id !== oathPartner.id && id !== killerObj.id
+                );
+                if (remainingMembers.length < 2) {
+                  activeRomanceWithKiller.isCurrent = false;
+                  activeRomanceWithKiller.endedPhaseLabel = phaseLabel;
+                  activeRomanceWithKiller.endedReason = 'breakup';
+                  activeRomanceWithKiller.endedDetail = `${oathPartner.name} immediately ended the relationship after ${killerObj.name} accidentally killed ${getPronouns(oathPartner).poss} ${bondLabel} partner ${victim.name}`;
+                } else {
+                  activeRomanceWithKiller.memberIds = (activeRomanceWithKiller.memberIds ?? []).filter(
+                    (id) => id !== oathPartner.id
+                  );
+                }
+              }
+              logs.push({
+                id: nextId('log'),
+                category: 'romance',
+                locationId: oathPartner.location,
+                text: `Unable to forgive ${killerObj.name} for accidentally killing ${getPronouns(oathPartner).poss} ${bondLabel} partner ${victim.name}, ${oathPartner.name} immediately ends ${getPronouns(oathPartner).poss} romantic relationship with ${killerObj.name}!`,
+                involvedIds: [oathPartner.id, killerObj.id, victim.id],
+                orangeEventIds: [oathPartner.id],
+              });
+            }
+
+            const gainedVengeful = addVengefulTarget(state, oathPartner, killerObj);
+            if (!wasWhirlwind) {
+              if (!oathPartner.pactVengefulTargetIds) oathPartner.pactVengefulTargetIds = [];
+              if (!oathPartner.pactVengefulTargetIds.includes(killerObj.id)) {
+                oathPartner.pactVengefulTargetIds.push(killerObj.id);
+              }
+            }
+            if (oathPartner.morality === 'good') {
+              oathPartner.morality = 'neutral';
+            } else if (oathPartner.morality === 'neutral') {
+              oathPartner.morality = 'evil';
+            }
+            if (!oathPartner.hatedTributes.some((h) => h.targetId === killerObj.id)) {
+              oathPartner.hatedTributes.push({
+                targetId: killerObj.id,
+                kind: isAccidentalKill ? 'friendly_fire_kill' : 'killed_ally',
+                reason: `${isAccidentalKill ? 'accidentally ' : ''}killing ${getPronouns(oathPartner).poss} ${bondLabel} partner ${victim.name}`,
+                createdDay: state.dayNumber,
+                createdPhaseLabel: phaseLabel,
+              });
+            }
+            if (gainedVengeful) {
+              const witnessedFirsthand = oathPartner.location === victim.location;
+              logs.push({
+                id: nextId('log'),
+                category: 'character',
+                locationId: oathPartner.location,
+                text: witnessedFirsthand
+                  ? `Witnessing ${victim.name}'s death firsthand shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`
+                  : `Word of ${victim.name}'s death shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`,
+                involvedIds: [oathPartner.id, victim.id, killerObj.id],
+                orangeEventIds: [oathPartner.id],
+              });
+            }
+
+            // When a tribute is vengeful against an ally for killing a protective pact / blood oath partner,
+            // give them a chance to snap and attack the killer on the spot!
+            const critLim = Math.max(1, state.config.criticalInjuryLimit ?? 3);
+            if (
+              !wasWhirlwind &&
+              killerWasAlly &&
+              oathPartner.alive &&
+              killerObj.alive &&
+              oathPartner.location === killerObj.location &&
+              oathPartner.criticalInjuries.length < critLim &&
+              rollChance(0.42)
+            ) {
+              // Break away from shared team immediately when attacking on the spot
+              if (oathPartner.teamId && oathPartner.teamId === killerObj.teamId && state.teams[oathPartner.teamId]) {
+                const sharedTeam = state.teams[oathPartner.teamId];
+                sharedTeam.memberIds = sharedTeam.memberIds.filter((id) => id !== oathPartner.id);
+                if (sharedTeam.memberIds.length === 0) {
+                  delete state.teams[oathPartner.teamId];
+                } else if (sharedTeam.leaderId === oathPartner.id) {
+                  sharedTeam.leaderId = sharedTeam.memberIds[0];
+                }
+                oathPartner.teamId = null;
+              }
+              const oathPower =
+                oathPartner.str +
+                oathPartner.dex * 0.5 +
+                (WEAPONS[oathPartner.weaponId]?.tier ?? 0) +
+                (oathPartner.powerLevel ?? 0) * 0.6 +
+                1.5;
+              const killerPower =
+                killerObj.str +
+                killerObj.dex * 0.5 +
+                (WEAPONS[killerObj.weaponId]?.tier ?? 0) +
+                (killerObj.powerLevel ?? 0) * 0.6;
+              const winChance = Math.max(0.22, Math.min(0.82, 0.5 + (oathPower - killerPower) * 0.08));
+              const clashRoll = Math.random();
+              if (clashRoll < winChance * 0.55) {
+                logs.push({
+                  id: nextId('log'),
+                  category: 'combat',
+                  locationId: oathPartner.location,
+                  text: `VENGEFUL SNAP!! Blinded by fury over ${victim.name}'s death, ${oathPartner.name} lunges straight at ${killerObj.name} on the spot and strikes a fatal blow!`,
+                  involvedIds: [oathPartner.id, killerObj.id, victim.id],
+                  orangeEventIds: [oathPartner.id],
+                });
+                killTribute(
+                  state,
+                  killerObj,
+                  `slain on the spot by a vengeful ${oathPartner.name} after killing ${victim.name}`,
+                  phaseLabel,
+                  logs,
+                  oathPartner.id
+                );
+              } else if (clashRoll < winChance) {
+                killerObj.criticalInjuries.push({
+                  id: nextId('inj'),
+                  kind: 'wound',
+                  bodyPart: 'stomach',
+                  woundType: 'vengeful slash',
+                  isBlunt: false,
+                  isBandaged: false,
+                  halfDaysUnbandaged: 0,
+                  daysRemaining: 2,
+                  causedById: oathPartner.id,
+                  causedByName: oathPartner.name,
+                });
+                logs.push({
+                  id: nextId('log'),
+                  category: 'combat',
+                  locationId: oathPartner.location,
+                  text: `VENGEFUL SNAP! Snapping over ${victim.name}'s death, ${oathPartner.name} attacks ${killerObj.name} on the spot—tearing a critical wound into ${killerObj.name} before ${killerObj.name} scrambles back and they break apart!`,
+                  involvedIds: [oathPartner.id, killerObj.id, victim.id],
+                  orangeEventIds: [oathPartner.id],
+                });
+              } else {
+                logs.push({
+                  id: nextId('log'),
+                  category: 'combat',
+                  locationId: oathPartner.location,
+                  text: `VENGEFUL SNAP! Consumed by grief over ${victim.name}, ${oathPartner.name} lunges at ${killerObj.name} to kill ${getPronouns(killerObj).obj} on the spot, but ${killerObj.name} parries the desperate assault and escapes as ${oathPartner.name} storms off alone!`,
+                  involvedIds: [oathPartner.id, killerObj.id, victim.id],
+                  orangeEventIds: [oathPartner.id],
+                });
+              }
+            }
           }
         }
       }

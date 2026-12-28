@@ -403,13 +403,14 @@ export const TributeCareerStatsBody: React.FC<TributeCareerStatsBodyProps> = ({
             {statItems.map((item) => (
               <div
                 key={item.label}
-                className="rounded-lg border border-[#2A3441]/80 bg-[#131920] px-3 py-2.5"
+                className="min-w-0 overflow-hidden rounded-lg border border-[#2A3441]/80 bg-[#131920] px-3 py-2.5"
               >
-                <div className="text-[10px] uppercase tracking-wider text-[#64748B]">
+                <div className="text-[10px] uppercase tracking-wider text-[#64748B] truncate">
                   {item.label}
                 </div>
                 <div
-                  className={`text-sm font-bold font-mono tabular-nums mt-0.5 ${
+                  title={item.value}
+                  className={`text-sm font-bold font-mono tabular-nums mt-0.5 truncate ${
                     item.highlight ? 'text-[#D4AF37]' : 'text-[#F8FAFC]'
                   }`}
                 >

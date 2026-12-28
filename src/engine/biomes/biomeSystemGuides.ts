@@ -125,6 +125,36 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Unique Mode — Rebel Breakout Escape (5 Steps): Decode the Clock -> Claim Beetee’s Wire Spool -> Anchor it at the 12:00 Lightning Tree -> Run the wire down to the Forcefield Dome (while rival tributes can cut or sabotage the wire!) -> Survive until Midnight Lightning shatters the dome for early District 13 Hovercraft Extraction!',
     ],
   },
+  original_capitol_arena: {
+    systemTitle: 'Original Capitol Arena (1st–9th Games) — Pure 1-Day Gladiatorial Brawl',
+    summary:
+      'The stark, unbombed marble Capitol Amphitheater used for the first nine Hunger Games. No Gamemaker events, no hazards, no weather, and no outer sectors—everyone clashes on the open sand until 2, 1, or 0 tributes remain on Day 1.',
+    mechanics: [
+      'Single-Location Amphitheater: Every tribute starts and stays inside the Capitol Amphitheater with nowhere to flee or hide.',
+      'Zero Hazards, Zero Weather, Zero Events: No mutts, no storms, no arena disasters, and no food/water scavenging distractions.',
+      'Nonstop Day 1 Reckoning: Encounters continue automatically throughout Day 1 (even shattering lone remaining alliances if 3+ survivors remain) until the Games reach their climax the same day.',
+    ],
+  },
+  tenth_hunger_games: {
+    systemTitle: '10th Hunger Games (Bombed Arena) — Mentor Drones, Rat Poison & Rainbow Snakes',
+    summary:
+      'Inspired by The Ballad of Songbirds and Snakes: rebel bombs have cracked open the Capitol Amphitheater’s service tunnels and grandstands while Academy mentor drones drop erratic gear and Dr. Volumnia Gaul prepares her Rainbow Mutt Snakes.',
+    mechanics: [
+      'Academy Mentor Drones: Unreliable Capitol drones deliver bread, clean water, covert Capitol Rat Poison, or perfume-scented Handkerchiefs (Scent Tokens)—or malfunction and crash straight into tributes!',
+      'Dr. Gaul’s Rainbow Mutt Snakes: Unleashed mid-game across the bombed arena. Tributes carrying a Scent-Treated Handkerchief are completely ignored by the iridescent vipers, while unprotected tributes face lethal strikes.',
+      'Rat Poison, Rabies & Reaper’s Flag Vigil: Tributes can poison rainwater puddles or rival bottles, contract furious rabies delirium (+1.5 combat), or defy Capitol cameras by draping a Panem flag over the fallen (risking Dr. Gaul’s wrath).',
+    ],
+  },
+  fiftieth_hunger_games: {
+    systemTitle: '50th Hunger Games (2nd Quarter Quell) — Poisoned Paradise, Great Volcano & Forcefield Cliff',
+    summary:
+      'Inspired by Sunrise on the Reaping: a dazzling pastel paradise where nearly every berry and stream is laced with deadly toxin, the Great Volcano builds toward eruption, and the Volcanic Ridge conceals an invisible rebound forcefield.',
+    mechanics: [
+      'Everything Beautiful Is Poisonous: Untested turquoise streams and luminous berries can poison or kill unwary tributes unless spotted by high-INT scouts or neutralized with iodine.',
+      'Forcefield Cliff Edge Rebound: Tributes who discover the invisible rebound forcefield along the Volcanic Ridge can bait thrown weapons or melee lunges straight off the barrier back into their attacker for iconic rebound kills!',
+      'Great Volcano, Sub-Arena Sabotage & Quell Mutts: Survive Golden Carnivorous Squirrels, Fluffy Pink Razor-Beak Birds, Stinging Candy-Winged Butterflies, and the Great Volcano’s cataclysmic eruption—or sneak into the sub-arena hatch to flood and disrupt Gamemaker mutt pods!',
+    ],
+  },
   capitol_city: {
     systemTitle: 'The Capitol (Mockingjay) — 76th Games PvP or Co-Op Siege on Snow’s Mansion',
     summary:

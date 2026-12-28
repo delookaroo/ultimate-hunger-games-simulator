@@ -114,7 +114,10 @@ export type ArenaThemeId =
   | 'alcatraz_prison'
   | 'tropical_island'
   | 'dragon_rider_peaks'
-  | 'fnaf_pizzeria';
+  | 'fnaf_pizzeria'
+  | 'original_capitol_arena'
+  | 'tenth_hunger_games'
+  | 'fiftieth_hunger_games';
 
 export type BiomeCategory =
   | 'original'
@@ -731,6 +734,15 @@ export interface TributeState {
   // Engagement & Variety Systems (Blood Oaths, Whirlwind Romance, Hostages, Traits, Companions)
   bloodOathPartnerId?: string | null;
   bloodOathKind?: 'blood_oath' | 'protective_pact' | 'whirlwind_romance';
+  whirlwindPactGrudgeTargetIds?: string[];
+  pactVengefulTargetIds?: string[];
+  preBlackLanternColor?: string | null;
+  preBlackLanternPowerId?: string | null;
+  preBlackLanternPowerName?: string | null;
+  preBlackLanternPowerCategory?: string | null;
+  preBlackLanternPowerDescription?: string | null;
+  npcAllyAssists?: number;
+  npcAllyKills?: number;
   joinedTeamDay?: number;
   spyTargetTeamId?: string | null;
   spySabotageCount?: number;
@@ -1069,6 +1081,19 @@ export interface BiomeTributeState {
   archBloodRainBlindedTurns?: number;
   archBreadSignalCount?: number;
   archInBreakoutCrew?: boolean;
+  // 10th Hunger Games (Ballad of Songbirds & Snakes)
+  hg10HasScentToken?: boolean;
+  hg10HasRatPoison?: boolean;
+  hg10HasRabies?: boolean;
+  hg10RabiesTurns?: number;
+  hg10ReaperFlagHonored?: boolean;
+  hg10MentorDroneCount?: number;
+  // 50th Hunger Games (Sunrise on the Reaping / 2nd Quarter Quell)
+  hg50DiscoveredForcefield?: boolean;
+  hg50ForcefieldReboundKills?: number;
+  hg50SabotagedSubArena?: boolean;
+  hg50PoisonedForageCount?: number;
+  hg50QuellTwinBondId?: string;
   // Star Wars
   forceAlignment?: 'light' | 'dark_jedi' | 'dark' | null;
   // Star Trek (U.S.S. Enterprise)
@@ -1577,6 +1602,20 @@ export interface ArenaBiomeSystemState {
   archCornucopiaSpins?: number;
   archSabotageCount?: number;
   archCounterBreakoutCount?: number;
+  // 10th Hunger Games (Bombed Capitol Arena)
+  hg10SnakesReleased?: boolean;
+  hg10SnakesLocation?: LocationId;
+  hg10SnakesKills?: number;
+  hg10DrGaulEnraged?: boolean;
+  hg10ReaperMorgueCount?: number;
+  hg10TaintedPuddleLocs?: LocationId[];
+  // 50th Hunger Games (2nd Quarter Quell)
+  hg50VolcanoPressure?: number;
+  hg50VolcanoErupted?: boolean;
+  hg50SubArenaSabotaged?: boolean;
+  hg50SabotageDisruptTurns?: number;
+  hg50MuttSwarmLoc?: LocationId | null;
+  hg50MuttSwarmKind?: 'squirrels' | 'pink_birds' | 'butterflies' | null;
   // Orbital Station Oxygen (0..100)
   sectorOxygen?: Record<LocationId, number>;
   // Middle-Earth One Ring, Deep Noise & Kingdoms of Men
@@ -2524,6 +2563,8 @@ export interface LogEntry {
   tributeColorAtMessage?: Record<string, string>;
   pointInTimeSnapshots?: Record<string, TributeSnapshot>;
   involvedCompanions?: CompanionSnapshot[];
+  involvedNpcAllies?: NpcAllySnapshot[];
+  involvedBosses?: BossEntitySnapshot[];
   isRoutineSustenance?: boolean;
   isNegativeSpotlight?: boolean;
   narrativeLinks?: {
@@ -2532,6 +2573,62 @@ export interface LogEntry {
     targetLoc: LocationId;
     direction: 'next' | 'prev';
   }[];
+}
+
+export interface NpcAllySnapshot {
+  id: string;
+  name: string;
+  role: string;
+  biomeId: ArenaThemeId;
+  ownerId: string;
+  ownerName: string;
+  ownerColor: string;
+  status: 'active' | 'departed';
+  combatBonus: number;
+  kills: number;
+  assists: number;
+  abilities: string[];
+  loreNote: string;
+}
+
+export interface BossEntitySnapshot {
+  id: string;
+  name: string;
+  title: string;
+  biomeId: ArenaThemeId;
+  accentHex: string;
+  iconKind:
+    | 'kaiju'
+    | 'animatronic'
+    | 'ogre'
+    | 'dragon'
+    | 'lantern'
+    | 'villain'
+    | 'borg'
+    | 'flood'
+    | 'mutt'
+    | 'agent';
+  status: 'active' | 'enraged' | 'defeated' | 'dormant';
+  hp?: number;
+  maxHp?: number;
+  kills: number;
+  killedNames?: string[];
+  locationLabel?: string;
+  threatLevel: string;
+  traits: string[];
+  loreNote: string;
+}
+
+export interface LanternCorpsHistoryEntry {
+  tributeId: string;
+  tributeName: string;
+  district: number;
+  corpsColor: string;
+  role: 'primary' | 'secondary' | 'black_revenant' | 'white_ascended' | 'revived';
+  joinedPhase: string;
+  leftPhase?: string | null;
+  leftReason?: string | null;
+  isCurrent: boolean;
 }
 
 export interface LocationLogSection {
@@ -2828,6 +2925,7 @@ export interface RomanceRecord {
   revealedReason?: string | null;
   intimateCount: number;
   formedInTraining?: boolean;
+  isWhirlwind?: boolean;
   specialScenarios?: RomanceSpecialScenario[];
 }
 
@@ -3071,6 +3169,15 @@ export interface SimulationPage {
     blackLanternNames: string[];
     nekronSlayers?: string[];
     defeated: boolean;
+  };
+  lanternCorpsDirectory?: {
+    history: LanternCorpsHistoryEntry[];
+    corpsSummary: {
+      corpsColor: string;
+      totalMembers: number;
+      currentMembers: { id: string; name: string; district: number; alive: boolean }[];
+      formerMembers: { id: string; name: string; district: number; leftReason?: string | null }[];
+    }[];
   };
   arcticStationOutcome?: 'thing_victory' | 'no_victor' | 'one_victor' | 'two_victors';
   matrixArenaOutcome?: 'smith_victory' | 'the_one_victory' | 'one_victor' | 'two_victors' | 'no_victor';
@@ -3414,6 +3521,7 @@ export interface EngineState {
     preBlackestNightTributeTeamIds?: Record<string, string | null>;
     whiteLanternAllyRevivals?: Record<string, number>;
     whiteLanternsFormed?: number;
+    lanternCorpsHistory?: LanternCorpsHistoryEntry[];
     centralBatterySabotagedTurns?: number;
     centralBatterySabotageCount?: number;
     brightestDayAscended?: boolean;

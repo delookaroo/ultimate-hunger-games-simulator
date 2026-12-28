@@ -1,0 +1,1310 @@
+import {
+  ArenaThemeId,
+  BossEntitySnapshot,
+  EngineState,
+  LocationId,
+  LogEntry,
+  NpcAllySnapshot,
+  TributeState,
+} from './types';
+import { getThemeLocationLabel } from './arenaThemes';
+
+function getThemeId(state: EngineState): ArenaThemeId {
+  return state.config.arenaThemeId ?? 'classic';
+}
+
+interface BossKillStats {
+  kills: number;
+  killedNames: string[];
+}
+
+function countBossKills(state: EngineState, pattern: RegExp): BossKillStats {
+  const killedNames: string[] = [];
+  for (const d of state.deathLog) {
+    if (pattern.test(d.causeOfDeath ?? '')) {
+      killedNames.push(d.name);
+    }
+  }
+  return { kills: killedNames.length, killedNames };
+}
+
+function safeLocLabel(state: EngineState, loc?: LocationId | null): string | undefined {
+  if (!loc) return undefined;
+  return getThemeLocationLabel(state.config.arenaThemeId, loc);
+}
+
+// ============================================================================
+// NPC ALLY CARDS (Shrek sidekicks, mounts, partner monsters, constructs, etc.)
+// ============================================================================
+
+const SHREK_SIDEKICK_META: Record<
+  string,
+  { role: string; combatBonus: number; pattern: RegExp; abilities: string[]; loreNote: string }
+> = {
+  Donkey: {
+    role: 'Fairytale Sidekick · Moral Support',
+    combatBonus: 6,
+    pattern: /\bDonkey\b/i,
+    abilities: ['+1 Sanity Cheerleader', 'Dragon Whisperer', 'Waffle Negotiator'],
+    loreNote: 'Relentlessly optimistic talking steed who boosts ally morale and can calm Castle Keep Dragon.',
+  },
+  'Puss in Boots': {
+    role: 'Fairytale Sidekick · Swashbuckler',
+    combatBonus: 11,
+    pattern: /\bPuss(?:\s+in\s+Boots)?\b/i,
+    abilities: ['Rapier Duelist (+11 Combat)', 'Adorable Puss-Eyes Disarm', 'Acrobatic Dodge'],
+    loreNote: 'Fearless feline swordsman who fights beside their allied tribute and disarms foes with wide eyes.',
+  },
+  Gingy: {
+    role: 'Fairytale Sidekick · Saboteur',
+    combatBonus: 5,
+    pattern: /\bGingy\b|\bGingerbread Man\b/i,
+    abilities: ['Gumdrop Distraction (+5 Combat)', 'Trap Sabotage', 'Tiny Recon'],
+    loreNote: 'Fierce gingerbread rebel armed with a sharpened candy cane and an unbreakable grudge against tyrants.',
+  },
+  'Big Bad Wolf': {
+    role: 'Fairytale Sidekick · Enforcer',
+    combatBonus: 9,
+    pattern: /\bBig Bad Wolf\b/i,
+    abilities: ['Nightgown Brawler (+9 Combat)', 'Intimidating Snarl', 'Heavy Guard'],
+    loreNote: 'Dressed in Grandma’s nightgown and always ready to throw down in melee for their allied tribute.',
+  },
+  'Three Blind Mice': {
+    role: 'Fairytale Sidekick · Scout Trio',
+    combatBonus: 5,
+    pattern: /\bThree Blind Mice\b|\bBlind Mice\b/i,
+    abilities: ['Ambush Early Warning', 'Distraction Swarm (+5 Combat)', 'Scavenge Assist'],
+    loreNote: 'Chaotic trio of tiny scouts whose keen hearing warns their allied tribute before an ambush lands.',
+  },
+  'Dronkey Pup': {
+    role: 'Fairytale Sidekick · Ember Flyer',
+    combatBonus: 8,
+    pattern: /\bDronkey(?:\s+Pup)?\b/i,
+    abilities: ['Firebreath Spark (+8 Combat)', 'Aerial Recon', 'Instant Fire Starter'],
+    loreNote: 'Mischievous dragon-donkey hybrid pup that breathes bursts of sparks in combat and keeps campfires lit.',
+  },
+};
+
+function buildNpcAlliesForEntry(
+  state: EngineState,
+  entry: LogEntry,
+  colorMap: Record<string, string>
+): NpcAllySnapshot[] {
+  const results: NpcAllySnapshot[] = [];
+  const addedKeys = new Set<string>();
+  const existingCompIds = new Set((entry.involvedCompanions ?? []).map((c) => c.id));
+  const text = entry.text ?? '';
+  const isCombatOrKill =
+    entry.category === 'combat' || Boolean(entry.diedIds && entry.diedIds.length > 0);
+
+  // Collect unique involved tribute IDs in entry order
+  const candidateIds: string[] = [];
+  const seenTribute = new Set<string>();
+  const pushTid = (id: string) => {
+    if (!seenTribute.has(id) && state.tributes[id]) {
+      seenTribute.add(id);
+      candidateIds.push(id);
+    }
+  };
+  for (const id of entry.involvedIds ?? []) pushTid(id);
+  for (const id of entry.diedIds ?? []) pushTid(id);
+  for (const id of entry.revivedIds ?? []) pushTid(id);
+  for (const id of entry.orangeEventIds ?? []) pushTid(id);
+  for (const id of entry.betrayerIds ?? []) pushTid(id);
+
+  const registerAlly = (
+    owner: TributeState,
+    allyKey: string,
+    snap: Omit<NpcAllySnapshot, 'ownerId' | 'ownerName' | 'ownerColor' | 'kills' | 'assists'>,
+    shouldCreditCombat: boolean
+  ) => {
+    if (addedKeys.has(allyKey)) return;
+    addedKeys.add(allyKey);
+    if (shouldCreditCombat) {
+      owner.npcAllyAssists = (owner.npcAllyAssists ?? 0) + 1;
+      const ownerSurvivedKill =
+        owner.alive &&
+        Boolean(entry.diedIds && entry.diedIds.length > 0 && !entry.diedIds.includes(owner.id));
+      if (ownerSurvivedKill) {
+        owner.npcAllyKills = (owner.npcAllyKills ?? 0) + 1;
+      }
+    }
+    const ownerColor = colorMap[owner.id] ?? owner.nameColor ?? '#D4AF37';
+    results.push({
+      ...snap,
+      ownerId: owner.id,
+      ownerName: owner.name,
+      ownerColor,
+      kills: owner.npcAllyKills ?? 0,
+      assists: owner.npcAllyAssists ?? 0,
+    });
+  };
+
+  for (const tid of candidateIds) {
+    const t = state.tributes[tid];
+    if (!t) continue;
+    const activeInEntry = t.alive || Boolean(entry.diedIds?.includes(t.id));
+    const bs = t.biomeState;
+
+    // 1. Shrek Fairytale Sidekicks
+    if (bs?.sidekick) {
+      const meta = SHREK_SIDEKICK_META[bs.sidekick] ?? {
+        role: 'Fairytale Sidekick',
+        combatBonus: 6,
+        pattern: new RegExp(`\\b${bs.sidekick.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'),
+        abilities: ['Combat Assist (+6 Combat)', 'Fairytale Ally'],
+        loreNote: `Loyal fairytale ally bonded to ${t.name}.`,
+      };
+      const mentioned = meta.pattern.test(text);
+      if (mentioned || (isCombatOrKill && activeInEntry)) {
+        registerAlly(
+          t,
+          `sidekick_${t.id}_${bs.sidekick}`,
+          {
+            id: `npc_sidekick_${t.id}_${bs.sidekick.toLowerCase().replace(/\s+/g, '_')}`,
+            name: bs.sidekick,
+            role: meta.role,
+            biomeId: getThemeId(state),
+            status: t.alive ? 'active' : 'departed',
+            combatBonus: meta.combatBonus,
+            abilities: meta.abilities,
+            loreNote: meta.loreNote,
+          },
+          isCombatOrKill && activeInEntry
+        );
+      }
+    }
+
+    // 2. LOTR Edoras / Rohan Mearas Warsteed
+    if (bs?.rohanMount === 'mearas') {
+      const mentioned = /\bMearas\b|\bwarsteed\b|\bsteed\b|\bmount\b/i.test(text);
+      if (mentioned || (isCombatOrKill && activeInEntry)) {
+        registerAlly(
+          t,
+          `mearas_${t.id}`,
+          {
+            id: `npc_mearas_${t.id}`,
+            name: 'Mearas Warsteed',
+            role: 'Rohan Noble Mount',
+            biomeId: getThemeId(state),
+            status: t.alive ? 'active' : 'departed',
+            combatBonus: 11,
+            abilities: ['Cavalry Charge (+11 Combat)', 'High-Speed Escape', 'Fearless Mount'],
+            loreNote: 'Swift silver-coated descendant of Felaróf, loyal to its rider through every battle on the plains.',
+          },
+          isCombatOrKill && activeInEntry
+        );
+      }
+    }
+
+    // 3. Monster Tamer Partner Monster
+    if (bs?.partnerMonster) {
+      const monsterName = bs.partnerMonster;
+      const escaped = monsterName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const mentioned = new RegExp(`\\b${escaped}\\b`, 'i').test(text);
+      if (mentioned || (isCombatOrKill && activeInEntry)) {
+        const elems = [bs.partnerMonsterElement, bs.partnerMonsterSecondaryElement]
+          .filter(Boolean)
+          .join(' / ');
+        const ownedMatch = (t.biomeState?.ownedMonsters ?? []).find(
+          (m) => m.name.toLowerCase() === monsterName.toLowerCase()
+        );
+        const mKills = ownedMatch?.kills ?? bs.partnerMonsterKills ?? 0;
+        const mAbilities =
+          ownedMatch && ownedMatch.moves.length > 0
+            ? ownedMatch.moves.slice(0, 4)
+            : [elems ? `${elems} Affinity` : 'Elemental Strike', 'Bonded Partner Assist'];
+        const allyKey = `partner_monster_${t.id}_${monsterName}`;
+        if (!addedKeys.has(allyKey)) {
+          addedKeys.add(allyKey);
+          if (isCombatOrKill && activeInEntry) {
+            t.npcAllyAssists = (t.npcAllyAssists ?? 0) + 1;
+          }
+          const ownerColor = colorMap[t.id] ?? t.nameColor ?? '#D4AF37';
+          results.push({
+            id: `npc_monster_${t.id}_${monsterName.toLowerCase().replace(/\s+/g, '_')}`,
+            name: monsterName,
+            role: elems ? `Partner Monster · ${elems}` : 'Partner Monster',
+            biomeId: getThemeId(state),
+            ownerId: t.id,
+            ownerName: t.name,
+            ownerColor,
+            status: t.alive && (ownedMatch ? ownedMatch.alive : true) ? 'active' : 'departed',
+            combatBonus: ownedMatch ? Math.max(6, Math.round(ownedMatch.level * 1.1)) : 10,
+            kills: mKills,
+            assists: t.npcAllyAssists ?? 0,
+            abilities: mAbilities,
+            loreNote: ownedMatch
+              ? `Lv.${ownedMatch.level} ${ownedMatch.rarity} partner monster bonded to ${t.name} (Loyalty ${ownedMatch.loyalty}%).`
+              : `Bonded elemental partner monster fighting alongside ${t.name}.`,
+          });
+        }
+      }
+    }
+
+    // 4. Green Lantern Orange Phantom Construct Ally
+    if (getThemeId(state) === 'green_lantern_oa' && t.lanternColor === 'Orange') {
+      const mentioned = /\bOrange Phantom\b|\bAvarice Construct\b|\bOrange Construct\b|\bGlomulus\b/i.test(
+        text
+      );
+      if (mentioned || (isCombatOrKill && activeInEntry)) {
+        registerAlly(
+          t,
+          `orange_construct_${t.id}`,
+          {
+            id: `npc_orange_construct_${t.id}`,
+            name: 'Orange Phantom Construct',
+            role: 'Avarice Identity Construct',
+            biomeId: getThemeId(state),
+            status: t.alive ? 'active' : 'departed',
+            combatBonus: 9,
+            abilities: ['Hard-Light Swarm (+9 Combat)', 'Avarice Siphon', 'Relentless Shield'],
+            loreNote: `Hard-light phantom forged by ${t.name}’s Orange Power Ring to swarm enemies in combat.`,
+          },
+          isCombatOrKill && activeInEntry
+        );
+      }
+    }
+
+    // 5. Star Wars Astromech / Mechanical Droid (include on combat entries if not already shown as CompanionSnapshot)
+    if (isCombatOrKill && activeInEntry && t.bondedCompanions && t.bondedCompanions.length > 0) {
+      for (const comp of t.bondedCompanions) {
+        if (!comp.active || existingCompIds.has(comp.id)) continue;
+        const isMech =
+          comp.isMechanical ||
+          /\b(astromech|droid|r2|r5|pit droid|probe|exocomp|automaton)\b/i.test(comp.species ?? '');
+        if (!isMech) continue;
+        registerAlly(
+          t,
+          `mech_ally_${t.id}_${comp.id}`,
+          {
+            id: `npc_mech_${comp.id}`,
+            name: comp.name,
+            role: `Mechanical Ally · ${comp.species}`,
+            biomeId: getThemeId(state),
+            status: comp.downed ? 'departed' : 'active',
+            combatBonus: Math.max(4, Math.round((comp.baseCombatScore ?? 12) * 0.45)),
+            abilities: ['Shock Prod / Distraction', 'Tactical Scanner', 'Field Slicing'],
+            loreNote: `Autonomous ${comp.species} backing up ${t.name} during arena engagements.`,
+          },
+          true
+        );
+      }
+    }
+  }
+
+  return results;
+}
+
+// ============================================================================
+// BIOME BOSS CARDS (Kaiju, Animatronics, Shrek, Nekron, Crisis Bosses, Mutts...)
+// ============================================================================
+
+interface StaticBossRule {
+  id: string;
+  biomes?: string[]; // omit to match any biome if text clearly matches
+  pattern: RegExp;
+  excludePattern?: RegExp;
+  build: (state: EngineState, text: string) => BossEntitySnapshot;
+}
+
+const STATIC_BOSS_RULES: StaticBossRule[] = [
+  // ---- GODZILLA: TOKYO ----
+  {
+    id: 'godzilla',
+    biomes: ['godzilla_tokyo'],
+    pattern: /\b(?:Burning )?Godzilla\b|\bKing of the Monsters\b/i,
+    excludePattern: /\b(?:Mecha|Space)Godzilla\b/i,
+    build: (state) => {
+      const charge = Math.round(state.godzillaNuclearCharge ?? 0);
+      const alive = state.godzillaAlive !== false;
+      const ks = countBossKills(state, /godzilla(?!.*(?:mecha|space))|atomic breath|nuclear pulse|burning meltdown/i);
+      const isBurning = charge >= 85;
+      return {
+        id: 'boss_godzilla',
+        name: isBurning ? 'Burning Godzilla' : 'Godzilla',
+        title: isBurning ? 'Critical Meltdown Titan' : 'King of the Monsters · Apex Kaiju',
+        biomeId: getThemeId(state),
+        accentHex: isBurning ? '#F97316' : '#38BDF8',
+        iconKind: 'kaiju',
+        status: !alive ? 'defeated' : charge >= 70 ? 'enraged' : 'active',
+        hp: alive ? Math.max(10, 100 - Math.round(charge * 0.2)) : 0,
+        maxHp: 100,
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, state.godzillaLocation),
+        threatLevel: isBurning ? 'EXTINCTION' : 'APEX TITAN',
+        traits: [
+          `Nuclear Charge: ${charge}%`,
+          'Atomic Breath Sweep',
+          'G-Cell Regeneration',
+          isBurning ? 'Thermonuclear Pulse Active' : 'Territorial Alpha Roar',
+        ],
+        loreNote:
+          'Ancient nuclear apex predator stalking ruined Tokyo. Every strike charges its dorsal plates toward a catastrophic meltdown.',
+      };
+    },
+  },
+  {
+    id: 'king_ghidorah',
+    biomes: ['godzilla_tokyo'],
+    pattern: /\b(?:King )?Ghidorah\b|\bMonster Zero\b/i,
+    build: (state) => {
+      const ks = countBossKills(state, /ghidorah|gravity beam|monster zero/i);
+      const activeHere = state.activeGuestKaiju?.name && /ghidorah/i.test(state.activeGuestKaiju.name);
+      return {
+        id: 'boss_ghidorah',
+        name: 'King Ghidorah',
+        title: 'The Three-Headed Planet Killer',
+        biomeId: getThemeId(state),
+        accentHex: '#FACC15',
+        iconKind: 'kaiju',
+        status: activeHere ? 'enraged' : 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: activeHere ? safeLocLabel(state, state.activeGuestKaiju?.location) : undefined,
+        threatLevel: 'EXTINCTION',
+        traits: ['Triple Gravity Beams', 'Category-6 Hurricane Wings', 'Alien Bio-Electric Storm'],
+        loreNote: 'Extraterrestrial three-headed golden dragon whose hurricane wings tear apart entire Tokyo districts.',
+      };
+    },
+  },
+  {
+    id: 'mothra',
+    biomes: ['godzilla_tokyo'],
+    pattern: /\bMothra\b/i,
+    build: (state) => {
+      const ks = countBossKills(state, /\bmothra\b/i);
+      const activeHere = state.activeGuestKaiju?.name && /mothra/i.test(state.activeGuestKaiju.name);
+      return {
+        id: 'boss_mothra',
+        name: 'Mothra',
+        title: 'Queen of the Monsters · Guardian Titan',
+        biomeId: getThemeId(state),
+        accentHex: '#60A5FA',
+        iconKind: 'kaiju',
+        status: activeHere ? 'active' : 'dormant',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: activeHere ? safeLocLabel(state, state.activeGuestKaiju?.location) : undefined,
+        threatLevel: 'GUARDIAN',
+        traits: ['God Rays Bioluminescence', 'Protective Silk Scales', 'Sonic Wing Gust'],
+        loreNote: 'Benevolent titan whose luminous pollen can shield survivors or turn the tide against rogue Kaiju.',
+      };
+    },
+  },
+  {
+    id: 'mechagodzilla',
+    biomes: ['godzilla_tokyo'],
+    pattern: /\bMechaGodzilla\b/i,
+    build: (state) => {
+      const ks = countBossKills(state, /mechagodzilla|proton scream/i);
+      const activeHere = state.activeGuestKaiju?.name && /mechagodzilla/i.test(state.activeGuestKaiju.name);
+      return {
+        id: 'boss_mechagodzilla',
+        name: 'Mechagodzilla',
+        title: 'Apex Cybernetic Titan',
+        biomeId: getThemeId(state),
+        accentHex: '#94A3B8',
+        iconKind: 'kaiju',
+        status: activeHere ? 'enraged' : 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: activeHere ? safeLocLabel(state, state.activeGuestKaiju?.location) : undefined,
+        threatLevel: 'OMEGA MECH',
+        traits: ['Proton Scream Beam', 'Titanium Armor Plating', 'Missile Barrage'],
+        loreNote: 'Human-engineered robotic anti-kaiju titan gone rogue across the neon skyline.',
+      };
+    },
+  },
+  {
+    id: 'rodan',
+    biomes: ['godzilla_tokyo'],
+    pattern: /\bRodan\b/i,
+    build: (state) => {
+      const ks = countBossKills(state, /\brodan\b/i);
+      const activeHere = state.activeGuestKaiju?.name && /rodan/i.test(state.activeGuestKaiju.name);
+      return {
+        id: 'boss_rodan',
+        name: 'Rodan',
+        title: 'The Fire Demon · Volcanic Titan',
+        biomeId: getThemeId(state),
+        accentHex: '#FB923C',
+        iconKind: 'kaiju',
+        status: activeHere ? 'enraged' : 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: activeHere ? safeLocLabel(state, state.activeGuestKaiju?.location) : undefined,
+        threatLevel: 'APEX',
+        traits: ['Supersonic Shockwave', 'Magma Wing Heat', 'Aerial Dive'],
+        loreNote: 'Volcanic pteranodon titan whose flyovers flatten buildings and ignite city blocks.',
+      };
+    },
+  },
+  {
+    id: 'destoroyah',
+    biomes: ['godzilla_tokyo'],
+    pattern: /\bDestoroyah\b/i,
+    build: (state) => {
+      const ks = countBossKills(state, /destoroyah|micro-oxygen/i);
+      return {
+        id: 'boss_destoroyah',
+        name: 'Destoroyah',
+        title: 'Living Oxygen Destroyer',
+        biomeId: getThemeId(state),
+        accentHex: '#EF4444',
+        iconKind: 'kaiju',
+        status: 'enraged',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'EXTINCTION',
+        traits: ['Micro-Oxygen Beam', 'Laser Horn Katana', 'Aggregate Swarm'],
+        loreNote: 'Demonic crustacean titan born from the original Oxygen Destroyer weapon.',
+      };
+    },
+  },
+  {
+    id: 'spacegodzilla',
+    biomes: ['godzilla_tokyo'],
+    pattern: /\bSpaceGodzilla\b/i,
+    build: (state) => {
+      const ks = countBossKills(state, /spacegodzilla|corona beam/i);
+      return {
+        id: 'boss_spacegodzilla',
+        name: 'SpaceGodzilla',
+        title: 'Crystalline Cosmic Tyrant',
+        biomeId: getThemeId(state),
+        accentHex: '#A855F7',
+        iconKind: 'kaiju',
+        status: 'enraged',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'COSMIC',
+        traits: ['Corona Beam', 'Crystal Fortress', 'Telekinetic Gravity Field'],
+        loreNote: 'Cosmic clone mutated by black-hole radiation, seeding glowing power crystals across Tokyo.',
+      };
+    },
+  },
+  {
+    id: 'anguirus_gigan',
+    biomes: ['godzilla_tokyo'],
+    pattern: /\bAnguirus\b|\bGigan\b|\bKing Kong\b/i,
+    build: (state, text) => {
+      const matched =
+        /\bAnguirus\b/i.test(text)
+          ? { id: 'boss_anguirus', name: 'Anguirus', title: 'Spiked Carapace Kaiju', hex: '#D97706' }
+          : /\bGigan\b/i.test(text)
+          ? { id: 'boss_gigan', name: 'Gigan', title: 'Cybernetic Buzzsaw Kaiju', hex: '#10B981' }
+          : { id: 'boss_kong', name: 'King Kong', title: 'Skull Island Alpha Titan', hex: '#A16207' };
+      const ks = countBossKills(state, new RegExp(matched.name, 'i'));
+      return {
+        id: matched.id,
+        name: matched.name,
+        title: matched.title,
+        biomeId: getThemeId(state),
+        accentHex: matched.hex,
+        iconKind: 'kaiju',
+        status: 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel:
+          state.activeGuestKaiju?.name &&
+          state.activeGuestKaiju.name.toLowerCase().includes(matched.name.toLowerCase())
+            ? safeLocLabel(state, state.activeGuestKaiju.location)
+            : undefined,
+        threatLevel: 'TITAN',
+        traits: ['Kaiju Brawl', 'Seismic Footsteps', 'Arena Disruption'],
+        loreNote: `${matched.name} roams the devastated streets of Tokyo during the Kaiju convergence.`,
+      };
+    },
+  },
+
+  // ---- FREDDY'S AFTER-HOURS PIZZERIA (FNAF) ----
+  {
+    id: 'fnaf_golden_freddy',
+    biomes: ['fnaf_pizzeria'],
+    pattern: /\bGolden Freddy\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /golden freddy/i);
+      const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.goldenFreddy ?? 0);
+      return {
+        id: 'boss_fnaf_golden_freddy',
+        name: 'Golden Freddy',
+        title: 'Spectral Hallucination · IT’S ME',
+        biomeId: getThemeId(state),
+        accentHex: '#FACC15',
+        iconKind: 'animatronic',
+        status: 'enraged',
+        kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'PARANORMAL',
+        traits: ['Bypasses Blast Doors', 'Sanity Crash', 'Instant Manifestation'],
+        loreNote: 'Limp yellow springlock suit that teleports straight into the security room, ignoring locked doors.',
+      };
+    },
+  },
+  {
+    id: 'fnaf_freddy',
+    biomes: ['fnaf_pizzeria'],
+    pattern: /\bFreddy(?: Fazbear)?\b/i,
+    excludePattern: /\bGolden Freddy\b|\bFreddy'?s (?:After-Hours |Fazbear'?s )?Pizzeria\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /\bfreddy\b(?!.*golden)/i);
+      const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.freddy ?? 0);
+      return {
+        id: 'boss_fnaf_freddy',
+        name: 'Freddy Fazbear',
+        title: 'Lead Stage Animatronic',
+        biomeId: getThemeId(state),
+        accentHex: '#B45309',
+        iconKind: 'animatronic',
+        status: bs?.fnafPowerOutage ? 'enraged' : 'active',
+        kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.fnafAnimatronics?.freddy),
+        threatLevel: bs?.fnafPowerOutage ? 'POWER OUTAGE' : 'HIGH',
+        traits: ['Toreador March Ambush', 'Shadow Stalker', 'Heavy Endoskeleton'],
+        loreNote: 'The star bear of the dining hall. When power hits 0%, his glowing eyes light up the dark.',
+      };
+    },
+  },
+  {
+    id: 'fnaf_bonnie',
+    biomes: ['fnaf_pizzeria'],
+    pattern: /\bBonnie\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /\bbonnie\b/i);
+      const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.bonnie ?? 0);
+      return {
+        id: 'boss_fnaf_bonnie',
+        name: 'Bonnie the Bunny',
+        title: 'West Hall Stalker Animatronic',
+        biomeId: getThemeId(state),
+        accentHex: '#6366F1',
+        iconKind: 'animatronic',
+        status: 'active',
+        kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.fnafAnimatronics?.bonnie),
+        threatLevel: 'HIGH',
+        traits: ['Rapid Room Hopping', 'Door Jammer', 'Relentless Patrol'],
+        loreNote: 'The most aggressive early-night roamer, slipping silently down the West Hallway.',
+      };
+    },
+  },
+  {
+    id: 'fnaf_chica',
+    biomes: ['fnaf_pizzeria'],
+    pattern: /\bChica\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /\bchica\b/i);
+      const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.chica ?? 0);
+      return {
+        id: 'boss_fnaf_chica',
+        name: 'Chica the Chicken',
+        title: 'Kitchen & East Hall Animatronic',
+        biomeId: getThemeId(state),
+        accentHex: '#EAB308',
+        iconKind: 'animatronic',
+        status: 'active',
+        kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.fnafAnimatronics?.chica),
+        threatLevel: 'HIGH',
+        traits: ['Kitchen Clatter Ambush', 'Supply Denial', 'East Door Pressure'],
+        loreNote: 'Rummages through the kitchen before lunging at scavenging tributes in the dark.',
+      };
+    },
+  },
+  {
+    id: 'fnaf_foxy',
+    biomes: ['fnaf_pizzeria'],
+    pattern: /\bFoxy\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const aggro = bs?.fnafFoxyAggro ?? 0;
+      const ks = countBossKills(state, /\bfoxy\b/i);
+      const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.foxy ?? 0);
+      return {
+        id: 'boss_fnaf_foxy',
+        name: 'Foxy the Pirate',
+        title: 'Pirate Cove Sprinter',
+        biomeId: getThemeId(state),
+        accentHex: '#DC2626',
+        iconKind: 'animatronic',
+        status: aggro >= 2 ? 'enraged' : 'active',
+        kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.fnafAnimatronics?.foxy),
+        threatLevel: aggro >= 2 ? 'SPRINTING' : 'HIGH',
+        traits: [`Pirate Cove Aggro: ${aggro}/3`, 'Hallway Blitz Charge', 'Steel Hook Slash'],
+        loreNote: 'If left unwatched on the security cameras, Foxy bolts out of Pirate Cove at lethal speed.',
+      };
+    },
+  },
+  {
+    id: 'fnaf_puppet',
+    biomes: ['fnaf_pizzeria'],
+    pattern: /\b(?:The )?Puppet\b|\bMarionette\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const wind = Math.round(bs?.fnafMusicBoxWind ?? 100);
+      const ks = countBossKills(state, /puppet|marionette/i);
+      const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.puppet ?? 0);
+      return {
+        id: 'boss_fnaf_puppet',
+        name: 'The Puppet',
+        title: 'Prize Corner Marionette',
+        biomeId: getThemeId(state),
+        accentHex: '#A855F7',
+        iconKind: 'animatronic',
+        status: bs?.fnafPuppetAwake ? 'enraged' : 'dormant',
+        kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.fnafAnimatronics?.puppet),
+        threatLevel: bs?.fnafPuppetAwake ? 'UNLEASHED' : 'SEALED',
+        traits: [`Music Box Wind: ${wind}%`, 'Ignores Freddy Mask', 'Silent Glide'],
+        loreNote: 'Remains sealed inside the Prize Corner box only so long as the lullaby keeps playing.',
+      };
+    },
+  },
+  {
+    id: 'fnaf_springtrap',
+    biomes: ['fnaf_pizzeria'],
+    pattern: /\bSpringtrap\b/i,
+    build: (state) => {
+      const ks = countBossKills(state, /springtrap/i);
+      return {
+        id: 'boss_fnaf_springtrap',
+        name: 'Springtrap',
+        title: 'Sealed Safe-Room Killer',
+        biomeId: getThemeId(state),
+        accentHex: '#65A30D',
+        iconKind: 'animatronic',
+        status: 'enraged',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'APEX HORROR',
+        traits: ['Vent Stalker', 'Springlock Brutality', 'Relentless Hunter'],
+        loreNote: 'Decayed springlock suit lurking behind the false backroom wall—always comes back.',
+      };
+    },
+  },
+
+  // ---- SHREK'S SWAMP ----
+  {
+    id: 'shrek',
+    biomes: ['shreks_swamp'],
+    pattern: /\bShrek\b/i,
+    excludePattern: /\bShrek'?s Swamp\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const rage = Math.round(bs?.shrekOgreRage ?? 0);
+      const ks = countBossKills(state, /\bshrek\b|ogre slam|swamp eviction/i);
+      return {
+        id: 'boss_shrek',
+        name: 'Shrek',
+        title: 'Territorial Ogre of the Swamp',
+        biomeId: getThemeId(state),
+        accentHex: '#65A30D',
+        iconKind: 'ogre',
+        status: rage >= 70 ? 'enraged' : 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.shrekLocation),
+        threatLevel: rage >= 70 ? 'GET OUT OF MY SWAMP!' : 'BOSS OGRE',
+        traits: [`Ogre Rage: ${rage}%`, 'Multi-Layered Strength', 'Deafening Ogre Roar'],
+        loreNote: 'Just wants peace and quiet in his swamp—until tributes trespass on his mud bath.',
+      };
+    },
+  },
+  {
+    id: 'shrek_dragon',
+    biomes: ['shreks_swamp'],
+    pattern: /\b(?:Castle |Keep )?Dragon\b/i,
+    excludePattern: /\bDronkey\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const calmed = (bs?.shrekDragonCalmedPhases ?? 0) > 0;
+      const ks = countBossKills(state, /castle dragon|dragonfire|keep dragon|\bdragon\b/i);
+      return {
+        id: 'boss_shrek_dragon',
+        name: 'Dragon',
+        title: 'Guardian of the Dragon’s Keep',
+        biomeId: getThemeId(state),
+        accentHex: '#EC4899',
+        iconKind: 'dragon',
+        status: calmed ? 'dormant' : 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: calmed ? 'CHARMED' : 'APEX BOSS',
+        traits: ['Incinerating Firebreath', 'Tower Sentinel', 'Soft Spot for Donkey'],
+        loreNote: 'Massive ruby-scaled dragon guarding the lava-moat keep—fierce unless charmed by Donkey.',
+      };
+    },
+  },
+  {
+    id: 'shrek_villains',
+    biomes: ['shreks_swamp'],
+    pattern: /\b(?:Lord )?Farquaad\b|\bFairy Godmother\b|\bRumpelstiltskin\b/i,
+    build: (state, text) => {
+      const isFarquaad = /farquaad/i.test(text);
+      const isFgm = /fairy godmother/i.test(text);
+      const name = isFarquaad
+        ? 'Lord Farquaad'
+        : isFgm
+        ? 'Fairy Godmother'
+        : 'Rumpelstiltskin';
+      const ks = countBossKills(state, new RegExp(name.split(' ').pop()!, 'i'));
+      return {
+        id: `boss_${name.toLowerCase().replace(/\s+/g, '_')}`,
+        name,
+        title: isFarquaad
+          ? 'Tyrant of Duloc'
+          : isFgm
+          ? 'Potion-Factory Schemer'
+          : 'Magical Contract Trickster',
+        biomeId: getThemeId(state),
+        accentHex: isFarquaad ? '#DC2626' : isFgm ? '#EC4899' : '#A855F7',
+        iconKind: 'villain',
+        status: 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'VILLAIN',
+        traits: isFarquaad
+          ? ['Duloc Bounty Hunts', 'Royal Knights', 'Compensating Spire']
+          : isFgm
+          ? ['Happily Ever After Potions', 'Wand Hexes', 'Frog Transformation']
+          : ['Binding Magical Contracts', 'Day-Stealing Hex', 'Pied Piper Squad'],
+        loreNote: isFarquaad
+          ? 'Issues bounties on tributes and sends armored Duloc knights after trespassers.'
+          : isFgm
+          ? 'Controls the Far Far Away potion factory and enforces ruthless fairy-tale endings.'
+          : 'Offers irresistible magical bargains with fine print that can doom any signer.',
+      };
+    },
+  },
+
+  // ---- GREEN LANTERN: OA ----
+  {
+    id: 'gl_nekron',
+    biomes: ['green_lantern_oa'],
+    pattern: /\bNekron\b/i,
+    build: (state) => {
+      const ns = state.comicWorldState?.nekronState;
+      const ks = countBossKills(state, /\bnekron\b|black scythe/i);
+      const kills = Math.max(ks.kills, ns?.kills ?? 0);
+      const killedNames = (ns?.killedNames && ns.killedNames.length > 0) ? ns.killedNames : ks.killedNames;
+      return {
+        id: 'boss_nekron',
+        name: 'Nekron',
+        title: 'Lord of the Unliving · Blackest Night',
+        biomeId: getThemeId(state),
+        accentHex: '#94A3B8',
+        iconKind: 'lantern',
+        status: ns ? (ns.alive ? 'enraged' : 'defeated') : 'active',
+        hp: ns?.hp,
+        maxHp: ns?.maxHp,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, ns?.location),
+        threatLevel: 'BLACKEST NIGHT',
+        traits: ['Black Lantern Resurrection', 'Death Scythe', 'Emotional Drain', 'Vulnerable to White Light'],
+        loreNote: 'Embodiment of absolute death who raises every fallen tribute as a Black Lantern until destroyed.',
+      };
+    },
+  },
+  {
+    id: 'gl_entities',
+    biomes: ['green_lantern_oa'],
+    pattern: /\bParallax\b|\bIon\b|\bThe Butcher\b|\bOphidian\b|\bAdara\b|\bProselyte\b|\bPredator Entity\b/i,
+    build: (state, text) => {
+      const map: [RegExp, string, string, string][] = [
+        [/\bParallax\b/i, 'Parallax', 'Entity of Fear (Yellow)', '#FACC15'],
+        [/\bIon\b/i, 'Ion', 'Entity of Willpower (Green)', '#22C55E'],
+        [/\bThe Butcher\b/i, 'The Butcher', 'Entity of Rage (Red)', '#EF4444'],
+        [/\bOphidian\b/i, 'Ophidian', 'Entity of Avarice (Orange)', '#F97316'],
+        [/\bAdara\b/i, 'Adara', 'Entity of Hope (Blue)', '#38BDF8'],
+        [/\bProselyte\b/i, 'Proselyte', 'Entity of Compassion (Indigo)', '#818CF8'],
+        [/\bPredator/i, 'The Predator', 'Entity of Love (Violet)', '#EC4899'],
+      ];
+      const hit = map.find(([re]) => re.test(text)) ?? map[0];
+      const ks = countBossKills(state, hit[0]);
+      return {
+        id: `boss_entity_${hit[1].toLowerCase().replace(/\s+/g, '_')}`,
+        name: hit[1],
+        title: `Emotional Spectrum · ${hit[2]}`,
+        biomeId: getThemeId(state),
+        accentHex: hit[3],
+        iconKind: 'lantern',
+        status: 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'COSMIC ENTITY',
+        traits: ['Spectrum Manifestation', 'Power Ring Overcharge', 'Host Possession'],
+        loreNote: `Living cosmic avatar of the Emotional Spectrum unleashed across Oa.`,
+      };
+    },
+  },
+
+  // ---- STAR TREK: ENTERPRISE ----
+  {
+    id: 'star_trek_borg',
+    biomes: ['star_trek_enterprise'],
+    pattern: /\bBorg\b|\bLocutus\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /\bborg\b|assimilat|locutus/i);
+      const locutusName = bs?.stLocutusName;
+      return {
+        id: 'boss_borg',
+        name: locutusName && !bs?.stLocutusDefeated ? `Locutus (${locutusName})` : 'The Borg Collective',
+        title: 'Cybernetic Assimilation Hive',
+        biomeId: getThemeId(state),
+        accentHex: '#10B981',
+        iconKind: 'borg',
+        status: bs?.stBorgCollectiveVictory ? 'enraged' : 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'RESISTANCE IS FUTILE',
+        traits: [
+          'Shield Frequency Adaptation',
+          'Nanoprobe Assimilation',
+          `Borg Encounters: ${bs?.stBorgEncountersCount ?? 0}`,
+        ],
+        loreNote: 'Cybernetic collective invading the Enterprise decks, assimilating fallen or overpowered tributes into drones.',
+      };
+    },
+  },
+  {
+    id: 'star_trek_q',
+    biomes: ['star_trek_enterprise'],
+    pattern: /\bQ Continuum\b|\bQ appears\b|\bQ snaps\b|\bQ grins\b|\bQ intervenes\b|\bQ'?s trial\b/i,
+    build: (state) => ({
+      id: 'boss_q',
+      name: 'Q',
+      title: 'Omnipotent Trickster · Q Continuum',
+      biomeId: getThemeId(state),
+      accentHex: '#C084FC',
+      iconKind: 'agent',
+      status: 'active',
+      kills: 0,
+      threatLevel: 'OMNIPOTENT',
+      traits: ['Reality Warp Snap', 'Humanity Trial', `Visits: ${state.biomeSystemState?.stQVisitCount ?? 1}`],
+      loreNote: 'Capricious cosmic judge who rearranges the Enterprise rules on a whim.',
+    }),
+  },
+
+  // ---- HALO: INSTALLATION 04 ----
+  {
+    id: 'halo_flood',
+    biomes: ['halo_ring'],
+    pattern: /\bGravemind\b|\bFlood (?:Outbreak|Swarm|Combat Form|Infection|Hive)\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const stage = bs?.haloFloodOutbreakStage ?? 0;
+      const ks = countBossKills(state, /\bflood\b|gravemind|infection form/i);
+      return {
+        id: 'boss_halo_flood',
+        name: stage >= 3 ? 'The Gravemind & Flood' : 'The Flood Swarm',
+        title: `Parasitic Outbreak · Stage ${stage}/3`,
+        biomeId: getThemeId(state),
+        accentHex: '#84CC16',
+        iconKind: 'flood',
+        status: stage >= 2 ? 'enraged' : 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: stage >= 3 ? 'RING CONTAMINATION' : 'BIOHAZARD',
+        traits: [
+          `Infected Forms: ${bs?.haloFloodInfectionCount ?? 0}`,
+          'Combat Form Reanimation',
+          'Spore Saturation',
+        ],
+        loreNote: 'Parasitic hive-mind that reanimates fallen tributes mid-battle as lethal Flood Combat Forms.',
+      };
+    },
+  },
+
+  // ---- THE MATRIX ----
+  {
+    id: 'matrix_smith',
+    biomes: ['matrix_zion'],
+    pattern: /\bAgent Smith\b|\bAgent (?:Brown|Jones)\b|\bSentinel(?:s| Swarm)\b/i,
+    build: (state, text) => {
+      const bs = state.biomeSystemState;
+      const isSentinel = /\bSentinel/i.test(text) && !/\bAgent/i.test(text);
+      const ks = countBossKills(state, isSentinel ? /sentinel/i : /agent smith|agent/i);
+      return {
+        id: isSentinel ? 'boss_matrix_sentinels' : 'boss_matrix_smith',
+        name: isSentinel ? 'Zion Sentinel Swarm' : 'Agent Smith',
+        title: isSentinel ? 'Machine Hunter-Killers' : 'Rogue System Program',
+        biomeId: getThemeId(state),
+        accentHex: isSentinel ? '#EF4444' : '#22C55E',
+        iconKind: 'agent',
+        status: ((isSentinel ? bs?.matrixSentinelThreat : bs?.matrixSystemThreat) ?? 0) >= 65 ? 'enraged' : 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: isSentinel
+          ? `BREACH ${Math.round(bs?.matrixSentinelThreat ?? 0)}%`
+          : `SYSTEM ${Math.round(bs?.matrixSystemThreat ?? 0)}%`,
+        traits: isSentinel
+          ? ['Cutting Lasers', 'Hovercraft Hull Breach', 'Vulnerable to EMP']
+          : ['Bullet-Time Reflexes', 'Host Overwrite', 'Viral Replication'],
+        loreNote: isSentinel
+          ? 'Tentacled machine-city squids hunting Zion hovercraft outside the Matrix.'
+          : 'Relentless sentient security program hunting redpills and copying himself across the simulation.',
+      };
+    },
+  },
+
+  // ---- MORTAL KOMBAT ----
+  {
+    id: 'mk_boss',
+    biomes: ['mortal_kombat_outworld'],
+    pattern: /\bGoro\b|\bMotaro\b|\bShao Kahn\b/i,
+    build: (state, text) => {
+      const bs = state.biomeSystemState;
+      const name = /\bShao Kahn\b/i.test(text)
+        ? 'Shao Kahn'
+        : /\bMotaro\b/i.test(text)
+        ? 'Motaro'
+        : 'Goro';
+      const ks = countBossKills(state, new RegExp(`\\b${name}\\b`, 'i'));
+      const isSubBoss = name === bs?.mkBossName;
+      return {
+        id: `boss_mk_${name.toLowerCase().replace(/\s+/g, '_')}`,
+        name,
+        title: name === 'Shao Kahn' ? 'Emperor of Outworld' : 'Outworld Tournament Sub-Boss',
+        biomeId: getThemeId(state),
+        accentHex: '#EF4444',
+        iconKind: 'villain',
+        status: isSubBoss && bs?.mkBossDefeated ? 'defeated' : 'enraged',
+        hp: isSubBoss ? bs?.mkBossHp : undefined,
+        maxHp: isSubBoss ? 100 : undefined,
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: isSubBoss ? safeLocLabel(state, bs?.mkBossLocation) : undefined,
+        threatLevel: 'KAHN CHAMPION',
+        traits: ['Brutal Kombo Finisher', 'Outworld Arena Boss', 'Fatality Threat'],
+        loreNote: `Towering champion of Outworld who stalks the tournament grounds looking for worthy challengers.`,
+      };
+    },
+  },
+
+  // ---- DUNE ----
+  {
+    id: 'dune_sandworm',
+    biomes: ['dune_arrakis'],
+    pattern: /\bShai-Hulud\b|\bSandworm\b/i,
+    build: (state) => {
+      const ks = countBossKills(state, /shai-hulud|sandworm/i);
+      return {
+        id: 'boss_shai_hulud',
+        name: 'Shai-Hulud',
+        title: 'Great Maker of Arrakis',
+        biomeId: getThemeId(state),
+        accentHex: '#D97706',
+        iconKind: 'kaiju',
+        status: 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'APEX LEVIATHAN',
+        traits: ['Rhythmic Step Detection', 'Dune Breach Swallow', 'Crysknife Tooth Source'],
+        loreNote: 'Colossal sandworm drawn instantly to rhythmic footsteps and active Holtzman shields.',
+      };
+    },
+  },
+
+  // ---- LOTR / MIDDLE-EARTH ----
+  {
+    id: 'lotr_bosses',
+    pattern: /\bBalrog\b|\bSmaug\b|\bWitch-King\b|\bShelob\b|\bNazg[uû]l\b/i,
+    build: (state, text) => {
+      const hit = /\bBalrog\b/i.test(text)
+        ? { id: 'boss_balrog', name: 'Durin’s Bane (Balrog)', title: 'Demon of Shadow & Flame', hex: '#F97316', kind: 'dragon' as const }
+        : /\bSmaug\b/i.test(text)
+        ? { id: 'boss_smaug', name: 'Smaug the Golden', title: 'Fire-Drake of Erebor', hex: '#EF4444', kind: 'dragon' as const }
+        : /\bShelob\b/i.test(text)
+        ? { id: 'boss_shelob', name: 'Shelob', title: 'Great Spider of Cirith Ungol', hex: '#7C3AED', kind: 'mutt' as const }
+        : { id: 'boss_witch_king', name: 'Witch-King of Angmar', title: 'Lord of the Nazgûl', hex: '#6366F1', kind: 'villain' as const };
+      const ks = countBossKills(state, new RegExp(hit.name.split(' ')[0], 'i'));
+      return {
+        id: hit.id,
+        name: hit.name,
+        title: hit.title,
+        biomeId: getThemeId(state),
+        accentHex: hit.hex,
+        iconKind: hit.kind,
+        status: 'enraged',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'ANCIENT EVIL',
+        traits: ['Shadow Aura', 'Lethal Ambush', 'Middle-earth Boss'],
+        loreNote: `Ancient terror roaming the shadowed corridors of the Middle-earth arena.`,
+      };
+    },
+  },
+
+  // ---- 10TH HUNGER GAMES: DR. GAUL'S RAINBOW SNAKES ----
+  {
+    id: 'hg10_rainbow_snakes',
+    biomes: ['tenth_hunger_games'],
+    pattern: /\bRainbow (?:Mutt )?(?:Snakes?|Vipers?)\b|\bDr\.? Gaul['’]?s (?:rainbow )?(?:snakes?|vipers?)\b|\biridescent (?:mutt )?(?:snakes?|vipers?)\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /rainbow.*(?:snake|viper)|gaul.*(?:snake|viper)|mutt.*snake/i);
+      const kills = Math.max(ks.kills, bs?.hg10SnakesKills ?? 0);
+      return {
+        id: 'boss_hg10_snakes',
+        name: 'Dr. Gaul’s Rainbow Snakes',
+        title: 'Bioluminescent Capitol Mutt Swarm',
+        biomeId: getThemeId(state),
+        accentHex: '#F43F5E',
+        iconKind: 'mutt',
+        status: bs?.hg10SnakesReleased ? 'enraged' : 'dormant',
+        kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.hg10SnakesLocation),
+        threatLevel: 'EXTREME MUTT',
+        traits: ['Scent-Lock Tracking', 'Rapid Neurotoxin', 'Ignores Scent-Token Bearers'],
+        loreNote: 'Engineered by Head Gamemaker Dr. Volumnia Gaul to hunt down every tribute lacking a mentor-handled scent token.',
+      };
+    },
+  },
+
+  // ---- 50TH HUNGER GAMES: 2ND QUARTER QUELL MUTTS ----
+  {
+    id: 'hg50_mutts',
+    biomes: ['fiftieth_hunger_games'],
+    pattern: /\b(?:Fluffy )?(?:Golden )?(?:Carnivorous )?Squirrels?\b|\b(?:Fluffy )?Pink (?:Razor-Beak )?Birds?\b|\b(?:Candy-Winged |Venomous )?Butterflies\b/i,
+    build: (state, text) => {
+      const bs = state.biomeSystemState;
+      const isSquirrels = /squirrel/i.test(text);
+      const isBirds = /bird/i.test(text);
+      const name = isSquirrels
+        ? 'Golden Carnivorous Squirrels'
+        : isBirds
+        ? 'Fluffy Pink Razor-Beak Birds'
+        : 'Candy-Winged Venomous Butterflies';
+      const ks = countBossKills(
+        state,
+        isSquirrels ? /squirrel/i : isBirds ? /pink.*bird|razor-beak/i : /butterfl/i
+      );
+      return {
+        id: isSquirrels ? 'boss_hg50_squirrels' : isBirds ? 'boss_hg50_birds' : 'boss_hg50_butterflies',
+        name,
+        title: '50th Quarter Quell Paradise Mutts',
+        biomeId: getThemeId(state),
+        accentHex: isSquirrels ? '#F59E0B' : isBirds ? '#EC4899' : '#A855F7',
+        iconKind: 'mutt',
+        status: 'enraged',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.hg50MuttSwarmLoc),
+        threatLevel: 'QUARTER QUELL MUTT',
+        traits: isSquirrels
+          ? ['Swarm Stripping', 'Deceptive Golden Fur', 'Relentless Pursuit']
+          : isBirds
+          ? ['Piercing Needle Beaks', 'Aerial Dive-Bomb', 'Poisoned Talons']
+          : ['Venomous Wing-Sting', 'Acidic Pollen Cloud', 'Lethal Beauty'],
+        loreNote: 'Deceptively gorgeous Capitol muttations engineered for the poisoned paradise of the 50th Hunger Games.',
+      };
+    },
+  },
+
+  // ---- ARCTIC STATION: THE THING ----
+  {
+    id: 'arctic_thing',
+    biomes: ['arctic_station'],
+    pattern: /\bThe Thing\b|\bThing-creature\b|\bEscaped Thing\b|\bAssimilated Thing\b/i,
+    build: (state) => {
+      const ks = countBossKills(state, /\bthing\b|assimilat/i);
+      const escapedCount = state.arcticStationSystems?.escapedThings?.length ?? 0;
+      return {
+        id: 'boss_arctic_thing',
+        name: 'The Thing',
+        title: 'Antarctic Shape-Shifting Assimilator',
+        biomeId: getThemeId(state),
+        accentHex: '#38BDF8',
+        iconKind: 'flood',
+        status: state.arcticOutbreakOccurred ? 'enraged' : 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'PARANOIA HORROR',
+        traits: [
+          `Total Assimilated: ${state.arcticStats?.totalAssimilated ?? 0}`,
+          `Escaped Forms: ${escapedCount}`,
+          'Vulnerable to Fire & Blood Tests',
+        ],
+        loreNote: 'Extraterrestrial cellular mimic hiding in plain sight among the outpost crew.',
+      };
+    },
+  },
+
+  // ---- SPRINGFIELD: SIDESHOW BOB ----
+  {
+    id: 'springfield_bob',
+    biomes: ['springfield_meltdown'],
+    pattern: /\bSideshow Bob\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /sideshow bob/i);
+      return {
+        id: 'boss_sideshow_bob',
+        name: 'Sideshow Bob',
+        title: 'Theatrical Vendetta Stalker',
+        biomeId: getThemeId(state),
+        accentHex: '#DC2626',
+        iconKind: 'villain',
+        status: 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.springfieldSideshowBobLoc),
+        threatLevel: 'STALKER BOSS',
+        traits: ['Machete Ambush', 'Opera Aria Warning', 'Weakness: Garden Rakes'],
+        loreNote: 'Escaped Springfield mastermind hunting his chosen nemesis across Sector 7G and Moe’s.',
+      };
+    },
+  },
+
+  // ---- ABANDONED WATERPARK: CAPTAIN-SHARK ----
+  {
+    id: 'waterpark_shark',
+    biomes: ['abandoned_waterpark'],
+    pattern: /\bCaptain[- ]Shark\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /captain[- ]shark/i);
+      return {
+        id: 'boss_captain_shark',
+        name: 'Captain-Shark Animatronic',
+        title: 'Malfunctioning Pier Mascot',
+        biomeId: getThemeId(state),
+        accentHex: '#0EA5E9',
+        iconKind: 'animatronic',
+        status: 'enraged',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.animatronicLocation),
+        threatLevel: 'ROGUE MECH',
+        traits: ['Hydraulic Jaws', 'Flooded Track Patrol', 'Live-Wire Spark'],
+        loreNote: 'Rusted theme-park shark animatronic patrolling the dark wave pool on short-circuited rails.',
+      };
+    },
+  },
+];
+
+function buildBossCardsForEntry(state: EngineState, entry: LogEntry): BossEntitySnapshot[] {
+  const text = entry.text ?? '';
+  if (!text) return [];
+  const bosses: BossEntitySnapshot[] = [];
+  const addedIds = new Set<string>();
+
+  const pushBoss = (boss: BossEntitySnapshot) => {
+    if (addedIds.has(boss.id)) return;
+    addedIds.add(boss.id);
+    bosses.push(boss);
+  };
+
+  // 1. Dynamic Comic Crisis Bosses (active + history)
+  const cw = state.comicWorldState;
+  if (cw) {
+    const crisisPool = [
+      ...(cw.activeCrisisBoss ? [cw.activeCrisisBoss] : []),
+      ...(cw.crisisBossHistory ?? []),
+    ];
+    for (const cb of crisisPool) {
+      if (!cb?.name) continue;
+      const re = new RegExp(`\\b${cb.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+      if (re.test(text)) {
+        pushBoss({
+          id: `boss_crisis_${cb.id}`,
+          name: cb.name,
+          title: cb.title || 'Roaming Crisis Boss',
+          biomeId: getThemeId(state),
+          accentHex: '#F43F5E',
+          iconKind: 'villain',
+          status: cb.alive ? 'enraged' : 'defeated',
+          hp: cb.hp,
+          maxHp: cb.maxHp,
+          kills: cb.kills ?? 0,
+          killedNames: cb.killedNames ?? [],
+          locationLabel: safeLocLabel(state, cb.location),
+          threatLevel: 'CRISIS BOSS',
+          traits: [
+            cb.alive ? `HP: ${cb.hp}/${cb.maxHp}` : 'Defeated in Arena',
+            cb.slayerNames && cb.slayerNames.length > 0
+              ? `Slain by: ${cb.slayerNames.join(', ')}`
+              : 'Multi-Tribute Raid Threat',
+          ],
+          loreNote: `${cb.name} (${cb.title}) descended into the arena as a universe-level crisis threat.`,
+        });
+      }
+    }
+  }
+
+  // 2. Dynamic Halo Active Bosses (Regret, Guilty Spark, Tartarus, Scarab, Phantom, Spartan-Killer)
+  const haloBosses = state.biomeSystemState?.haloActiveBosses ?? [];
+  for (const hb of haloBosses) {
+    const re = new RegExp(`\\b${hb.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+    if (re.test(text)) {
+      const ks = countBossKills(state, re);
+      pushBoss({
+        id: `boss_halo_${hb.uid}`,
+        name: hb.name,
+        title: 'Installation 04 High-Value Target',
+        biomeId: getThemeId(state),
+        accentHex: hb.bossId === 'guilty_spark' ? '#38BDF8' : '#A855F7',
+        iconKind: 'villain',
+        status: hb.alive ? 'enraged' : 'defeated',
+        hp: hb.hp,
+        maxHp: hb.maxHp,
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, hb.location),
+        threatLevel: `COMBAT ${hb.combatScore}`,
+        traits: [`HP: ${hb.hp}/${hb.maxHp}`, 'Covenant / Forerunner Boss'],
+        loreNote: `High-value Halo boss patrolling ${safeLocLabel(state, hb.location) ?? 'Installation 04'}.`,
+      });
+    }
+  }
+
+  // 3. Static Biome Boss Rules
+  for (const rule of STATIC_BOSS_RULES) {
+    if (rule.biomes && !rule.biomes.includes(getThemeId(state))) continue;
+    if (!rule.pattern.test(text)) continue;
+    if (rule.excludePattern && rule.excludePattern.test(text)) continue;
+    pushBoss(rule.build(state, text));
+  }
+
+  return bosses;
+}
+
+/**
+ * Attaches NPC Ally cards (with allied tribute color, included automatically on
+ * combat entries) and Biome Boss cards (with distinct boss styling & tracked stats)
+ * to a LogEntry during snapshot enrichment.
+ */
+export function attachNpcAllyAndBossCards(
+  state: EngineState,
+  entry: LogEntry,
+  colorMap: Record<string, string>
+): void {
+  if (!entry || !entry.text) return;
+  const isVictorMessage = Boolean(entry.victorIds && entry.victorIds.length > 0);
+  if (isVictorMessage || entry.category === 'weather') return;
+
+  const npcAllies = buildNpcAlliesForEntry(state, entry, colorMap);
+  if (npcAllies.length > 0) {
+    entry.involvedNpcAllies = npcAllies;
+  }
+
+  const bosses = buildBossCardsForEntry(state, entry);
+  if (bosses.length > 0) {
+    entry.involvedBosses = bosses;
+  }
+}

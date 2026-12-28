@@ -78,12 +78,17 @@ import {
 import {
   buildBlackestNightSummary,
   buildComicCrisisBossReport,
+  buildLanternCorpsDirectory,
   processComicUniversePhase,
   startBlackestNightEvent,
   syncBatmanGothamPhaseState,
   syncGreenLanternPhaseState,
   syncXavierTeamworkFlags,
 } from './comicSystems';
+import {
+  checkQuell50PoisonedForage,
+  isOriginalCapitolArena,
+} from './hungerGamesClassicBiomes';
 import {
   getCompanionHuntingBonus,
   hasActiveCompanion,
@@ -1205,7 +1210,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   beginDeferredRespects(state);
 
   for (const count of [3, 2, 1] as const) {
-    if (count === 1) {
+    if (count === 1 && !isOriginalCapitolArena(state)) {
       for (const earlyT of earlyPodiumBeforeOne) {
         triggerPodiumMineDeath(earlyT);
       }
@@ -1215,7 +1220,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       category: 'system',
       text: `${count}...`,
     });
-    if (count === 1) {
+    if (count === 1 && !isOriginalCapitolArena(state)) {
       for (const earlyT of earlyPodiumAfterOne) {
         triggerPodiumMineDeath(earlyT);
       }
@@ -1312,7 +1317,8 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     });
   }
 
-  const outerRegions: LocationId[] = ['forest', 'field', 'lake'];
+  const isOrigArena = isOriginalCapitolArena(state);
+  const outerRegions: LocationId[] = isOrigArena ? ['cornucopia'] : ['forest', 'field', 'lake'];
   const runnersByDest: Record<LocationId, TributeState[]> = {
     cornucopia: [],
     forest: [],
@@ -1330,7 +1336,9 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `${formatTributeNames(group)} ${pv(group, 'retreats', 'retreat')} immediately from ${locText(state, 'cornucopia')} into ${locText(state, dest)}.`,
+        text: isOrigArena
+          ? `${formatTributeNames(group)} ${pv(group, 'pulls', 'pull')} back from the central weapon pile toward the marble walls of ${locText(state, 'cornucopia')}.`
+          : `${formatTributeNames(group)} ${pv(group, 'retreats', 'retreat')} immediately from ${locText(state, 'cornucopia')} into ${locText(state, dest)}.`,
         involvedIds: group.map((p) => p.id),
       });
     }
@@ -1499,7 +1507,9 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `With superior speed, ${formatTributeNames(group)} ${pv(group, 'escapes', 'escape')} ${locText(state, 'cornucopia')} into ${locText(state, dest)} before fighting erupts.`,
+        text: isOrigArena
+          ? `With superior speed, ${formatTributeNames(group)} ${pv(group, 'breaks', 'break')} away from the central melee to the outer sand of ${locText(state, 'cornucopia')} before the clash intensifies.`
+          : `With superior speed, ${formatTributeNames(group)} ${pv(group, 'escapes', 'escape')} ${locText(state, 'cornucopia')} into ${locText(state, dest)} before fighting erupts.`,
         involvedIds: group.map((t) => t.id),
       });
     }
@@ -1639,13 +1649,15 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     const bbGearPart = state.config.noWeaponsOrArmor
       ? '5 days of rations'
       : 'the best weapons and armor, 5 days of rations';
-    const skipsMines = skipMinesChance > 0 && rollChance(skipMinesChance);
+    const skipsMines = isOriginalCapitolArena(state) || (skipMinesChance > 0 && rollChance(skipMinesChance));
     if (skipsMines) {
       state.pendingMineHolderId = null;
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at ${locText(state, 'cornucopia')}, stocking up on ${bbGearPart}, and bandages (${mineHolder.name} thinks better of it and leaves the mines behind).`,
+        text: isOriginalCapitolArena(state)
+          ? `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} control of ${locText(state, 'cornucopia')}, seizing ${bbGearPart}, and bandages.`
+          : `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at ${locText(state, 'cornucopia')}, stocking up on ${bbGearPart}, and bandages (${mineHolder.name} thinks better of it and leaves the mines behind).`,
         involvedIds: ordered.map((w) => w.id),
       });
     } else {
@@ -1683,8 +1695,8 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   if (!state.gameOver) {
     const livingWinners = finalBloodbathWinners.filter((w) => w.alive);
     if (livingWinners.length > 0) {
-      // 50% chance of staying at Cornucopia or leaving
-      if (rollChance(0.5)) {
+      // 50% chance of staying at Cornucopia or leaving (Original Capitol Arena stays on the amphitheater sand)
+      if (!isOrigArena && rollChance(0.5)) {
         const dest = pickRandom(outerRegions);
         setPartyLocation(state, livingWinners, dest);
         logs.push({
@@ -1698,7 +1710,9 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
         logs.push({
           id: nextId('log'),
           category: 'movement',
-          text: `${formatTributeNames(livingWinners)} ${pv(livingWinners, 'decides', 'decide')} to hold ${locText(state, 'cornucopia')} as ${livingWinners.length === 1 ? getPronouns(livingWinners[0]).poss : 'their'} base.`,
+          text: isOrigArena
+            ? `${formatTributeNames(livingWinners)} ${pv(livingWinners, 'holds', 'hold')} the center of ${locText(state, 'cornucopia')}, weapons raised as the surviving tributes circle the sand.`
+            : `${formatTributeNames(livingWinners)} ${pv(livingWinners, 'decides', 'decide')} to hold ${locText(state, 'cornucopia')} as ${livingWinners.length === 1 ? getPronouns(livingWinners[0]).poss : 'their'} base.`,
           involvedIds: livingWinners.map((w) => w.id),
         });
       }
@@ -3668,6 +3682,10 @@ function runArenaDisasterOrRestock(
   isNight: boolean,
   forcedEvent?: GamemakerForcedEvent | null
 ): SimulationPage | null {
+  // Original Capitol Arena (1st–9th Games) NEVER triggers arena events or disasters
+  if (isOriginalCapitolArena(state)) {
+    return null;
+  }
   // Godzilla biome rule: NO other arena events can occur while another Kaiju is active!
   if (state.config.arenaThemeId === 'godzilla_tokyo' && state.activeGuestKaiju) {
     return null;
@@ -8008,6 +8026,24 @@ function handleDayWaterHunting(
       involvedIds: allLiving.map((m) => m.id),
       isRoutineSustenance: true,
     });
+    // 50th Hunger Games: "Everything Beautiful Is Poisonous" check when sampling untreated water
+    if (
+      state.config.arenaThemeId === 'fiftieth_hunger_games' &&
+      !hasFilter &&
+      allLiving.length > 0 &&
+      rollChance(0.28)
+    ) {
+      const tester = pickRandom(allLiving);
+      checkQuell50PoisonedForage(
+        state,
+        tester,
+        'water',
+        logs,
+        () => nextId('log'),
+        Math.random,
+        (v, cause, targetLogs) => killTribute(state, v, cause, `Day ${state.dayNumber}`, targetLogs)
+      );
+    }
   } else {
     logs.push({
       id: nextId('log'),
@@ -8243,6 +8279,7 @@ export function advanceSimulation(prevState: EngineState): {
       comicCrisisBossReport: buildComicCrisisBossReport(state),
       blackLanternCorpsVictory: Boolean(state.comicWorldState?.blackestNightVictory),
       blackestNightSummary: buildBlackestNightSummary(state),
+      lanternCorpsDirectory: buildLanternCorpsDirectory(state),
       arcticStationOutcome: state.arcticStationOutcome,
       matrixArenaOutcome:
         state.config.arenaThemeId === 'matrix_construct'
@@ -8842,13 +8879,18 @@ export function advanceSimulation(prevState: EngineState): {
       return { engineState: state, page: finalPage };
     }
 
-    // Check Arena Event before regular Day (Gamemaker override can trigger anytime before Final Event)
-    const forcedDayEvent = !state.finalEventOccurred
-      ? state.gamemakerOverrides?.forceArenaEvent ?? null
-      : null;
+    // Check Arena Event before regular Day (Gamemaker override can trigger anytime before Final Event; disabled in Original Capitol Arena)
+    const forcedDayEvent =
+      !state.finalEventOccurred && !isOriginalCapitolArena(state)
+        ? state.gamemakerOverrides?.forceArenaEvent ?? null
+        : null;
     if (
       forcedDayEvent ||
-      (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred && !isCapitolSiegeMode(state) && dayNum >= 2)
+      (!isOriginalCapitolArena(state) &&
+        !state.pendingPhase.skipRandomEvent &&
+        !state.finalEventOccurred &&
+        !isCapitolSiegeMode(state) &&
+        dayNum >= 2)
     ) {
       if (forcedDayEvent && state.gamemakerOverrides) {
         state.gamemakerOverrides.forceArenaEvent = null;
@@ -9007,13 +9049,15 @@ export function advanceSimulation(prevState: EngineState): {
     const applicableDayWeathers = forcedDayWeathers.filter(
       (w) => w !== 'blood_moon' && w !== 'freezing'
     );
-    let isRaining = rollChance(rainProb);
+    let isRaining = isOriginalCapitolArena(state) ? false : rollChance(rainProb);
     let isThunderstorm =
-      isRaining && rollChance(state.config.thunderstormChance / 100);
-    let isHeatwave = !isRaining && rollChance(heatwaveProb);
-    let isFoggy = rollChance(fogProb);
+      !isOriginalCapitolArena(state) &&
+      isRaining &&
+      rollChance(state.config.thunderstormChance / 100);
+    let isHeatwave = !isOriginalCapitolArena(state) && !isRaining && rollChance(heatwaveProb);
+    let isFoggy = isOriginalCapitolArena(state) ? false : rollChance(fogProb);
 
-    if (applicableDayWeathers.length > 0) {
+    if (!isOriginalCapitolArena(state) && applicableDayWeathers.length > 0) {
       const hasClear = applicableDayWeathers.includes('clear');
       isRaining =
         !hasClear &&
@@ -9294,8 +9338,8 @@ export function advanceSimulation(prevState: EngineState): {
       }
     }
 
-    // Capitol Bounty & Tracker Drone Sweep (Gamemaker-triggered or rare mid-game Capitol twists)
-    if (!state.finalEventOccurred && dayNum >= 2) {
+    // Capitol Bounty & Tracker Drone Sweep (Gamemaker-triggered or rare mid-game Capitol twists; disabled in Original Capitol Arena)
+    if (!state.finalEventOccurred && !isOriginalCapitolArena(state) && dayNum >= 2) {
       const livingForTwists = state.tributeOrder
         .map((id) => state.tributes[id])
         .filter((t) => t.alive);
@@ -9631,22 +9675,26 @@ export function advanceSimulation(prevState: EngineState): {
     state.currentCycleHighlights = [];
     syncAllTeamsNightlockAwareness(state);
 
-    // Beginning of Day: determine location changes for all parties first
+    // Beginning of Day: determine location changes for all parties first (skipped in single-location Original Capitol Arena)
     const arrivalLogsByLoc = createLocationLogBuckets(state);
     const barrierLogsByLoc = createLocationLogBuckets(state);
-    for (const movingParty of shuffle(getActiveParties(state))) {
-      if (state.gameOver) break;
-      handlePartyMovement(
-        state,
-        movingParty,
-        arrivalLogsByLoc,
-        barrierLogsByLoc,
-        phaseLabel
-      );
+    if (!isOriginalCapitolArena(state)) {
+      for (const movingParty of shuffle(getActiveParties(state))) {
+        if (state.gameOver) break;
+        handlePartyMovement(
+          state,
+          movingParty,
+          arrivalLogsByLoc,
+          barrierLogsByLoc,
+          phaseLabel
+        );
+      }
     }
 
     const camoLogsByLoc = createLocationLogBuckets(state);
-    syncSleepingSyrupAndCamouflage(state, camoLogsByLoc);
+    if (!isOriginalCapitolArena(state)) {
+      syncSleepingSyrupAndCamouflage(state, camoLogsByLoc);
+    }
     syncAllTeamsNightlockAwareness(state);
     syncXavierTeamworkFlags(state);
     syncGreenLanternPhaseState(state);
@@ -9657,6 +9705,135 @@ export function advanceSimulation(prevState: EngineState): {
     const heatwaveDrankIds = new Set<string>();
 
     const dayLocLogsByLoc = createLocationLogBuckets(state);
+
+    if (isOriginalCapitolArena(state)) {
+      // Original Capitol Arena (1st–9th Games): Pure 1-day single-location brawl until 2, 1, or 0 remain!
+      const amphLogs = dayLocLogsByLoc.cornucopia;
+      amphLogs.push({
+        id: nextId('log'),
+        category: 'arena',
+        locationId: 'cornucopia',
+        text: `THE CAPITOL AMPHITHEATER — NO ESCAPE! Under unforgiving daylight on the unbombed stone floor, the surviving tributes collide in relentless open-sand combat until the Games are decided!`,
+        involvedIds: [],
+      });
+      let stallRounds = 0;
+      for (let brawlRound = 0; brawlRound < 200; brawlRound++) {
+        const aliveNow = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter((t) => t && t.alive);
+        for (const t of aliveNow) {
+          t.location = 'cornucopia';
+        }
+        for (const tm of Object.values(state.teams)) {
+          tm.location = 'cornucopia';
+        }
+        if (state.gameOver || aliveNow.length <= 1) break;
+        if (checkSameTeamOrEndgame(state, amphLogs, phaseLabel)) break;
+
+        if (aliveNow.length === 2) {
+          const [tA, tB] = aliveNow;
+          const sameTeam = Boolean(tA.teamId && tA.teamId === tB.teamId);
+          if (sameTeam) {
+            if (checkSameTeamOrEndgame(state, amphLogs, phaseLabel)) break;
+            const tmId = tA.teamId;
+            tA.teamId = null;
+            tB.teamId = null;
+            if (tmId && state.teams[tmId]) delete state.teams[tmId];
+          }
+          resolveTeamVsTeamCombat(state, [tA], [tB], amphLogs, phaseLabel, {
+            skipDefection: true,
+            skipRivalDuel: true,
+          });
+          finalizePendingCriticalDeaths(state, amphLogs, phaseLabel);
+          checkSameTeamOrEndgame(state, amphLogs, phaseLabel);
+          if (!state.gameOver && tA.alive && tB.alive) {
+            const aScore = tA.str + tA.dex + (WEAPONS[tA.weaponId]?.tier ?? 0) + Math.random() * 2;
+            const bScore = tB.str + tB.dex + (WEAPONS[tB.weaponId]?.tier ?? 0) + Math.random() * 2;
+            const winner = aScore >= bScore ? tA : tB;
+            const loser = winner === tA ? tB : tA;
+            amphLogs.push({
+              id: nextId('log'),
+              category: 'combat',
+              locationId: 'cornucopia',
+              text: `FINAL AMPHITHEATER CLASH! Exhausted and cornered on the open marble floor, ${winner.name} lands the decisive finishing blow against ${loser.name}!`,
+              involvedIds: [winner.id, loser.id],
+            });
+            killTribute(
+              state,
+              loser,
+              `slain by ${winner.name} in the final Capitol Amphitheater showdown`,
+              phaseLabel,
+              amphLogs,
+              winner.id
+            );
+            checkSameTeamOrEndgame(state, amphLogs, phaseLabel);
+          }
+          break;
+        }
+
+        const activePartiesNow = shuffle(getActiveParties(state));
+        if (activePartiesNow.length <= 1 && aliveNow.length > 2) {
+          const loneTeamId = aliveNow[0].teamId;
+          amphLogs.push({
+            id: nextId('log'),
+            category: 'social',
+            locationId: 'cornucopia',
+            text: `With no other rivals left standing in the Capitol Amphitheater, the last alliance shatters on the sand as former allies turn their weapons on one another!`,
+            involvedIds: aliveNow.map((t) => t.id),
+          });
+          for (const t of aliveNow) t.teamId = null;
+          if (loneTeamId && state.teams[loneTeamId]) delete state.teams[loneTeamId];
+          continue;
+        }
+
+        const aliveBeforeRound = aliveNow.length;
+        for (let i = 0; i + 1 < activePartiesNow.length; i += 2) {
+          if (state.gameOver) break;
+          const pA = activePartiesNow[i].filter((m) => m.alive);
+          const pB = activePartiesNow[i + 1].filter((m) => m.alive);
+          if (pA.length === 0 || pB.length === 0) continue;
+          resolveTeamVsTeamCombat(state, pA, pB, amphLogs, phaseLabel, {
+            skipDefection: false,
+          });
+          finalizePendingCriticalDeaths(state, amphLogs, phaseLabel);
+          const remainingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+          if (remainingCount <= 2 || state.gameOver) break;
+        }
+
+        const aliveAfterRound = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter((t) => t && t.alive);
+        if (aliveAfterRound.length >= aliveBeforeRound) {
+          stallRounds += 1;
+          if (stallRounds >= 3 && aliveAfterRound.length >= 2) {
+            const pair = shuffle([...aliveAfterRound]).slice(0, 2);
+            const [cA, cB] = pair;
+            const aScore = cA.str + cA.dex + (WEAPONS[cA.weaponId]?.tier ?? 0) + Math.random() * 2;
+            const bScore = cB.str + cB.dex + (WEAPONS[cB.weaponId]?.tier ?? 0) + Math.random() * 2;
+            const winner = aScore >= bScore ? cA : cB;
+            const loser = winner === cA ? cB : cA;
+            amphLogs.push({
+              id: nextId('log'),
+              category: 'combat',
+              locationId: 'cornucopia',
+              text: `NO QUARTER ON THE SAND! With nowhere left to hide in the open amphitheater, ${winner.name} overtakes ${loser.name} and ends the stalemate with a lethal strike!`,
+              involvedIds: [winner.id, loser.id],
+            });
+            killTribute(
+              state,
+              loser,
+              `cut down by ${winner.name} in the relentless Capitol Amphitheater melee`,
+              phaseLabel,
+              amphLogs,
+              winner.id
+            );
+            stallRounds = 0;
+          }
+        } else {
+          stallRounds = 0;
+        }
+      }
+    } else {
     // Pass 1: Process main daylight activities per location without letting tributes who relocate mid-Day act twice
     for (const loc of PHASE_LOCATION_ORDER) {
       const locLogs = dayLocLogsByLoc[loc];
@@ -10466,6 +10643,7 @@ export function advanceSimulation(prevState: EngineState): {
         }
       }
     }
+    } // end else (!isOriginalCapitolArena)
 
     if (!state.gameOver) {
       finalizePendingCriticalDeaths(
@@ -10479,10 +10657,10 @@ export function advanceSimulation(prevState: EngineState): {
       );
     }
 
-    // Deep biome special systems for Day phase: Godzilla sector hazards, Arctic Thing, & Superpower Evolutions
+    // Deep biome special systems for Day phase: Godzilla sector hazards, Arctic Thing, & Superpower Evolutions (disabled in Original Capitol Arena)
     const dayKaijuBannerKey: string | undefined = undefined;
     const dayKaijuTitle: string | undefined = undefined;
-    if (!state.gameOver) {
+    if (!state.gameOver && !isOriginalCapitolArena(state)) {
       // Field Medic passive: small chance during daytime foraging to craft an improvised bandage
       for (const tid of state.tributeOrder) {
         const med = state.tributes[tid];
@@ -10616,7 +10794,7 @@ export function advanceSimulation(prevState: EngineState): {
         routeLogsToLocationBuckets(state, evoLogs, dayLocLogsByLoc, outroLogs);
       }
 
-      if (!state.gameOver) {
+      if (!state.gameOver && !isOriginalCapitolArena(state)) {
         const biomePhaseLogs = processBiomePhaseEffects(
           state,
           'day',
@@ -10630,6 +10808,25 @@ export function advanceSimulation(prevState: EngineState): {
         );
         if (biomePhaseLogs.length > 0) {
           routeLogsToLocationBuckets(state, biomePhaseLogs, dayLocLogsByLoc, outroLogs);
+        }
+      }
+      // Enforce critical injury incapacitation/death threshold across ALL biome hazards & special events
+      {
+        const critLimit = Math.max(1, state.config.criticalInjuryLimit ?? 3);
+        let flaggedAny = false;
+        for (const id of state.tributeOrder) {
+          const t = state.tributes[id];
+          if (t && t.alive && t.criticalInjuries.length >= critLimit && !t.pendingCriticalDeath) {
+            t.pendingCriticalDeath = true;
+            flaggedAny = true;
+          }
+        }
+        if (flaggedAny) {
+          const sweepLogs: LogEntry[] = [];
+          finalizePendingCriticalDeaths(state, sweepLogs, phaseLabel);
+          if (sweepLogs.length > 0) {
+            routeLogsToLocationBuckets(state, sweepLogs, dayLocLogsByLoc, outroLogs);
+          }
         }
       }
     }
@@ -10872,10 +11069,17 @@ export function advanceSimulation(prevState: EngineState): {
   }
 
   // Check Arena Event before regular Night (skipped in post-Final-Event showdown)
-  const forcedNightEvent = !state.finalEventOccurred
-    ? state.gamemakerOverrides?.forceArenaEvent ?? null
-    : null;
-  if (forcedNightEvent || (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred && !isCapitolSiegeMode(state))) {
+  const forcedNightEvent =
+    !state.finalEventOccurred && !isOriginalCapitolArena(state)
+      ? state.gamemakerOverrides?.forceArenaEvent ?? null
+      : null;
+  if (
+    forcedNightEvent ||
+    (!isOriginalCapitolArena(state) &&
+      !state.pendingPhase.skipRandomEvent &&
+      !state.finalEventOccurred &&
+      !isCapitolSiegeMode(state))
+  ) {
     if (forcedNightEvent && state.gamemakerOverrides) {
       state.gamemakerOverrides.forceArenaEvent = null;
     }
@@ -12148,6 +12352,25 @@ export function advanceSimulation(prevState: EngineState): {
       );
       if (biomePhaseLogs.length > 0) {
         routeLogsToLocationBuckets(state, biomePhaseLogs, nightLocLogsByLoc, outroLogs);
+      }
+    }
+    // Enforce critical injury incapacitation/death threshold across ALL biome hazards & special events
+    {
+      const critLimit = Math.max(1, state.config.criticalInjuryLimit ?? 3);
+      let flaggedAny = false;
+      for (const id of state.tributeOrder) {
+        const t = state.tributes[id];
+        if (t && t.alive && t.criticalInjuries.length >= critLimit && !t.pendingCriticalDeath) {
+          t.pendingCriticalDeath = true;
+          flaggedAny = true;
+        }
+      }
+      if (flaggedAny) {
+        const sweepLogs: LogEntry[] = [];
+        finalizePendingCriticalDeaths(state, sweepLogs, phaseLabel);
+        if (sweepLogs.length > 0) {
+          routeLogsToLocationBuckets(state, sweepLogs, nightLocLogsByLoc, outroLogs);
+        }
       }
     }
   }

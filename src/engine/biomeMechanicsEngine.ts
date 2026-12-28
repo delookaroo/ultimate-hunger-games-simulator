@@ -101,6 +101,14 @@ import {
   runFnafPhaseTick,
 } from './fnafSystem';
 import {
+  buildClassicHungerGamesMapOverlay,
+  getClassicHungerGamesCombatBonus,
+  getClassicHungerGamesTributeTags,
+  initClassicHungerGamesBiomeState,
+  isClassicHungerGamesBiome,
+  processClassicHungerGamesPhase,
+} from './hungerGamesClassicBiomes';
+import {
   buildStarTrekMapOverlay,
   getStarTrekCombatBonus,
   getStarTrekDivisionLabel,
@@ -277,6 +285,9 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if ((bs.fnafCameraIntelTurns ?? 0) > 0 && t.alive) tags.push('CCTV Intel');
   if ((bs.fnafFlashlightCharges ?? 0) > 0 && t.alive) tags.push(`Flashlight x${bs.fnafFlashlightCharges}`);
   if (bs.fnafDoorsLocked && t.alive) tags.push('Blast Doors Locked');
+  for (const hgTag of getClassicHungerGamesTributeTags(t)) {
+    tags.push(hgTag);
+  }
   if (bs.haloOvershield && t.alive) tags.push('Overshield');
   if ((bs.haloActiveCamoTurns ?? 0) > 0 && t.alive) tags.push('Active Camo');
   if (bs.haloOffhandWeaponId && t.alive) tags.push('Dual-Wield');
@@ -851,6 +862,9 @@ export function initBiomeMechanics(
   if (biomeId === 'fnaf_pizzeria') {
     initFnafPizzeriaState(state, rng);
   }
+  if (isClassicHungerGamesBiome(biomeId)) {
+    initClassicHungerGamesBiomeState(state);
+  }
   if (biomeId === 'alcatraz_prison') {
     sys.searchlightLocation = pick(['field', 'lake'], rng);
     sys.alcatrazEscapedIds = [];
@@ -1117,6 +1131,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if ((bs.fnafCameraIntelTurns ?? 0) > 0) bonus += 1.1;
   if (bs.fnafSpringlockSuit || t.armorId === 'fnaf_springlock_suit') bonus += 1.2;
   if (bs.fnafDoorsLocked && t.location === 'field') bonus += 1.0;
+  bonus += getClassicHungerGamesCombatBonus(t);
 
   // Godzilla: Tokyo Kaiju Zone Combat Modifiers
   if (bs.kaijuRelicId === 'dorsal_bone_axe') bonus += 3.0;
@@ -8216,6 +8231,20 @@ export function processBiomePhaseEffects(
     });
   }
 
+  // --- 40c. 10TH & 50TH CLASSIC HUNGER GAMES BIOMES ---
+  if (biomeId === 'tenth_hunger_games' || biomeId === 'fiftieth_hunger_games') {
+    const hgLogs = processClassicHungerGamesPhase(
+      state,
+      isNight ? 'night' : 'day',
+      dayNumber,
+      rng,
+      makeEntryId,
+      (v, cause, killerId, targetLogs) => killTributeCb(v, cause, killerId ?? null, targetLogs ?? logs),
+      applyCriticalInjuryCb
+    );
+    if (hgLogs.length > 0) logs.push(...hgLogs);
+  }
+
   // --- 41. ALCATRAZ ISLAND PENITENTIARY — Yard Time vs Lights-Out, Outdoor Searchlights, Cellblock Lockdowns, Solitary & Escape Rafts ---
   if (biomeId === 'alcatraz_prison') {
     // Clear previous phase's searchlight illumination and 1-turn cellblock lockdown pins
@@ -11175,6 +11204,9 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     biomeId === 'ruins';
   if (biomeId === 'fnaf_pizzeria') {
     return buildFnafMapOverlay(state);
+  }
+  if (biomeId === 'tenth_hunger_games' || biomeId === 'fiftieth_hunger_games') {
+    return buildClassicHungerGamesMapOverlay(state);
   }
   if (!sys && !isComicBiome && !isGodzillaBiome && !isArcticBiome && !isOriginalFour) return undefined;
 

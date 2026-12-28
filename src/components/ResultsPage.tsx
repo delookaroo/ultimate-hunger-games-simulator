@@ -881,6 +881,108 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             </p>
           </div>
         )}
+        {page.lanternCorpsDirectory && page.lanternCorpsDirectory.corpsSummary.length > 0 && (
+          <div className="px-6 py-5 bg-[#080E16] border-t border-[#10B981]/35 space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded border bg-[#10B981]/15 border-[#10B981]/50 text-[10px] font-mono font-bold uppercase tracking-wider text-[#6EE7B7]">
+                  Lantern Corps Directory &amp; History
+                </span>
+                <span className="text-[11px] font-mono text-[#94A3B8]">
+                  Emotional Spectrum Roster ({page.lanternCorpsDirectory.corpsSummary.length} Corps Active)
+                </span>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {page.lanternCorpsDirectory.corpsSummary.map((corps) => {
+                const corpsStyle: Record<string, { border: string; badge: string; title: string }> = {
+                  Green: { border: 'border-[#10B981]/45', badge: 'text-[#6EE7B7] bg-[#10B981]/15', title: 'Green Lantern Corps (Will)' },
+                  Yellow: { border: 'border-[#EAB308]/45', badge: 'text-[#FDE047] bg-[#EAB308]/15', title: 'Sinestro Corps (Fear)' },
+                  Red: { border: 'border-[#EF4444]/45', badge: 'text-[#FCA5A5] bg-[#EF4444]/15', title: 'Red Lantern Corps (Rage)' },
+                  Blue: { border: 'border-[#38BDF8]/45', badge: 'text-[#7DD3FC] bg-[#38BDF8]/15', title: 'Blue Lantern Corps (Hope)' },
+                  Orange: { border: 'border-[#F97316]/45', badge: 'text-[#FDBA74] bg-[#F97316]/15', title: 'Orange Lanterns (Avarice)' },
+                  Indigo: { border: 'border-[#818CF8]/45', badge: 'text-[#C7D2FE] bg-[#818CF8]/15', title: 'Indigo Tribe (Compassion)' },
+                  Violet: { border: 'border-[#EC4899]/45', badge: 'text-[#F9A8D4] bg-[#EC4899]/15', title: 'Star Sapphires (Love)' },
+                  White: { border: 'border-white/60', badge: 'text-white bg-white/20', title: 'White Lantern Corps (Life)' },
+                  Black: { border: 'border-[#94A3B8]/50', badge: 'text-[#E2E8F0] bg-[#1E293B]', title: 'Black Lantern Corps (Death)' },
+                };
+                const st = corpsStyle[corps.corpsColor] ?? {
+                  border: 'border-[#334155]',
+                  badge: 'text-[#CBD5E1] bg-[#1E293B]',
+                  title: `${corps.corpsColor} Lantern Corps`,
+                };
+                return (
+                  <div
+                    key={corps.corpsColor}
+                    className={`rounded-lg border ${st.border} bg-[#0F172A]/85 p-3 space-y-2`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider ${st.badge}`}>
+                        {st.title}
+                      </span>
+                      <span className="text-[10px] font-mono text-[#94A3B8]">
+                        {corps.totalMembers} total
+                      </span>
+                    </div>
+                    {corps.currentMembers.length > 0 && (
+                      <div className="text-[11px] text-[#E2E8F0] leading-snug">
+                        <span className="text-[10px] font-mono uppercase text-[#94A3B8] mr-1">
+                          Final / Standing:
+                        </span>
+                        {corps.currentMembers.map((m, idx) => (
+                          <span key={m.id}>
+                            {idx > 0 ? ', ' : ''}
+                            <span className={m.alive ? 'font-semibold text-[#F8FAFC]' : 'text-[#94A3B8] line-through'}>
+                              {m.name} (D{m.district})
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {corps.formerMembers.length > 0 && (
+                      <div className="text-[11px] text-[#94A3B8] leading-snug">
+                        <span className="text-[10px] font-mono uppercase text-[#64748B] mr-1">
+                          Former:
+                        </span>
+                        {corps.formerMembers.map((fm, idx) => (
+                          <span key={`${fm.id}_${idx}`}>
+                            {idx > 0 ? ', ' : ''}
+                            <span>
+                              {fm.name}
+                              {fm.leftReason ? ` (${fm.leftReason})` : ''}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {page.lanternCorpsDirectory.history.length > 0 && (
+              <details className="rounded-lg border border-[#2A3441] bg-[#0B121B]/80 px-3 py-2">
+                <summary className="text-[11px] font-mono font-semibold text-[#94A3B8] cursor-pointer hover:text-[#F8FAFC]">
+                  Full Lantern Ring Transfer &amp; Corps History ({page.lanternCorpsDirectory.history.length} records)
+                </summary>
+                <div className="mt-2 max-h-52 overflow-y-auto space-y-1 pr-1">
+                  {page.lanternCorpsDirectory.history.map((h, idx) => (
+                    <div key={`${h.tributeId}_${idx}`} className="text-[11px] text-[#CBD5E1] flex items-center justify-between gap-2 border-b border-[#1E293B]/60 pb-1">
+                      <span className="truncate">
+                        <strong className="text-[#F8FAFC]">{h.tributeName}</strong> (D{h.district}) —{' '}
+                        <span className="font-mono text-[#6EE7B7]">{h.corpsColor} Corps</span>{' '}
+                        <span className="text-[#94A3B8]">[{h.role.replace(/_/g, ' ')}]</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-[#64748B] shrink-0">
+                        {h.joinedPhase}
+                        {h.leftPhase ? ` → ${h.leftPhase}${h.leftReason ? ` (${h.leftReason})` : ''}` : h.isCurrent ? ' · Active' : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
+          </div>
+        )}
         {page.arcticStationSummary && (
           <div className="px-6 py-4 bg-[#0B0D17] border-t border-[#E879F9]/35 space-y-3.5">
             <div className="flex items-start gap-3">

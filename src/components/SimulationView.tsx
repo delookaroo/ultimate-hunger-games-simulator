@@ -38,10 +38,12 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  BossEntitySnapshot,
   CompanionSnapshot,
   GamemakerOverrides,
   LocationId,
   LogEntry,
+  NpcAllySnapshot,
   SimulationPage,
   StorylineArc,
   TributeSnapshot,
@@ -62,6 +64,7 @@ import { getMonsterStageDescription } from '../engine/monsterTamerCatalog';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeInspectorModal } from './TributeInspectorModal';
 import { CompanionInspectorModal } from './CompanionInspectorModal';
+import { EntityInspectorModal, renderBossGlyph } from './EntityInspectorModal';
 import {
   GLOW_PALETTE,
   PageDeathRevealMap,
@@ -594,6 +597,8 @@ function LogEntryRow({
   flashHighlight = false,
   onInspectTribute,
   onInspectCompanion,
+  onInspectNpcAlly,
+  onInspectBoss,
   onJumpToNarrativeLink,
 }: {
   entry: LogEntry;
@@ -611,6 +616,8 @@ function LogEntryRow({
     entryId?: string
   ) => void;
   onInspectCompanion?: (companion: CompanionSnapshot) => void;
+  onInspectNpcAlly?: (ally: NpcAllySnapshot) => void;
+  onInspectBoss?: (boss: BossEntitySnapshot) => void;
   onJumpToNarrativeLink?: (req: NarrativeJumpRequest) => void;
 }) {
   const involvedTributes = resolveInvolvedTributesForEntry(
@@ -620,6 +627,8 @@ function LogEntryRow({
     sortedRosterByLongestName
   );
   const involvedCompanions = entry.involvedCompanions ?? [];
+  const involvedNpcAllies = entry.involvedNpcAllies ?? [];
+  const involvedBosses = entry.involvedBosses ?? [];
   const isVictorAnnouncement = Boolean(
     entry.victorIds && entry.victorIds.length > 0
   );
@@ -788,6 +797,162 @@ function LogEntryRow({
     );
   };
 
+  const renderNpcAllyCard = (ally: NpcAllySnapshot) => {
+    const ownerSnap = rosterById.get(ally.ownerId);
+    const liveOwnerColor =
+      entry.tributeColorAtMessage?.[ally.ownerId] ??
+      ally.ownerColor ??
+      ownerSnap?.teamColor ??
+      ownerSnap?.nameColor ??
+      '#D4AF37';
+    const isDeparted = ally.status === 'departed';
+    const tooltip = `${ally.name} (${ally.role}) — Allied with ${ally.ownerName} · +${ally.combatBonus} Combat · ${ally.assists} assists${
+      ally.kills > 0 ? ` · ${ally.kills} kill assists` : ''
+    }`;
+
+    return (
+      <button
+        key={`npc-${ally.id}`}
+        type="button"
+        onClick={() =>
+          onInspectNpcAlly?.({
+            ...ally,
+            ownerColor: liveOwnerColor,
+          })
+        }
+        title={tooltip}
+        style={{
+          borderColor: isDeparted
+            ? 'rgba(100, 116, 139, 0.5)'
+            : hexToRgba(liveOwnerColor, 0.72),
+          backgroundColor: isDeparted
+            ? 'rgba(15, 20, 25, 0.7)'
+            : hexToRgba(liveOwnerColor, 0.11),
+        }}
+        className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border border-dashed text-[11px] font-medium transition-colors hover:brightness-115 cursor-pointer ${
+          isDeparted ? 'text-[#94A3B8]' : 'text-[#F8FAFC]'
+        }`}
+      >
+        <span
+          className="w-5 h-5 rounded flex items-center justify-center shrink-0 border border-dashed"
+          style={{
+            borderColor: isDeparted
+              ? 'rgba(100, 116, 139, 0.45)'
+              : hexToRgba(liveOwnerColor, 0.55),
+            backgroundColor: isDeparted
+              ? 'rgba(51, 65, 85, 0.5)'
+              : hexToRgba(liveOwnerColor, 0.2),
+          }}
+          aria-hidden="true"
+        >
+          <Star
+            className="w-3 h-3"
+            style={{ color: isDeparted ? '#94A3B8' : liveOwnerColor }}
+          />
+        </span>
+        <span
+          className={`truncate max-w-[118px] font-semibold tribute-ink ${
+            isDeparted ? 'opacity-75' : ''
+          }`}
+          style={
+            !isDeparted
+              ? (getTributeInkStyle(liveOwnerColor) as React.CSSProperties)
+              : undefined
+          }
+        >
+          {ally.name}
+        </span>
+        <span
+          className="text-[9px] font-mono uppercase tracking-wider px-1 rounded"
+          style={{
+            color: isDeparted ? '#94A3B8' : liveOwnerColor,
+            backgroundColor: isDeparted
+              ? 'rgba(51, 65, 85, 0.35)'
+              : hexToRgba(liveOwnerColor, 0.15),
+          }}
+        >
+          ALLY
+        </span>
+      </button>
+    );
+  };
+
+  const renderBossCard = (boss: BossEntitySnapshot) => {
+    const accent = boss.accentHex || '#EF4444';
+    const isDefeated = boss.status === 'defeated';
+    const hpPct =
+      typeof boss.hp === 'number' && typeof boss.maxHp === 'number' && boss.maxHp > 0
+        ? Math.max(0, Math.min(100, Math.round((boss.hp / boss.maxHp) * 100)))
+        : null;
+    const tooltip = `${boss.name} — ${boss.title} (${boss.threatLevel})${
+      hpPct !== null ? ` · HP ${hpPct}%` : ''
+    }${boss.kills > 0 ? ` · ${boss.kills} kills` : ''}`;
+
+    return (
+      <button
+        key={`boss-${boss.id}`}
+        type="button"
+        onClick={() => onInspectBoss?.(boss)}
+        title={tooltip}
+        style={{
+          borderColor: isDefeated ? 'rgba(100, 116, 139, 0.6)' : hexToRgba(accent, 0.85),
+          background: isDefeated
+            ? 'rgba(15, 20, 26, 0.85)'
+            : `linear-gradient(135deg, ${hexToRgba(accent, 0.2)}, rgba(10, 13, 18, 0.94))`,
+          boxShadow: isDefeated ? undefined : `0 0 10px ${hexToRgba(accent, 0.24)}`,
+        }}
+        className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border-[1.5px] text-[11px] font-semibold transition-all hover:brightness-115 cursor-pointer ${
+          isDefeated ? 'text-[#94A3B8]' : 'text-[#F8FAFC]'
+        }`}
+      >
+        <span
+          className="w-5 h-5 rounded flex items-center justify-center shrink-0 border"
+          style={{
+            borderColor: isDefeated ? 'rgba(100, 116, 139, 0.5)' : hexToRgba(accent, 0.7),
+            backgroundColor: isDefeated
+              ? 'rgba(30, 41, 59, 0.7)'
+              : hexToRgba(accent, 0.22),
+          }}
+          aria-hidden="true"
+        >
+          {renderBossGlyph(boss.iconKind, 'w-3 h-3', {
+            color: isDefeated ? '#94A3B8' : accent,
+          })}
+        </span>
+        <span
+          className={`truncate max-w-[132px] font-bold ${
+            isDefeated ? 'line-through opacity-80' : ''
+          }`}
+          style={{ color: isDefeated ? '#94A3B8' : '#F8FAFC' }}
+        >
+          {boss.name}
+        </span>
+        <span
+          className="text-[9px] font-mono font-bold uppercase tracking-wider px-1 rounded"
+          style={{
+            color: isDefeated ? '#94A3B8' : accent,
+            backgroundColor: isDefeated
+              ? 'rgba(30, 41, 59, 0.6)'
+              : hexToRgba(accent, 0.16),
+          }}
+        >
+          {isDefeated ? 'SLAIN' : 'BOSS'}
+        </span>
+        {!isDefeated && hpPct !== null && (
+          <span className="text-[10px] font-mono tabular-nums text-[#E2E8F0]">
+            {hpPct}%
+          </span>
+        )}
+        {boss.kills > 0 && (
+          <span className="inline-flex items-center gap-0.5 text-[10px] font-mono tabular-nums text-[#FCA5A5]">
+            <Skull className="w-2.5 h-2.5" />
+            {boss.kills}
+          </span>
+        )}
+      </button>
+    );
+  };
+
   // Determine whether to render multi-party team grouping boxes
   const partyGroups = entry.partyGroups ?? [];
   const hasMultiPartyTeams =
@@ -803,6 +968,7 @@ function LogEntryRow({
     ? involvedTributes.filter((t) => !groupedIdSet.has(t.id))
     : [];
   const placedCompanionIds = new Set<string>();
+  const placedNpcAllyIds = new Set<string>();
 
   return (
     <div
@@ -863,7 +1029,10 @@ function LogEntryRow({
             onJumpToNarrativeLink={onJumpToNarrativeLink}
           />
         </p>
-        {(involvedTributes.length > 0 || involvedCompanions.length > 0) && (
+        {(involvedTributes.length > 0 ||
+          involvedCompanions.length > 0 ||
+          involvedNpcAllies.length > 0 ||
+          involvedBosses.length > 0) && (
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {hasMultiPartyTeams ? (
               <>
@@ -877,9 +1046,15 @@ function LogEntryRow({
                     (c) => memberIdSet.has(c.ownerId) && !placedCompanionIds.has(c.id)
                   );
                   for (const gc of groupCompanions) placedCompanionIds.add(gc.id);
+                  const groupNpcAllies = involvedNpcAllies.filter(
+                    (a) => memberIdSet.has(a.ownerId) && !placedNpcAllyIds.has(a.id)
+                  );
+                  for (const ga of groupNpcAllies) placedNpcAllyIds.add(ga.id);
                   const isTeamBox =
                     Boolean(group.teamId) &&
-                    (members.length >= 2 || (members.length >= 1 && groupCompanions.length >= 1));
+                    (members.length >= 2 ||
+                      (members.length >= 1 &&
+                        (groupCompanions.length >= 1 || groupNpcAllies.length >= 1)));
                   const boxColor =
                     group.color ??
                     entry.tributeColorAtMessage?.[members[0].id] ??
@@ -899,6 +1074,7 @@ function LogEntryRow({
                       >
                         {members.map((m) => renderTributeCard(m))}
                         {groupCompanions.map((c) => renderCompanionCard(c))}
+                        {groupNpcAllies.map((a) => renderNpcAllyCard(a))}
                       </div>
                     );
                   }
@@ -906,6 +1082,7 @@ function LogEntryRow({
                     <React.Fragment key={`pg-${gIdx}-${members[0].id}`}>
                       {members.map((m) => renderTributeCard(m))}
                       {groupCompanions.map((c) => renderCompanionCard(c))}
+                      {groupNpcAllies.map((a) => renderNpcAllyCard(a))}
                     </React.Fragment>
                   );
                 })}
@@ -913,11 +1090,17 @@ function LogEntryRow({
                 {involvedCompanions
                   .filter((c) => !placedCompanionIds.has(c.id))
                   .map((c) => renderCompanionCard(c))}
+                {involvedNpcAllies
+                  .filter((a) => !placedNpcAllyIds.has(a.id))
+                  .map((a) => renderNpcAllyCard(a))}
+                {involvedBosses.map((b) => renderBossCard(b))}
               </>
             ) : (
               <>
                 {involvedTributes.map((t) => renderTributeCard(t))}
                 {involvedCompanions.map((c) => renderCompanionCard(c))}
+                {involvedNpcAllies.map((a) => renderNpcAllyCard(a))}
+                {involvedBosses.map((b) => renderBossCard(b))}
               </>
             )}
           </div>
@@ -965,6 +1148,10 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   } | null>(null);
   const [inspectedCompanion, setInspectedCompanion] =
     useState<CompanionSnapshot | null>(null);
+  const [inspectedNpcAlly, setInspectedNpcAlly] =
+    useState<NpcAllySnapshot | null>(null);
+  const [inspectedBoss, setInspectedBoss] =
+    useState<BossEntitySnapshot | null>(null);
   const [gamemakerPanelOpen, setGamemakerPanelOpen] = useState(false);
   const [chronicleTab, setChronicleTab] = useState<'chronicle' | 'storylines' | 'kaiju_ledger'>('chronicle');
   const [focusedStoryline, setFocusedStoryline] = useState<StorylineArc | null>(null);
@@ -994,12 +1181,30 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     entryId?: string
   ) => {
     setInspectedCompanion(null);
+    setInspectedNpcAlly(null);
+    setInspectedBoss(null);
     setInspectedTarget({ id: tributeId, snapshot, entryId });
   };
 
   const handleInspectCompanion = (companion: CompanionSnapshot) => {
     setInspectedTarget(null);
+    setInspectedNpcAlly(null);
+    setInspectedBoss(null);
     setInspectedCompanion(companion);
+  };
+
+  const handleInspectNpcAlly = (ally: NpcAllySnapshot) => {
+    setInspectedTarget(null);
+    setInspectedCompanion(null);
+    setInspectedBoss(null);
+    setInspectedNpcAlly(ally);
+  };
+
+  const handleInspectBoss = (boss: BossEntitySnapshot) => {
+    setInspectedTarget(null);
+    setInspectedCompanion(null);
+    setInspectedNpcAlly(null);
+    setInspectedBoss(boss);
   };
 
   const toggleWatchedTribute = (tributeId: string) => {
@@ -2431,6 +2636,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     flashHighlight={flashEntryId === entry.id}
                     onInspectTribute={handleInspectTribute}
                     onInspectCompanion={handleInspectCompanion}
+                    onInspectNpcAlly={handleInspectNpcAlly}
+                    onInspectBoss={handleInspectBoss}
                     onJumpToNarrativeLink={handleJumpToNarrativeLink}
                   />
                 ))}
@@ -2879,6 +3086,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         flashHighlight={flashEntryId === entry.id}
                         onInspectTribute={handleInspectTribute}
                         onInspectCompanion={handleInspectCompanion}
+                        onInspectNpcAlly={handleInspectNpcAlly}
+                        onInspectBoss={handleInspectBoss}
                         onJumpToNarrativeLink={handleJumpToNarrativeLink}
                         highlighted={
                           Boolean(spotlightTribute) &&
@@ -2959,6 +3168,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           flashHighlight={flashEntryId === entry.id}
                           onInspectTribute={handleInspectTribute}
                           onInspectCompanion={handleInspectCompanion}
+                          onInspectNpcAlly={handleInspectNpcAlly}
+                          onInspectBoss={handleInspectBoss}
                           onJumpToNarrativeLink={handleJumpToNarrativeLink}
                           highlighted={
                             Boolean(spotlightTribute) &&
@@ -2986,6 +3197,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         flashHighlight={flashEntryId === entry.id}
                         onInspectTribute={handleInspectTribute}
                         onInspectCompanion={handleInspectCompanion}
+                        onInspectNpcAlly={handleInspectNpcAlly}
+                        onInspectBoss={handleInspectBoss}
                         onJumpToNarrativeLink={handleJumpToNarrativeLink}
                         highlighted={
                           Boolean(spotlightTribute) &&
@@ -3012,6 +3225,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     flashHighlight={flashEntryId === entry.id}
                     onInspectTribute={handleInspectTribute}
                     onInspectCompanion={handleInspectCompanion}
+                    onInspectNpcAlly={handleInspectNpcAlly}
+                    onInspectBoss={handleInspectBoss}
                     onJumpToNarrativeLink={handleJumpToNarrativeLink}
                     highlighted={
                       Boolean(spotlightTribute) &&
@@ -3103,7 +3318,14 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         { id: 'standings', label: 'Tributes', count: standingsAliveCount },
                         { id: 'teams', label: 'Teams', count: standingsTeams.length },
                         { id: 'romances', label: 'Love', count: standingsRomances.length },
-                        { id: 'locations', label: 'Zones', count: LOCATION_ORDER.length },
+                        {
+                          id: 'locations',
+                          label: 'Zones',
+                          count:
+                            page.arenaThemeId === 'original_capitol_arena'
+                              ? 1
+                              : LOCATION_ORDER.length,
+                        },
                       ] as const
                     ).map((tab) => {
                       const active = sideRailTab === tab.id;
@@ -3399,14 +3621,29 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                     {item.label}{item.detail ? ` (${item.detail})` : ''}
                                   </span>
                                 ))}
-                                {!r.partnerMonsterElement && r.biomeTags && r.biomeTags.slice(0, 2).map((tag, ti) => (
-                                  <span
-                                    key={`btag_${ti}`}
-                                    className="px-1.5 py-0.5 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/55 text-[9px] font-mono font-bold text-[#FDE68A] shrink-0"
-                                  >
-                                    {tag}
-                                  </span>
-                                ))}
+                                {!r.partnerMonsterElement && r.biomeTags && (() => {
+                                  const shownItemLabels = new Set(
+                                    (r.biomeUniqueItems ?? [])
+                                      .slice(0, 2)
+                                      .map((it) => it.label.toLowerCase().trim())
+                                  );
+                                  const dedupedTags = r.biomeTags.filter((tag) => {
+                                    const norm = tag.toLowerCase().trim();
+                                    if (shownItemLabels.has(norm)) return false;
+                                    for (const lbl of shownItemLabels) {
+                                      if (lbl.startsWith(norm) || norm.startsWith(lbl)) return false;
+                                    }
+                                    return true;
+                                  });
+                                  return dedupedTags.slice(0, 2).map((tag, ti) => (
+                                    <span
+                                      key={`btag_${ti}`}
+                                      className="px-1.5 py-0.5 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/55 text-[9px] font-mono font-bold text-[#FDE68A] shrink-0"
+                                    >
+                                      {tag}
+                                    </span>
+                                  ));
+                                })()}
                               </div>
                               <div className="text-[#94A3B8] mt-0.5 truncate">
                                 {r.alive
@@ -3626,7 +3863,10 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   </div>
 
                   <div className="divide-y divide-[#2A3441]">
-                    {LOCATION_ORDER.map((loc) => {
+                    {(page.arenaThemeId === 'original_capitol_arena'
+                      ? (['cornucopia'] as LocationId[])
+                      : LOCATION_ORDER
+                    ).map((loc) => {
                       const here = standingsRoster.filter(
                         (r) => r.alive && r.location === loc
                       );
@@ -3715,6 +3955,18 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
         companion={inspectedCompanion}
         roster={page.rosterSnapshot}
         onClose={() => setInspectedCompanion(null)}
+        onInspectTribute={(tid) => handleInspectTribute(tid)}
+      />
+
+      {/* NPC Ally & Biome Boss Inspector Modal */}
+      <EntityInspectorModal
+        npcAlly={inspectedNpcAlly}
+        boss={inspectedBoss}
+        roster={page.rosterSnapshot}
+        onClose={() => {
+          setInspectedNpcAlly(null);
+          setInspectedBoss(null);
+        }}
         onInspectTribute={(tid) => handleInspectTribute(tid)}
       />
 

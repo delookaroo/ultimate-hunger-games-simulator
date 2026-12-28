@@ -61,6 +61,10 @@ import {
 import { isCapitolSiegeMode } from './capitolSiegeSystem';
 import { hasUniqueBiomeHazards, runUniqueBiomeHazard } from './biomeUniqueHazards';
 import { checkSpringlockFailure, tryFnafVentCombatEscape } from './fnafSystem';
+import {
+  isOriginalCapitolArena,
+  tryQuell50ForcefieldRebound,
+} from './hungerGamesClassicBiomes';
 
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
@@ -5011,6 +5015,20 @@ export function resolveOneOnOneExchange(
         involvedIds: [winner.id, loser.id],
       });
     } else if (
+      state.config.arenaThemeId === 'fiftieth_hunger_games' &&
+      tryQuell50ForcefieldRebound(
+        state,
+        loser,
+        winner,
+        logs,
+        () => nextId('log'),
+        Math.random,
+        (v, cause, killerId) =>
+          killTribute(state, v, cause, phaseLabel, logs, killerId ?? undefined)
+      )
+    ) {
+      // Winner was eliminated by their own rebounded attack off the invisible Quarter Quell forcefield!
+    } else if (
       state.config.arenaThemeId === 'fnaf_pizzeria' &&
       tryFnafVentCombatEscape(state, loser, winner, logs, {
         kill: (v, cause, killerId) => killTribute(state, v, cause, phaseLabel, logs, killerId ?? undefined),
@@ -9103,6 +9121,7 @@ export function resolveTeamVsTeamCombat(
       };
 
       const relocatePartyOffCornucopia = (group: TributeState[]): LocationId | null => {
+        if (isOriginalCapitolArena(state)) return null;
         const aliveGrp = group.filter((m) => m.alive);
         if (state.finalEventOccurred || aliveGrp.length === 0) return null;
         if (aliveGrp[0].location !== 'cornucopia') return null;
@@ -12400,6 +12419,7 @@ export function resolveChaseWithOptionalTrapLure(
   }
 
   const relocateIfFleeingCornucopia = (group: TributeState[]): LocationId | null => {
+    if (isOriginalCapitolArena(state)) return null;
     const aliveGroup = group.filter((m) => m.alive);
     if (state.finalEventOccurred || aliveGroup.length === 0) return null;
     if (aliveGroup[0].location !== 'cornucopia') return null;
@@ -12592,8 +12612,9 @@ export function resolveChaseWithOptionalTrapLure(
 
   const isClimbRichBiome =
     state.config.arenaThemeId === 'jungle' || state.config.arenaThemeId === 'ruins';
+  const disableTreeClimbs = isOriginalCapitolArena(state);
   for (const entry of caughtEntries) {
-    if (entry.runner.dex >= 2) {
+    if (!disableTreeClimbs && entry.runner.dex >= 2) {
       const r = Math.random();
       if (r < 0.26) {
         standFightSkirmishes.push({
@@ -12605,7 +12626,7 @@ export function resolveChaseWithOptionalTrapLure(
       } else {
         treeClimbEntries.push(entry);
       }
-    } else if (isClimbRichBiome && entry.runner.dex === 1 && rollChance(0.22)) {
+    } else if (!disableTreeClimbs && isClimbRichBiome && entry.runner.dex === 1 && rollChance(0.22)) {
       treeClimbEntries.push(entry);
     } else if (rollChance(0.5)) {
       standFightSkirmishes.push({
@@ -12664,6 +12685,11 @@ export function resolveChaseWithOptionalTrapLure(
     const climbFeature = climbTheme.terrain.climbFeatureNoun;
     const climbVerb = climbTheme.terrain.climbActionVerb;
 
+    const climbPhrase =
+      climbVerb.split(/\s+/).length >= 4
+        ? climbVerb
+        : `${climbVerb} a ${climbFeature}`;
+
     if (outcome === 3) {
       recordHazardEncounter(runner);
       treeClimbLogs.push({
@@ -12671,7 +12697,7 @@ export function resolveChaseWithOptionalTrapLure(
         category: 'hazard',
         text: isClassicClimb
           ? `Trying to escape ${chNames}, ${runner.name} scrambles high into a nearby tree, loses ${rp.poss} grip on a slick branch, and plummets to ${rp.poss} death!`
-          : `Trying to escape ${chNames}, ${runner.name} ${climbVerb} a ${climbFeature}, loses ${rp.poss} grip, and plummets to ${rp.poss} death!`,
+          : `Trying to escape ${chNames}, ${runner.name} ${climbPhrase}, loses ${rp.poss} grip, and plummets to ${rp.poss} death!`,
         involvedIds: [runner.id, ...chasers.map((c) => c.id)],
       });
       killTribute(
@@ -15645,6 +15671,8 @@ export function resolveRandomEncounterForParty(
     'dc_universe',
     'xmen_mansion',
     'fallout_wasteland',
+    'tenth_hunger_games',
+    'original_capitol_arena',
   ]);
   const isUrbanOrSterileSupply = noWildNatureSupplyBiomes.has(state.config.arenaThemeId ?? '');
 
@@ -17717,6 +17745,7 @@ export function resolveTributeEncounterForParty(
     const activeFoundParty = targetParty;
 
     const relocatePartyOffCornucopia = (group: TributeState[]): LocationId | null => {
+      if (isOriginalCapitolArena(state)) return null;
       const aliveGrp = group.filter((m) => m.alive);
       if (state.finalEventOccurred || aliveGrp.length === 0) return null;
       if (aliveGrp[0].location !== 'cornucopia') return null;

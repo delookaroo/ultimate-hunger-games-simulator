@@ -31,6 +31,8 @@ import {
   computeTributeSexCounts,
 } from './trophies';
 import { getPowerCombatProfile } from './specialBiomeSystems';
+import { getClassicHungerGamesUniqueItems } from './hungerGamesClassicBiomes';
+import { attachNpcAllyAndBossCards } from './entityCardBuilder';
 import {
   getMonsterById,
   getMonsterStageName,
@@ -635,6 +637,7 @@ function buildBiomeUniqueItems(
     items.push({ label: `Royal Jelly (+${bs.royalJellyBoost})`, tone: 'amber' });
   }
   if (bs.pheromoneDisguise) items.push({ label: 'Colony Pheromone Vial', tone: 'emerald' });
+  items.push(...getClassicHungerGamesUniqueItems(t));
 
   // Reference state so TS never flags unused if future biomes read arena state
   void state;
@@ -1322,7 +1325,11 @@ export function enrichLogEntryAtPush(state: EngineState, entry: LogEntry): void 
     }
   }
 
-  if (explicitIds.length === 0) return;
+  if (explicitIds.length === 0) {
+    // Even 0-tribute logs (e.g. Kaiju movements, animatronic sightings, boss spawns) get Boss cards!
+    attachNpcAllyAndBossCards(state, entry, {});
+    return;
+  }
 
   const sexCounts = computeTributeSexCounts(state);
   const colorMap: Record<string, string> = entry.tributeColorAtMessage ?? {};
@@ -1347,6 +1354,9 @@ export function enrichLogEntryAtPush(state: EngineState, entry: LogEntry): void 
       entry.involvedCompanions = detectedCompanions;
     }
   }
+
+  // Attach NPC ally cards (using allied tribute color, auto-included on combat logs) and Biome Boss cards
+  attachNpcAllyAndBossCards(state, entry, colorMap);
 
   // Compute partyGroups for multi-party interactions where at least one side is a team (2+ teammates)
   if (!entry.partyGroups && explicitIds.length >= 3) {

@@ -634,6 +634,12 @@ import infernalEvBrimstoneMeteorsImg from '../../assets/images/infernal_ev_brims
 import infernalEvChainQuakeImg from '../../assets/images/infernal_ev_chain_quake_1798474454394.jpg';
 import infernalEvHellfireCycloneImg from '../../assets/images/infernal_ev_hellfire_cyclone_1798474454833.jpg';
 import infernalEvStyxMagmaSurgeImg from '../../assets/images/infernal_ev_styx_magma_surge_1798474456185.jpg';
+import infernalEvSulfurChokeImg from '../../assets/images/infernal_ev_sulfur_choke_1798484187205.jpg';
+import infernalFinLakeOfFireImg from '../../assets/images/infernal_fin_lake_of_fire_1798484188183.jpg';
+import infernalFinHellhoundLegionImg from '../../assets/images/infernal_fin_hellhound_legion_1798484189516.jpg';
+import infernalFinGargoyleDemonsImg from '../../assets/images/infernal_fin_gargoyle_demons_1798484189987.jpg';
+import infernalFinRisingStyxImg from '../../assets/images/infernal_fin_rising_styx_1798484191220.jpg';
+import alienFloatingArchImg from '../../assets/images/alien_floating_arch_1798484191625.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1400,6 +1406,13 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_infernal_hellscape_ev_chain_quake: { src: infernalEvChainQuakeImg },
   mb_infernal_hellscape_ev_hellfire_cyclone: { src: infernalEvHellfireCycloneImg },
   mb_infernal_hellscape_ev_styx_magma_surge: { src: infernalEvStyxMagmaSurgeImg },
+  mb_infernal_hellscape_ev_sulfur_choke: { src: infernalEvSulfurChokeImg },
+  mb_infernal_hellscape_fin_lake_of_fire: { src: infernalFinLakeOfFireImg },
+  mb_infernal_hellscape_fin_hellhound_legion: { src: infernalFinHellhoundLegionImg },
+  mb_infernal_hellscape_fin_gargoyle_demons: { src: infernalFinGargoyleDemonsImg },
+  mb_infernal_hellscape_fin_rising_styx: { src: infernalFinRisingStyxImg },
+  // Bioluminescent Xeno-Jungle (1/14)
+  mb_alien_jungle_floating_arch: { src: alienFloatingArchImg, nightVeilClass: 'bg-[#070A1F]/42' },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

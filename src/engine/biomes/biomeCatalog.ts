@@ -34,6 +34,9 @@ export const BIOME_CATALOG_META: Record<ArenaThemeId, BiomeCatalogMeta> = {
   ruins: { category: 'original' },
 
   // Panem & Natural
+  original_capitol_arena: { category: 'hunger_games_natural', specialTag: '1-Day Brawl' },
+  tenth_hunger_games: { category: 'hunger_games_natural', specialTag: 'Rainbow Snakes' },
+  fiftieth_hunger_games: { category: 'hunger_games_natural', specialTag: '2nd Quarter Quell' },
   capitol_city: { category: 'hunger_games_natural', defaultBiomeWeaponsOnly: true, specialTag: '76th Games Pods' },
   volcano: { category: 'hunger_games_natural' },
   archipelago: { category: 'hunger_games_natural' },

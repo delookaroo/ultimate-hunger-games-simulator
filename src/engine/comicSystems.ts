@@ -1,5 +1,6 @@
 import {
   EngineState,
+  LanternCorpsHistoryEntry,
   LocationId,
   LogEntry,
   TributeState,
@@ -901,6 +902,153 @@ export function buildBlackestNightSummary(state: EngineState): {
   };
 }
 
+export function isBlackLanternTribute(t?: TributeState | null): boolean {
+  if (!t) return false;
+  return Boolean(
+    t.isBlackLantern ||
+      t.hasBlackPowerBattery ||
+      t.isBlackLanternMinion ||
+      t.lanternColor === 'Black'
+  );
+}
+
+function getCurrentLanternPhaseLabel(state: EngineState): string {
+  if (state.dayNumber <= 0) return 'Opening';
+  return `${state.isNightPhase ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
+}
+
+function preservePreBlackLanternRing(t: TributeState): void {
+  if (t.preBlackLanternColor) return;
+  if (t.lanternColor && t.lanternColor !== 'Black') {
+    t.preBlackLanternColor = t.lanternColor;
+    t.preBlackLanternPowerName = t.powerName;
+    t.preBlackLanternPowerCategory = t.powerCategory;
+    t.preBlackLanternPowerDescription = t.powerDescription;
+  }
+}
+
+function recordLanternCorpsJoin(
+  state: EngineState,
+  t: TributeState,
+  corpsColor: string,
+  role: LanternCorpsHistoryEntry['role'],
+  phaseLabel?: string
+): void {
+  if (state.config.arenaThemeId !== 'green_lantern_oa' || !corpsColor) return;
+  const world = ensureComicWorldState(state);
+  if (!world.lanternCorpsHistory) world.lanternCorpsHistory = [];
+  const existingCurrent = world.lanternCorpsHistory.find(
+    (e) => e.tributeId === t.id && e.corpsColor === corpsColor && e.isCurrent
+  );
+  if (existingCurrent) return;
+  world.lanternCorpsHistory.push({
+    tributeId: t.id,
+    tributeName: t.name,
+    district: t.district,
+    corpsColor,
+    role,
+    joinedPhase: phaseLabel ?? getCurrentLanternPhaseLabel(state),
+    leftPhase: null,
+    leftReason: null,
+    isCurrent: true,
+  });
+}
+
+function recordLanternCorpsLeave(
+  state: EngineState,
+  t: TributeState,
+  corpsColor: string | null | undefined,
+  leftReason: string,
+  phaseLabel?: string
+): void {
+  if (state.config.arenaThemeId !== 'green_lantern_oa') return;
+  const world = ensureComicWorldState(state);
+  if (!world.lanternCorpsHistory) return;
+  const when = phaseLabel ?? getCurrentLanternPhaseLabel(state);
+  for (const entry of world.lanternCorpsHistory) {
+    if (
+      entry.tributeId === t.id &&
+      entry.isCurrent &&
+      (!corpsColor || entry.corpsColor === corpsColor)
+    ) {
+      entry.isCurrent = false;
+      entry.leftPhase = when;
+      entry.leftReason = leftReason;
+    }
+  }
+}
+
+export function buildLanternCorpsDirectory(state: EngineState): {
+  history: LanternCorpsHistoryEntry[];
+  corpsSummary: {
+    corpsColor: string;
+    totalMembers: number;
+    currentMembers: { id: string; name: string; district: number; alive: boolean }[];
+    formerMembers: { id: string; name: string; district: number; leftReason?: string | null }[];
+  }[];
+} | undefined {
+  if (state.config.arenaThemeId !== 'green_lantern_oa') return undefined;
+  const world = ensureComicWorldState(state);
+  // Ensure every tribute with a Lantern color has at least their initial record
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (!t) continue;
+    const initialColor = t.preBlackLanternColor ?? t.lanternColor;
+    if (initialColor) {
+      const hasAny = (world.lanternCorpsHistory ?? []).some((e) => e.tributeId === t.id);
+      if (!hasAny) {
+        recordLanternCorpsJoin(state, t, initialColor, initialColor === 'Black' ? 'black_revenant' : 'primary', 'Opening');
+      }
+    }
+  }
+  const history = [...(world.lanternCorpsHistory ?? [])];
+  if (history.length === 0) return undefined;
+
+  const CORPS_ORDER = ['White', 'Green', 'Blue', 'Indigo', 'Violet', 'Yellow', 'Orange', 'Red', 'Black'];
+  const allColors = Array.from(new Set(history.map((h) => h.corpsColor))).sort((a, b) => {
+    const ia = CORPS_ORDER.indexOf(a);
+    const ib = CORPS_ORDER.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+
+  const corpsSummary = allColors.map((corpsColor) => {
+    const entries = history.filter((h) => h.corpsColor === corpsColor);
+    const byTribute = new Map<string, LanternCorpsHistoryEntry>();
+    for (const e of entries) {
+      // Latest entry per tribute for this corps determines current vs former status
+      byTribute.set(e.tributeId, e);
+    }
+    const currentMembers: { id: string; name: string; district: number; alive: boolean }[] = [];
+    const formerMembers: { id: string; name: string; district: number; leftReason?: string | null }[] = [];
+    for (const [, e] of byTribute) {
+      const t = state.tributes[e.tributeId];
+      if (e.isCurrent) {
+        currentMembers.push({
+          id: e.tributeId,
+          name: e.tributeName,
+          district: e.district,
+          alive: Boolean(t?.alive),
+        });
+      } else {
+        formerMembers.push({
+          id: e.tributeId,
+          name: e.tributeName,
+          district: e.district,
+          leftReason: e.leftReason,
+        });
+      }
+    }
+    return {
+      corpsColor,
+      totalMembers: byTribute.size,
+      currentMembers,
+      formerMembers,
+    };
+  });
+
+  return { history, corpsSummary };
+}
+
 export function hasRooftopMobilityPower(t: TributeState): boolean {
   const combined = `${t.powerName ?? ''} ${t.secondaryPowerName ?? ''}`;
   return /spider|web|vulture|goblin|prowler|black cat|captain universe|spot|venom|carnage|symbiote|shrieker|waynetech|grapple|league of shadows|acrobat|cat-burglar|dark knight|jetpack|hellbat|talon|kite-man|man-bat/i.test(
@@ -993,6 +1141,13 @@ export function initComicUniverseState(state: EngineState): void {
         } else if (t.lanternColor === 'Yellow' || t.lanternColor === 'Red' || t.lanternColor === 'Orange' || t.lanternColor === 'Black') {
           t.comicAlignment = 'villain';
         }
+        recordLanternCorpsJoin(
+          state,
+          t,
+          t.lanternColor,
+          t.lanternColor === 'White' ? 'white_ascended' : t.lanternColor === 'Black' ? 'black_revenant' : 'primary',
+          'Opening'
+        );
       }
     }
   }
@@ -1117,7 +1272,7 @@ function attemptMasterLanternColor(
   rng: () => number,
   logFailure = false
 ): { mastered: boolean; ascendedWhite: boolean } {
-  if (!t.alive || t.lanternColor === 'White' || t.whiteLanternAscended) {
+  if (!t.alive || t.lanternColor === 'White' || t.whiteLanternAscended || isBlackLanternTribute(t)) {
     return { mastered: false, ascendedWhite: false };
   }
   const mastered = ensureMasteredLanternColors(t);
@@ -1133,9 +1288,11 @@ function attemptMasterLanternColor(
   const softCap = state.tributeOrder.length <= 36 ? 1 : 2;
   const globalScarcity =
     mastered.length >= 5 && whitesSoFar >= softCap
-      ? 0.12
+      ? 0.08
       : whitesSoFar >= softCap + 1
-      ? 0.15
+      ? 0.10
+      : mastered.length >= 5
+      ? 0.72
       : 1.0;
   if (rng() >= masteryChance * globalScarcity) {
     if (logFailure) {
@@ -1159,6 +1316,7 @@ function attemptMasterLanternColor(
     // Mastered ALL 7 regular Emotional Spectrum Corps -> Permanent White Lantern Ascension!
     const world = ensureComicWorldState(state);
     world.whiteLanternsFormed = (world.whiteLanternsFormed ?? 0) + 1;
+    recordLanternCorpsLeave(state, t, null, 'Ascended to the White Lantern Corps');
     t.lanternColor = 'White';
     t.powerName = 'White Lantern Ring (Life)';
     t.powerCategory = 'Life Spectrum';
@@ -1175,6 +1333,7 @@ function attemptMasterLanternColor(
     t.whiteLanternAscended = true;
     t.whiteLanternAscendedTurns = 999;
     t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + 4;
+    recordLanternCorpsJoin(state, t, 'White', 'white_ascended');
     recordPowerEvolutionTrigger(
       state,
       t,
@@ -1218,6 +1377,21 @@ export function syncGreenLanternPhaseState(state: EngineState): void {
   const living = state.tributeOrder
     .map((id) => state.tributes[id])
     .filter((t) => t && t.alive);
+  const world = ensureComicWorldState(state);
+  const existingIds = new Set((world.lanternCorpsHistory ?? []).map((e) => e.tributeId));
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (t && t.lanternColor && !existingIds.has(t.id)) {
+      recordLanternCorpsJoin(
+        state,
+        t,
+        t.lanternColor,
+        t.lanternColor === 'White' ? 'white_ascended' : t.lanternColor === 'Black' ? 'black_revenant' : 'primary',
+        'Opening'
+      );
+      existingIds.add(t.id);
+    }
+  }
   for (const t of living) {
     if (t.ringCharge === undefined) {
       t.ringCharge = 100;
@@ -2239,6 +2413,8 @@ export function handleComicDeathHook(
           (validKiller.morality === 'neutral' && Math.random() < 0.5));
 
       if (killerTakesControl && validKiller) {
+        preservePreBlackLanternRing(validKiller);
+        recordLanternCorpsLeave(state, validKiller, null, 'Seized the Black Power Battery', phaseTag);
         validKiller.hasBlackPowerBattery = true;
         validKiller.isBlackLantern = true;
         validKiller.becameBlackLanternWhen = validKiller.becameBlackLanternWhen ?? phaseTag;
@@ -2253,6 +2429,7 @@ export function handleComicDeathHook(
         validKiller.secondaryPowerDescription = undefined;
         validKiller.secondaryPowerMechanicId = undefined;
         validKiller.powerLevel = Math.max(validKiller.powerLevel ?? 6, 8);
+        recordLanternCorpsJoin(state, validKiller, 'Black', 'black_revenant', phaseTag);
         if (livingMinions.length > 0) {
           let masterTeamId = validKiller.teamId;
           if (!masterTeamId || !state.teams[masterTeamId]) {
@@ -2297,16 +2474,21 @@ export function handleComicDeathHook(
           min.blackLanternMasterName = null;
           min.teamId = null;
           min.causeOfDeath = 'released to the afterlife when the Black Power Battery was purified';
+          recordLanternCorpsLeave(state, min, 'Black', 'Black Power Battery purified', phaseTag);
           freedNames.push(min.name);
           freedIds.push(min.id);
           const deathRec = {
             tributeId: min.id,
-            tributeName: min.name,
+            name: min.name,
             district: min.district,
+            avatarUrl: min.avatarUrl,
             causeOfDeath: min.causeOfDeath,
-            dayNumber: state.dayNumber,
             phaseLabel: phaseTag,
-            locationId: min.location,
+            order: state.deathLog.length + 1,
+            location: min.location,
+            criticalInjuries: [],
+            killerId: validKiller ? validKiller.id : null,
+            killerName: validKiller ? validKiller.name : null,
             witnessIds: validKiller ? [validKiller.id] : [],
           };
           state.deathsThisCycle.push(deathRec);
@@ -2330,9 +2512,17 @@ export function handleComicDeathHook(
       if (!world.blackLanterns) world.blackLanterns = [];
       const alreadyBL = world.blackLanterns.some((b) => b.tributeId === victim.id && b.alive);
       if (!alreadyBL) {
+        preservePreBlackLanternRing(victim);
+        recordLanternCorpsLeave(state, victim, null, 'Reanimated during Blackest Night', phaseTag);
         victim.isBlackLantern = true;
         victim.becameBlackLanternWhen = victim.becameBlackLanternWhen ?? phaseTag;
         victim.blackLanternKills = victim.blackLanternKills ?? 0;
+        victim.lanternColor = 'Black';
+        victim.secondaryPowerName = undefined;
+        victim.secondaryPowerCategory = undefined;
+        victim.secondaryPowerDescription = undefined;
+        victim.secondaryPowerMechanicId = undefined;
+        recordLanternCorpsJoin(state, victim, 'Black', 'black_revenant', phaseTag);
         world.blackLanterns.push(createBlackLanternFromDead(state, victim));
         logs.push({
           id: makeEntryId(),
@@ -2359,8 +2549,10 @@ export function handleComicDeathHook(
         );
         if (killerIsBearerOrTeammate || victimWasBearerTeammate) {
           // Raise victim as an Evil Black Lantern Minion bound to activeBearer!
+          preservePreBlackLanternRing(victim);
+          recordLanternCorpsLeave(state, victim, null, `Raised as ${activeBearer.name}’s Black Lantern Minion`, phaseTag);
           victim.alive = true;
-          victim.causeOfDeath = undefined;
+          victim.causeOfDeath = null;
           victim.criticalInjuries = [];
           victim.pendingCriticalDeath = false;
           victim.morality = 'evil';
@@ -2381,6 +2573,7 @@ export function handleComicDeathHook(
           victim.powerLevel = Math.max(3, Math.min(5, Math.round((victim.powerLevel ?? 4) * 0.75)));
           victim.ringCharge = 100;
           victim.location = activeBearer.location;
+          recordLanternCorpsJoin(state, victim, 'Black', 'black_revenant', phaseTag);
 
           // Remove from deathsThisCycle so Fallen page only shows tributes permanently dead at cycle end
           const cycIdx = state.deathsThisCycle.findIndex((d) => d.tributeId === victim.id);
@@ -2417,7 +2610,7 @@ export function handleComicDeathHook(
       }
     }
 
-    // Killer Ring Claim & Emotional Spectrum Mastery (dual-wielding rings is rare; White Lanterns NEVER dual-wield!)
+    // Killer Ring Claim & Emotional Spectrum Mastery (dual-wielding rings is rare; White & Black Lanterns NEVER dual-wield!)
     const victimRegularColors = getActivelyHeldRegularColors(victim);
     if (
       killer &&
@@ -2426,8 +2619,7 @@ export function handleComicDeathHook(
       victimRegularColors.length > 0 &&
       killer.lanternColor !== 'White' &&
       !killer.whiteLanternAscended &&
-      !killer.hasBlackPowerBattery &&
-      !killer.isBlackLanternMinion
+      !isBlackLanternTribute(killer)
     ) {
       const killerMastered = ensureMasteredLanternColors(killer);
       const unmasteredFromVictim = victimRegularColors.filter((c) => !killerMastered.includes(c));
@@ -2439,12 +2631,13 @@ export function handleComicDeathHook(
           killer.secondaryPowerCategory = `${stolenColor} Spectrum`;
           killer.secondaryPowerDescription = `Claimed ${stolenColor} Lantern ring wielding dual-spectrum constructs (+1.5 synergy).`;
           killer.ringCharge = Math.max(killer.ringCharge ?? 100, 100);
+          recordLanternCorpsJoin(state, killer, stolenColor, 'secondary', phaseTag);
         }
         attemptMasterLanternColor(
           state,
           killer,
           stolenColor,
-          0.56,
+          0.42,
           equippingSecondRing
             ? `claiming fallen ${victim.name}’s ${stolenColor} Ring as a second band`
             : `temporarily channeling fallen ${victim.name}’s ${stolenColor} Ring before letting it fly off`,
@@ -2475,8 +2668,7 @@ export function handleComicDeathHook(
             !t.secondaryPowerName &&
             t.lanternColor !== 'White' &&
             !t.whiteLanternAscended &&
-            !t.hasBlackPowerBattery &&
-            !t.isBlackLanternMinion
+            !isBlackLanternTribute(t)
         )
         .sort((a, b) => (a.powerLevel ?? 0) - (b.powerLevel ?? 0));
       const dualCandidates = livingNow
@@ -2486,18 +2678,22 @@ export function handleComicDeathHook(
             t.lanternColor !== succColor &&
             t.lanternColor !== 'White' &&
             !t.whiteLanternAscended &&
-            !t.hasBlackPowerBattery &&
-            !t.isBlackLanternMinion
+            !isBlackLanternTribute(t)
         )
         .sort(() => Math.random() - 0.5);
       if (rookies.length > 0) {
         const heir = rookies[0];
         const prevName = heir.powerName ?? 'Rookie Ring';
+        const prevColor = heir.lanternColor;
         const upgradedLv = Math.min(10, Math.max((heir.powerLevel ?? 0) + 2, Math.round((victim.powerLevel ?? 5) * 0.78)));
+        if (prevColor && prevColor !== succColor) {
+          recordLanternCorpsLeave(state, heir, prevColor, `Inherited ${succColor} Ring from ${victim.name}`, phaseTag);
+        }
         heir.lanternColor = succColor;
         heir.powerName = `${succColor} Lantern Ring (Inherited)`;
         heir.powerLevel = upgradedLv;
         heir.ringCharge = 100;
+        recordLanternCorpsJoin(state, heir, succColor, 'primary', phaseTag);
         logs.push({
           id: makeEntryId(),
           category: 'gamemaker',
@@ -2509,7 +2705,7 @@ export function handleComicDeathHook(
           state,
           heir,
           succColor,
-          0.52,
+          0.38,
           `bonding with ${victim.name}’s inherited ${succColor} Ring`,
           [victim.id],
           logs,
@@ -2523,6 +2719,7 @@ export function handleComicDeathHook(
         heir.secondaryPowerCategory = `${succColor} Spectrum`;
         heir.secondaryPowerDescription = `Inherited ${succColor} Lantern ring wielding dual-spectrum constructs (+1.5 synergy).`;
         heir.ringCharge = Math.max(heir.ringCharge ?? 100, 100);
+        recordLanternCorpsJoin(state, heir, succColor, 'secondary', phaseTag);
         logs.push({
           id: makeEntryId(),
           category: 'gamemaker',
@@ -2534,7 +2731,7 @@ export function handleComicDeathHook(
           state,
           heir,
           succColor,
-          0.52,
+          0.38,
           `channeling ${victim.name}’s succession ${succColor} Ring`,
           [victim.id],
           logs,
@@ -4025,13 +4222,15 @@ export function processComicUniversePhase(
     }
     syncGreenLanternPhaseState(state);
 
-    // 7B.5. Spectrum Ring-Sharing & Emotional Mastery (normal ally sharing vs heightened cross-faction Blackest Night sharing)
+    // 7B.5. Spectrum Ring-Sharing & Emotional Mastery (normal ally sharing vs heightened cross-faction Blackest Night sharing; Black Lanterns excluded!)
     {
-      const nonWhiteLiving = currentLiving.filter((m) => m.lanternColor !== 'White' && !m.whiteLanternAscended);
+      const nonWhiteLiving = currentLiving.filter(
+        (m) => m.lanternColor !== 'White' && !m.whiteLanternAscended && !isBlackLanternTribute(m)
+      );
       for (const m of nonWhiteLiving) ensureMasteredLanternColors(m);
       const whitesAlready = world.whiteLanternsFormed ?? 0;
       const whiteSoftCap = state.tributeOrder.length <= 36 ? 1 : 2;
-      const scarcityMult = whitesAlready >= whiteSoftCap ? 0.22 : 1.0;
+      const scarcityMult = whitesAlready >= whiteSoftCap ? 0.18 : 1.0;
 
       if (world.blackestNightActive && nonWhiteLiving.length >= 2) {
         // During Blackest Night, tributes readily share rings & emotional techniques EVEN WITH NON-ALLIES / FORMER RIVALS!
@@ -4042,19 +4241,18 @@ export function processComicUniversePhase(
             (a.masteredLanternColors?.length ?? 1) +
             (rng() - 0.5) * 0.4
         );
-        const maxShares = state.tributeOrder.length >= 48 ? 4 : 4;
+        const maxShares = state.tributeOrder.length >= 48 ? 3 : 3;
         let sharesDone = 0;
-        // During Blackest Night, focus Coalition ring-sharing on the closest 7-Corps candidate too so ~1 White Lantern rises organically!
         const candidateQueue =
           whitesAlready === 0 && sortedStudents[0]
             ? [sortedStudents[0], ...sortedStudents]
             : sortedStudents;
         for (const student of candidateQueue) {
           if (sharesDone >= maxShares) break;
-          if (!student.alive || student.lanternColor === 'White') continue;
+          if (!student.alive || student.lanternColor === 'White' || isBlackLanternTribute(student)) continue;
           const studentMastered = ensureMasteredLanternColors(student);
           const lenders = currentLiving.filter((lender) => {
-            if (lender.id === student.id || !lender.alive) return false;
+            if (lender.id === student.id || !lender.alive || isBlackLanternTribute(lender)) return false;
             const lenderPool =
               lender.lanternColor === 'White'
                 ? [...REGULAR_LANTERN_COLORS]
@@ -4078,7 +4276,7 @@ export function processComicUniversePhase(
             state,
             student,
             sharedColor,
-            0.85 * scarcityMult,
+            0.58 * scarcityMult,
             sharePhrase,
             [lender.id],
             logs,
@@ -4094,7 +4292,7 @@ export function processComicUniversePhase(
         for (const student of nonWhiteLiving) {
           const sMastered = ensureMasteredLanternColors(student);
           for (const lender of currentLiving) {
-            if (lender.id === student.id || !lender.alive) continue;
+            if (lender.id === student.id || !lender.alive || isBlackLanternTribute(lender)) continue;
             const sameTeam = Boolean(student.teamId && student.teamId === lender.teamId);
             const romantic = Boolean(student.loverIds?.includes(lender.id));
             if (!sameTeam && !romantic) continue;
@@ -4122,15 +4320,15 @@ export function processComicUniversePhase(
         let allyShares = 0;
         for (const pair of allyPairs) {
           if (allyShares >= 2) break;
-          if (usedStudentIds.has(pair.student.id) || pair.student.lanternColor === 'White') continue;
-          if (rng() < 0.62) {
+          if (usedStudentIds.has(pair.student.id) || pair.student.lanternColor === 'White' || isBlackLanternTribute(pair.student)) continue;
+          if (rng() < 0.52) {
             usedStudentIds.add(pair.student.id);
             allyShares += 1;
             attemptMasterLanternColor(
               state,
               pair.student,
               pair.color,
-              0.66 * scarcityMult,
+              0.40 * scarcityMult,
               `temporarily channeling ally ${pair.lender.name}’s ${pair.color} ring`,
               [pair.lender.id],
               logs,
@@ -4149,17 +4347,17 @@ export function processComicUniversePhase(
             (rng() - 0.5) * 1.4
         );
         for (const seeker of seekers.slice(0, 1)) {
-          if (usedStudentIds.has(seeker.id) || seeker.lanternColor === 'White') continue;
+          if (usedStudentIds.has(seeker.id) || seeker.lanternColor === 'White' || isBlackLanternTribute(seeker)) continue;
           const sMastered = ensureMasteredLanternColors(seeker);
           const missing = REGULAR_LANTERN_COLORS.filter((c) => !sMastered.includes(c));
           if (missing.length === 0) continue;
-          if (rng() < 0.36) {
+          if (rng() < 0.28) {
             const strayColor = missing[Math.floor(rng() * missing.length)];
             attemptMasterLanternColor(
               state,
               seeker,
               strayColor,
-              0.58 * scarcityMult,
+              0.24 * scarcityMult,
               `briefly attuning to a wandering ${strayColor} Power Ring drifting through ${theme.locationLabels[seeker.location]}`,
               [],
               logs,
@@ -4172,7 +4370,7 @@ export function processComicUniversePhase(
       }
     }
 
-    // 7B.6. White Lantern Ally Revival (occasional chance to revive a recently killed ally -> revival log with white glow on BOTH, counts as good deed, lowers betrayal)
+    // 7B.6. White Lantern Ally Revival (revives a recently killed ally OR a shattered Black Lantern, restoring their original primary ring!)
     {
       const livingWhites = currentLiving.filter(
         (m) => m.alive && m.lanternColor === 'White' && m.whiteLanternAscended
@@ -4180,15 +4378,28 @@ export function processComicUniversePhase(
       if (livingWhites.length > 0 && state.deathLog.length > 0) {
         if (!world.whiteLanternAllyRevivals) world.whiteLanternAllyRevivals = {};
         const preTeams = world.preBlackestNightTributeTeamIds ?? {};
-        const recentDeathWindow = state.deathLog.slice(-6);
+        const recentDeathWindow = state.deathLog.slice(-8);
+        const phaseTag = `${isNight ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
         for (const reviver of livingWhites) {
           const usedCount = world.whiteLanternAllyRevivals[reviver.id] ?? 0;
           if (usedCount >= 1) continue;
-          if (rng() >= 0.24) continue;
+          if (rng() >= 0.28) continue;
 
-          // Find a recently killed ally (teammate, pre-Blackest Night ally, romantic partner, blood-oath ally, friendly district partner, or Coalition mate during Blackest Night)
-          const eligibleFallen = recentDeathWindow
-            .map((dr) => state.tributes[dr.tributeId])
+          // Include shattered Black Lanterns alongside recently killed allies so White Light can redeem them back to life!
+          const shatteredBLIds = new Set(
+            (world.blackLanterns ?? [])
+              .filter((b) => !b.alive)
+              .map((b) => b.tributeId)
+          );
+          const candidatePoolIds = Array.from(
+            new Set([
+              ...recentDeathWindow.map((dr) => dr.tributeId),
+              ...Array.from(shatteredBLIds),
+            ])
+          );
+
+          const eligibleFallen = candidatePoolIds
+            .map((id) => state.tributes[id])
             .filter((dead): dead is TributeState => {
               if (!dead || dead.alive || dead.id === reviver.id) return false;
               if (dead.revivedById) return false;
@@ -4203,16 +4414,19 @@ export function processComicUniversePhase(
               );
               const sameDistrict = reviver.district === dead.district;
               const coalitionComrade = Boolean(world.blackestNightActive);
-              return wasRomantic || wasBloodOath || wasPreTeam || wasPastTeammate || sameDistrict || coalitionComrade;
+              const wasShatteredBL = shatteredBLIds.has(dead.id);
+              return wasRomantic || wasBloodOath || wasPreTeam || wasPastTeammate || sameDistrict || coalitionComrade || wasShatteredBL;
             });
 
           if (eligibleFallen.length === 0) continue;
-          const fallen = eligibleFallen[eligibleFallen.length - 1]; // most recently killed eligible ally
+          const fallen = eligibleFallen[eligibleFallen.length - 1];
+          const wasFormerBL = Boolean(fallen.isBlackLantern || shatteredBLIds.has(fallen.id));
 
           // Perform White Lantern Ally Revival!
           fallen.alive = true;
           fallen.causeOfDeath = null;
           fallen.criticalInjuries = [];
+          fallen.pendingCriticalDeath = false;
           fallen.hunger = Math.min(fallen.hunger, 1);
           fallen.thirst = Math.min(fallen.thirst, 1);
           fallen.location = reviver.location;
@@ -4221,15 +4435,33 @@ export function processComicUniversePhase(
           state.deathsThisCycle = state.deathsThisCycle.filter((d) => d.tributeId !== fallen.id);
           state.deathLog = state.deathLog.filter((d) => d.tributeId !== fallen.id);
 
-          // If the fallen ally had been reanimated as a Black Lantern, purge the Black Ring immediately!
+          // If the revived tribute was a Black Lantern (active or shattered), purge the Black Ring & restore their original primary ring!
           let purgedBLNote = '';
           if (world.blackLanterns) {
-            const bl = world.blackLanterns.find((b) => b.tributeId === fallen.id && b.alive);
+            const bl = world.blackLanterns.find((b) => b.tributeId === fallen.id);
             if (bl) {
               bl.alive = false;
               bl.hp = 0;
-              purgedBLNote = ', shattering the Black Ring that bound them';
             }
+          }
+          if (wasFormerBL) {
+            recordLanternCorpsLeave(state, fallen, 'Black', `Purified and revived by White Lantern ${reviver.name}`, phaseTag);
+            fallen.isBlackLantern = false;
+            fallen.isBlackLanternMinion = false;
+            fallen.hasBlackPowerBattery = false;
+            fallen.blackLanternMasterId = null;
+            fallen.blackLanternMasterName = null;
+            const restoredColor = fallen.preBlackLanternColor && fallen.preBlackLanternColor !== 'Black'
+              ? fallen.preBlackLanternColor
+              : 'Green';
+            fallen.lanternColor = restoredColor;
+            fallen.powerName = fallen.preBlackLanternPowerName ?? `${restoredColor} Lantern Ring (Restored)`;
+            fallen.powerCategory = fallen.preBlackLanternPowerCategory ?? `${restoredColor} Spectrum`;
+            fallen.powerDescription =
+              fallen.preBlackLanternPowerDescription ??
+              `Restored ${restoredColor} Lantern ring purified from the grip of the Blackest Night.`;
+            recordLanternCorpsJoin(state, fallen, restoredColor, 'revived', phaseTag);
+            purgedBLNote = `, shattering Death’s hold and restoring ${getPronouns(fallen).poss} original ${restoredColor} Power Ring`;
           }
 
           // Rejoin reviver's team if applicable
@@ -4250,7 +4482,7 @@ export function processComicUniversePhase(
             id: makeEntryId(),
             category: 'revival',
             locationId: reviver.location,
-            text: `WHITE LIGHT REVIVAL!! Channeling the radiant Entity of Life in ${theme.locationLabels[reviver.location]}, White Lantern ${reviver.name} commands "${fallen.name} of District ${fallen.district}—LIVE!" Blinding white fire restores fallen ally ${fallen.name} to life at ${reviver.name}’s side${purgedBLNote}!`,
+            text: `WHITE LIGHT REVIVAL!! Channeling the radiant Entity of Life in ${theme.locationLabels[reviver.location]}, White Lantern ${reviver.name} commands "${fallen.name} of District ${fallen.district}—LIVE!" Blinding white fire restores ${wasFormerBL ? 'former Black Lantern ' : 'fallen ally '}${fallen.name} to life at ${reviver.name}’s side${purgedBLNote}!`,
             involvedIds: [reviver.id, fallen.id],
             revivedIds: [fallen.id, reviver.id],
           });
@@ -4487,7 +4719,7 @@ export function processComicUniversePhase(
         const totalLivingDmg =
           (hasWhite ? 5 : 0) +
           (multiCorpsTier >= 2 ? 3 : multiCorpsTier === 1 ? 2 : 0) +
-          (squadPower >= 24 ? 3 : squadPower >= 12 ? 2 : 1);
+          (squadPower >= 24 ? 3 : 2);
 
         let dmgPool = totalLivingDmg;
         const shatteredThisClash: typeof blPack = [];
@@ -4499,6 +4731,8 @@ export function processComicUniversePhase(
           if (bl.hp <= 0) {
             bl.alive = false;
             shatteredThisClash.push(bl);
+            const blTrib = state.tributes[bl.tributeId];
+            if (blTrib) recordLanternCorpsLeave(state, blTrib, 'Black', 'Shattered by Coalition of Light', phaseTag);
           }
         }
 
@@ -4528,10 +4762,10 @@ export function processComicUniversePhase(
           });
         }
 
-        // Surviving Black Lanterns counter-attack with terrifying lethality (especially vs single-corps or outnumbered living groups!)
+        // Surviving Black Lanterns counter-attack with balanced lethality (targeting ~25% BL victory rate across roster sizes)
         const survivingBLs = blPack.filter((b) => b.alive);
         if (survivingBLs.length > 0) {
-          const strikes = Math.min(livingGroup.length, survivingBLs.length >= 3 ? 2 : 1);
+          const strikes = Math.min(livingGroup.length, survivingBLs.length >= 2 ? 2 : 1);
           for (let s = 0; s < strikes; s++) {
             const attackerBL = survivingBLs[s % survivingBLs.length];
             const aliveTargets = livingGroup.filter((d) => d.alive);
@@ -4541,15 +4775,15 @@ export function processComicUniversePhase(
               [...aliveTargets].sort((a, b) => (a.powerLevel ?? 0) - (b.powerLevel ?? 0))[0];
             if (!targetDef) break;
 
-            const ratioEdge = Math.max(0.75, Math.min(1.45, blPackPower / Math.max(8, squadPower)));
+            const ratioEdge = Math.max(0.8, Math.min(1.35, blPackPower / Math.max(8, squadPower)));
             const baseKill =
               livingGroup.length === 1
-                ? 0.72
+                ? 0.50
                 : livingGroup.length === 2
-                ? 0.58
-                : 0.44;
-            const multiCorpsShield = hasWhite ? 0.42 : multiCorpsTier >= 2 ? 0.62 : multiCorpsTier === 1 ? 0.78 : 1.12;
-            const killChance = Math.max(0.14, Math.min(0.86, baseKill * ratioEdge * multiCorpsShield));
+                ? 0.40
+                : 0.30;
+            const multiCorpsShield = hasWhite ? 0.38 : multiCorpsTier >= 2 ? 0.58 : multiCorpsTier === 1 ? 0.76 : 0.98;
+            const killChance = Math.max(0.12, Math.min(0.76, baseKill * ratioEdge * multiCorpsShield));
 
             if (rng() < killChance) {
               logs.push({
@@ -4641,9 +4875,9 @@ export function processComicUniversePhase(
             (strikeColors.size >= 3 ? 2 : strikeColors.size >= 2 ? 1 : 0) +
             (hasEntity ? 1 : 0);
           if (remainingBLCount >= 3 && dmgToNekron > 1) {
-            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.45));
+            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.55));
           } else if (remainingBLCount >= 1 && dmgToNekron > 1) {
-            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.7));
+            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.75));
           }
 
           nekron.hp = Math.max(0, nekron.hp - dmgToNekron);
@@ -4653,6 +4887,10 @@ export function processComicUniversePhase(
             nekron.alive = false;
             nekron.slayerNames = strikeTeam.map((d) => d.name);
             for (const bl of blackLanterns) {
+              if (bl.alive) {
+                const blTrib = state.tributes[bl.tributeId];
+                if (blTrib) recordLanternCorpsLeave(state, blTrib, 'Black', 'Nekron shattered in Brightest Day', phaseTag);
+              }
               bl.alive = false;
               bl.hp = 0;
             }
@@ -4688,6 +4926,8 @@ export function processComicUniversePhase(
                 : null;
 
             if (batteryCandidate && batteryCandidate.alive && batteryCandidate.lanternColor !== 'White') {
+              preservePreBlackLanternRing(batteryCandidate);
+              recordLanternCorpsLeave(state, batteryCandidate, null, 'Claimed Nekron’s Black Power Battery', phaseTag);
               batteryCandidate.hasBlackPowerBattery = true;
               batteryCandidate.isBlackLantern = true;
               batteryCandidate.becameBlackLanternWhen = batteryCandidate.becameBlackLanternWhen ?? phaseTag;
@@ -4703,6 +4943,7 @@ export function processComicUniversePhase(
               batteryCandidate.secondaryPowerMechanicId = undefined;
               batteryCandidate.powerLevel = Math.min(10, Math.max(batteryCandidate.powerLevel ?? 6, 8));
               batteryCandidate.ringCharge = 150;
+              recordLanternCorpsJoin(state, batteryCandidate, 'Black', 'black_revenant', phaseTag);
               logs.push({
                 id: makeEntryId(),
                 category: 'arena',
@@ -5814,9 +6055,17 @@ export function startBlackestNightEvent(
   });
   const chosenDead = rankedDead.slice(0, desiredCount);
   const spawnedBLs = chosenDead.map((d) => {
+    preservePreBlackLanternRing(d);
+    recordLanternCorpsLeave(state, d, null, 'Reanimated during Blackest Night', bnPhaseTag);
     d.isBlackLantern = true;
     d.becameBlackLanternWhen = d.becameBlackLanternWhen ?? bnPhaseTag;
     d.blackLanternKills = d.blackLanternKills ?? 0;
+    d.lanternColor = 'Black';
+    d.secondaryPowerName = undefined;
+    d.secondaryPowerCategory = undefined;
+    d.secondaryPowerDescription = undefined;
+    d.secondaryPowerMechanicId = undefined;
+    recordLanternCorpsJoin(state, d, 'Black', 'black_revenant', bnPhaseTag);
     return createBlackLanternFromDead(state, d);
   });
   world.blackLanterns = spawnedBLs;

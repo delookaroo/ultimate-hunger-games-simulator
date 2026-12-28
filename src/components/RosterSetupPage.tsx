@@ -2044,6 +2044,43 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           </p>
                         )}
 
+                        {!isRandomSelected && activeBiomeId === 'original_capitol_arena' && (
+                          <div className="pt-1.5 rounded-lg border border-amber-500/35 bg-amber-950/25 px-3 py-2 space-y-1">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                              1st–9th Games · Pure 1-Day Gladiatorial Brawl
+                            </div>
+                            <p className="text-[11px] text-[#CBD5E1] leading-snug max-w-2xl">
+                              Single location (The Capitol Amphitheater), zero Gamemaker disasters, zero weather, and zero arena hazards—tributes clash nonstop on the sand until 2, 1, or 0 remain on Day 1.
+                            </p>
+                          </div>
+                        )}
+
+                        {!isRandomSelected && activeBiomeId === 'fiftieth_hunger_games' && (
+                          <div className="pt-1.5 rounded-lg border border-emerald-500/35 bg-emerald-950/25 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                            <div className="space-y-0.5 max-w-xl">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+                                2nd Quarter Quell · Double Tributes (48 Tributes)
+                              </div>
+                              <p className="text-[11px] text-[#CBD5E1] leading-snug">
+                                Canonically, twice as many tributes were reaped for the 50th Hunger Games (4 per district).
+                              </p>
+                            </div>
+                            {tributesPerDistrict !== 4 ? (
+                              <button
+                                type="button"
+                                onClick={() => onChangeTributesPerDistrict(4)}
+                                className="px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer shrink-0"
+                              >
+                                Set 4 Per District (48 Tributes)
+                              </button>
+                            ) : (
+                              <span className="text-[11px] font-semibold text-emerald-300 shrink-0">
+                                4 Per District Active
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         {!isRandomSelected && activeBiomeId === 'archipelago' && (
                           <div className="pt-1.5 space-y-1.5">
                             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
