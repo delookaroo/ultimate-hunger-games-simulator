@@ -206,7 +206,7 @@ function buildNpcAlliesForEntry(
         const elems = [bs.partnerMonsterElement, bs.partnerMonsterSecondaryElement]
           .filter(Boolean)
           .join(' / ');
-        const ownedMatch = (t.biomeState?.ownedMonsters ?? []).find(
+        const ownedMatch = (bs.monsterParty ?? []).find(
           (m) => m.name.toLowerCase() === monsterName.toLowerCase()
         );
         const mKills = ownedMatch?.kills ?? bs.partnerMonsterKills ?? 0;
