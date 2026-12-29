@@ -1,6 +1,7 @@
 import type { ArenaThemeId, EngineState, LocationId, LogEntry, TributeState } from './types';
 import { getArenaTheme } from './arenaThemes';
 import { runFnafUniqueHazard } from './fnafSystem';
+import { runWonkaUniqueHazard } from './wonkaSystem';
 
 export interface UniqueHazardCallbacks {
   injure: (
@@ -25,6 +26,7 @@ const UNIQUE_HAZARD_BIOMES = new Set<ArenaThemeId>([
   'arctic_station',
   'halo_ring',
   'godzilla_tokyo',
+  'willy_wonka_factory',
 ]);
 
 export function hasUniqueBiomeHazards(biomeId: ArenaThemeId | undefined): boolean {
@@ -68,6 +70,16 @@ export function runUniqueBiomeHazard(
     return runFnafUniqueHazard(state, victim, logs, {
       kill: cb.kill,
       injure: (v, kind, makeText) => cb.injure(v, kind, makeText),
+      makeEntryId: cb.makeLogId,
+      rng,
+    });
+  }
+
+  // 0b. Willy Wonka's Chocolate Factory
+  if (biomeId === 'willy_wonka_factory') {
+    return runWonkaUniqueHazard(state, victim, logs, {
+      kill: cb.kill,
+      injure: cb.injure,
       makeEntryId: cb.makeLogId,
       rng,
     });

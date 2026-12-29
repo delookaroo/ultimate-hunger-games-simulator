@@ -2516,6 +2516,7 @@ export function mergePartiesIntoTeam(
   const detachIfLoneSeparatedMember = (party: TributeState[]): void => {
     if (party.length !== 1) return;
     const lone = party[0];
+    if (lone.isBlackLanternMinion) return;
     if (!lone.teamId || !state.teams[lone.teamId]) return;
     const oldTeamId = lone.teamId;
     const oldTeam = state.teams[oldTeamId];
@@ -6458,8 +6459,8 @@ export function processPhaseInsanityEvents(
     }
     const tp = getPronouns(t);
 
-    // 1. Wandering off / abandoning team in paranoia (only when on a team)
-    if (t.teamId && state.teams[t.teamId] && rollChance(wanderChance)) {
+    // 1. Wandering off / abandoning team in paranoia (only when on a team; Black Lantern Minions never leave their master's team)
+    if (t.teamId && state.teams[t.teamId] && !t.isBlackLanternMinion && rollChance(wanderChance)) {
       const teamId = t.teamId;
       const team = state.teams[teamId];
       const permanentLeaveProb = arcticHumanParanoia ? 0.62 : 0.25;
@@ -7197,6 +7198,9 @@ function shouldTeammateJoinMutiny(
   currentLeader: TributeState,
   teamMembers: TributeState[]
 ): boolean {
+  if (member.isBlackLanternMinion) {
+    return Boolean(member.blackLanternMasterId && member.blackLanternMasterId === mutinyLeader.id);
+  }
   if (isSameDistrictCoVictorProtected(state, member, currentLeader, teamMembers)) {
     return false;
   }
@@ -7460,13 +7464,7 @@ export function getNightBetrayalChance(
   // quarantined captives cannot initiate a night betrayal while tied up;
   // Black Lantern Minions can NEVER betray or attack their Black Power Battery master!
   if (isUnexposedThing(actor) || (actor.arcticQuarantinedPhases ?? 0) > 0) return 0;
-  if (
-    actor.isBlackLanternMinion &&
-    actor.blackLanternMasterId &&
-    teamMembers.some((m) => m.id === actor.blackLanternMasterId && m.alive)
-  ) {
-    return 0;
-  }
+  if (actor.isBlackLanternMinion) return 0;
   const hateBetrayalBonusOn = state?.config.hateBetrayalBonusEnabled !== false;
   // Guaranteed night betrayal if on a team with someone who killed their romantic partner
   if (hateBetrayalBonusOn && getLoverKillersOnTeam(actor, teamMembers).length > 0) {
@@ -11945,6 +11943,7 @@ function runSupplyRefusalMutiny(
   const currentMembers = getTeamMembers(state, team.id);
   if (currentMembers.length < 2) return;
   if (!instigator.alive || !evilLeader.alive || instigator.id === evilLeader.id) return;
+  if (instigator.isBlackLanternMinion) return;
   if (isSameDistrictCoVictorProtected(state, instigator, evilLeader, currentMembers)) return;
   // Blood Oath / Protective Pact allies are much less likely to mutiny against each other
   if (
@@ -12386,6 +12385,7 @@ export function attemptDayCampSupplyTheftBetrayal(
   if (allTeamMembers.length < 2) return { betrayed: false, thiefIds: [] };
 
   for (const actor of [...aliveCamp].sort(() => Math.random() - 0.5)) {
+    if (actor.isBlackLanternMinion) continue;
     const profile = getBetrayalProfile(actor, allTeamMembers, team.leaderId);
     if (!profile.fullBetrayalAllowed) continue;
 

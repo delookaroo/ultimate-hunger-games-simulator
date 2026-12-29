@@ -83,6 +83,20 @@ const SHREK_SIDEKICK_META: Record<
     abilities: ['Firebreath Spark (+8 Combat)', 'Aerial Recon', 'Instant Fire Starter'],
     loreNote: 'Mischievous dragon-donkey hybrid pup that breathes bursts of sparks in combat and keeps campfires lit.',
   },
+  'Trained Golden Goose': {
+    role: 'Wonka Factory Ally · Golden Egg Layer',
+    combatBonus: 7,
+    pattern: /\bTrained Golden Goose\b|\bGolden Goose\b/i,
+    abilities: ['Golden Sponsor Eggs', 'Fierce Wing-Peck (+7 Combat)', 'Heir Favor Aura'],
+    loreNote: 'Prized Wonka golden-egg goose that boosts sponsor favor and furiously pecks rivals during combat.',
+  },
+  'Loompaland Squirrel': {
+    role: 'Wonka Factory Ally · Nut-Room Scout',
+    combatBonus: 8,
+    pattern: /\bLoompaland Squirrel\b/i,
+    abilities: ['Bad-Nut Trap Immunity', 'Nimble Ambush Assist (+8 Combat)', 'Golden Walnut Scout'],
+    loreNote: 'Clever nut-sorting squirrel ally that protects its bonded tribute from the Nut Room chute and harries rivals in battle.',
+  },
 };
 
 function buildNpcAlliesForEntry(
@@ -785,6 +799,129 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
           : isFgm
           ? 'Controls the Far Far Away potion factory and enforces ruthless fairy-tale endings.'
           : 'Offers irresistible magical bargains with fine print that can doom any signer.',
+      };
+    },
+  },
+
+  // ---- WILLY WONKA'S CHOCOLATE FACTORY ----
+  {
+    id: 'willy_wonka',
+    biomes: ['willy_wonka_factory'],
+    pattern: /\bWilly Wonka\b/i,
+    excludePattern: /\bWilly Wonka['’]s (?:Chocolate Factory|warning|Heir Favor|factory)\b|\bword to Willy Wonka\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const gobs = bs?.wonkaGobstoppersIssued ?? 0;
+      const ks = countBossKills(state, /willy wonka|steam reprisal|wonka/i);
+      return {
+        id: 'boss_willy_wonka',
+        name: 'Willy Wonka',
+        title: 'Eccentric Chocolatier & Gamemaker',
+        biomeId: getThemeId(state),
+        accentHex: '#F5C542',
+        iconKind: 'villain',
+        status: 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.wonkaLocation),
+        threatLevel: 'GAMEMAKER BOSS',
+        traits: [`Gobstoppers Issued: ${gobs}`, 'Hidden Heir Favor Judge', 'Great Glass Elevator'],
+        loreNote: 'Prowls the factory in velvet plum and top hat, testing tributes for character, restraint, and worthiness to inherit the factory.',
+      };
+    },
+  },
+  {
+    id: 'oompa_loompa_choir',
+    biomes: ['willy_wonka_factory'],
+    pattern: /\bOompa-?Loompa(?:s| Choir| Cleanup Crew)?\b/i,
+    excludePattern: /\boompa-?loompa (?:loompaland )?overalls\b|\boompa-?loompa echo-chime\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const verdicts = bs?.wonkaOompaVerdictCount ?? 0;
+      const ks = countBossKills(state, /oompa-?loompa|juicing room|fudge room|blueberry|exhaust fan/i);
+      return {
+        id: 'boss_oompa_loompa_choir',
+        name: 'Oompa-Loompa Choir',
+        title: 'Moralizing Factory Cleanup Crew',
+        biomeId: getThemeId(state),
+        accentHex: '#FB923C',
+        iconKind: 'villain',
+        status: 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'CHORUS ENFORCERS',
+        traits: [`Verdicts Sung: ${verdicts}`, 'Candy Confiscation', 'Juicing Room Escort'],
+        loreNote: 'Synchronized Loompaland workers who deliver rhyming moral verdicts over fallen rule-breakers and confiscate hoarded candy.',
+      };
+    },
+  },
+  {
+    id: 'nut_sorting_squirrels',
+    biomes: ['willy_wonka_factory'],
+    pattern: /\b100 Nut-Sorting Squirrels\b|\bNut-Sorting Squirrels\b/i,
+    build: (state) => {
+      const ks = countBossKills(state, /bad nut|nut-sorting squirrels|garbage chute/i);
+      return {
+        id: 'boss_nut_sorting_squirrels',
+        name: '100 Nut-Sorting Squirrels',
+        title: 'Nut Room Quality-Control Swarm',
+        biomeId: getThemeId(state),
+        accentHex: '#D97706',
+        iconKind: 'mutt',
+        status: 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, 'field'),
+        threatLevel: 'SWARM HAZARD',
+        traits: ['Bad-Nut Forehead Tap', 'Incinerator Chute Drop', '100-Strong Pack'],
+        loreNote: 'Disciplined legion of nut-inspectors that instantaneously judge greedy trespassers as "Bad Nuts" and heave them down the chute.',
+      };
+    },
+  },
+  {
+    id: 'ss_wonkatania_tunnel',
+    biomes: ['willy_wonka_factory'],
+    pattern: /\bS\.S\. Wonkatania\b|\bPsychedelic Tunnel\b/i,
+    excludePattern: /\bWonkatania dock\b|\bWonkatania canal\b/i,
+    build: (state) => {
+      const ks = countBossKills(state, /wonkatania|chocolate river|psychedelic tunnel/i);
+      return {
+        id: 'boss_ss_wonkatania',
+        name: 'S.S. Wonkatania Tunnel',
+        title: 'Psychedelic River Nightmare',
+        biomeId: getThemeId(state),
+        accentHex: '#C084FC',
+        iconKind: 'villain',
+        status: 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, 'lake'),
+        threatLevel: 'SANITY HAZARD',
+        traits: ['+2 Insanity Strobes', 'Unstoppable River Speed', 'Hallucination Visions'],
+        loreNote: 'Flashing neon rapids hurtling through pitch-black factory caverns where there is no earthly way of knowing which direction we are going.',
+      };
+    },
+  },
+  {
+    id: 'arthur_slugworth',
+    biomes: ['willy_wonka_factory'],
+    pattern: /\bArthur Slugworth\b|\bSlugworth\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /slugworth/i);
+      return {
+        id: 'boss_arthur_slugworth',
+        name: 'Arthur Slugworth',
+        title: 'Shadowy Gobstopper Tempter',
+        biomeId: getThemeId(state),
+        accentHex: '#94A3B8',
+        iconKind: 'villain',
+        status: bs?.wonkaSlugworthActive ? 'active' : 'dormant',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        threatLevel: 'SECRET TEST',
+        traits: ['Illicit Gear Bribe', 'Everlasting Gobstopper Test', 'Wonka’s Secret Agent'],
+        loreNote: 'Lurks in shadowed corridors tempting Gobstopper bearers with elite gear—secretly testing who is worthy of the Chocolate Factory.',
       };
     },
   },

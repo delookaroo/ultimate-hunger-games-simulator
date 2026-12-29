@@ -640,6 +640,12 @@ import infernalFinHellhoundLegionImg from '../../assets/images/infernal_fin_hell
 import infernalFinGargoyleDemonsImg from '../../assets/images/infernal_fin_gargoyle_demons_1798484189987.jpg';
 import infernalFinRisingStyxImg from '../../assets/images/infernal_fin_rising_styx_1798484191220.jpg';
 import alienFloatingArchImg from '../../assets/images/alien_floating_arch_1798484191625.jpg';
+import alienNeonRainforestImg from '../../assets/images/alien_neon_rainforest_1798492269295.jpg';
+import alienSkyTerraceImg from '../../assets/images/alien_sky_terrace_1798492267283.jpg';
+import alienXenoLagoonImg from '../../assets/images/alien_xeno_lagoon_1798492268280.jpg';
+import alienEvNeonSporeBloomImg from '../../assets/images/alien_ev_neon_spore_bloom_1798492268178.jpg';
+import alienEvCarnivoreTendrilsImg from '../../assets/images/alien_ev_carnivore_tendrils_1798492270604.jpg';
+import alienEvFluxBoulderDropImg from '../../assets/images/alien_ev_flux_boulder_drop_1798492271427.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1411,8 +1417,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_infernal_hellscape_fin_hellhound_legion: { src: infernalFinHellhoundLegionImg },
   mb_infernal_hellscape_fin_gargoyle_demons: { src: infernalFinGargoyleDemonsImg },
   mb_infernal_hellscape_fin_rising_styx: { src: infernalFinRisingStyxImg },
-  // Bioluminescent Xeno-Jungle (1/14)
+  // Bioluminescent Xeno-Jungle — Locations (4/4), Events (3/6), Finals (0/4) (7/14)
   mb_alien_jungle_floating_arch: { src: alienFloatingArchImg, nightVeilClass: 'bg-[#070A1F]/42' },
+  mb_alien_jungle_neon_rainforest: { src: alienNeonRainforestImg, nightVeilClass: 'bg-[#070A1F]/44' },
+  mb_alien_jungle_sky_terrace: { src: alienSkyTerraceImg, nightVeilClass: 'bg-[#070A1F]/42' },
+  mb_alien_jungle_xeno_lagoon: { src: alienXenoLagoonImg, nightVeilClass: 'bg-[#05121F]/42' },
+  mb_alien_jungle_ev_neon_spore_bloom: { src: alienEvNeonSporeBloomImg },
+  mb_alien_jungle_ev_carnivore_tendrils: { src: alienEvCarnivoreTendrilsImg },
+  mb_alien_jungle_ev_flux_boulder_drop: { src: alienEvFluxBoulderDropImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

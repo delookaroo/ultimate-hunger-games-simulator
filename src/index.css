@@ -1555,6 +1555,36 @@ html[data-site-theme="iridescent_foil"] .bg-\[\#E5C158\] {
   animation: tribute-black-lantern-avatar-ring 2.5s ease-in-out infinite;
 }
 
+@keyframes tribute-white-lantern-card-glow {
+  0%, 100% {
+    border-color: rgba(255, 255, 255, 0.88);
+    box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.22), 0 0 0 1.5px rgba(255, 255, 255, 0.65), 0 0 16px 2px rgba(255, 255, 255, 0.52), 0 0 26px rgba(224, 242, 254, 0.34);
+  }
+  50% {
+    border-color: rgba(255, 255, 255, 1);
+    box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.38), 0 0 0 2.5px rgba(255, 255, 255, 0.96), 0 0 26px 5px rgba(255, 255, 255, 0.88), 0 0 38px rgba(224, 242, 254, 0.55);
+  }
+}
+
+@keyframes tribute-white-lantern-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 12px 2px rgba(255, 255, 255, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 1), 0 0 22px 4px rgba(255, 255, 255, 0.96);
+  }
+}
+
+.tribute-card-white-lantern-pulse {
+  border-color: rgba(255, 255, 255, 0.95);
+  animation: tribute-white-lantern-card-glow 2.2s ease-in-out infinite;
+}
+
+.tribute-avatar-white-lantern-pulse {
+  border-color: rgba(255, 255, 255, 1) !important;
+  animation: tribute-white-lantern-avatar-ring 2.2s ease-in-out infinite;
+}
+
 @keyframes tribute-borg-card-glow {
   0%, 100% {
     border-color: rgba(6, 95, 70, 0.78);
@@ -1608,6 +1638,22 @@ html[data-site-theme-mode="light"] .tribute-card-thing-pulse {
 
 html[data-site-theme-mode="light"] .tribute-card-borg-pulse {
   background-color: rgba(6, 95, 70, 0.16) !important;
+}
+
+@keyframes tribute-white-lantern-card-glow-light {
+  0%, 100% {
+    border-color: rgba(14, 165, 233, 0.65);
+    box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.9), 0 0 0 2px rgba(255, 255, 255, 0.95), 0 0 14px 2px rgba(56, 189, 248, 0.45);
+  }
+  50% {
+    border-color: rgba(250, 204, 21, 0.85);
+    box-shadow: inset 0 0 18px rgba(255, 255, 255, 1), 0 0 0 2.5px rgba(255, 255, 255, 1), 0 0 22px 4px rgba(56, 189, 248, 0.72);
+  }
+}
+
+html[data-site-theme-mode="light"] .tribute-card-white-lantern-pulse {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  animation: tribute-white-lantern-card-glow-light 2.2s ease-in-out infinite !important;
 }
 
 /* ==================== KAIJU SEISMIC THREAT RADIUS (LIVE ARENA MAP) ==================== */

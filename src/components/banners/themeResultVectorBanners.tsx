@@ -58,6 +58,14 @@ export const THEME_RESULT_BANNER_KEYS = [
   'batman_res_dark_knight',
   'batman_res_arkham_chaos',
   'gl_res_corps_triumph',
+  'gl_res_yellow_victory',
+  'gl_res_red_victory',
+  'gl_res_blue_victory',
+  'gl_res_indigo_victory',
+  'gl_res_violet_victory',
+  'gl_res_orange_victory',
+  'gl_res_white_victory',
+  'gl_res_spectrum_generic',
   'gl_res_blackest_night',
   'dc_res_justice_dawn',
   'dc_res_apokolips_fall',
@@ -79,6 +87,10 @@ export const THEME_RESULT_BANNER_KEYS = [
   'capitol_res_rebellion_victory',
   'capitol_res_capitol_victory',
   'capitol_res_pvp_victor',
+  // Willy Wonka's Chocolate Factory
+  'wonka_res_heir_elevator',
+  'wonka_res_survivor',
+  'wonka_res_oompa_finale',
 ] as const;
 
 export type ThemeResultBannerKey = (typeof THEME_RESULT_BANNER_KEYS)[number];
@@ -985,16 +997,277 @@ export const ThemeResultVectorBanner: React.FC<ThemeResultVectorBannerProps> = (
       return (
         <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
           <defs>
-            <linearGradient id="glWinSky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#021A0E" />
-              <stop offset="55%" stopColor="#15803D" />
-              <stop offset="100%" stopColor="#4ADE80" />
-            </linearGradient>
+            <radialGradient id="glWinSky" cx="50%" cy="46%" r="72%">
+              <stop offset="0%" stopColor="#4ADE80" />
+              <stop offset="42%" stopColor="#15803D" />
+              <stop offset="82%" stopColor="#052E16" />
+              <stop offset="100%" stopColor="#021109" />
+            </radialGradient>
+            <radialGradient id="glWinGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#BBF7D0" stopOpacity="0.9" />
+              <stop offset="60%" stopColor="#22C55E" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#22C55E" stopOpacity="0" />
+            </radialGradient>
           </defs>
           <rect width="1200" height="420" fill="url(#glWinSky)" />
-          <circle cx="600" cy="210" r="82" fill="none" stroke="#DCFCE7" strokeWidth="14" />
-          <line x1="510" y1="118" x2="690" y2="118" stroke="#DCFCE7" strokeWidth="14" strokeLinecap="round" />
-          <line x1="510" y1="302" x2="690" y2="302" stroke="#DCFCE7" strokeWidth="14" strokeLinecap="round" />
+          <g fill="#DCFCE7" opacity="0.55">
+            <circle cx="110" cy="68" r="2" /><circle cx="245" cy="118" r="1.5" /><circle cx="360" cy="54" r="2.2" />
+            <circle cx="845" cy="72" r="2" /><circle cx="965" cy="135" r="1.8" /><circle cx="1085" cy="62" r="2.2" />
+            <circle cx="170" cy="240" r="1.5" /><circle cx="1020" cy="255" r="1.8" />
+          </g>
+          {/* Oa Citadel Horizon */}
+          <path d="M0,360 L190,320 L320,342 L450,285 L525,330 L675,330 L750,285 L880,342 L1010,320 L1200,360 L1200,420 L0,420 Z" fill="#021A0E" opacity="0.88" />
+          <circle cx="600" cy="200" r="175" fill="url(#glWinGlow)" />
+          {/* Green Lantern Emblem */}
+          <circle cx="600" cy="200" r="76" fill="none" stroke="#DCFCE7" strokeWidth="14" />
+          <line x1="510" y1="112" x2="690" y2="112" stroke="#DCFCE7" strokeWidth="14" strokeLinecap="round" />
+          <line x1="510" y1="288" x2="690" y2="288" stroke="#DCFCE7" strokeWidth="14" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'gl_res_yellow_victory':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <radialGradient id="glYelSky" cx="50%" cy="48%" r="72%">
+              <stop offset="0%" stopColor="#FDE047" />
+              <stop offset="38%" stopColor="#CA8A04" />
+              <stop offset="78%" stopColor="#422006" />
+              <stop offset="100%" stopColor="#090704" />
+            </radialGradient>
+            <radialGradient id="glYelGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.92" />
+              <stop offset="55%" stopColor="#EAB308" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#EAB308" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#glYelSky)" />
+          {/* Jagged Qwardian lightning & spires */}
+          <path d="M120,30 L175,140 L145,145 L215,260" fill="none" stroke="#FEF08A" strokeWidth="3" opacity="0.45" />
+          <path d="M1070,40 L1015,155 L1050,162 L985,270" fill="none" stroke="#FEF08A" strokeWidth="3" opacity="0.45" />
+          <path d="M0,355 L160,290 L260,340 L410,275 L520,335 L680,335 L790,275 L940,340 L1040,290 L1200,355 L1200,420 L0,420 Z" fill="#140C02" opacity="0.92" />
+          <circle cx="600" cy="198" r="180" fill="url(#glYelGlow)" />
+          {/* Sinestro Corps Fear Crest */}
+          <circle cx="600" cy="198" r="64" fill="none" stroke="#FEF9C3" strokeWidth="12" />
+          <path d="M495,126 C535,165 535,231 495,270" fill="none" stroke="#FEF9C3" strokeWidth="13" strokeLinecap="round" />
+          <path d="M705,126 C665,165 665,231 705,270" fill="none" stroke="#FEF9C3" strokeWidth="13" strokeLinecap="round" />
+          <line x1="518" y1="112" x2="682" y2="112" stroke="#FEF9C3" strokeWidth="10" strokeLinecap="round" />
+          <line x1="518" y1="284" x2="682" y2="284" stroke="#FEF9C3" strokeWidth="10" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'gl_res_red_victory':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <radialGradient id="glRedSky" cx="50%" cy="46%" r="74%">
+              <stop offset="0%" stopColor="#F87171" />
+              <stop offset="36%" stopColor="#B91C1C" />
+              <stop offset="76%" stopColor="#450A0A" />
+              <stop offset="100%" stopColor="#0C0202" />
+            </radialGradient>
+            <radialGradient id="glRedGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FECACA" stopOpacity="0.88" />
+              <stop offset="55%" stopColor="#EF4444" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#EF4444" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#glRedSky)" />
+          {/* Ysmault Blood Ocean & Jagged Crags */}
+          <path d="M0,330 Q300,305 600,330 T1200,326 L1200,420 L0,420 Z" fill="#2A0404" opacity="0.92" />
+          <path d="M80,350 L145,235 L205,350 Z M995,350 L1055,235 L1120,350 Z" fill="#160202" opacity="0.85" />
+          <circle cx="600" cy="196" r="185" fill="url(#glRedGlow)" />
+          {/* Red Lantern Rage Crest */}
+          <circle cx="600" cy="204" r="64" fill="none" stroke="#FEE2E2" strokeWidth="13" />
+          <path d="M518,108 L556,154 M682,108 L644,154 M518,300 L556,254 M682,300 L644,254" stroke="#FEE2E2" strokeWidth="13" strokeLinecap="round" />
+          <path d="M542,106 Q600,136 658,106" fill="none" stroke="#FEE2E2" strokeWidth="11" strokeLinecap="round" />
+          <path d="M542,302 Q600,272 658,302" fill="none" stroke="#FEE2E2" strokeWidth="11" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'gl_res_blue_victory':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <radialGradient id="glBlueSky" cx="50%" cy="46%" r="74%">
+              <stop offset="0%" stopColor="#7DD3FC" />
+              <stop offset="38%" stopColor="#0284C7" />
+              <stop offset="78%" stopColor="#0C2A5A" />
+              <stop offset="100%" stopColor="#030B1A" />
+            </radialGradient>
+            <radialGradient id="glBlueGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#E0F2FE" stopOpacity="0.95" />
+              <stop offset="55%" stopColor="#38BDF8" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#glBlueSky)" />
+          {/* Odym Radiant Rays */}
+          <g stroke="#BAE6FD" strokeWidth="2.5" opacity="0.28">
+            <line x1="600" y1="196" x2="120" y2="40" /><line x1="600" y1="196" x2="1080" y2="40" />
+            <line x1="600" y1="196" x2="60" y2="210" /><line x1="600" y1="196" x2="1140" y2="210" />
+          </g>
+          <path d="M0,348 Q300,312 600,346 T1200,342 L1200,420 L0,420 Z" fill="#061634" opacity="0.88" />
+          <circle cx="600" cy="196" r="182" fill="url(#glBlueGlow)" />
+          {/* Blue Lantern Hope Crest */}
+          <circle cx="600" cy="198" r="64" fill="none" stroke="#E0F2FE" strokeWidth="13" />
+          <path d="M498,176 C524,116 676,116 702,176" fill="none" stroke="#E0F2FE" strokeWidth="12" strokeLinecap="round" />
+          <path d="M518,242 C552,296 648,296 682,242" fill="none" stroke="#E0F2FE" strokeWidth="12" strokeLinecap="round" />
+          <polygon points="600,104 614,132 586,132" fill="#E0F2FE" />
+        </svg>
+      );
+
+    case 'gl_res_indigo_victory':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <radialGradient id="glIndSky" cx="50%" cy="46%" r="74%">
+              <stop offset="0%" stopColor="#A5B4FC" />
+              <stop offset="38%" stopColor="#4338CA" />
+              <stop offset="78%" stopColor="#1E1B4B" />
+              <stop offset="100%" stopColor="#07051A" />
+            </radialGradient>
+            <radialGradient id="glIndGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#E0E7FF" stopOpacity="0.92" />
+              <stop offset="55%" stopColor="#6366F1" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#6366F1" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#glIndSky)" />
+          {/* Nok Ancient Sanctuary Silhouettes */}
+          <path d="M0,348 L220,305 L360,340 L600,320 L840,340 L980,305 L1200,348 L1200,420 L0,420 Z" fill="#0F0D2E" opacity="0.9" />
+          <circle cx="600" cy="198" r="180" fill="url(#glIndGlow)" />
+          {/* Indigo Tribe Compassion Crest (Circle + Upper & Lower Triangles) */}
+          <circle cx="600" cy="198" r="56" fill="none" stroke="#E0E7FF" strokeWidth="12" />
+          <polygon points="600,82 642,140 558,140" fill="none" stroke="#E0E7FF" strokeWidth="10" strokeLinejoin="round" />
+          <polygon points="600,314 642,256 558,256" fill="none" stroke="#E0E7FF" strokeWidth="10" strokeLinejoin="round" />
+          <line x1="600" y1="82" x2="600" y2="314" stroke="#C7D2FE" strokeWidth="5" opacity="0.65" />
+        </svg>
+      );
+
+    case 'gl_res_violet_victory':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <radialGradient id="glVioSky" cx="50%" cy="46%" r="74%">
+              <stop offset="0%" stopColor="#F472B6" />
+              <stop offset="38%" stopColor="#A21CAF" />
+              <stop offset="78%" stopColor="#4A044E" />
+              <stop offset="100%" stopColor="#140219" />
+            </radialGradient>
+            <radialGradient id="glVioGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FCE7F3" stopOpacity="0.94" />
+              <stop offset="55%" stopColor="#EC4899" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#EC4899" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#glVioSky)" />
+          {/* Zamaron Crystal Spires */}
+          <polygon points="110,420 175,215 245,420" fill="#2E0233" opacity="0.85" />
+          <polygon points="955,420 1025,215 1090,420" fill="#2E0233" opacity="0.85" />
+          <path d="M0,352 L1200,352 L1200,420 L0,420 Z" fill="#1F0224" opacity="0.9" />
+          <circle cx="600" cy="198" r="185" fill="url(#glVioGlow)" />
+          {/* Star Sapphire Crystal Crest */}
+          <polygon points="600,82 642,162 722,198 642,234 600,314 558,234 478,198 558,162" fill="none" stroke="#FCE7F3" strokeWidth="12" strokeLinejoin="round" />
+          <polygon points="600,142 638,198 600,254 562,198" fill="#FCE7F3" opacity="0.85" />
+        </svg>
+      );
+
+    case 'gl_res_orange_victory':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <radialGradient id="glOrgSky" cx="50%" cy="46%" r="74%">
+              <stop offset="0%" stopColor="#FDBA74" />
+              <stop offset="38%" stopColor="#EA580C" />
+              <stop offset="78%" stopColor="#431407" />
+              <stop offset="100%" stopColor="#0E0401" />
+            </radialGradient>
+            <radialGradient id="glOrgGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FFEDD5" stopOpacity="0.94" />
+              <stop offset="55%" stopColor="#F97316" stopOpacity="0.36" />
+              <stop offset="100%" stopColor="#F97316" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#glOrgSky)" />
+          {/* Okaara Treasure Cavern Horizon */}
+          <path d="M0,340 L180,295 L320,335 L490,290 L600,328 L710,290 L880,335 L1020,295 L1200,340 L1200,420 L0,420 Z" fill="#1F0802" opacity="0.92" />
+          <circle cx="600" cy="198" r="185" fill="url(#glOrgGlow)" />
+          {/* Orange Lantern Avarice Crest */}
+          <circle cx="600" cy="198" r="56" fill="none" stroke="#FFEDD5" strokeWidth="13" />
+          <path d="M510,136 L556,166 M690,136 L644,166 M600,82 L600,142 M512,258 L556,228 M688,258 L644,228 M600,314 L600,254" stroke="#FFEDD5" strokeWidth="12" strokeLinecap="round" />
+          <circle cx="600" cy="198" r="18" fill="#FFEDD5" />
+        </svg>
+      );
+
+    case 'gl_res_white_victory':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <radialGradient id="glWhtSky" cx="50%" cy="46%" r="76%">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="30%" stopColor="#E0F2FE" />
+              <stop offset="65%" stopColor="#64748B" />
+              <stop offset="100%" stopColor="#0F172A" />
+            </radialGradient>
+            <linearGradient id="glWhtPrism" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#EF4444" stopOpacity="0.48" />
+              <stop offset="18%" stopColor="#F97316" stopOpacity="0.48" />
+              <stop offset="36%" stopColor="#EAB308" stopOpacity="0.48" />
+              <stop offset="52%" stopColor="#22C55E" stopOpacity="0.48" />
+              <stop offset="68%" stopColor="#38BDF8" stopOpacity="0.48" />
+              <stop offset="84%" stopColor="#6366F1" stopOpacity="0.48" />
+              <stop offset="100%" stopColor="#EC4899" stopOpacity="0.48" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#glWhtSky)" />
+          <rect x="0" y="168" width="1200" height="60" fill="url(#glWhtPrism)" opacity="0.55" />
+          <path d="M0,356 Q600,300 1200,356 L1200,420 L0,420 Z" fill="#1E293B" opacity="0.86" />
+          {/* White Lantern Life Crest */}
+          <circle cx="600" cy="198" r="88" fill="#FFFFFF" opacity="0.35" />
+          <polygon points="600,90 688,256 512,256" fill="none" stroke="#0F172A" strokeWidth="14" strokeLinejoin="round" />
+          <polygon points="600,90 688,256 512,256" fill="none" stroke="#FFFFFF" strokeWidth="7" strokeLinejoin="round" />
+          <circle cx="600" cy="202" r="24" fill="#FFFFFF" stroke="#0F172A" strokeWidth="6" />
+          <line x1="600" y1="145" x2="600" y2="294" stroke="#FFFFFF" strokeWidth="8" strokeLinecap="round" />
+          <line x1="560" y1="274" x2="640" y2="274" stroke="#FFFFFF" strokeWidth="8" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'gl_res_spectrum_generic':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <radialGradient id="glSpecBg" cx="50%" cy="46%" r="78%">
+              <stop offset="0%" stopColor="#1E293B" />
+              <stop offset="55%" stopColor="#0B1120" />
+              <stop offset="100%" stopColor="#020617" />
+            </radialGradient>
+            <linearGradient id="glSpecArc" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#EF4444" />
+              <stop offset="16%" stopColor="#F97316" />
+              <stop offset="33%" stopColor="#FACC15" />
+              <stop offset="50%" stopColor="#22C55E" />
+              <stop offset="67%" stopColor="#38BDF8" />
+              <stop offset="84%" stopColor="#6366F1" />
+              <stop offset="100%" stopColor="#EC4899" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#glSpecBg)" />
+          {/* 7-Color Emotional Spectrum Beams Converging on Oa */}
+          <g strokeWidth="14" strokeLinecap="round" opacity="0.65">
+            <line x1="40" y1="40" x2="600" y2="205" stroke="#EF4444" />
+            <line x1="210" y1="20" x2="600" y2="205" stroke="#F97316" />
+            <line x1="410" y1="15" x2="600" y2="205" stroke="#FACC15" />
+            <line x1="600" y1="10" x2="600" y2="205" stroke="#22C55E" />
+            <line x1="790" y1="15" x2="600" y2="205" stroke="#38BDF8" />
+            <line x1="990" y1="20" x2="600" y2="205" stroke="#6366F1" />
+            <line x1="1160" y1="40" x2="600" y2="205" stroke="#EC4899" />
+          </g>
+          {/* Citadel of Oa Skyline */}
+          <path d="M0,350 L200,316 L360,340 L515,286 L600,262 L685,286 L840,340 L1000,316 L1200,350 L1200,420 L0,420 Z" fill="#040814" opacity="0.92" />
+          {/* Radiant Emotional Spectrum Ring */}
+          <circle cx="600" cy="205" r="88" fill="#020617" fillOpacity="0.6" stroke="url(#glSpecArc)" strokeWidth="16" />
+          <circle cx="600" cy="205" r="46" fill="none" stroke="#F8FAFC" strokeWidth="7" opacity="0.9" />
         </svg>
       );
 
@@ -1368,6 +1641,122 @@ export const ThemeResultVectorBanner: React.FC<ThemeResultVectorBannerProps> = (
           <rect x="873" y="285" width="32" height="78" fill="#64748B" opacity="0.85" />
           <rect x="938" y="252" width="32" height="111" fill="#94A3B8" opacity="0.85" />
           <path d="M0,348 L1200,348 L1200,420 L0,420 Z" fill="#111827" />
+        </svg>
+      );
+
+    case 'wonka_res_heir_elevator':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="wonkaHeirSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1E0B36" />
+              <stop offset="45%" stopColor="#6B21A8" />
+              <stop offset="80%" stopColor="#F59E0B" />
+              <stop offset="100%" stopColor="#FEF08A" />
+            </linearGradient>
+            <radialGradient id="wonkaSunGlow" cx="50%" cy="38%" r="42%">
+              <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.92" />
+              <stop offset="55%" stopColor="#F5C542" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#1E0B36" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#wonkaHeirSky)" />
+          <rect width="1200" height="420" fill="url(#wonkaSunGlow)" />
+          {/* Factory Smokestacks & Shattered Glass Roof Burst */}
+          <path d="M0,335 L260,300 L430,315 L520,275 L680,275 L770,315 L940,300 L1200,335 L1200,420 L0,420 Z" fill="#230E35" />
+          <rect x="175" y="210" width="38" height="115" fill="#180A26" />
+          <rect x="985" y="205" width="42" height="120" fill="#180A26" />
+          {/* Bursting Golden Shards from Factory Roof */}
+          <polygon points="600,280 510,205 535,272" fill="#FDE68A" opacity="0.55" />
+          <polygon points="600,280 690,205 665,272" fill="#FDE68A" opacity="0.55" />
+          <polygon points="600,280 460,248 518,286" fill="#E879F9" opacity="0.35" />
+          <polygon points="600,280 740,248 682,286" fill="#E879F9" opacity="0.35" />
+          {/* Ascending Great Glass Elevator */}
+          <g transform="translate(532,76)">
+            <rect x="0" y="0" width="136" height="162" rx="14" fill="#38BDF8" fillOpacity="0.24" stroke="#FDE047" strokeWidth="5" />
+            <line x1="68" y1="0" x2="68" y2="162" stroke="#FEF08A" strokeWidth="2.5" opacity="0.7" />
+            <line x1="0" y1="81" x2="136" y2="81" stroke="#FEF08A" strokeWidth="2.5" opacity="0.7" />
+            {/* Glowing Button Array */}
+            <circle cx="24" cy="108" r="4" fill="#F472B6" />
+            <circle cx="38" cy="108" r="4" fill="#34D399" />
+            <circle cx="24" cy="122" r="4" fill="#FACC15" />
+            <circle cx="38" cy="122" r="4" fill="#38BDF8" />
+            {/* Golden Ticket Crown Emblem */}
+            <polygon points="68,26 78,48 102,50 83,65 89,88 68,75 47,88 53,65 34,50 58,48" fill="#FACC15" />
+          </g>
+          {/* Floating Golden Sparkles */}
+          <circle cx="420" cy="125" r="5" fill="#FEF08A" />
+          <circle cx="785" cy="118" r="6" fill="#FDE047" />
+          <circle cx="350" cy="185" r="4" fill="#F472B6" />
+          <circle cx="850" cy="188" r="4" fill="#34D399" />
+        </svg>
+      );
+
+    case 'wonka_res_survivor':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="wonkaSurvSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#160B1E" />
+              <stop offset="52%" stopColor="#3B154D" />
+              <stop offset="100%" stopColor="#5C2D16" />
+            </linearGradient>
+            <linearGradient id="wonkaTicketGold" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FEF08A" />
+              <stop offset="50%" stopColor="#F5C542" />
+              <stop offset="100%" stopColor="#B45309" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#wonkaSurvSky)" />
+          {/* Chocolate River & Peppermint Hills */}
+          <path d="M0,315 Q300,260 600,310 T1200,300 L1200,420 L0,420 Z" fill="#14532D" opacity="0.85" />
+          <path d="M360,320 Q600,348 840,320 L940,420 L260,420 Z" fill="#451A03" />
+          {/* Giant Golden Ticket Centerpiece */}
+          <g transform="translate(360,92)">
+            <rect x="0" y="0" width="480" height="190" rx="14" fill="url(#wonkaTicketGold)" stroke="#FEF9C3" strokeWidth="5" />
+            <rect x="18" y="18" width="444" height="154" rx="8" fill="none" stroke="#78350F" strokeWidth="3" strokeDasharray="10 6" />
+            {/* Top Hat Silhouette inside Ticket */}
+            <rect x="204" y="44" width="72" height="58" rx="6" fill="#3B154D" />
+            <rect x="182" y="98" width="116" height="14" rx="7" fill="#3B154D" />
+            <rect x="204" y="84" width="72" height="12" fill="#F5C542" />
+            <circle cx="96" cy="95" r="22" fill="#78350F" opacity="0.25" />
+            <circle cx="384" cy="95" r="22" fill="#78350F" opacity="0.25" />
+          </g>
+          {/* Candy Swirl Lollipops */}
+          <circle cx="170" cy="242" r="36" fill="#EC4899" stroke="#FDF2F8" strokeWidth="6" />
+          <rect x="166" y="278" width="8" height="70" fill="#F8FAFC" />
+          <circle cx="1030" cy="236" r="38" fill="#2DD4BF" stroke="#ECFEFF" strokeWidth="6" />
+          <rect x="1026" y="274" width="8" height="74" fill="#F8FAFC" />
+        </svg>
+      );
+
+    case 'wonka_res_oompa_finale':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="wonkaOompaSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0D0614" />
+              <stop offset="55%" stopColor="#2E1065" />
+              <stop offset="100%" stopColor="#7C2D12" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#wonkaOompaSky)" />
+          {/* Swirling Confectionery Smoke & Spotlights */}
+          <polygon points="360,360 540,0 660,0 840,360" fill="#F59E0B" opacity="0.14" />
+          {/* Closed Golden Factory Gates */}
+          <rect x="290" y="90" width="620" height="260" fill="none" stroke="#F5C542" strokeWidth="6" opacity="0.65" />
+          <line x1="600" y1="90" x2="600" y2="350" stroke="#F5C542" strokeWidth="5" opacity="0.65" />
+          {/* Oompa-Loompa Choir Silhouettes with Bright Green Hair & Orange Glow */}
+          {[360, 480, 600, 720, 840].map((cx, idx) => (
+            <g key={idx} transform={`translate(${cx}, 235)`}>
+              <ellipse cx="0" cy="-16" rx="22" ry="12" fill="#22C55E" />
+              <circle cx="0" cy="2" r="18" fill="#FB923C" />
+              <rect x="-20" y="22" width="40" height="62" rx="10" fill="#451A03" />
+              <line x1="-10" y1="22" x2="-10" y2="84" stroke="#F8FAFC" strokeWidth="6" />
+              <line x1="10" y1="22" x2="10" y2="84" stroke="#F8FAFC" strokeWidth="6" />
+            </g>
+          ))}
+          <path d="M0,348 L1200,348 L1200,420 L0,420 Z" fill="#120718" />
         </svg>
       );
   }

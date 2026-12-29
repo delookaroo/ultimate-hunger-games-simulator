@@ -367,6 +367,8 @@ function MapGlowIcon({ color }: { color: TributeGlowColor }) {
       return <Skull className={cls} aria-label="Assimilated by The Thing" />;
     case 'black_lantern':
       return <Skull className={cls} aria-label="Black Lantern" />;
+    case 'white_lantern':
+      return <Sparkles className={cls} aria-label="White Lantern" />;
     case 'borg':
       return <Skull className={cls} aria-label="Borg Collective" />;
     case 'cursed':

@@ -369,7 +369,26 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       return vc === 0 ? 'batman_res_arkham_chaos' : 'batman_res_dark_knight';
     }
     if (tid === 'green_lantern_oa') {
-      return vc === 0 || page.blackLanternCorpsVictory ? 'gl_res_blackest_night' : 'gl_res_corps_triumph';
+      if (vc === 0 || page.blackLanternCorpsVictory) return 'gl_res_blackest_night';
+      const vSnaps = page.rosterSnapshot.filter((r) => victors.ids.includes(r.id));
+      const corpsSet = Array.from(
+        new Set(vSnaps.map((r) => (r.lanternColor ?? '').trim()).filter(Boolean))
+      );
+      if (vSnaps.length > 0 && vSnaps.every((r) => Boolean(r.lanternColor)) && corpsSet.length === 1) {
+        const keyByCorps: Record<string, string> = {
+          Green: 'gl_res_corps_triumph',
+          Yellow: 'gl_res_yellow_victory',
+          Red: 'gl_res_red_victory',
+          Blue: 'gl_res_blue_victory',
+          Indigo: 'gl_res_indigo_victory',
+          Violet: 'gl_res_violet_victory',
+          Orange: 'gl_res_orange_victory',
+          White: 'gl_res_white_victory',
+          Black: 'gl_res_blackest_night',
+        };
+        if (keyByCorps[corpsSet[0]]) return keyByCorps[corpsSet[0]];
+      }
+      return 'gl_res_spectrum_generic';
     }
     if (tid === 'dc_universe') {
       return vc === 0 ? 'dc_res_apokolips_fall' : 'dc_res_justice_dawn';
@@ -398,6 +417,9 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         : vc >= 3
         ? 'capitol_res_rebellion_victory'
         : 'capitol_res_pvp_victor';
+    }
+    if (tid === 'willy_wonka_factory') {
+      return vc === 0 ? 'wonka_res_oompa_finale' : 'wonka_res_survivor';
     }
     return undefined;
   })();
@@ -747,7 +769,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       src={v.avatarUrl}
                       name={v.name}
                       size="xl"
-                      className="ring-2 ring-[#D4AF37]"
+                      className={
+                        v.isWhiteLantern || v.lanternColor === 'White'
+                          ? 'tribute-avatar-white-lantern-pulse ring-2 ring-white'
+                          : 'ring-2 ring-[#D4AF37]'
+                      }
                     />
                   ))}
                   {victorSnapshots.length > 6 && (
@@ -914,7 +940,9 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                 return (
                   <div
                     key={corps.corpsColor}
-                    className={`rounded-lg border ${st.border} bg-[#0F172A]/85 p-3 space-y-2`}
+                    className={`rounded-lg border ${st.border} bg-[#0F172A]/85 p-3 space-y-2 ${
+                      corps.corpsColor === 'White' ? 'tribute-card-white-lantern-pulse' : ''
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider ${st.badge}`}>
@@ -1999,6 +2027,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                           name={r.name}
                           size="sm"
                           grayscale={!r.alive && !isVictor}
+                          className={
+                            r.isWhiteLantern || r.lanternColor === 'White'
+                              ? 'tribute-avatar-white-lantern-pulse'
+                              : undefined
+                          }
                         />
                         <div>
                           <div className="font-semibold flex items-center gap-1.5 group-hover:text-[#D4AF37] transition-colors">

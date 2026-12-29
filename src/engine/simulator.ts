@@ -110,6 +110,7 @@ import {
   isCapitolSiegeMode,
 } from './capitolSiegeSystem';
 import { resetFnafForDayStart } from './fnafSystem';
+import { resolveWonkaResultsOutcome } from './wonkaSystem';
 import {
   forceBorgDronesToFinalBattle,
   getActiveStarTrekBorgDrones,
@@ -2828,6 +2829,7 @@ function checkSameTeamOrEndgame(
           (t.isBlackLanternMinion && t.blackLanternMasterId === batteryBearer.id)
       )
     ) {
+      syncGreenLanternPhaseState(state);
       const survivingMinions = living.filter((t) => t.id !== batteryBearer.id);
       state.gameOver = true;
       state.victorIds = [batteryBearer.id];
@@ -2871,6 +2873,25 @@ function checkSameTeamOrEndgame(
       }
       const used = new Set<string>();
       const factions: TributeState[][] = [];
+      // First: bind any Black Lantern Power Battery Master and their living Black Lantern Minions into one indivisible faction
+      const batteryMasters = pool.filter((t) => t.alive && t.hasBlackPowerBattery);
+      for (const master of batteryMasters) {
+        if (used.has(master.id)) continue;
+        const group: TributeState[] = [master];
+        used.add(master.id);
+        for (const o of pool) {
+          if (
+            o.alive &&
+            !used.has(o.id) &&
+            o.isBlackLanternMinion &&
+            o.blackLanternMasterId === master.id
+          ) {
+            used.add(o.id);
+            group.push(o);
+          }
+        }
+        factions.push(group);
+      }
       for (const t of pool) {
         if (!t.alive || used.has(t.id)) continue;
         const group: TributeState[] = [t];
@@ -2897,12 +2918,12 @@ function checkSameTeamOrEndgame(
       text: allLivingInSameRomance
         ? `With no one left in the arena outside their relationship, the final ${living.length} romantic partners (${formatTributeNames(living)}) realize not all of them can survive and turn on one another!`
         : hasCouples
-        ? `With no enemies left in the arena, the final ${living.length} allies (${formatTributeNames(living)}) turn on one another—with romantic partners sticking together against the rest!`
+        ? `With no enemies left in the arena, the final ${living.length} allies (${formatTributeNames(living)}) turn on one another—with bonded allies sticking together against the rest!`
         : `With no enemies left in the arena, the final ${living.length} allies (${formatTributeNames(living)}) turn on one another in a desperate free-for-all!`,
       involvedIds: living.map((l) => l.id),
     });
 
-    // Break the old shared team so factions can fight cleanly
+    // Break the old shared team so factions can fight cleanly (Black Lantern Minions remain bound to their Master)
     if (allSameTeam && firstTeamId && state.teams[firstTeamId]) {
       const oldTeamId = firstTeamId;
       delete state.teams[oldTeamId];
@@ -2914,6 +2935,9 @@ function checkSameTeamOrEndgame(
       );
     }
     for (const m of living) m.teamId = null;
+    if (state.config.arenaThemeId === 'green_lantern_oa') {
+      syncGreenLanternPhaseState(state);
+    }
 
     let remaining = [...living];
     let sameTeamRounds = 0;
@@ -2986,6 +3010,29 @@ function checkSameTeamOrEndgame(
       return true;
     }
 
+    // Green Lantern: if ONLY the Black Lantern Power Battery Bearer and their Minions remain, crown the Bearer immediately!
+    if (state.config.arenaThemeId === 'green_lantern_oa') {
+      const remBearer = remaining.find((t) => t.hasBlackPowerBattery);
+      if (
+        remBearer &&
+        remaining.every(
+          (t) =>
+            t.id === remBearer.id ||
+            (t.isBlackLanternMinion && t.blackLanternMasterId === remBearer.id)
+        )
+      ) {
+        syncGreenLanternPhaseState(state);
+        const survivingMinions = remaining.filter((t) => t.id !== remBearer.id);
+        state.gameOver = true;
+        state.victorIds = [remBearer.id];
+        state.victoryMessage =
+          survivingMinions.length > 0
+            ? `BLACK POWER BATTERY DOMINION! ${remBearer.name} of District ${remBearer.district} claims sole Victory over Oa, commanding ${survivingMinions.length} surviving Black Lantern Minion${survivingMinions.length === 1 ? '' : 's'} (${formatTributeNames(survivingMinions)}) without needing to destroy them!`
+            : `BLACK POWER BATTERY DOMINION! ${remBearer.name} of District ${remBearer.district} claims Victory over Oa with the Black Lantern Power Battery!`;
+        return true;
+      }
+    }
+
     // Re-evaluate the final 2 survivors (if they came from an all-romance finale, apply 2-tribute romance logic)
     return resolveFinalTwoTributes(state, remaining[0], remaining[1], logs, phaseLabel, true, {
       useRomanceFinalTwoAfterForcedTurn:
@@ -2997,6 +3044,9 @@ function checkSameTeamOrEndgame(
   return resolveFinalTwoTributes(state, living[0], living[1], logs, phaseLabel, true);
   } finally {
     state.finalFightFormerAllyIds = undefined;
+    if (state.config.arenaThemeId === 'green_lantern_oa') {
+      syncGreenLanternPhaseState(state);
+    }
     endDeferredRespectsAndFlush(state, logs);
   }
 }
@@ -7811,7 +7861,13 @@ function handleDayFoodHunting(
         }
       }
       const scavengeFinds =
-        huntTheme.id === 'fnaf_pizzeria'
+        huntTheme.id === 'willy_wonka_factory'
+          ? [
+              `edible peppermint meadow tufts, gummy blossoms, and Snozzberry Rations (${totalLbsFound} lbs)`,
+              `foil-wrapped Wonka Whipple-Scrumptious bars and Lickable Wallpaper strips (${totalLbsFound} lbs)`,
+              `freshly pressed buttercup nectar cups and warm nougat rations (${totalLbsFound} lbs)`,
+            ]
+          : huntTheme.id === 'fnaf_pizzeria'
           ? [
               `sealed pizza-kitchen ingredients and dry pantry boxes (${totalLbsFound} lbs)`,
               `unopened Fazbear concession-counter snacks and canned sauces (${totalLbsFound} lbs)`,
@@ -7993,7 +8049,9 @@ function handleDayWaterHunting(
   const hasFilter = partyHasWaterFilter(allLiving);
   const isScavengeWater = waterNeedsMode === 'scavenge';
   if (foundWater) {
-    const autoCleanBottle = isScavengeWater && (waterTheme.id === 'fnaf_pizzeria' || hasFilter);
+    const autoCleanBottle =
+      isScavengeWater &&
+      (waterTheme.id === 'fnaf_pizzeria' || waterTheme.id === 'willy_wonka_factory' || hasFilter);
     for (const m of allLiving) {
       addWaterToTribute(m, 2, hasFilter || autoCleanBottle);
     }
@@ -8650,9 +8708,54 @@ export function advanceSimulation(prevState: EngineState): {
         }
         if (themeId === 'green_lantern_oa') {
           const isBlackLanternWin = Boolean(state.comicWorldState?.blackestNightVictory);
-          return vCount === 0 || isBlackLanternWin
-            ? { themeResultBannerKey: 'gl_res_blackest_night', themeResultHeadline: isBlackLanternWin ? 'Black Lantern Corps Victory — The Blackest Night' : 'No Victor — The Blackest Night Claims Oa' }
-            : { themeResultBannerKey: 'gl_res_corps_triumph', themeResultHeadline: vCount > 2 ? `Coalition of Light Survivors: ${multiNames}` : vCount === 2 ? `Emerald Corps Co-Victors: ${vNames.join(' & ')}` : `Lantern Victor of Oa: ${vNames[0]}` };
+          if (vCount === 0 || isBlackLanternWin) {
+            return {
+              themeResultBannerKey: 'gl_res_blackest_night',
+              themeResultHeadline: isBlackLanternWin
+                ? 'Black Lantern Corps Victory — The Blackest Night'
+                : 'No Victor — The Blackest Night Claims Oa',
+            };
+          }
+          const victorCorps = Array.from(
+            new Set(vTribs.map((t) => (t.lanternColor ?? '').trim()).filter(Boolean))
+          );
+          const allSameCorps =
+            vTribs.length > 0 &&
+            vTribs.every((t) => Boolean(t.lanternColor)) &&
+            victorCorps.length === 1;
+          if (allSameCorps) {
+            const corps = victorCorps[0];
+            const corpsMap: Record<string, { banner: string; singular: string; plural: string }> = {
+              Green: { banner: 'gl_res_corps_triumph', singular: 'Green Lantern Corps Victor', plural: 'Green Lantern Co-Victors' },
+              Yellow: { banner: 'gl_res_yellow_victory', singular: 'Sinestro Corps Victor', plural: 'Sinestro Corps Co-Victors' },
+              Red: { banner: 'gl_res_red_victory', singular: 'Red Lantern Corps Victor', plural: 'Red Lantern Co-Victors' },
+              Blue: { banner: 'gl_res_blue_victory', singular: 'Blue Lantern Corps Victor', plural: 'Blue Lantern Co-Victors' },
+              Indigo: { banner: 'gl_res_indigo_victory', singular: 'Indigo Tribe Victor', plural: 'Indigo Tribe Co-Victors' },
+              Violet: { banner: 'gl_res_violet_victory', singular: 'Star Sapphire Victor', plural: 'Star Sapphire Co-Victors' },
+              Orange: { banner: 'gl_res_orange_victory', singular: 'Agent Orange Victor', plural: 'Orange Lantern Co-Victors' },
+              White: { banner: 'gl_res_white_victory', singular: 'White Lantern Victor', plural: 'White Lantern Co-Victors' },
+              Black: { banner: 'gl_res_blackest_night', singular: 'Black Lantern Victor', plural: 'Black Lantern Co-Victors' },
+            };
+            const matched = corpsMap[corps];
+            if (matched) {
+              return {
+                themeResultBannerKey: matched.banner,
+                themeResultHeadline:
+                  vCount > 1
+                    ? `${matched.plural}: ${multiNames}`
+                    : `${matched.singular}: ${vNames[0]}`,
+              };
+            }
+          }
+          return {
+            themeResultBannerKey: 'gl_res_spectrum_generic',
+            themeResultHeadline:
+              vCount > 2
+                ? `Coalition of Light Survivors: ${multiNames}`
+                : vCount === 2
+                ? `Coalition of Light Co-Victors: ${vNames.join(' & ')}`
+                : `Lantern Victor of Oa: ${vNames[0]}`,
+          };
         }
         if (themeId === 'dc_universe') {
           return vCount === 0
@@ -8701,6 +8804,9 @@ export function advanceSimulation(prevState: EngineState): {
                     ? `6:00 AM Dawn Co-Survivors: ${vNames.join(' & ')}`
                     : `6:00 AM Dawn Survivor: ${vNames[0]}`,
               };
+        }
+        if (themeId === 'willy_wonka_factory') {
+          return resolveWonkaResultsOutcome(state, vTribs);
         }
 
         // Hunger Games Sequel Biomes: Clockwork Archipelago (Catching Fire) & The Capitol (Mockingjay)
@@ -9023,7 +9129,8 @@ export function advanceSimulation(prevState: EngineState): {
       theme.id === 'alcatraz_prison' ||
       theme.id === 'abandoned_subway' ||
       theme.id === 'matrix_construct' ||
-      theme.id === 'green_lantern_oa';
+      theme.id === 'green_lantern_oa' ||
+      theme.id === 'willy_wonka_factory';
     const weatherEventBase = isEnclosedNoOutdoorWeather
       ? 0
       : (state.config.weatherEventChance ?? 10) / 100;
@@ -10883,6 +10990,7 @@ export function advanceSimulation(prevState: EngineState): {
         ? getActiveHolodeckProgram(state)
         : null;
 
+    syncGreenLanternPhaseState(state);
     const page: SimulationPage = {
       id: nextId('page'),
       kind: 'day',
@@ -11202,7 +11310,8 @@ export function advanceSimulation(prevState: EngineState): {
     nightTheme.id === 'alcatraz_prison' ||
     nightTheme.id === 'abandoned_subway' ||
     nightTheme.id === 'matrix_construct' ||
-    nightTheme.id === 'green_lantern_oa';
+    nightTheme.id === 'green_lantern_oa' ||
+    nightTheme.id === 'willy_wonka_factory';
   const nightWeatherEventBase = isEnclosedNightNoWeather
     ? 0
     : (state.config.weatherEventChance ?? 10) / 100;
@@ -12435,6 +12544,7 @@ export function advanceSimulation(prevState: EngineState): {
       ? getActiveHolodeckProgram(state)
       : null;
 
+  syncGreenLanternPhaseState(state);
   const page: SimulationPage = {
     id: nextId('page'),
     kind: 'night',

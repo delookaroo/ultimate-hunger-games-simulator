@@ -211,8 +211,16 @@ const BIOME_RESULT_BANNERS: Partial<Record<ArenaThemeId, BannerItem[]>> = {
     { key: 'batman_res_arkham_chaos', title: 'Batman: Arkham Chaos Claims Gotham', subtitle: 'Gotham Results Banner · No Victor', section: 'results' },
   ],
   green_lantern_oa: [
-    { key: 'gl_res_corps_triumph', title: 'Green Lantern: Emerald Corps Triumph', subtitle: 'Oa Results Banner · Victor(s)', section: 'results' },
-    { key: 'gl_res_blackest_night', title: 'Green Lantern: The Blackest Night', subtitle: 'Oa Results Banner · Black Lantern / No Victor', section: 'results' },
+    { key: 'gl_res_corps_triumph', title: 'Green Lantern Corps: Emerald Will Triumph', subtitle: 'Oa Results Banner · Green Lantern Victor(s)', section: 'results' },
+    { key: 'gl_res_yellow_victory', title: 'Sinestro Corps: Dominion of Fear', subtitle: 'Oa Results Banner · Yellow Lantern Victor(s)', section: 'results' },
+    { key: 'gl_res_red_victory', title: 'Red Lantern Corps: Blood & Rage Reign', subtitle: 'Oa Results Banner · Red Lantern Victor(s)', section: 'results' },
+    { key: 'gl_res_blue_victory', title: 'Blue Lantern Corps: All Will Be Well', subtitle: 'Oa Results Banner · Blue Lantern Victor(s)', section: 'results' },
+    { key: 'gl_res_indigo_victory', title: 'Indigo Tribe: Nok Light of Compassion', subtitle: 'Oa Results Banner · Indigo Lantern Victor(s)', section: 'results' },
+    { key: 'gl_res_violet_victory', title: 'Star Sapphire Corps: Zamaron Crystal Love', subtitle: 'Oa Results Banner · Violet Lantern Victor(s)', section: 'results' },
+    { key: 'gl_res_orange_victory', title: 'Orange Lantern: Mine! Avarice Absolute', subtitle: 'Oa Results Banner · Orange Lantern Victor(s)', section: 'results' },
+    { key: 'gl_res_white_victory', title: 'White Lantern Corps: Brightest Day of Life', subtitle: 'Oa Results Banner · White Lantern Victor(s)', section: 'results' },
+    { key: 'gl_res_spectrum_generic', title: 'Emotional Spectrum: Coalition of Light', subtitle: 'Oa Results Banner · Mixed-Corps Co-Victors / Generic', section: 'results' },
+    { key: 'gl_res_blackest_night', title: 'Black Lantern Corps: The Blackest Night', subtitle: 'Oa Results Banner · Black Lantern Victory / No Victor', section: 'results' },
   ],
   dc_universe: [
     { key: 'dc_res_justice_dawn', title: 'DC Universe: Dawn of Justice', subtitle: 'DC Universe Results Banner · Victor(s)', section: 'results' },
@@ -248,6 +256,11 @@ const BIOME_RESULT_BANNERS: Partial<Record<ArenaThemeId, BannerItem[]>> = {
   fnaf_pizzeria: [
     { key: 'fnaf_res_6am_survivor', title: "Freddy's Pizzeria: 6:00 AM Dawn Survivor", subtitle: 'FNAF Results Banner · Victor(s) Survive the Night Shift', section: 'results' },
     { key: 'fnaf_res_stuffed_blackout', title: "Freddy's Pizzeria: 0% Power Blackout", subtitle: 'FNAF Results Banner · No Victor (Animatronics Claim All)', section: 'results' },
+  ],
+  willy_wonka_factory: [
+    { key: 'wonka_res_heir_elevator', title: "Willy Wonka's Factory: Heir in the Great Glass Elevator", subtitle: 'Wonka Results Banner · Heir to the Chocolate Factory', section: 'results' },
+    { key: 'wonka_res_survivor', title: "Willy Wonka's Factory: Golden Ticket Survivor", subtitle: 'Wonka Results Banner · Victor(s) Survive the Factory', section: 'results' },
+    { key: 'wonka_res_oompa_finale', title: "Willy Wonka's Factory: Oompa-Loompa Final Verdict", subtitle: 'Wonka Results Banner · No Victor', section: 'results' },
   ],
 };
 
@@ -362,6 +375,7 @@ const SYMBOL_THEME_ROWS: SymbolThemeRow[] = [
   { themeId: 'arena_godzilla_tokyo', name: 'Godzilla · Tokyo', group: 'franchise', note: 'Blazing atomic breath combat, Tokyo Tower events, dorsal spines & radiation hazards' },
   { themeId: 'arena_springfield', name: 'The Simpsons · Springfield', group: 'franchise', note: 'Pink frosted donuts, nuclear cooling towers, cartoon mallet & slingshot, three-eyed fish & radiation' },
   { themeId: 'arena_shreks_swamp', name: 'Fairytale Swamp', group: 'franchise', note: 'Layered swamp onions, will-o’-wisps, swamp potions & green moons' },
+  { themeId: 'arena_willy_wonka_factory', name: "Willy Wonka's Chocolate Factory", group: 'franchise', note: 'Golden Tickets, velvet top hats, candy canes, bubbling inventing potions & factory swirls' },
   { themeId: 'arena_green_lantern_oa', name: 'Green Lantern · Oa', group: 'franchise', note: 'Emerald power construct fist, Power Lantern rings, hero masks & comic bubbles' },
   { themeId: 'arena_batman_gotham', name: 'Batman · Gotham City', group: 'franchise', note: 'Bat-signals, batarangs, bats, noir fedoras & detective glasses' },
   { themeId: 'arena_spiderman_nyc', name: 'Spider-Man · NYC', group: 'franchise', note: 'Web-slinger mask, spider-webs, action bursts & news cameras' },

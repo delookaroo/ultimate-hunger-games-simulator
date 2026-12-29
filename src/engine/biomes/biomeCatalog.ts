@@ -147,6 +147,7 @@ export const BIOME_CATALOG_META: Record<ArenaThemeId, BiomeCatalogMeta> = {
   wonderland: { category: 'holiday_whimsical' },
   nutcracker_kingdom: { category: 'holiday_whimsical' },
   giant_house: { category: 'holiday_whimsical', defaultBiomeWeaponsOnly: true, specialTag: 'Shrunken Scale' },
+  willy_wonka_factory: { category: 'franchise_worlds', defaultBiomeWeaponsOnly: true, specialTag: 'Golden Ticket & Wonka Heir' },
 };
 
 export function getBiomeCatalogMeta(id: ArenaThemeId): BiomeCatalogMeta {

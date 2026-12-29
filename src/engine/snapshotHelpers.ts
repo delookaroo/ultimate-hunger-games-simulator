@@ -868,6 +868,7 @@ export function buildSingleTributeSnapshot(
     alcatrazEscaped: Boolean(t.biomeState?.alcatrazEscaped),
     alcatrazEscapePhaseLabel: t.biomeState?.alcatrazEscapePhaseLabel,
     isBlackLantern: Boolean(t.isBlackLantern),
+    isWhiteLantern: Boolean(t.lanternColor === 'White' || t.whiteLanternAscended),
     becameBlackLanternWhen: t.becameBlackLanternWhen,
     blackLanternKills: t.blackLanternKills ?? 0,
     hasBlackPowerBattery: Boolean(t.hasBlackPowerBattery),

@@ -6485,41 +6485,47 @@ export function eatAndDrinkForTribute(
   }
   const tp = getPronouns(t);
 
-  // Eat up to 3 lbs: treated first, then untreated regular meat, then untreated groosling
-  let foodNeeded = 3;
-  const ateTreated = Math.min(foodNeeded, t.treatedFood);
-  t.treatedFood -= ateTreated;
-  foodNeeded -= ateTreated;
-
   let ateRawRegular = 0;
   let ateRawGroosling = 0;
-  if (foodNeeded > 0 && t.untreatedFood > 0) {
-    const rawRegularAvail = Math.max(0, t.untreatedFood - t.untreatedGrooslingFood);
-    ateRawRegular = Math.min(foodNeeded, rawRegularAvail);
-    t.untreatedFood -= ateRawRegular;
-    foodNeeded -= ateRawRegular;
-
-    if (foodNeeded > 0 && t.untreatedGrooslingFood > 0) {
-      ateRawGroosling = Math.min(foodNeeded, t.untreatedGrooslingFood);
-      t.untreatedGrooslingFood -= ateRawGroosling;
-      t.untreatedFood -= ateRawGroosling;
-      foodNeeded -= ateRawGroosling;
-    }
-  }
-
-  const totalEaten = 3 - foodNeeded;
-  t.stats.foodConsumedLbs += totalEaten;
-  if (totalEaten >= 3) {
-    t.hunger = Math.max(0, t.hunger - 1);
-  } else if (totalEaten === 2) {
-    t.hunger += 1;
-  } else if (totalEaten === 1) {
-    t.hunger += 2;
+  let totalEaten = 0;
+  if (t.biomeState?.wonkaHasGobstopper) {
+    t.hunger = 0;
+    totalEaten = 3;
   } else {
-    t.hunger += 3;
-  }
-  if (t.hunger > t.stats.maxHunger) {
-    t.stats.maxHunger = t.hunger;
+    // Eat up to 3 lbs: treated first, then untreated regular meat, then untreated groosling
+    let foodNeeded = 3;
+    const ateTreated = Math.min(foodNeeded, t.treatedFood);
+    t.treatedFood -= ateTreated;
+    foodNeeded -= ateTreated;
+
+    if (foodNeeded > 0 && t.untreatedFood > 0) {
+      const rawRegularAvail = Math.max(0, t.untreatedFood - t.untreatedGrooslingFood);
+      ateRawRegular = Math.min(foodNeeded, rawRegularAvail);
+      t.untreatedFood -= ateRawRegular;
+      foodNeeded -= ateRawRegular;
+
+      if (foodNeeded > 0 && t.untreatedGrooslingFood > 0) {
+        ateRawGroosling = Math.min(foodNeeded, t.untreatedGrooslingFood);
+        t.untreatedGrooslingFood -= ateRawGroosling;
+        t.untreatedFood -= ateRawGroosling;
+        foodNeeded -= ateRawGroosling;
+      }
+    }
+
+    totalEaten = 3 - foodNeeded;
+    t.stats.foodConsumedLbs += totalEaten;
+    if (totalEaten >= 3) {
+      t.hunger = Math.max(0, t.hunger - 1);
+    } else if (totalEaten === 2) {
+      t.hunger += 1;
+    } else if (totalEaten === 1) {
+      t.hunger += 2;
+    } else {
+      t.hunger += 3;
+    }
+    if (t.hunger > t.stats.maxHunger) {
+      t.stats.maxHunger = t.hunger;
+    }
   }
 
   // Drink up to 1 gallon of water at night (heatwave extra gallon is drunk during the day)

@@ -117,7 +117,8 @@ export type ArenaThemeId =
   | 'fnaf_pizzeria'
   | 'original_capitol_arena'
   | 'tenth_hunger_games'
-  | 'fiftieth_hunger_games';
+  | 'fiftieth_hunger_games'
+  | 'willy_wonka_factory';
 
 export type BiomeCategory =
   | 'original'
@@ -1154,8 +1155,16 @@ export interface BiomeTributeState {
   springfieldKrustyDollMode?: 'evil' | 'good' | null;
   springfieldBurnsBribeTargetId?: string | null;
   springfieldRakeStunPhases?: number;
-  // Shrek's Swamp
-  sidekick?: 'Donkey' | 'Puss in Boots' | 'Gingy' | 'Big Bad Wolf' | 'Three Blind Mice' | 'Dronkey Pup';
+  // Shrek's Swamp & Willy Wonka's Chocolate Factory NPC sidekicks
+  sidekick?:
+    | 'Donkey'
+    | 'Puss in Boots'
+    | 'Gingy'
+    | 'Big Bad Wolf'
+    | 'Three Blind Mice'
+    | 'Dronkey Pup'
+    | 'Trained Golden Goose'
+    | 'Loompaland Squirrel';
   shrekHappilyEverAfterPhases?: number;
   shrekHasLovePotion?: boolean;
   shrekHasFrogHex?: boolean;
@@ -1509,6 +1518,15 @@ export interface BiomeTributeState {
   fnafVentEscapeUsed?: boolean;
   fnafDoorsLocked?: boolean;
   fnafSurvivedNights?: number;
+  // Willy Wonka's Chocolate Factory (willy_wonka_factory)
+  wonkaHeirFavor?: number;
+  wonkaHasGobstopper?: boolean;
+  wonkaRefusedSlugworth?: boolean;
+  wonkaBetrayedWonka?: boolean;
+  wonkaShrunken?: boolean;
+  wonkaFizzyCharges?: number;
+  wonkaCraftedRespirator?: boolean;
+  wonkaCraftedApron?: boolean;
 }
 
 export interface MonsterHistoryEntry {
@@ -1852,6 +1870,14 @@ export interface ArenaBiomeSystemState {
   fnafPuppetAwake?: boolean;
   fnafShiftCount?: number; // 6:00 AM chimes survived
   fnafSprinklerWetTurns?: number; // active moisture hazard from Kitchen Grease Fire / sprinklers
+  // Willy Wonka's Chocolate Factory (willy_wonka_factory)
+  wonkaLocation?: LocationId;
+  wonkaElevatorLocation?: LocationId;
+  wonkaActiveAnomaly?: 'steam_fog' | 'sugar_static' | 'boiler_overheat' | 'factory_blackout' | null;
+  wonkaSlugworthActive?: boolean;
+  wonkaOompaVerdictCount?: number;
+  wonkaGobstoppersIssued?: number;
+  wonkaHeirAwardedId?: string | null;
   moorWispLoc?: LocationId | null;
   // Abandoned Subway Network
   subwayBlackout?: boolean;
@@ -2550,6 +2576,7 @@ export interface LogEntry {
   orangeEventIds?: string[];
   assimilatedIds?: string[];
   blackLanternIds?: string[];
+  whiteLanternIds?: string[];
   borgAssimilatedIds?: string[];
   breakupLeftIds?: string[];
   breakupStayedIds?: string[];
@@ -2755,6 +2782,7 @@ export interface TributeSnapshot {
   alcatrazEscaped?: boolean;
   alcatrazEscapePhaseLabel?: string;
   isBlackLantern?: boolean;
+  isWhiteLantern?: boolean;
   becameBlackLanternWhen?: string;
   blackLanternKills?: number;
   hasBlackPowerBattery?: boolean;

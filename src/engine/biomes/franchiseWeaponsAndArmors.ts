@@ -321,6 +321,14 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   fnaf_guitar_axe: { id: 'fnaf_guitar_axe', name: 'Reinforced Stage Electric Guitar', tier: 4, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Showstage Smash', traitDescription: 'Heavy steel-necked animatronic stage guitar swung like a battleaxe' },
   fnaf_fire_axe: { id: 'fnaf_fire_axe', name: 'Backstage Emergency Fire Axe', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Endo Cleaver', traitDescription: 'Red-handled hallway fire axe built to smash through locked doors and metal plating' },
   fnaf_faz_blaster: { id: 'fnaf_faz_blaster', name: 'Overclocked Laser-Tag Blaster', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Optic Flash', traitDescription: 'Jury-rigged arcade laser blaster modified to scorch targets and dazzle animatronic optics' },
+
+  // Willy Wonka's Chocolate Factory
+  wonka_jawbreaker_flail: { id: 'wonka_jawbreaker_flail', name: 'Hardened Jawbreaker Flail', tier: 3, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Everlasting Impact', traitDescription: 'Fist-sized layered jawbreaker swung on a braided licorice chain' },
+  wonka_candycane_halberd: { id: 'wonka_candycane_halberd', name: 'Razor Candy-Cane Halberd', tier: 3, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'reach', traitLabel: 'Peppermint Hook', traitDescription: 'Giant sharpened peppermint polearm capable of hooking foes off factory catwalks' },
+  wonka_caramel_ladle: { id: 'wonka_caramel_ladle', name: 'Molten Caramel Ladle', tier: 2, statType: 'dex', damageType: 'blunt', style: 'melee', biomeTrait: 'burn', traitLabel: 'Scalding Glaze', traitDescription: 'Heavy copper vat ladle dripping with blistering hot caramel' },
+  wonka_fizzypop_launcher: { id: 'wonka_fizzypop_launcher', name: 'Fizzy-Pop Pressure Launcher', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'shock', traitLabel: 'Carbonated Burst', traitDescription: 'Pressurized Inventing Room soda cannon firing concussive cork-rockets' },
+  wonka_brass_cane: { id: 'wonka_brass_cane', name: 'Wonka’s Weighted Brass Cane', tier: 4, statType: 'dex', damageType: 'blunt', style: 'melee', biomeTrait: 'ambush', traitLabel: 'Showman’s Flourish', traitDescription: 'Balanced gold-knobbed showman’s cane concealing weighted brass strike-core' },
+  wonka_toffee_hammer: { id: 'wonka_toffee_hammer', name: 'Heavy Toffee Hammer', tier: 4, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Brittle Breaker', traitDescription: 'Dense cast-brass confectionery mallet forged to crack giant slabs of butter-toffee' },
 };
 
 export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
@@ -438,4 +446,9 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   fnaf_arcade_pads: { id: 'fnaf_arcade_pads', name: 'Laser-Tag Composite Pads', tier: 2 },
   fnaf_endo_plate: { id: 'fnaf_endo_plate', name: 'Bolted Endoskeleton Chestplate', tier: 3 },
   fnaf_springlock_suit: { id: 'fnaf_springlock_suit', name: 'Salvaged Springlock Mascot Suit', tier: 4 },
+  // Willy Wonka's Chocolate Factory Armors
+  wonka_sugar_glass_vest: { id: 'wonka_sugar_glass_vest', name: 'Tempered Sugar-Glass Vest', tier: 1 },
+  wonka_nougat_cuirass: { id: 'wonka_nougat_cuirass', name: 'Hardened Nougat Cuirass', tier: 2 },
+  wonka_loompa_overalls: { id: 'wonka_loompa_overalls', name: 'Oompa-Loompa Loompaland Overalls', tier: 3 },
+  wonka_golden_foil_cloak: { id: 'wonka_golden_foil_cloak', name: 'Golden Foil Wrapper Cloak', tier: 4 },
 };

@@ -11,6 +11,19 @@ export interface BiomeSystemGuide {
  * displayed directly on that biome's page inside the Arena Mechanics Reference.
  */
 export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>> = {
+  willy_wonka_factory: {
+    systemTitle: "Willy Wonka's Chocolate Factory — Heir Favor, Temptations & The Great Glass Elevator",
+    summary:
+      'A sealed confectionery arena where outdoor weather and wild hunting are replaced by indoor factory anomalies, temptation fatalities, roaming Willy Wonka Heir Favor tests, Arthur Slugworth’s Gobstopper bribe, the Great Glass Elevator, and the Wonkavision Shrink-Ray.',
+    mechanics: [
+      'Indoor Factory Anomalies & Candy Foraging: Rain, thunderstorms, heatwaves, freezing nights, and forest hunting are completely disabled—replaced by Steam-Valve Fog, Sugar-Dust Static Surges, Boiler Overheats, Factory Blackouts, and Lickable Wallpaper / Snozzberry Ration scavenging.',
+      'Temptation & "Naughty Child" Fatalities: Each wing hides a signature confectionery trap—the Chocolate River Glass Pipe, Three-Course-Dinner Blueberry Gum, Fizzy Lifting Exhaust Fan, and 100 Nut-Sorting Squirrels tossing "Bad Nuts" down the Garbage Chute.',
+      'Oompa-Loompa Moralizing Choir & Cleanup Crew: Every factory-hazard death triggers a rhyming Oompa-Loompa verdict while the cleanup crew confiscates excess hoarded candy from greedy bystanders.',
+      'Roaming Willy Wonka, Heir Favor & Arthur Slugworth Test: Wonka prowls the factory judging Heir Favor and entrusting Everlasting Gobstoppers (preventing starvation while held). Refusing Arthur Slugworth’s bribe unlocks the "Heir to the Chocolate Factory" Great Glass Elevator ending—while selling out grants instant elite gear at the cost of Wonka’s wrath!',
+      'Great Glass Elevator, S.S. Wonkatania Tunnel & Wonkavision Shrink-Ray: Ride the Great Glass Elevator sideways and slantways across sectors, endure sanity-warping strobe visions inside the S.S. Wonkatania tunnel, and shrink to candy-bar size (-2.2 Combat) in the Wonkavision beam until stretched back at the Inventing Room Taffy Puller.',
+      'Fizzy Lifting Escapes, Factory Crafting & NPC Allies: Uncork a Fizzy Lifting Drink to float out of 1 lethal melee blow (with low-INT ceiling fan risk!), craft a Burp-Valve Respirator or Sugar-Shield Apron (INT 2+), and bond with a Trained Golden Goose or Loompaland Squirrel.',
+    ],
+  },
   godzilla_tokyo: {
     systemTitle: 'Living Kaiju Ecosystem, Threat Tiers, Military Assaults & Nuclear Meltdown',
     summary:

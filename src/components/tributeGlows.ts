@@ -12,6 +12,7 @@ export type TributeGlowColor =
   | 'betrayal'
   | 'thing'
   | 'black_lantern'
+  | 'white_lantern'
   | 'borg'
   | 'cursed'
   | 'revival';
@@ -139,6 +140,17 @@ export const GLOW_PALETTE: Record<TributeGlowColor, GlowPaletteDef> = {
     avatarClass: 'tribute-avatar-black-lantern-pulse',
     textClass: 'text-[#CBD5E1]',
   },
+  white_lantern: {
+    id: 'white_lantern',
+    label: 'White Lantern Corps (Ascended Life-Light)',
+    shortLabel: 'White Lantern',
+    hex: '#FFFFFF',
+    brightHex: '#FFFFFF',
+    rgb: '255, 255, 255',
+    cardClass: 'tribute-card-white-lantern-pulse bg-white/[0.16]',
+    avatarClass: 'tribute-avatar-white-lantern-pulse',
+    textClass: 'text-white',
+  },
   borg: {
     id: 'borg',
     label: 'Borg Collective / Assimilated Hive-Mind',
@@ -176,6 +188,7 @@ export const GLOW_PALETTE: Record<TributeGlowColor, GlowPaletteDef> = {
 
 export const GLOW_ORDER: TributeGlowColor[] = [
   'victor',
+  'white_lantern',
   'revival',
   'thing',
   'black_lantern',
@@ -219,6 +232,9 @@ const THING_ASSIMILATION_FALLBACK_RE =
 
 const BLACK_LANTERN_RISE_FALLBACK_RE =
   /\b(black lantern|black power ring|black power battery|rises? as a black lantern|black lantern minion|undead lantern|nekron.*rises?)\b/i;
+
+const WHITE_LANTERN_ASCENSION_FALLBACK_RE =
+  /\b(white lantern ascension|white lantern ring of life|becomes? a white lantern|forges? .*white lantern|blazing white lantern)\b/i;
 
 const BORG_ASSIMILATION_FALLBACK_RE =
   /\b(borg nanoprobes|assimilated into the borg|borg drone|resistance is futile|borg collective|joined the collective)\b/i;
@@ -317,6 +333,7 @@ export function resolveInvolvedTributesForEntry(
   for (const id of entry.orangeEventIds ?? []) addId(id);
   for (const id of entry.assimilatedIds ?? []) addId(id);
   for (const id of entry.blackLanternIds ?? []) addId(id);
+  for (const id of entry.whiteLanternIds ?? []) addId(id);
   for (const id of entry.borgAssimilatedIds ?? []) addId(id);
   for (const id of entry.breakupLeftIds ?? []) addId(id);
   for (const id of entry.breakupStayedIds ?? []) addId(id);
@@ -367,6 +384,8 @@ export interface PageDeathRevealMap {
   assimilationEntryIndexByTributeId: Map<string, number>;
   blackLanternOnThisPageIds: Set<string>;
   blackLanternEntryIndexByTributeId: Map<string, number>;
+  whiteLanternOnThisPageIds: Set<string>;
+  whiteLanternEntryIndexByTributeId: Map<string, number>;
   borgOnThisPageIds: Set<string>;
   borgEntryIndexByTributeId: Map<string, number>;
 }
@@ -390,6 +409,7 @@ export function buildPageDeathRevealMap(
   const startAliveById = new Map<string, boolean>();
   const startThingById = new Map<string, boolean>();
   const startBlackLanternById = new Map<string, boolean>();
+  const startWhiteLanternById = new Map<string, boolean>();
   const startBorgById = new Map<string, boolean>();
   const baselineRoster = page.startRosterSnapshot ?? prevPage?.rosterSnapshot;
   if (baselineRoster) {
@@ -397,6 +417,7 @@ export function buildPageDeathRevealMap(
       startAliveById.set(r.id, r.alive);
       startThingById.set(r.id, Boolean(r.isAssimilatedThing));
       startBlackLanternById.set(r.id, Boolean(r.isBlackLantern));
+      startWhiteLanternById.set(r.id, Boolean(r.isWhiteLantern || r.lanternColor === 'White'));
       startBorgById.set(r.id, Boolean(r.isBorgAssimilated || r.biomeState?.isBorgAssimilated));
     }
   }
@@ -404,6 +425,7 @@ export function buildPageDeathRevealMap(
   const diedOnThisPageIds = new Set<string>();
   const assimilatedOnThisPageIds = new Set<string>();
   const blackLanternOnThisPageIds = new Set<string>();
+  const whiteLanternOnThisPageIds = new Set<string>();
   const borgOnThisPageIds = new Set<string>();
   if (page.kind !== 'fallen') {
     for (const r of page.rosterSnapshot) {
@@ -430,6 +452,12 @@ export function buildPageDeathRevealMap(
           blackLanternOnThisPageIds.add(r.id);
         }
       }
+      if (r.isWhiteLantern || r.lanternColor === 'White') {
+        const wasWLBefore = baselineRoster ? startWhiteLanternById.get(r.id) === true : false;
+        if (!wasWLBefore) {
+          whiteLanternOnThisPageIds.add(r.id);
+        }
+      }
       if (r.isBorgAssimilated || r.biomeState?.isBorgAssimilated) {
         const wasBorgBefore = baselineRoster ? startBorgById.get(r.id) === true : false;
         if (!wasBorgBefore) {
@@ -443,6 +471,7 @@ export function buildPageDeathRevealMap(
   const deathEntryIdByTributeId = new Map<string, string>();
   const assimilationEntryIndexByTributeId = new Map<string, number>();
   const blackLanternEntryIndexByTributeId = new Map<string, number>();
+  const whiteLanternEntryIndexByTributeId = new Map<string, number>();
   const borgEntryIndexByTributeId = new Map<string, number>();
 
   // Pass 1: Use exact engine-tagged IDs
@@ -466,6 +495,12 @@ export function buildPageDeathRevealMap(
       blackLanternOnThisPageIds.add(tid);
       if (!blackLanternEntryIndexByTributeId.has(tid)) {
         blackLanternEntryIndexByTributeId.set(tid, idx);
+      }
+    }
+    for (const tid of entry.whiteLanternIds ?? []) {
+      whiteLanternOnThisPageIds.add(tid);
+      if (!whiteLanternEntryIndexByTributeId.has(tid)) {
+        whiteLanternEntryIndexByTributeId.set(tid, idx);
       }
     }
     for (const tid of entry.borgAssimilatedIds ?? []) {
@@ -542,6 +577,25 @@ export function buildPageDeathRevealMap(
     }
   }
 
+  for (const tid of whiteLanternOnThisPageIds) {
+    if (whiteLanternEntryIndexByTributeId.has(tid)) continue;
+    const snap = rosterById.get(tid);
+    if (!snap) continue;
+    for (let idx = 0; idx < orderedEntries.length; idx++) {
+      const entry = orderedEntries[idx];
+      const pit = entry.pointInTimeSnapshots?.[tid];
+      if (pit && (pit.isWhiteLantern || pit.lanternColor === 'White')) {
+        whiteLanternEntryIndexByTributeId.set(tid, idx);
+        break;
+      }
+      const mentions = entry.involvedIds?.includes(tid) || entry.text.includes(snap.name);
+      if (mentions && WHITE_LANTERN_ASCENSION_FALLBACK_RE.test(entry.text)) {
+        whiteLanternEntryIndexByTributeId.set(tid, idx);
+        break;
+      }
+    }
+  }
+
   for (const tid of borgOnThisPageIds) {
     if (borgEntryIndexByTributeId.has(tid)) continue;
     const snap = rosterById.get(tid);
@@ -570,6 +624,8 @@ export function buildPageDeathRevealMap(
     assimilationEntryIndexByTributeId,
     blackLanternOnThisPageIds,
     blackLanternEntryIndexByTributeId,
+    whiteLanternOnThisPageIds,
+    whiteLanternEntryIndexByTributeId,
     borgOnThisPageIds,
     borgEntryIndexByTributeId,
   };
@@ -642,6 +698,48 @@ export function isTributeRevealedBlackLanternAtEntry(
     return false;
   }
   return curIdx >= blIdx;
+}
+
+/**
+ * Returns whether tribute `t` is an ascended White Lantern at this exact Chronicle message.
+ * NEVER triggers on messages before the moment they become a White Lantern;
+ * ALWAYS glows from the moment they become a White Lantern onward.
+ */
+export function isTributeRevealedWhiteLanternAtEntry(
+  t: TributeSnapshot | undefined,
+  tributeId: string,
+  entry: LogEntry,
+  deathMap: PageDeathRevealMap
+): boolean {
+  if (entry.whiteLanternIds?.includes(tributeId)) {
+    return true;
+  }
+  const pit = entry.pointInTimeSnapshots?.[tributeId];
+  if (pit) {
+    if (pit.isWhiteLantern || pit.lanternColor === 'White') {
+      if (deathMap.whiteLanternOnThisPageIds.has(tributeId)) {
+        const wlIdx = deathMap.whiteLanternEntryIndexByTributeId.get(tributeId);
+        const curIdx = deathMap.entryOrderIndexById.get(entry.id);
+        if (wlIdx !== undefined && curIdx !== undefined && curIdx < wlIdx) {
+          return false;
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+  if (!t?.isWhiteLantern && t?.lanternColor !== 'White') {
+    return false;
+  }
+  if (!deathMap.whiteLanternOnThisPageIds.has(tributeId)) {
+    return true;
+  }
+  const wlIdx = deathMap.whiteLanternEntryIndexByTributeId.get(tributeId);
+  const curIdx = deathMap.entryOrderIndexById.get(entry.id);
+  if (wlIdx === undefined || curIdx === undefined) {
+    return false;
+  }
+  return curIdx >= wlIdx;
 }
 
 /**
@@ -792,6 +890,12 @@ export function getEntryGlowsForTribute(
     entry,
     deathMap
   );
+  const isWhiteLanternHere = isTributeRevealedWhiteLanternAtEntry(
+    tributeSnap,
+    tributeId,
+    entry,
+    deathMap
+  );
   const isBorgHere = isTributeRevealedBorgAtEntry(
     tributeSnap,
     tributeId,
@@ -801,18 +905,22 @@ export function getEntryGlowsForTribute(
 
   // Previously-dead tributes referenced in later messages (revenge, rejected persuasion, mourning, etc.)
   // are rendered gray with a tombstone icon and NEVER highlighted with active message glows,
-  // EXCEPT assimilated Things (magenta), Black Lanterns (black), and Borg drones (dark green)!
+  // EXCEPT assimilated Things (magenta), Black Lanterns (black), White Lanterns (incandescent white), and Borg drones (dark green)!
   if (tributeSnap && isTributePreviouslyDeadAtEntry(tributeSnap, entry, deathMap)) {
-    const undeadColors: TributeGlowColor[] = [];
-    if (isAssimilatedHere) undeadColors.push('thing');
-    if (isBlackLanternHere) undeadColors.push('black_lantern');
-    if (isBorgHere) undeadColors.push('borg');
-    return undeadColors;
+    const persistentColors: TributeGlowColor[] = [];
+    if (isWhiteLanternHere) persistentColors.push('white_lantern');
+    if (isAssimilatedHere) persistentColors.push('thing');
+    if (isBlackLanternHere) persistentColors.push('black_lantern');
+    if (isBorgHere) persistentColors.push('borg');
+    return persistentColors;
   }
 
   const colors = new Set<TributeGlowColor>();
 
-  // 0. Assimilated by The Thing (Magenta), Black Lantern (Black), Borg Collective (Dark Green)
+  // 0. White Lantern (Radiant White), Assimilated by The Thing (Magenta), Black Lantern (Black), Borg Collective (Dark Green)
+  if (isWhiteLanternHere) {
+    colors.add('white_lantern');
+  }
   if (isAssimilatedHere) {
     colors.add('thing');
   }
@@ -948,6 +1056,11 @@ export function buildPageTributeGlowMap(
     for (const vid of page.victorIds ?? []) {
       addColor(vid, 'victor');
     }
+    for (const snap of page.rosterSnapshot) {
+      if (snap.isWhiteLantern || snap.lanternColor === 'White') {
+        addColor(snap.id, 'white_lantern');
+      }
+    }
     const result = new Map<string, TributeGlowColor[]>();
     for (const [tid, set] of byId.entries()) {
       result.set(tid, GLOW_ORDER.filter((c) => set.has(c)));
@@ -993,6 +1106,9 @@ export function buildPageTributeGlowMap(
     }
     if (snap.isBlackLantern) {
       addColor(snap.id, 'black_lantern');
+    }
+    if (snap.isWhiteLantern || snap.lanternColor === 'White') {
+      addColor(snap.id, 'white_lantern');
     }
     const bs = snap.biomeState;
     if (snap.isBorgAssimilated || bs?.isBorgAssimilated || bs?.isFloodInfected || bs?.isZombieWalker || bs?.isGhoulified) {
@@ -1054,6 +1170,9 @@ export function buildStartOfPhaseGlowMap(
   for (const snap of startRoster) {
     if (snap.isAssimilatedThing && snap.alive) {
       addColor(snap.id, 'thing');
+    }
+    if (snap.isWhiteLantern || snap.lanternColor === 'White') {
+      addColor(snap.id, 'white_lantern');
     }
   }
   const result = new Map<string, TributeGlowColor[]>();

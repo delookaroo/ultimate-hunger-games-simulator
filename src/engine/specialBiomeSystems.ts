@@ -567,7 +567,7 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'hurls terrifying yellow fear-constructs at',
     attackNoun: 'amber fear-light constructs',
     damageKind: 'energy',
-    minLevel: 1,
+    minLevel: 2,
     maxLevel: 8,
     mechanicId: 'hellfire_vengeance',
   },
@@ -579,7 +579,7 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'spews scorching crimson rage-plasma across',
     attackNoun: 'boiling crimson rage-plasma',
     damageKind: 'burn',
-    minLevel: 1,
+    minLevel: 3,
     maxLevel: 8,
     mechanicId: 'gamma_rage',
   },
@@ -591,7 +591,7 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'blasts purifying sapphire hope-light at',
     attackNoun: 'sapphire hope-light blasts',
     damageKind: 'energy',
-    minLevel: 1,
+    minLevel: 3,
     maxLevel: 8,
     mechanicId: 'healing_factor',
   },
@@ -603,8 +603,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'slashes with razor-sharp violet crystal constructs at',
     attackNoun: 'violet Star Sapphire crystal constructs',
     damageKind: 'slash',
-    minLevel: 1,
-    maxLevel: 8,
+    minLevel: 4,
+    maxLevel: 9,
     mechanicId: 'telepathy_read',
   },
   orange: {
@@ -615,7 +615,7 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'unleashes ravenous orange avarice-constructs at',
     attackNoun: 'orange avarice-light constructs',
     damageKind: 'energy',
-    minLevel: 2,
+    minLevel: 6,
     maxLevel: 9,
     mechanicId: 'symbiote_hunger',
   },
@@ -627,8 +627,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'blinks in an indigo flare discharging staff-light into',
     attackNoun: 'indigo light-staff blasts',
     damageKind: 'energy',
-    minLevel: 1,
-    maxLevel: 8,
+    minLevel: 4,
+    maxLevel: 9,
     mechanicId: 'mystic_portal',
   },
   white: {
@@ -1060,14 +1060,24 @@ export function assignSuperpowersAndBuildPage(
 
     if (mode === 'green_lantern') {
       const ring = pickLanternRing(t, rng);
-      // Varied starting Lantern Power Levels across all normal rings (including low-power Lv 1–3 recruits)
-      const lvRoll = rng();
-      const baseLv =
-        lvRoll < 0.26
-          ? 1 + Math.floor(rng() * 2) // Lv 1–2 (low initial resonance)
-          : lvRoll < 0.70
-          ? 3 + Math.floor(rng() * 3) // Lv 3–5 (standard corps bearer)
-          : 6 + Math.floor(rng() * 3); // Lv 6–8 (veteran resonance)
+      // Rarity-scaled starting Power Levels:
+      // Common Green Lanterns have the widest spawn spread (Lv 1–8), while rarer Corps
+      // (Yellow Lv 2–8, Blue/Red Lv 3–8, Indigo/Violet Lv 4–9, Orange Lv 6–9) guarantee stronger floors!
+      let baseLv: number;
+      if (ring.minLevel <= 1) {
+        const lvRoll = rng();
+        baseLv =
+          lvRoll < 0.28
+            ? 1 + Math.floor(rng() * 2) // Lv 1–2 (raw recruit)
+            : lvRoll < 0.72
+            ? 3 + Math.floor(rng() * 3) // Lv 3–5 (standard corps bearer)
+            : 6 + Math.floor(rng() * 3); // Lv 6–8 (veteran resonance)
+      } else {
+        const span = Math.max(0, ring.maxLevel - ring.minLevel);
+        // Smooth spread across [minLevel, maxLevel] with mild mid-tier weight for rare corps
+        const blendedRoll = (rng() + rng()) * 0.5;
+        baseLv = ring.minLevel + Math.round(blendedRoll * span);
+      }
       const level = Math.min(ring.maxLevel, Math.max(ring.minLevel, baseLv));
       t.powerName = ring.corpsName;
       t.powerCategory = `${ring.emotion} Spectrum`;

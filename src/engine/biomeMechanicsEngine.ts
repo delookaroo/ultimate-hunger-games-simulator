@@ -109,6 +109,12 @@ import {
   processClassicHungerGamesPhase,
 } from './hungerGamesClassicBiomes';
 import {
+  buildWonkaMapOverlay,
+  getWonkaCombatModifier,
+  initWonkaFactoryState,
+  processWonkaFactoryPhase,
+} from './wonkaSystem';
+import {
   buildStarTrekMapOverlay,
   getStarTrekCombatBonus,
   getStarTrekDivisionLabel,
@@ -262,6 +268,11 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
     t.biomeTags = tags.length > 0 ? tags : undefined;
     return tags;
   }
+  if (bs.wonkaHasGobstopper && t.alive) tags.push('Everlasting Gobstopper');
+  if (bs.wonkaRefusedSlugworth && t.alive) tags.push('Wonka Heir Candidate');
+  if (bs.wonkaBetrayedWonka && t.alive) tags.push('Slugworth Betrayer');
+  if (bs.wonkaShrunken && t.alive) tags.push('Wonkavision Shrunken');
+  if ((bs.wonkaFizzyCharges ?? 0) > 0 && t.alive) tags.push(`Fizzy Lifting x${bs.wonkaFizzyCharges}`);
   if (bs.forceAlignment === 'light') tags.push('Jedi');
   if (bs.forceAlignment === 'dark_jedi') tags.push('Dark Jedi');
   if (bs.forceAlignment === 'dark') tags.push('Sith');
@@ -865,6 +876,9 @@ export function initBiomeMechanics(
   if (isClassicHungerGamesBiome(biomeId)) {
     initClassicHungerGamesBiomeState(state);
   }
+  if (biomeId === 'willy_wonka_factory') {
+    initWonkaFactoryState(state, rng);
+  }
   if (biomeId === 'alcatraz_prison') {
     sys.searchlightLocation = pick(['field', 'lake'], rng);
     sys.alcatrazEscapedIds = [];
@@ -1052,6 +1066,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   bonus += getSpringfieldCombatBonus(t);
   bonus += getShrekCombatBonus(t, null);
   bonus += getMortalKombatCombatBonus(t, null, isNight);
+  bonus += getWonkaCombatModifier(t);
   if (bs.cyberware && bs.cyberware.length > 0) bonus += Math.min(3.5, bs.cyberware.length * 1.2);
   if (bs.isCyberpsycho) bonus += 2.0;
   if (bs.isTerminator) bonus += 2.5;
@@ -8245,6 +8260,29 @@ export function processBiomePhaseEffects(
     if (hgLogs.length > 0) logs.push(...hgLogs);
   }
 
+  // --- 40d. WILLY WONKA'S CHOCOLATE FACTORY ---
+  if (biomeId === 'willy_wonka_factory') {
+    processWonkaFactoryPhase(
+      state,
+      isNight,
+      dayNumber,
+      logs,
+      rng,
+      makeEntryId,
+      (v, cause, killerId) => killTributeCb(v, cause, killerId ?? null, logs),
+      (v, inj, tLogs) => {
+        if (applyCriticalInjuryCb) {
+          applyCriticalInjuryCb(v, inj, tLogs);
+        } else {
+          v.criticalInjuries.push(inj);
+        }
+      },
+      addSanity,
+      addInsanity
+    );
+    for (const t of living) refreshTributeBiomeTags(t);
+  }
+
   // --- 41. ALCATRAZ ISLAND PENITENTIARY — Yard Time vs Lights-Out, Outdoor Searchlights, Cellblock Lockdowns, Solitary & Escape Rafts ---
   if (biomeId === 'alcatraz_prison') {
     // Clear previous phase's searchlight illumination and 1-turn cellblock lockdown pins
@@ -11207,6 +11245,9 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
   }
   if (biomeId === 'tenth_hunger_games' || biomeId === 'fiftieth_hunger_games') {
     return buildClassicHungerGamesMapOverlay(state);
+  }
+  if (biomeId === 'willy_wonka_factory') {
+    return buildWonkaMapOverlay(state);
   }
   if (!sys && !isComicBiome && !isGodzillaBiome && !isArcticBiome && !isOriginalFour) return undefined;
 

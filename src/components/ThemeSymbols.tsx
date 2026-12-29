@@ -2136,6 +2136,29 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'medical') return <PotionIcon className={className} />;
     if (cat === 'weather') return <CrescentMoonIcon className={className} color="#A3E635" />;
   }
+  if (themeId === 'arena_willy_wonka_factory') {
+    if (isVictorAnnouncement || cat === 'gamemaker' || cat === 'sponsor') {
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <rect x="2.5" y="6" width="19" height="12" rx="2" fill="#F5C542" stroke="#FEF08A" strokeWidth="1.5" />
+          <rect x="5" y="8.5" width="14" height="7" rx="1" stroke="#78350F" strokeWidth="1.2" strokeDasharray="2 1.5" />
+          <polygon points="12,9.3 12.8,11.1 14.8,11.3 13.3,12.5 13.7,14.4 12,13.4 10.3,14.4 10.7,12.5 9.2,11.3 11.2,11.1" fill="#581C87" />
+        </svg>
+      );
+    }
+    if (eventCat === 'arena' || cat === 'weather') {
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <rect x="7" y="5" width="10" height="10" rx="1.5" fill="#6B21A8" stroke="#E879F9" strokeWidth="1.4" />
+          <rect x="7" y="11.5" width="10" height="2.4" fill="#F5C542" />
+          <rect x="4" y="15" width="16" height="3.2" rx="1.6" fill="#581C87" stroke="#F5C542" strokeWidth="1.2" />
+        </svg>
+      );
+    }
+    if (cat === 'supply') return <PotionIcon className={className} />;
+    if (cat === 'hazard') return <WispLanternIcon className={className} />;
+    if (cat === 'medical') return <PotionIcon className={className} />;
+  }
   if (themeId === 'arena_giant_insect_hive') {
     if (eventCat === 'arena') return <HoneycombHexIcon className={className} />;
     if (cat === 'supply') return <HoneycombHexIcon className={className} />;

@@ -61,6 +61,7 @@ import {
 import { isCapitolSiegeMode } from './capitolSiegeSystem';
 import { hasUniqueBiomeHazards, runUniqueBiomeHazard } from './biomeUniqueHazards';
 import { checkSpringlockFailure, tryFnafVentCombatEscape } from './fnafSystem';
+import { tryWonkaFizzyLiftingEscape } from './wonkaSystem';
 import {
   isOriginalCapitolArena,
   tryQuell50ForcefieldRebound,
@@ -5062,6 +5063,42 @@ export function resolveOneOnOneExchange(
         state.teams[loser.teamId].location = loser.location;
       }
       loserActuallySurvivedWounded = true;
+    } else if (
+      state.config.arenaThemeId === 'willy_wonka_factory' &&
+      tryWonkaFizzyLiftingEscape(state, loser, winner, logs, {
+        kill: (v, cause, killerId) => killTribute(state, v, cause, phaseLabel, logs, killerId ?? undefined),
+        injure: (v, kind, makeText) => {
+          const bp = chooseWoundBodyPart(v);
+          const msg = makeText(bp);
+          logs.push({ id: nextId('log'), category: 'hazard', locationId: v.location, text: msg, involvedIds: [v.id] });
+          applyCriticalInjury(
+            state,
+            v,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              bodyPart: bp,
+              woundType: kind === 'blunt' ? 'blunt trauma' : kind === 'burn' ? 'burn' : 'laceration',
+              isBlunt: kind === 'blunt',
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: getWoundDuration(v.initialStr),
+            },
+            logs,
+            phaseLabel,
+            undefined,
+            true
+          );
+        },
+        makeEntryId: () => nextId('log'),
+      })
+    ) {
+      if (loser.alive) {
+        if (loser.teamId && state.teams[loser.teamId] && state.teams[loser.teamId].memberIds.length === 1) {
+          state.teams[loser.teamId].location = loser.location;
+        }
+        loserActuallySurvivedWounded = true;
+      }
     } else if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
       loserActuallySurvivedWounded = true;
     } else if (
@@ -6807,6 +6844,7 @@ function tryPreCombatDefection(
   const wouldBeDefectors: TributeState[] = [];
   for (const m of outnumberedSide) {
     if (m.id === oldTeam.leaderId) continue; // Team leaders never defect
+    if (m.isBlackLanternMinion) continue; // Black Lantern Minions can never leave their master's team
     if (getProtectedSameDistrictPartner(state, m, oldTeamMembers) !== null) {
       continue; // Won't defect and betray a same-district co-victor teammate
     }
@@ -15673,6 +15711,7 @@ export function resolveRandomEncounterForParty(
     'fallout_wasteland',
     'tenth_hunger_games',
     'original_capitol_arena',
+    'willy_wonka_factory',
   ]);
   const isUrbanOrSterileSupply = noWildNatureSupplyBiomes.has(state.config.arenaThemeId ?? '');
 

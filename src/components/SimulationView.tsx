@@ -151,6 +151,8 @@ function GlowColorIcon({
       return <Skull className={cls} aria-label="Assimilated by The Thing" />;
     case 'black_lantern':
       return <Skull className={cls} aria-label="Black Lantern" />;
+    case 'white_lantern':
+      return <Sparkles className={cls} aria-label="White Lantern" />;
     case 'borg':
       return <Skull className={cls} aria-label="Borg Collective" />;
     case 'cursed':
@@ -2595,6 +2597,12 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         name={d.name}
                         size="sm"
                         grayscale
+                        className={
+                          rosterById.get(d.tributeId)?.isWhiteLantern ||
+                          rosterById.get(d.tributeId)?.lanternColor === 'White'
+                            ? 'tribute-avatar-white-lantern-pulse'
+                            : undefined
+                        }
                       />
                       <div>
                         <button
