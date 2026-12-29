@@ -696,12 +696,18 @@ import roaringFeGrandFinaleFireworksImg from '../../assets/images/roaring_fe_gra
 import roaringFeSyndicateEnforcersImg from '../../assets/images/roaring_fe_syndicate_enforcers_1798573309458.jpg';
 import roaringFeBrassHawksImg from '../../assets/images/roaring_fe_brass_hawks_1798573506365.jpg';
 
-// Overgrown Modern Metropolis — Locations (4/4) & Events (1/6) (5/14)
+// Overgrown Modern Metropolis — Locations (4/4), Events (6/6), Finals (1/4) (11/14)
 import modernCivicPlazaImg from '../../assets/images/modern_loc_civic_plaza_1798573506611.jpg';
 import modernCentralParkImg from '../../assets/images/modern_loc_central_park_1798573507520.jpg';
 import modernExpresswayImg from '../../assets/images/modern_loc_expressway_1798573508988.jpg';
 import modernSubwayImg from '../../assets/images/modern_loc_subway_1798573510600.jpg';
 import modernEvOverpassCollapseImg from '../../assets/images/modern_ev_overpass_collapse_1798573509261.jpg';
+import modernEvCurtainwallRainImg from '../../assets/images/modern_ev_curtainwall_rain_1798577996604.jpg';
+import modernEvParkWildfireImg from '../../assets/images/modern_ev_park_wildfire_1798577997021.jpg';
+import modernEvFeralPackHuntImg from '../../assets/images/modern_ev_feral_pack_hunt_1798577998984.jpg';
+import modernEvSubwayFlashFloodImg from '../../assets/images/modern_ev_subway_flash_flood_1798577998962.jpg';
+import modernEvMethaneTunnelImg from '../../assets/images/modern_ev_methane_tunnel_1798578000699.jpg';
+import modernFinSkylineDemolitionImg from '../../assets/images/modern_fe_skyline_demolition_1798577999522.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1521,7 +1527,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_renaissance_fin_bronze_condottieri: { src: renFinBronzeCondottieriImg },
   mb_renaissance_fin_venice_sinking: { src: renFinVeniceSinkingImg },
 
-  // Roaring Twenties Art-Deco Metropolis — Locations (4/4), Events (3/6), Finals (0/4) (7/14)
+  // Roaring Twenties Art-Deco Metropolis — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_roaring_twenties_ballroom: { src: roaringBallroomImg, nightVeilClass: 'bg-[#0A0C1C]/46' },
   mb_roaring_twenties_speakeasy: { src: roaringSpeakeasyImg, nightVeilClass: 'bg-[#0A0C1C]/46' },
   mb_roaring_twenties_skyline: { src: roaringSkylineImg, nightVeilClass: 'bg-[#0A0C1C]/46' },
@@ -1532,17 +1538,23 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_roaring_twenties_ev_distillery_blast: { src: roaringEvDistilleryBlastImg },
   mb_roaring_twenties_ev_jazz_barge_ram: { src: roaringEvJazzBargeRamImg },
   mb_roaring_twenties_ev_harbor_smoke_screen: { src: roaringEvHarborSmokeScreenImg },
-  mb_roaring_twenties_fe_spotlight_ring: { src: roaringFeSpotlightRingImg },
-  mb_roaring_twenties_fe_grand_finale_fireworks: { src: roaringFeGrandFinaleFireworksImg },
-  mb_roaring_twenties_fe_syndicate_enforcers: { src: roaringFeSyndicateEnforcersImg },
-  mb_roaring_twenties_fe_brass_hawks: { src: roaringFeBrassHawksImg },
+  mb_roaring_twenties_fin_spotlight_ring: { src: roaringFeSpotlightRingImg },
+  mb_roaring_twenties_fin_grand_finale_fireworks: { src: roaringFeGrandFinaleFireworksImg },
+  mb_roaring_twenties_fin_syndicate_enforcers: { src: roaringFeSyndicateEnforcersImg },
+  mb_roaring_twenties_fin_brass_hawks: { src: roaringFeBrassHawksImg },
 
-  // Overgrown Modern Metropolis — Locations (4/4), Events (1/6), Finals (0/4) (5/14)
+  // Overgrown Modern Metropolis — Locations (4/4), Events (6/6), Finals (1/4) (11/14)
   mb_modern_city_civic_plaza: { src: modernCivicPlazaImg, nightVeilClass: 'bg-[#0A1216]/50' },
   mb_modern_city_central_park: { src: modernCentralParkImg, nightVeilClass: 'bg-[#0A1216]/50' },
   mb_modern_city_expressway: { src: modernExpresswayImg, nightVeilClass: 'bg-[#0A1216]/50' },
   mb_modern_city_subway: { src: modernSubwayImg, nightVeilClass: 'bg-[#0A1216]/50' },
   mb_modern_city_ev_overpass_collapse: { src: modernEvOverpassCollapseImg },
+  mb_modern_city_ev_curtainwall_rain: { src: modernEvCurtainwallRainImg },
+  mb_modern_city_ev_park_wildfire: { src: modernEvParkWildfireImg },
+  mb_modern_city_ev_feral_pack_hunt: { src: modernEvFeralPackHuntImg },
+  mb_modern_city_ev_subway_flash_flood: { src: modernEvSubwayFlashFloodImg },
+  mb_modern_city_ev_methane_tunnel: { src: modernEvMethaneTunnelImg },
+  mb_modern_city_fin_skyline_demolition: { src: modernFinSkylineDemolitionImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },
