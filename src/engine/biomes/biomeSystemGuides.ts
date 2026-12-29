@@ -493,12 +493,14 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   wonderland: {
-    systemTitle: 'Size-Shifting Potions & Queen of Hearts Bounties',
+    systemTitle: 'Size-Shifting Potions, Roaming Jabberwock, Cheshire Cat, Mad Hatter & Queen’s Bounty',
     summary:
-      'Curious potions shrink or supersize tributes while the Queen of Hearts marks targets for execution.',
+      'Timed DRINK ME / EAT ME potions shift tributes between Tiny slip-away stealth and Giant strength while the Jabberwock prowls the Tulgey Wood, the Cheshire Cat offers vanishing riddles, the Mad Hatter shuffles seats at the Tea Party, and the Queen of Hearts dispatches Card Soldiers after her royal bounty.',
     mechanics: [
-      'Giant tributes surge with +4.0 raw combat power; Tiny tributes lose −2.5 combat power but slip away easily.',
-      'Claiming the Queen’s marked Bounty target awards massive favor and loot.',
+      'Timed Size-Shifting (2–3 Phases): EAT ME surges Giant strength (+2.2 Combat) while drawing rival & boss attention; DRINK ME shrinks tributes Tiny (−1.4 Combat) with a genuine lethal-blow slip-away dodge that returns them to normal size.',
+      'Clickable Roaming Boss — The Jabberwock (135–235 HP): Prowls the Tulgey Wood and sweeps toward Giant or Bounty targets. Only one mythic Vorpal Blade spawns in the Tulgey Wood—its bearer deals massive Snicker-Snack bonus damage against the Jabberwock!',
+      'Clickable Entities — Cheshire Cat, Mad Hatter & Queen’s Card Guard: Solving the Cheshire Cat’s riddle grants Cheshire Vanish (+1.1 Combat + lethal fade save); the Mad Tea Party offers enchanted tea Madness Surges or pre-final “Change Places!” warps; Painting the Roses Red on the Croquet Ground risks the Queen’s Bounty and Card Soldier patrols.',
+      'Pool of Tears & Surreal Climate: Rinsing in the Pool of Tears clears Grin-Daze or unwanted size shifts and yields corked DRINK ME vials; ordinary heatwaves and freezing nights are disabled in favor of psychedelic hookah fog and magenta squalls.',
     ],
   },
   nutcracker_kingdom: {

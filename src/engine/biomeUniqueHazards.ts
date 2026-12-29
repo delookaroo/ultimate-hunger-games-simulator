@@ -4,6 +4,7 @@ import { runFnafUniqueHazard } from './fnafSystem';
 import { runWonkaUniqueHazard } from './wonkaSystem';
 import { runLabyrinthUniqueHazard } from './labyrinthSystem';
 import { isHolidayBiome, runHolidayBiomeUniqueHazard } from './holidayBiomesSystem';
+import { runWonderlandUniqueHazard } from './wonderlandSystem';
 
 export interface UniqueHazardCallbacks {
   injure: (
@@ -36,6 +37,7 @@ const UNIQUE_HAZARD_BIOMES = new Set<ArenaThemeId>([
   'leprechaun_isles',
   'candy_wonderland',
   'candyland',
+  'wonderland',
 ]);
 
 export function hasUniqueBiomeHazards(biomeId: ArenaThemeId | undefined): boolean {
@@ -104,9 +106,19 @@ export function runUniqueBiomeHazard(
     });
   }
 
-  // 0d. Holiday Biomes (North Pole, Cursed Harvest Fairground, Rose-Thorn Château)
+  // 0d. Holiday Biomes (North Pole, Cursed Harvest Fairground, Rose-Thorn Château, Leprechaun, Easter, Candyland)
   if (isHolidayBiome(biomeId)) {
     return runHolidayBiomeUniqueHazard(state, victim, logs, {
+      kill: cb.kill,
+      injure: cb.injure,
+      makeEntryId: cb.makeLogId,
+      rng,
+    });
+  }
+
+  // 0e. Wonderland
+  if (biomeId === 'wonderland') {
+    return runWonderlandUniqueHazard(state, victim, logs, {
       kill: cb.kill,
       injure: cb.injure,
       makeEntryId: cb.makeLogId,

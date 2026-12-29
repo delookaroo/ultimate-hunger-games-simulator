@@ -356,6 +356,23 @@ function buildBiomeUniqueItems(
   if ((bs.candylandFrostineBuff ?? 0) > 0) {
     items.push({ label: 'Queen Frostine Blessing', detail: `+1.0 Combat (${bs.candylandFrostineBuff}t)`, tone: 'sky' });
   }
+  if (bs.sizeState === 'giant') {
+    items.push({ label: 'Giant (EAT ME)', detail: `+2.2 Combat${bs.sizeTurns ? ` (${bs.sizeTurns}p)` : ''}`, tone: 'amber' });
+  } else if (bs.sizeState === 'tiny') {
+    items.push({ label: 'Tiny (DRINK ME)', detail: `−1.4 Combat · Slip-Away Save${bs.sizeTurns ? ` (${bs.sizeTurns}p)` : ''}`, tone: 'sky' });
+  }
+  if (bs.queenBountyTarget) {
+    items.push({ label: 'Queen’s Bounty', detail: '“Off With Their Head!”', tone: 'rose' });
+  }
+  if (bs.wonderlandCheshireVanish) {
+    items.push({ label: 'Cheshire Vanish', detail: '+1.1 Combat · Fade Save', tone: 'purple' });
+  }
+  if ((bs.wonderlandMadnessSurge ?? 0) > 0) {
+    items.push({ label: 'Madness Surge', detail: `+1.2 Combat (${bs.wonderlandMadnessSurge}p)`, tone: 'emerald' });
+  }
+  if (bs.wonderlandGrinDazed) {
+    items.push({ label: 'Grin-Dazed', detail: '−1.0 Combat', tone: 'rose' });
+  }
   if (bs.duneIsLisanAlGaib) items.push({ label: 'Lisan al-Gaib', detail: 'Golden Path Prescience', tone: 'sky' });
   if (bs.duneHasTheVoice && !bs.duneIsLisanAlGaib) items.push({ label: 'The Voice', detail: 'Bene Gesserit Command', tone: 'purple' });
   if (bs.hasStillsuit) items.push({ label: 'Fremen Stillsuit', tone: 'amber' });

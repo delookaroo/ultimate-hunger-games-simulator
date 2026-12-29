@@ -133,7 +133,7 @@ export const GENRE_FANTASY_BIOMES: BuiltMegaBiome[] = [
     },
     randomEncounterMultiplier: 1.3,
     predatorEncounterWeightMultiplier: 1.25,
-    weatherMultipliers: { ...STD_WEATHER, fog: 1.5, thunderstorm: 1.2 },
+    weatherMultipliers: { ...STD_WEATHER, heatwave: 0, freezing: 0, fog: 1.75, thunderstorm: 1.35, rain: 1.15 },
     scarcity: { ...STD_SCARCITY, foodFindMult: 1.2, forageFindMult: 1.2 },
     huntingGame: {
       large: ['oversized croquet hedgehog', 'croquet hedgehogs', 'an'],
@@ -179,12 +179,18 @@ export const GENRE_FANTASY_BIOMES: BuiltMegaBiome[] = [
       { id: 'birds', slug: 'jubjub_flock', title: 'Fury of the Jubjub Flock', motif: 'sky_flock', intro: 'Shrieking flocks of razor-taloned Jubjub Birds dive from the purple clouds onto every open clearing!', failText: 'is shredded by the diving Jubjub Birds', cause: 'the Jubjub Bird Flock', useStr: false },
     ],
     weaponOverrides: {
-      longsword: 'wond_vorpal_blade',
-      daggers: 'wond_vorpal_blade',
-      mace: 'wond_flamingo_mallet',
+      daggers: 'wond_card_fan',
+      bow: 'wond_card_fan',
+      crossbow: 'wond_teapot_blunderbuss',
+      longsword: 'wond_flamingo_mallet',
+      mace: 'wond_pocket_watch_flail',
       axe: 'wond_flamingo_mallet',
     },
-    armorOverrides: { padded: 'wond_card_cuirass', leather: 'wond_card_cuirass', chainmail: 'wond_card_cuirass' },
+    armorOverrides: {
+      padded: 'wond_hatter_coat',
+      leather: 'wond_cheshire_cloak',
+      chainmail: 'wond_card_cuirass',
+    },
     siteTheme: {
       subtitle: 'Cheshire magenta, royal violet & Queen of Hearts gold',
       palette: makeDarkPalette('#150A24', '#221238', '#EC4899', '#22D3EE', '#47256B', '#FFFFFF'),

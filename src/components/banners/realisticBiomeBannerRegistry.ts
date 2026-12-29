@@ -694,6 +694,14 @@ import roaringEvHarborSmokeScreenImg from '../../assets/images/roaring_ev_harbor
 import roaringFeSpotlightRingImg from '../../assets/images/roaring_fe_spotlight_ring_1798573306824.jpg';
 import roaringFeGrandFinaleFireworksImg from '../../assets/images/roaring_fe_grand_finale_fireworks_1798573308355.jpg';
 import roaringFeSyndicateEnforcersImg from '../../assets/images/roaring_fe_syndicate_enforcers_1798573309458.jpg';
+import roaringFeBrassHawksImg from '../../assets/images/roaring_fe_brass_hawks_1798573506365.jpg';
+
+// Overgrown Modern Metropolis — Locations (4/4) & Events (1/6) (5/14)
+import modernCivicPlazaImg from '../../assets/images/modern_loc_civic_plaza_1798573506611.jpg';
+import modernCentralParkImg from '../../assets/images/modern_loc_central_park_1798573507520.jpg';
+import modernExpresswayImg from '../../assets/images/modern_loc_expressway_1798573508988.jpg';
+import modernSubwayImg from '../../assets/images/modern_loc_subway_1798573510600.jpg';
+import modernEvOverpassCollapseImg from '../../assets/images/modern_ev_overpass_collapse_1798573509261.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1527,6 +1535,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_roaring_twenties_fe_spotlight_ring: { src: roaringFeSpotlightRingImg },
   mb_roaring_twenties_fe_grand_finale_fireworks: { src: roaringFeGrandFinaleFireworksImg },
   mb_roaring_twenties_fe_syndicate_enforcers: { src: roaringFeSyndicateEnforcersImg },
+  mb_roaring_twenties_fe_brass_hawks: { src: roaringFeBrassHawksImg },
+
+  // Overgrown Modern Metropolis — Locations (4/4), Events (1/6), Finals (0/4) (5/14)
+  mb_modern_city_civic_plaza: { src: modernCivicPlazaImg, nightVeilClass: 'bg-[#0A1216]/50' },
+  mb_modern_city_central_park: { src: modernCentralParkImg, nightVeilClass: 'bg-[#0A1216]/50' },
+  mb_modern_city_expressway: { src: modernExpresswayImg, nightVeilClass: 'bg-[#0A1216]/50' },
+  mb_modern_city_subway: { src: modernSubwayImg, nightVeilClass: 'bg-[#0A1216]/50' },
+  mb_modern_city_ev_overpass_collapse: { src: modernEvOverpassCollapseImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

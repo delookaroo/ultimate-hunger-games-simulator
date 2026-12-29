@@ -1261,7 +1261,11 @@ export interface BiomeTributeState {
   angelStatus?: 'blessed' | 'fallen';
   // Wonderland
   sizeState?: 'tiny' | 'normal' | 'giant';
+  sizeTurns?: number;
   queenBountyTarget?: boolean;
+  wonderlandCheshireVanish?: boolean;
+  wonderlandGrinDazed?: boolean;
+  wonderlandMadnessSurge?: number;
   // Grimm Fairytale
   sleepingCurse?: boolean;
   frogCurse?: boolean;
@@ -1878,8 +1882,22 @@ export interface ArenaBiomeSystemState {
   gravityDirection?: 'Normal' | 'Inverted' | 'Sideways (East)' | 'Zero-G Spiral';
   // Hades bargain tracking (once per game)
   hadesBargainClaimed?: boolean;
-  // Wonderland Queen bounty
+  // Wonderland (Queen Bounty, Vorpal Relic, Jabberwock Boss, Cheshire Cat, Mad Hatter & Card Guard)
   queenBountyTargetId?: string | null;
+  queenBountiesCollected?: number;
+  wonderlandVorpalHolderId?: string | null;
+  wonderlandVorpalSpawned?: boolean;
+  jabberwockAlive?: boolean;
+  jabberwockHp?: number;
+  jabberwockEnraged?: boolean;
+  jabberwockLocation?: LocationId | null;
+  jabberwockKills?: number;
+  jabberwockKilledNames?: string[];
+  jabberwockSlayerName?: string | null;
+  cheshireLocation?: LocationId | null;
+  cheshireRiddlesSolved?: number;
+  madHatterTeaShifts?: number;
+  cardSoldiersLocation?: LocationId | null;
   // Springfield: Sector 7G Meltdown, Sideshow Bob, Unique Relics & Landmarks
   springfieldMeltdownPct?: number; // 0..100 Sector 7G console heat
   springfieldMeltdownSurges?: number;

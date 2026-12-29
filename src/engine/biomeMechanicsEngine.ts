@@ -35,6 +35,16 @@ import {
   tryHolidayPreventDeath,
 } from './holidayBiomesSystem';
 import {
+  buildWonderlandMapOverlay,
+  getWonderlandCombatBonus,
+  getWonderlandStatusTags,
+  initWonderlandState,
+  isWonderlandBiome,
+  onWonderlandTributeKilled,
+  runWonderlandPhase,
+  tryWonderlandFatalSave,
+} from './wonderlandSystem';
+import {
   getEvolutionLineLabel,
   getMonsterById,
   getMonsterStageName,
@@ -385,9 +395,6 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.resurrectedByHades) tags.push('Escaped Hades');
   if (bs.angelStatus === 'blessed') tags.push('Angelic Blessing');
   if (bs.angelStatus === 'fallen') tags.push('Fallen Angel');
-  if (bs.sizeState === 'tiny') tags.push('Tiny');
-  if (bs.sizeState === 'giant') tags.push('Giant');
-  if (bs.queenBountyTarget) tags.push('Queen’s Bounty');
   if (bs.sleepingCurse) tags.push('Sleeping Curse');
   if (bs.frogCurse) tags.push('Frog Curse');
   if (bs.pheromoneDisguise) tags.push('Pheromones');
@@ -408,6 +415,7 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   else if ((bs.iceFrostbiteStage ?? 0) === 1 && t.alive) tags.push('Glacial Chill');
   if (bs.iceMammothIvoryUpgrade && t.alive) tags.push('Mammoth Ivory');
   tags.push(...getHolidayTributeTags(t));
+  tags.push(...getWonderlandStatusTags(t));
   if (typeof bs.windUpTension === 'number' && bs.windUpTension <= 35) {
     tags.push(`Wind-Up ${Math.round(bs.windUpTension)}%`);
   }
@@ -749,6 +757,9 @@ export function initBiomeMechanics(
   if (isHolidayBiome(biomeId)) {
     initHolidayBiome(state, living, rng);
   }
+  if (isWonderlandBiome(biomeId)) {
+    initWonderlandState(state);
+  }
 
   // 12. Nutcracker Toy Kingdom: Wind-up tension starts at 100%
   if (biomeId === 'nutcracker_kingdom') {
@@ -1076,6 +1087,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   bonus += getMortalKombatCombatBonus(t, null, isNight);
   bonus += getWonkaCombatModifier(t);
   bonus += getHolidayCombatBonus(t, isNight);
+  bonus += getWonderlandCombatBonus(t);
   if (bs.cyberware && bs.cyberware.length > 0) bonus += Math.min(3.5, bs.cyberware.length * 1.2);
   if (bs.isCyberpsycho) bonus += 2.0;
   if (bs.isTerminator) bonus += 2.5;
@@ -1129,8 +1141,6 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (bs.styxInvulnerable) bonus += 3.0;
   if (bs.angelStatus === 'blessed') bonus += 1.5;
   if (bs.angelStatus === 'fallen') bonus += 3.0;
-  if (bs.sizeState === 'giant') bonus += 4.0;
-  if (bs.sizeState === 'tiny') bonus -= 2.5;
   if (bs.sleepingCurse) bonus -= 4.0;
   if (bs.frogCurse) bonus -= 3.5;
   if ((bs.royalJellyBoost ?? 0) > 0) bonus += bs.royalJellyBoost ?? 0;
@@ -1246,6 +1256,10 @@ export function tryBiomePreventDeath(
 
   // Holiday Biomes: Zoltar Fortune-Teller Token (Fairground) & Clockwork Toy-Soldier Sacrifice (North Pole)
   if (tryHolidayPreventDeath(victim, cause, state, logs, makeEntryId, refreshTributeBiomeTags)) {
+    return true;
+  }
+  if (tryWonderlandFatalSave(state, victim, cause, logs, makeEntryId)) {
+    refreshTributeBiomeTags(victim);
     return true;
   }
 
@@ -1783,18 +1797,17 @@ export function handleBiomeDeathHook(
     }
   }
 
-  // 3. Wonderland: Queen of Hearts Bounty payout
-  if (biomeId === 'wonderland' && vbs?.queenBountyTarget && killer && killer.alive) {
-    vbs.queenBountyTarget = false;
-    sys.queenBountyTargetId = null;
-    addPopularity(killer, 2.5);
-    killer.donationFund = (killer.donationFund ?? 0) + 10;
-    logs.push({
-      id: makeEntryId(),
-      category: 'sponsor',
-      text: `The Queen of Hearts applauds from her rose-throne and showers ${killer.name} in royal sponsor gifts for taking ${victim.name}’s head!`,
-      involvedIds: [killer.id, victim.id],
-    });
+  // 3. Wonderland: Queen of Hearts Bounty clear/payout & mythic Vorpal Blade transfer
+  if (isWonderlandBiome(biomeId)) {
+    onWonderlandTributeKilled(
+      state,
+      victim,
+      killer,
+      logs,
+      makeEntryId,
+      addPopularity,
+      refreshTributeBiomeTags
+    );
   }
 
   // 4. Warzone: Killstreaks on 2+ kills
@@ -5586,36 +5599,16 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 19. WONDERLAND: Size-Shifting & Queen of Hearts Bounty ---
-  if (biomeId === 'wonderland') {
-    if (rng() < 0.55) {
-      const t = pick(living, rng);
-      const bs = ensureTributeBiome(t);
-      const nextSize = rng() < 0.5 ? 'tiny' : 'giant';
-      bs.sizeState = nextSize;
-      logs.push({
-        id: makeEntryId(),
-        category: 'supply',
-        text:
-          nextSize === 'tiny'
-            ? `${t.name} sips a "DRINK ME" vial and shrinks to three inches tall — nearly invisible to hunters, though fragile in a brawl!`
-            : `${t.name} bites an "EAT ME" cake and shoots up to towering Giant height — crushing foes with ease while towering above every hedge!`,
-        involvedIds: [t.id],
-      });
-    }
-    if (!sys.queenBountyTargetId && living.length >= 2 && rng() < 0.5) {
-      const mostPop = [...living].sort(
-        (a, b) => (b.spotlightPopularityBonus ?? 0) + b.cha - ((a.spotlightPopularityBonus ?? 0) + a.cha)
-      )[0];
-      sys.queenBountyTargetId = mostPop.id;
-      ensureTributeBiome(mostPop).queenBountyTarget = true;
-      logs.push({
-        id: makeEntryId(),
-        category: 'gamemaker',
-        text: `"OFF WITH THEIR HEAD!" The Queen of Hearts places a royal bounty on crowd-favorite ${mostPop.name}!`,
-        involvedIds: [mostPop.id],
-      });
-    }
+  // --- 19. WONDERLAND: Full Wonderland Engine (Jabberwock, Vorpal Relic, Timed Size-Shift, Cheshire Cat, Mad Hatter & Queen's Bounty) ---
+  if (isWonderlandBiome(biomeId)) {
+    runWonderlandPhase(state, living, isNight, dayNumber, logs, {
+      kill: killTributeCb,
+      injureSimple: injureSimpleCb,
+      addPopularity,
+      refreshTags: refreshTributeBiomeTags,
+      makeEntryId,
+      rng,
+    });
   }
 
   // --- 20. GRIMM'S FAIRYTALE WOODS: Sleeping Curse & Frog Curse ---
@@ -11245,6 +11238,11 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
       buildBossCardForMapEntity(state, name, loc, fallback)
     );
   }
+  if (isWonderlandBiome(biomeId)) {
+    return buildWonderlandMapOverlay(state, (name, loc, fallback) =>
+      buildBossCardForMapEntity(state, name, loc, fallback)
+    );
+  }
   if (!sys && !isComicBiome && !isGodzillaBiome && !isArcticBiome && !isOriginalFour) return undefined;
 
   const entities: BiomeMapEntity[] = [];
@@ -11856,14 +11854,7 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
     }
   }
 
-  // Wonderland Queen's Bounty
-  if (biomeId === 'wonderland' && sys.queenBountyTargetId) {
-    const target = state.tributes[sys.queenBountyTargetId];
-    if (target?.alive) {
-      bannerTitle = `Queen’s Bounty: ${target.name}`;
-      bannerDetail = '“Off with their head!” — royal sponsor windfall to whoever eliminates them.';
-    }
-  }
+  // (Wonderland map overlay is returned early via buildWonderlandMapOverlay above)
 
   // Wave 2 Live Arena Map Overlays
   if (biomeId === 'dune_arrakis') {

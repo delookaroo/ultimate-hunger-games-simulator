@@ -1284,6 +1284,146 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     },
   },
 
+  // ---- WONDERLAND: THE JABBERWOCK (BOSS) ----
+  {
+    id: 'wonderland_jabberwock',
+    biomes: ['wonderland'],
+    pattern: /\bJabberwock\b|\bThe Jabberwock\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /jabberwock/i);
+      const kills = Math.max(ks.kills, bs?.jabberwockKills ?? 0);
+      const killedNames =
+        bs?.jabberwockKilledNames && bs.jabberwockKilledNames.length > 0
+          ? bs.jabberwockKilledNames
+          : ks.killedNames;
+      const alive = bs?.jabberwockAlive !== false;
+      const enraged = Boolean(bs?.jabberwockEnraged);
+      const rosterN = Object.keys(state.tributes).length;
+      const maxHp = rosterN >= 32 ? 235 : rosterN >= 18 ? 180 : 135;
+      const hp = bs?.jabberwockHp ?? (alive ? maxHp : 0);
+      return {
+        id: 'boss_wonderland_jabberwock',
+        name: enraged ? 'Enraged Jabberwock' : 'The Jabberwock',
+        title: 'Flaming-Eyed Terror of the Tulgey Wood · Wonderland Boss',
+        biomeId: getThemeId(state),
+        accentHex: enraged ? '#EF4444' : '#EC4899',
+        iconKind: 'dragon',
+        status: !alive ? 'defeated' : enraged ? 'enraged' : 'active',
+        hp,
+        maxHp,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.jabberwockLocation),
+        threatLevel: enraged ? 'ENRAGED WONDERLAND BOSS' : 'APEX TULGEY DRAGON',
+        traits: [
+          'Prowls Tulgey Wood & Hunts Giant / Bounty Targets',
+          'Takes Massive Snicker-Snack Bonus Damage from the Vorpal Blade',
+          'Slaying Grants Legendary Fame (and Vorpal Blade if Unclaimed)',
+          ...(bs?.jabberwockSlayerName ? [`Slain by ${bs.jabberwockSlayerName}`] : []),
+        ],
+        loreNote:
+          'With eyes of flame and jaws that bite, the Jabberwock comes whiffling through the Tulgey Wood—only the mythic Vorpal Blade truly makes it fear going snicker-snack.',
+      };
+    },
+  },
+
+  // ---- WONDERLAND: CHESHIRE CAT ----
+  {
+    id: 'wonderland_cheshire_cat',
+    biomes: ['wonderland'],
+    pattern: /\bCheshire Cat\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const solved = bs?.cheshireRiddlesSolved ?? 0;
+      return {
+        id: 'boss_wonderland_cheshire_cat',
+        name: 'Cheshire Cat',
+        title: 'Floating Grin of the Tulgey Wood',
+        biomeId: getThemeId(state),
+        accentHex: '#A855F7',
+        iconKind: 'agent',
+        status: 'active',
+        kills: 0,
+        killedNames: [],
+        locationLabel: safeLocLabel(state, bs?.cheshireLocation),
+        threatLevel: 'RIDDLE TRICKSTER',
+        traits: [
+          'Poses Surreal Riddles (INT + CHA Check)',
+          'Grants Cheshire Vanish (+1.1 Combat + Fatal Fade Save)',
+          'Failing Inflicts Grin-Daze or Sideways Misdirection',
+          `${solved} Riddle${solved === 1 ? '' : 's'} Solved This Match`,
+        ],
+        loreNote:
+          'A neon-striped feline who vanishes down to his grin—rewarding sharp minds with ghostly invisibility while leading the gullible down sideways paths.',
+      };
+    },
+  },
+
+  // ---- WONDERLAND: MAD HATTER ----
+  {
+    id: 'wonderland_mad_hatter',
+    biomes: ['wonderland'],
+    pattern: /\bMad Hatter\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const shifts = bs?.madHatterTeaShifts ?? 0;
+      return {
+        id: 'boss_wonderland_mad_hatter',
+        name: 'Mad Hatter',
+        title: 'Host of the Endless Unbirthday Tea Party',
+        biomeId: getThemeId(state),
+        accentHex: '#22D3EE',
+        iconKind: 'agent',
+        status: 'active',
+        kills: 0,
+        killedNames: [],
+        locationLabel: safeLocLabel(state, 'cornucopia'),
+        threatLevel: 'TEA-PARTY HOST',
+        traits: [
+          'Hosts the Mad Tea-Party Pavilion',
+          '“Change Places!” Shuffles Sectors Pre-Final',
+          'Pours Enchanted Tea for Madness Surge (+1.2 Combat) or Size Shifts',
+          `${shifts} “Change Places!” Shuffle${shifts === 1 ? '' : 's'} Triggered`,
+        ],
+        loreNote:
+          'Forever stuck at six o’clock tea time—serving steaming Earl Grey, manic Madness Surges, and chaotic seat swaps across the chessboard arena.',
+      };
+    },
+  },
+
+  // ---- WONDERLAND: QUEEN OF HEARTS' CARD GUARD ----
+  {
+    id: 'wonderland_card_guard',
+    biomes: ['wonderland'],
+    pattern: /\bCard Guard\b|\bHearts Card Guard\b|\bQueen of Hearts\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /card soldiers|hearts guard|card guard/i);
+      const bounty = bs?.queenBountyTargetId ? state.tributes[bs.queenBountyTargetId] : null;
+      return {
+        id: 'boss_wonderland_card_guard',
+        name: 'Queen of Hearts’ Card Guard',
+        title: 'Royal Halberdiers of the Croquet Ground',
+        biomeId: getThemeId(state),
+        accentHex: '#F43F5E',
+        iconKind: 'villain',
+        status: 'active',
+        kills: ks.kills,
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.cardSoldiersLocation ?? 'field'),
+        threatLevel: 'ROYAL BOUNTY PATROL',
+        traits: [
+          bounty?.alive ? `Currently Hunting Bounty: ${bounty.name}` : 'Patrolling the Queen’s Croquet Ground',
+          'Enforces “Painting the Roses Red” Inspections',
+          `${bs?.queenBountiesCollected ?? 0} Royal Bount${(bs?.queenBountiesCollected ?? 0) === 1 ? 'y' : 'ies'} Collected`,
+        ],
+        loreNote:
+          'Two-dimensional lacquered halberdiers marching in lockstep to the Queen’s shrieks of “OFF WITH THEIR HEAD!”—relentlessly tracking her marked bounty target.',
+      };
+    },
+  },
+
   // ---- GREEN LANTERN: OA ----
   {
     id: 'gl_nekron',
