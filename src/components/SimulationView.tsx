@@ -1722,7 +1722,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     Array.isArray(page.locationSections);
 
   const visibleIntroEntries = (page.introEntries ?? []).filter(isEntryVisible);
-  const visibleLocationSections = (page.locationSections ?? [])
+  const isGreenLanternBlackestNightPage =
+    page.arenaThemeId === 'green_lantern_oa' &&
+    (Boolean(page.startBiomeMapOverlay?.bannerTitle?.includes('BLACKEST NIGHT')) ||
+      Boolean(page.biomeMapOverlay?.bannerTitle?.includes('BLACKEST NIGHT')) ||
+      page.entries.some((e) =>
+        /BLACKEST NIGHT|NEKRON|BRIGHTEST DAY/i.test(e.text)
+      ));
+
+  const rawVisibleLocationSections = (page.locationSections ?? [])
     .filter((sec) => selectedRegion === 'all' || sec.location === selectedRegion)
     .map((sec) => ({
       location: sec.location,
@@ -1732,6 +1740,13 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
       entries: sec.entries.filter(isEntryVisible),
     }))
     .filter((sec) => sec.entries.length > 0);
+
+  const visibleLocationSections = isGreenLanternBlackestNightPage
+    ? [
+        ...rawVisibleLocationSections.filter((s) => s.location !== 'cornucopia'),
+        ...rawVisibleLocationSections.filter((s) => s.location === 'cornucopia'),
+      ]
+    : rawVisibleLocationSections;
   const visibleOutroEntries = (page.outroEntries ?? []).filter(isEntryVisible);
   const visibleFlatEntries = page.entries.filter(isEntryVisible);
 

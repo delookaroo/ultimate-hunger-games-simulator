@@ -528,6 +528,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
         phaseTitle: string;
         cause: string;
         isThisPhase: boolean;
+        snapshot: TributeSnapshot;
       }[]
     > = {
       cornucopia: [],
@@ -565,6 +566,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
             phaseTitle: p.title,
             cause: t.causeOfDeath ?? 'Eliminated',
             isThisPhase: i === cutoffIdx,
+            snapshot: t,
           });
         }
       }
@@ -1392,22 +1394,49 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                       };
                       return (
                         <div className="mt-1.5 flex flex-wrap gap-1">
-                          {secOverlay?.badges.map((b, idx) => (
-                            <span
-                              key={`sec_${idx}`}
-                              className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${
-                                b.tone === 'danger'
-                                  ? 'bg-[#EF4444]/20 border-[#EF4444]/60 text-[#FCA5A5]'
-                                  : b.tone === 'warn'
-                                  ? 'bg-[#F59E0B]/20 border-[#F59E0B]/60 text-[#FDE68A]'
-                                  : b.tone === 'magic'
-                                  ? 'bg-[#A855F7]/20 border-[#A855F7]/60 text-[#E9D5FF]'
-                                  : 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#BAE6FD]'
-                              }`}
-                            >
-                              {b.label}
-                            </span>
-                          ))}
+                          {secOverlay?.badges.map((b, idx) => {
+                            const lowerLabel = b.label.toLowerCase();
+                            const matchedEntity = regEntities.find((ent) => {
+                              const entLower = ent.name.toLowerCase();
+                              if (lowerLabel.includes(entLower)) return true;
+                              if (ent.id === 'nekron_boss' && lowerLabel.includes('nekron')) return true;
+                              if (ent.id === 'comic_crisis_boss' && lowerLabel.startsWith('crisis:')) return true;
+                              if (ent.id.startsWith('black_lantern_') && lowerLabel.startsWith('black lantern:')) {
+                                const namePart = lowerLabel.replace(/^black lantern:\s*/i, '').trim();
+                                return Boolean(namePart && entLower.includes(namePart));
+                              }
+                              return false;
+                            });
+                            const toneCls =
+                              b.tone === 'danger'
+                                ? 'bg-[#EF4444]/20 border-[#EF4444]/60 text-[#FCA5A5]'
+                                : b.tone === 'warn'
+                                ? 'bg-[#F59E0B]/20 border-[#F59E0B]/60 text-[#FDE68A]'
+                                : b.tone === 'magic'
+                                ? 'bg-[#A855F7]/20 border-[#A855F7]/60 text-[#E9D5FF]'
+                                : 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#BAE6FD]';
+                            if (matchedEntity && (onInspectBoss || onInspectTribute)) {
+                              return (
+                                <button
+                                  key={`sec_${idx}`}
+                                  type="button"
+                                  onClick={(e) => handleEntityClick(e, matchedEntity)}
+                                  title={`${matchedEntity.detail ?? matchedEntity.name} — Click to inspect card`}
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border cursor-pointer hover:brightness-125 transition-all ${toneCls}`}
+                                >
+                                  {b.label}
+                                </button>
+                              );
+                            }
+                            return (
+                              <span
+                                key={`sec_${idx}`}
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${toneCls}`}
+                              >
+                                {b.label}
+                              </span>
+                            );
+                          })}
                         {regEntities.map((ent) => {
                           const linkedTributeId = resolveEntityTributeId(ent);
                           const isClickable = Boolean(
@@ -1616,20 +1645,38 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                           )}
                         </div>
                         <div className="flex flex-wrap gap-1">
-                          {visibleKills.map((k) => (
-                            <span
-                              key={k.id}
-                              title={`${k.name} (D${k.district}) · ${k.phaseTitle}: ${k.cause}`}
-                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border ${
-                                k.isThisPhase
-                                  ? 'bg-[#EF4444]/25 border-[#EF4444]/80 text-[#FEE2E2] font-semibold'
-                                  : 'bg-[#0F1419]/80 border-[#EF4444]/30 text-[#94A3B8]'
-                              }`}
-                            >
-                              <Skull className="w-2.5 h-2.5 text-[#EF4444] shrink-0" />
-                              <span className="truncate max-w-[84px]">{k.name}</span>
-                            </span>
-                          ))}
+                          {visibleKills.map((k) => {
+                            const latestSnap =
+                              activeRoster.find((r) => r.id === k.id) ??
+                              roster.find((r) => r.id === k.id) ??
+                              k.snapshot;
+                            return (
+                              <button
+                                key={k.id}
+                                type="button"
+                                onClick={(e) => {
+                                  if (!onInspectTribute) return;
+                                  e.stopPropagation();
+                                  onInspectTribute(k.id, latestSnap);
+                                }}
+                                title={`${k.name} (D${k.district}) · ${k.phaseTitle}: ${k.cause}${
+                                  onInspectTribute ? ' — Click to view Tribute Card' : ''
+                                }`}
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border transition-all ${
+                                  k.isThisPhase
+                                    ? 'bg-[#EF4444]/25 border-[#EF4444]/80 text-[#FEE2E2] font-semibold'
+                                    : 'bg-[#0F1419]/80 border-[#EF4444]/30 text-[#94A3B8]'
+                                } ${
+                                  onInspectTribute
+                                    ? 'cursor-pointer hover:border-[#FCA5A5] hover:text-[#F8FAFC] hover:bg-[#EF4444]/30'
+                                    : ''
+                                }`}
+                              >
+                                <Skull className="w-2.5 h-2.5 text-[#EF4444] shrink-0" />
+                                <span className="truncate max-w-[84px]">{k.name}</span>
+                              </button>
+                            );
+                          })}
                           {hiddenKills > 0 && (
                             <button
                               type="button"

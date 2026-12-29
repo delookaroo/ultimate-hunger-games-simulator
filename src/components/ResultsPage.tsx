@@ -74,6 +74,7 @@ import { TributeAvatar } from './TributeAvatar';
 import { TributeMasteryIcons } from './TributeMasteryIcons';
 import { TributeTimelineModal } from './TributeTimelineModal';
 import { VisualStoryRecapModal } from './VisualStoryRecapModal';
+import { classifyFnafAnimatronicCause, FnafBotKillKey } from '../engine/fnafSystem';
 
 interface ResultsPageProps {
   page: SimulationPage;
@@ -119,6 +120,7 @@ type ResultsSectionKey =
   | 'revenge'
   | 'events'
   | 'crisisBosses'
+  | 'fnafAnimatronics'
   | 'monsterRosters';
 
 interface CollapsibleSectionProps {
@@ -208,6 +210,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   >({
     kaijuKills: false,
     crisisBosses: false,
+    fnafAnimatronics: false,
     monsterRosters: false,
     standings: false,
     trophies: false,
@@ -258,6 +261,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     setCollapsedSections({
       kaijuKills: collapsed,
       crisisBosses: collapsed,
+      fnafAnimatronics: collapsed,
       monsterRosters: collapsed,
       standings: collapsed,
       trophies: collapsed,
@@ -289,6 +293,161 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   const betrayals = page.allBetrayals ?? [];
   const revenges = page.allRevenges ?? [];
   const trophies = page.allTrophies ?? [];
+
+  const fnafAnimatronicReport = useMemo(() => {
+    if (page.arenaThemeId !== 'fnaf_pizzeria') return null;
+
+    const specs: Array<{
+      key: FnafBotKillKey;
+      bossId: string;
+      name: string;
+      subtitle: string;
+      accentHex: string;
+    }> = [
+      {
+        key: 'freddy',
+        bossId: 'boss_fnaf_freddy',
+        name: 'Freddy Fazbear',
+        subtitle: 'Lead Stage Animatronic · Includes 0% Power Outage Kills',
+        accentHex: '#D97706',
+      },
+      {
+        key: 'bonnie',
+        bossId: 'boss_fnaf_bonnie',
+        name: 'Bonnie',
+        subtitle: 'West Hall Stalker Animatronic',
+        accentHex: '#8B5CF6',
+      },
+      {
+        key: 'chica',
+        bossId: 'boss_fnaf_chica',
+        name: 'Chica',
+        subtitle: 'Kitchen & East Hall Animatronic',
+        accentHex: '#EAB308',
+      },
+      {
+        key: 'foxy',
+        bossId: 'boss_fnaf_foxy',
+        name: 'Foxy',
+        subtitle: 'Pirate Cove Sprinter',
+        accentHex: '#EF4444',
+      },
+      {
+        key: 'puppet',
+        bossId: 'boss_fnaf_puppet',
+        name: 'The Puppet',
+        subtitle: 'Prize Corner Marionette',
+        accentHex: '#A855F7',
+      },
+      {
+        key: 'goldenFreddy',
+        bossId: 'boss_fnaf_golden_freddy',
+        name: 'Golden Freddy',
+        subtitle: 'Spectral "IT’S ME" Apparition',
+        accentHex: '#FACC15',
+      },
+    ];
+
+    const victimsByBot: Record<
+      FnafBotKillKey,
+      Array<{
+        tributeId: string;
+        name: string;
+        district: number;
+        phaseLabel: string;
+        causeOfDeath: string;
+        order: number;
+      }>
+    > = {
+      freddy: [],
+      bonnie: [],
+      chica: [],
+      foxy: [],
+      puppet: [],
+      goldenFreddy: [],
+    };
+
+    for (const d of deaths) {
+      const botKey = classifyFnafAnimatronicCause(d.causeOfDeath);
+      if (botKey) {
+        victimsByBot[botKey].push({
+          tributeId: d.tributeId,
+          name: d.name,
+          district: d.district,
+          phaseLabel: d.phaseLabel,
+          causeOfDeath: d.causeOfDeath,
+          order: d.order,
+        });
+      }
+    }
+
+    const latestBossById = new Map<string, BossEntitySnapshot>();
+    for (let i = pages.length - 1; i >= 0; i--) {
+      const p = pages[i];
+      for (const ent of p?.biomeMapOverlay?.entities ?? []) {
+        if (ent.bossCard && !latestBossById.has(ent.bossCard.id)) {
+          latestBossById.set(ent.bossCard.id, ent.bossCard);
+        }
+      }
+      for (const sec of p?.locationSections ?? []) {
+        for (const entry of sec.entries ?? []) {
+          for (const b of entry.involvedBosses ?? []) {
+            if (!latestBossById.has(b.id)) {
+              latestBossById.set(b.id, b);
+            }
+          }
+        }
+      }
+    }
+
+    const rows = specs.map((spec) => {
+      const victims = victimsByBot[spec.key];
+      const existingBoss = latestBossById.get(spec.bossId);
+      const bossSnapshot: BossEntitySnapshot = existingBoss
+        ? {
+            ...existingBoss,
+            kills: Math.max(existingBoss.kills ?? 0, victims.length),
+            killedNames: victims.map((v) => v.name),
+          }
+        : {
+            id: spec.bossId,
+            name: spec.name,
+            title: spec.subtitle,
+            biomeId: 'fnaf_pizzeria',
+            accentHex: spec.accentHex,
+            iconKind: 'animatronic',
+            status: victims.length > 0 ? 'enraged' : 'active',
+            kills: victims.length,
+            killedNames: victims.map((v) => v.name),
+            threatLevel: spec.key === 'goldenFreddy' ? 'PARANORMAL' : 'HIGH',
+            traits:
+              spec.key === 'freddy'
+                ? ['Toreador March Ambush', '0% Power Outage Hunter', 'Heavy Endoskeleton']
+                : spec.key === 'puppet'
+                ? ['Ignores Locked Doors', 'Music Box Hunter', 'Silent Glide']
+                : spec.key === 'goldenFreddy'
+                ? ['Bypasses Blast Doors', 'Sanity Crash', 'IT’S ME Apparition']
+                : ['After-Hours Pizzeria Stalker', 'Endoskeleton Ambush'],
+            loreNote:
+              spec.key === 'freddy'
+                ? 'Lead animatronic of Fazbear’s Dining Hall—when generator power hits 0%, his glowing eyes light up the dark.'
+                : spec.key === 'puppet'
+                ? 'Remains sealed inside the Prize Corner box only while the Music Box stays wound.'
+                : spec.key === 'goldenFreddy'
+                ? 'Limp yellow springlock apparition that materializes past locked blast doors.'
+                : 'After-hours pizzeria animatronic patrolling the dark corridors until 6:00 AM.',
+          };
+      return {
+        ...spec,
+        victims,
+        kills: victims.length,
+        bossSnapshot,
+      };
+    });
+
+    const totalKills = rows.reduce((sum, r) => sum + r.kills, 0);
+    return { rows, totalKills };
+  }, [page.arenaThemeId, deaths, pages]);
 
   const arcticOutcome =
     page.arcticStationOutcome ??
@@ -1653,6 +1812,122 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     ) : (
                       <p className="text-xs text-[#64748B] italic">
                         No tributes killed during this Crisis threat.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </CollapsibleSection>
+      )}
+
+      {/* Freddy's After-Hours Pizzeria (FNAF): Per-Animatronic Kill Breakdown */}
+      {(resultsTab === 'overview' || resultsTab === 'events' || resultsTab === 'all') &&
+        fnafAnimatronicReport && (
+        <CollapsibleSection
+          title={
+            <>
+              <Skull className="w-5 h-5 text-[#F59E0B]" />
+              <span>Animatronic Kill Breakdown</span>
+            </>
+          }
+          meta={`${fnafAnimatronicReport.totalKills} Animatronic ${
+            fnafAnimatronicReport.totalKills === 1 ? 'Kill' : 'Kills'
+          } · 6 Animatronics`}
+          isCollapsed={collapsedSections.fnafAnimatronics}
+          onToggle={() => toggleSection('fnafAnimatronics')}
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-[#94A3B8]">
+              Complete after-hours kill ledger for Freddy Fazbear (including 0% Power Outage ambushes), Bonnie, Chica, Foxy, The Puppet, and Golden Freddy—detailing every tribute claimed, when it occurred, and how they fell.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {fnafAnimatronicReport.rows.map((bot) => {
+                const hasKills = bot.kills > 0;
+                return (
+                  <div
+                    key={bot.key}
+                    className={`rounded-xl border p-4 space-y-3 ${
+                      hasKills
+                        ? 'border-white/15 bg-[#12161D]'
+                        : 'border-[#2A3441] bg-[#10151C]/70'
+                    }`}
+                    style={
+                      hasKills
+                        ? { borderColor: `${bot.accentHex}55` }
+                        : undefined
+                    }
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: bot.accentHex }}
+                          />
+                          {bot.bossSnapshot ? (
+                            <button
+                              type="button"
+                              onClick={() => setInspectedBoss(bot.bossSnapshot)}
+                              className="text-base font-bold text-[#F8FAFC] hover:text-[#D4AF37] transition-colors truncate text-left cursor-pointer"
+                            >
+                              {bot.name}
+                            </button>
+                          ) : (
+                            <h3 className="text-base font-bold text-[#F8FAFC] truncate">
+                              {bot.name}
+                            </h3>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#94A3B8] mt-0.5">
+                          {bot.subtitle}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div
+                          className="text-xl font-bold font-mono tabular-nums leading-none"
+                          style={{ color: hasKills ? bot.accentHex : '#64748B' }}
+                        >
+                          {bot.kills}
+                        </div>
+                        <div className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8] mt-1">
+                          {bot.kills === 1 ? 'Kill' : 'Kills'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {hasKills ? (
+                      <ul className="space-y-2 border-t border-white/10 pt-2.5">
+                        {bot.victims.map((v, idx) => (
+                          <li
+                            key={`${bot.key}_${v.tributeId}_${idx}`}
+                            className="rounded-lg bg-[#0B0F14]/80 border border-white/5 px-3 py-2 space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setTimelineTributeId(v.tributeId)}
+                                className="text-xs font-semibold text-[#F8FAFC] hover:text-[#D4AF37] transition-colors text-left cursor-pointer"
+                              >
+                                {v.name}{' '}
+                                <span className="text-[#94A3B8] font-normal">
+                                  (District {v.district})
+                                </span>
+                              </button>
+                              <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[#CBD5E1] shrink-0">
+                                {v.phaseLabel}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#94A3B8] leading-snug">
+                              {v.causeOfDeath}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-[#64748B] italic border-t border-white/5 pt-2">
+                        No tributes claimed during this shift.
                       </p>
                     )}
                   </div>

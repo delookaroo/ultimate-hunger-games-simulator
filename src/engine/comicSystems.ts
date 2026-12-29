@@ -3219,14 +3219,17 @@ export function processComicUniversePhase(
     ) {
       const tpl = availableBosses[Math.floor(rng() * availableBosses.length)];
       const spawnLoc = OUTER_LOCATIONS[Math.floor(rng() * OUTER_LOCATIONS.length)];
+      const rosterSize = state.tributeOrder.length;
+      const scaledBossMaxHp =
+        tpl.maxHp + (rosterSize >= 48 ? 5 : rosterSize >= 30 ? 3 : rosterSize >= 18 ? 2 : 1);
       world.activeCrisisBoss = {
         id: tpl.id,
         name: tpl.name,
         title: tpl.title,
         universe,
         location: spawnLoc,
-        hp: tpl.maxHp,
-        maxHp: tpl.maxHp,
+        hp: scaledBossMaxHp,
+        maxHp: scaledBossMaxHp,
         alive: true,
         kills: 0,
         killedNames: [],
@@ -3243,11 +3246,16 @@ export function processComicUniversePhase(
   } else if (world.activeCrisisBoss?.alive && !world.blackestNightActive) {
     const boss = world.activeCrisisBoss;
     const tpl = COMIC_CRISIS_BOSSES.find((b) => b.id === boss.id);
+    const rosterSize = state.tributeOrder.length;
 
-    // 45% chance the roaming Crisis Boss shifts to another outer sector
-    if (rng() < 0.45) {
+    // 52% chance the roaming Crisis Boss shifts to another outer sector (preferring occupied sectors!)
+    if (rng() < 0.52) {
       const otherLocs = OUTER_LOCATIONS.filter((l) => l !== boss.location);
-      const nextLoc = otherLocs[Math.floor(rng() * otherLocs.length)];
+      const occupiedOther = otherLocs.filter((l) => living.some((t) => t.location === l));
+      const nextLoc =
+        occupiedOther.length > 0 && rng() < 0.65
+          ? occupiedOther[Math.floor(rng() * occupiedOther.length)]
+          : otherLocs[Math.floor(rng() * otherLocs.length)];
       boss.location = nextLoc;
       logs.push({
         id: makeEntryId(),
@@ -3275,7 +3283,7 @@ export function processComicUniversePhase(
         fighters.some((f) => f.comicAlignment === 'hero') &&
         fighters.some((f) => f.comicAlignment === 'villain');
       const fighterNames = fighters.map((f) => f.name).join(' and ');
-      const dmg = totalPower >= 24 ? 2 : totalPower >= 14 || rng() < 0.55 ? 1 : 0;
+      const dmg = totalPower >= 30 ? 2 : totalPower >= 18 || rng() < 0.45 ? 1 : 0;
       boss.hp = Math.max(0, boss.hp - dmg);
 
       if (boss.hp <= 0) {
@@ -3317,28 +3325,34 @@ export function processComicUniversePhase(
                 }${fighterNames} hammer ${boss.name} in ${theme.locationLabels[boss.location]} (${boss.hp}/${boss.maxHp} HP left), drawing furious counter-fire!`,
           involvedIds: fighters.map((f) => f.id),
         });
-        // Real Crisis lethality: failed or partial rallies can kill or severely wound even mid-to-high power fighters!
-        const weakest = [...fighters].sort(
+        // Real Crisis lethality: stronger superhero bosses punish rallying squads harshly (and can hit 2 fighters in large clashes!)
+        const sortedFighters = [...fighters].sort(
           (a, b) => (a.powerLevel ?? 0) + a.dex - ((b.powerLevel ?? 0) + b.dex)
-        )[0];
-        if (weakest && weakest.alive) {
-          const lethalOdds = dmg === 0 ? 0.52 : (weakest.powerLevel ?? 0) <= 6 ? 0.36 : 0.22;
+        );
+        const strikeCount =
+          sortedFighters.length >= 2 && (dmg === 0 || rosterSize >= 30) ? 2 : 1;
+        for (let si = 0; si < strikeCount; si++) {
+          const targetF = sortedFighters[si];
+          if (!targetF || !targetF.alive) continue;
+          const baseLethal =
+            dmg === 0 ? 0.64 : (targetF.powerLevel ?? 0) <= 6 ? 0.48 : 0.32;
+          const lethalOdds = si === 0 ? baseLethal : baseLethal * 0.55;
           if (rng() < lethalOdds) {
             const cause = tpl?.killCause ?? `slain by ${boss.name}`;
             logs.push({
               id: makeEntryId(),
               category: 'arena',
               locationId: boss.location,
-              text: `CRISIS COUNTER-STRIKE! ${boss.name} unleashes a devastating barrage straight through ${weakest.name}’s guard!`,
-              involvedIds: [weakest.id],
+              text: `CRISIS COUNTER-STRIKE! ${boss.name} unleashes a devastating barrage straight through ${targetF.name}’s guard!`,
+              involvedIds: [targetF.id],
             });
-            killFn(weakest, cause);
-            if (!weakest.alive) {
+            killFn(targetF, cause);
+            if (!targetF.alive) {
               boss.kills += 1;
-              boss.killedNames.push(weakest.name);
+              boss.killedNames.push(targetF.name);
             }
-          } else if (rng() < 0.45) {
-            weakest.criticalInjuries.push({
+          } else if (rng() < 0.52) {
+            targetF.criticalInjuries.push({
               id: makeEntryId(),
               kind: 'wound',
               bodyPart: 'stomach',
@@ -3349,22 +3363,22 @@ export function processComicUniversePhase(
               daysRemaining: 2,
               causedByName: boss.name,
             });
-            recordPowerEvolutionTrigger(state, weakest, 'survived_wound', `enduring a counter-blast from ${boss.name}`);
+            recordPowerEvolutionTrigger(state, targetF, 'survived_wound', `enduring a counter-blast from ${boss.name}`);
             logs.push({
               id: makeEntryId(),
               category: 'medical',
               locationId: boss.location,
-              text: `${weakest.name} survives ${boss.name}’s retaliatory shockwave in ${theme.locationLabels[boss.location]}, thrown clear with severely crushed ribs!`,
-              involvedIds: [weakest.id],
+              text: `${targetF.name} survives ${boss.name}’s retaliatory shockwave in ${theme.locationLabels[boss.location]}, thrown clear with severely crushed ribs!`,
+              involvedIds: [targetF.id],
             });
           }
         }
       }
     } else if (inSector.length === 1) {
       const solo = inSector[0];
-      const escapeScore = (solo.powerLevel ?? 0) * 0.03 + solo.dex * 0.05;
+      const escapeScore = (solo.powerLevel ?? 0) * 0.028 + solo.dex * 0.045;
       const roll = rng();
-      if (roll < Math.max(0.18, 0.42 - escapeScore)) {
+      if (roll < Math.max(0.28, 0.56 - escapeScore)) {
         const cause = tpl?.killCause ?? `slain by ${boss.name}`;
         logs.push({
           id: makeEntryId(),
@@ -3378,7 +3392,7 @@ export function processComicUniversePhase(
           boss.kills += 1;
           boss.killedNames.push(solo.name);
         }
-      } else if ((solo.powerLevel ?? 0) >= 8 && roll < 0.72) {
+      } else if ((solo.powerLevel ?? 0) >= 9 && roll < 0.72) {
         boss.hp = Math.max(0, boss.hp - 1);
         if (boss.hp <= 0) {
           boss.alive = false;
@@ -4860,10 +4874,12 @@ export function processComicUniversePhase(
         }
       }
 
-      // Step 1: Group active Black Lanterns into hunting squads (2–4 per squad) that patrol & track living prey organically
+      // Step 1: Group active Black Lanterns into bigger, more aggressive hunting packs (3–5 per pack) that aggressively track living prey
       const activeBLs = blackLanterns.filter((bl) => bl.alive);
+      const rosterSizeBN = state.tributeOrder.length;
       if (activeBLs.length > 0) {
-        const blSquadSize = activeBLs.length >= 9 ? 3 : activeBLs.length >= 4 ? 2 : activeBLs.length;
+        const blSquadSize =
+          activeBLs.length >= 12 ? 5 : activeBLs.length >= 7 ? 4 : activeBLs.length >= 4 ? 3 : activeBLs.length;
         const blSquads: typeof activeBLs[] = [];
         for (let i = 0; i < activeBLs.length; i += blSquadSize) {
           blSquads.push(activeBLs.slice(i, i + blSquadSize));
@@ -4876,19 +4892,19 @@ export function processComicUniversePhase(
         for (const blSquad of blSquads) {
           if (currentAliveNow.length === 0) break;
           const leadBL = blSquad[0];
-          // Pick a sector to hunt: 58% track a relationship prey's sector, 42% patrol a sector organically (no instant guaranteed lock!)
+          // Aggressively track relationship prey (85%) or converge on occupied living sectors (88%)
           const relTargets = blSquad
             .flatMap((b) => b.targetIds)
             .map((tid) => state.tributes[tid])
             .filter((t): t is TributeState => Boolean(t && t.alive));
           let destSector: LocationId = leadBL.location;
-          if (relTargets.length > 0 && rng() < 0.72) {
+          if (relTargets.length > 0 && rng() < 0.85) {
             const prey = relTargets[Math.floor(rng() * relTargets.length)];
             destSector = prey.location;
-          } else if (rng() < 0.75) {
+          } else if (rng() < 0.88) {
             const occupied = allSectors.filter((s) => currentAliveNow.some((t) => t.location === s));
             destSector =
-              occupied.length > 0 && rng() < 0.72
+              occupied.length > 0 && rng() < 0.88
                 ? occupied[Math.floor(rng() * occupied.length)]
                 : allSectors[Math.floor(rng() * allSectors.length)];
           }
@@ -4918,8 +4934,7 @@ export function processComicUniversePhase(
         }
       }
 
-      // Step 2: Organic Sector Clashes — Black Lantern hunting squads collide with living hunting groups in the SAME sector
-      // (Never teleports a random scout; allows time for squads to patrol & run into each other naturally!)
+      // Step 2: Aggressive Sector Clashes — Bigger Black Lantern hunting packs collide with living Lanterns in the SAME sector
       for (const sector of allSectors) {
         const sectorBLs = blackLanterns.filter((bl) => bl.alive && bl.location === sector);
         if (sectorBLs.length === 0) continue;
@@ -4929,13 +4944,15 @@ export function processComicUniversePhase(
           .filter((t) => t && t.alive && t.location === sector);
         if (sectorLiving.length === 0) continue;
 
-        // ~86% chance a Black Lantern hunting pack collides with living Lanterns in the same sector this phase
-        if (rng() > 0.86) continue;
+        // ~90% chance an aggressive Black Lantern hunting pack collides with living Lanterns in the same sector
+        if (rng() > 0.90) continue;
 
-        const blPack = sectorBLs.slice(0, 4);
+        const blPackCap = rosterSizeBN >= 42 ? 6 : rosterSizeBN >= 28 ? 5 : 4;
+        const livingGroupCap = rosterSizeBN >= 42 ? 6 : rosterSizeBN >= 28 ? 5 : 4;
+        const blPack = sectorBLs.slice(0, blPackCap);
         const livingGroup = [...sectorLiving]
           .sort(() => rng() - 0.5)
-          .slice(0, Math.min(4, sectorLiving.length));
+          .slice(0, Math.min(livingGroupCap, sectorLiving.length));
 
         const distinctColors = new Set<string>();
         for (const d of livingGroup) {
@@ -5014,11 +5031,12 @@ export function processComicUniversePhase(
           });
         }
 
-        // Surviving Black Lanterns counter-attack with calibrated lethality (targeting ~18–34% BL victory rate, strictly <40% at all roster sizes)
+        // Surviving Black Lanterns counter-attack with roster-calibrated lethality (strictly <40% BL win rate at ALL sizes!)
         const survivingBLs = blPack.filter((b) => b.alive);
         if (survivingBLs.length > 0) {
           const rosterSize = state.tributeOrder.length;
-          const maxStrikesCap = rosterSize >= 43 ? 4 : rosterSize >= 18 ? 3 : 2;
+          const maxStrikesCap =
+            rosterSize >= 43 ? 4 : rosterSize >= 29 ? 4 : rosterSize >= 17 ? 3 : 2;
           const strikes = Math.min(livingGroup.length, Math.min(maxStrikesCap, survivingBLs.length));
           for (let s = 0; s < strikes; s++) {
             const attackerBL = survivingBLs[s % survivingBLs.length];
@@ -5029,21 +5047,33 @@ export function processComicUniversePhase(
               [...aliveTargets].sort((a, b) => (a.powerLevel ?? 0) - (b.powerLevel ?? 0))[0];
             if (!targetDef) break;
 
-            const ratioEdge = Math.max(0.90, Math.min(1.45, blPackPower / Math.max(8, squadPower)));
+            const ratioEdge = Math.max(0.86, Math.min(1.42, blPackPower / Math.max(8.5, squadPower)));
             const baseKill =
-              rosterSize <= 42
+              rosterSize <= 16
                 ? livingGroup.length === 1
-                  ? 0.68
+                  ? 0.45
                   : livingGroup.length === 2
-                  ? 0.58
-                  : 0.50
+                  ? 0.37
+                  : 0.30
+                : rosterSize <= 28
+                ? livingGroup.length === 1
+                  ? 0.50
+                  : livingGroup.length === 2
+                  ? 0.42
+                  : 0.35
+                : rosterSize <= 42
+                ? livingGroup.length === 1
+                  ? 0.46
+                  : livingGroup.length === 2
+                  ? 0.39
+                  : 0.32
                 : livingGroup.length === 1
-                ? 0.70
+                ? 0.46
                 : livingGroup.length === 2
-                ? 0.60
-                : 0.52;
-            const multiCorpsShield = hasWhite ? 0.46 : multiCorpsTier >= 2 ? 0.68 : multiCorpsTier === 1 ? 0.84 : 1.0;
-            const killChance = Math.max(0.24, Math.min(0.84, baseKill * ratioEdge * multiCorpsShield));
+                ? 0.39
+                : 0.32;
+            const multiCorpsShield = hasWhite ? 0.47 : multiCorpsTier >= 2 ? 0.69 : multiCorpsTier === 1 ? 0.85 : 1.0;
+            const killChance = Math.max(0.18, Math.min(0.82, baseKill * ratioEdge * multiCorpsShield));
 
             if (rng() < killChance) {
               logs.push({
@@ -5109,7 +5139,8 @@ export function processComicUniversePhase(
           }
         }
 
-        const strikeTeam = alreadyAtPlaza.slice(0, 5);
+        const strikeTeamCap = rosterSizeBN >= 42 ? 7 : rosterSizeBN >= 29 ? 6 : 5;
+        const strikeTeam = alreadyAtPlaza.slice(0, strikeTeamCap);
         if (strikeTeam.length > 0) {
           const strikeColors = new Set<string>();
           for (const d of strikeTeam) {
@@ -5128,16 +5159,18 @@ export function processComicUniversePhase(
             0
           );
 
-          // Active Black Lanterns shield Nekron proportionally without stalling Blackest Night for 10+ phases
+          // Active Black Lanterns shield Nekron while packs remain upright
           let dmgToNekron =
-            (teamPower >= 30 ? 3 : teamPower >= 15 ? 2 : teamPower >= 6 || rng() < 0.78 ? 1 : 0) +
+            (teamPower >= 38 ? 4 : teamPower >= 24 ? 3 : teamPower >= 12 ? 2 : teamPower >= 5 || rng() < 0.80 ? 1 : 0) +
             (hasWhite ? 3 : 0) +
             (strikeColors.size >= 3 ? 2 : strikeColors.size >= 2 ? 1 : 0) +
             (hasEntity ? 1 : 0);
-          if (remainingBLCount >= 5 && dmgToNekron > 1) {
-            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.68));
+          const heavyShield = rosterSizeBN >= 29 ? 0.68 : 0.58;
+          const midShield = rosterSizeBN >= 29 ? 0.78 : 0.68;
+          if (remainingBLCount >= 6 && dmgToNekron > 1) {
+            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * heavyShield));
           } else if (remainingBLCount >= 3 && dmgToNekron > 1) {
-            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.72));
+            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * midShield));
           } else if (remainingBLCount >= 1 && dmgToNekron > 1) {
             dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.86));
           }
@@ -5232,36 +5265,44 @@ export function processComicUniversePhase(
               involvedIds: strikeTeam.map((d) => d.id),
             });
 
-            // Roster-scaled Nekron Death Scythe reaping (crisp & lethal so larger rosters feel Nekron's wrath in 4-7 phases)
+            // Roster-scaled Nekron Death Scythe reaping (more lethal at higher tribute counts, strictly <40% BL win rate at all sizes)
             const sortedStrike = [...strikeTeam].sort(
               (a, b) => (a.powerLevel ?? 0) + a.dex - ((b.powerLevel ?? 0) + b.dex)
             );
             const rosterSize = state.tributeOrder.length;
             const scytheTargets =
-              rosterSize >= 42
+              rosterSize >= 43
                 ? Math.min(3, sortedStrike.length)
-                : rosterSize >= 18
+                : rosterSize >= 29
+                ? Math.min(3, sortedStrike.length)
+                : rosterSize >= 17
                 ? Math.min(2, sortedStrike.length)
                 : 1;
             const baseNekronKill =
               rosterSize <= 16
                 ? strikeTeam.length <= 1
-                  ? 0.62
+                  ? 0.46
                   : strikeTeam.length === 2
-                  ? 0.54
-                  : 0.46
+                  ? 0.38
+                  : 0.31
+                : rosterSize <= 28
+                ? strikeTeam.length <= 1
+                  ? 0.52
+                  : strikeTeam.length === 2
+                  ? 0.44
+                  : 0.36
                 : rosterSize <= 42
                 ? strikeTeam.length <= 1
-                  ? 0.62
+                  ? 0.53
                   : strikeTeam.length === 2
-                  ? 0.52
-                  : 0.45
+                  ? 0.45
+                  : 0.37
                 : strikeTeam.length <= 1
-                ? 0.66
+                ? 0.50
                 : strikeTeam.length === 2
-                ? 0.56
-                : 0.48;
-            const protectionMult = hasWhite ? 0.48 : hasMultiCorps ? 0.78 : 1.0;
+                ? 0.42
+                : 0.35;
+            const protectionMult = hasWhite ? 0.49 : hasMultiCorps ? 0.79 : 1.0;
 
             for (let sc = 0; sc < scytheTargets; sc++) {
               const victimCandidate = sortedStrike[sc];
@@ -5270,11 +5311,11 @@ export function processComicUniversePhase(
                 sc === 0
                   ? 1.0
                   : sc === 1
-                  ? rosterSize >= 43
-                    ? 0.78
-                    : 0.64
-                  : 0.60;
-              const swingChance = Math.min(0.76, baseNekronKill * protectionMult * swingDecay);
+                  ? rosterSize >= 29
+                    ? 0.76
+                    : 0.60
+                  : 0.56;
+              const swingChance = Math.min(0.78, baseNekronKill * protectionMult * swingDecay);
               if (rng() < swingChance) {
                 logs.push({
                   id: makeEntryId(),
@@ -6331,15 +6372,15 @@ export function startBlackestNightEvent(
     }
   }
 
-  // Spawn Nekron at the Central Power Battery Plaza ('cornucopia') — toned-down HP so Blackest Night is crisp and intense!
+  // Spawn Nekron at the Central Power Battery Plaza ('cornucopia') — scaled up cleanly at higher tribute counts!
   const nekronMaxHp =
     state.tributeOrder.length <= 16
-      ? Math.max(6, Math.min(10, Math.round(living.length * 0.76) + 2))
-      : state.tributeOrder.length <= 30
-      ? Math.max(8, Math.min(12, Math.round(living.length * 0.52) + 3))
+      ? Math.max(6, Math.min(9, Math.round(living.length * 0.62) + 2))
+      : state.tributeOrder.length <= 28
+      ? Math.max(10, Math.min(14, Math.round(living.length * 0.58) + 4))
       : state.tributeOrder.length <= 42
-      ? Math.max(8, Math.min(13, Math.round(living.length * 0.42) + 3))
-      : Math.max(11, Math.min(16, Math.round(living.length * 0.42) + 4));
+      ? Math.max(13, Math.min(18, Math.round(living.length * 0.58) + 4))
+      : Math.max(13, Math.min(19, Math.round(living.length * 0.54) + 4));
   world.nekronState = {
     location: 'cornucopia',
     hp: nekronMaxHp,
@@ -6358,15 +6399,15 @@ export function startBlackestNightEvent(
     involvedIds: [],
   });
 
-  // Spawn scaled Black Lantern hunting squads from fallen tributes in the EXACT locations where they died
+  // Spawn larger scaled Black Lantern hunting packs from fallen tributes in the EXACT locations where they died
   const desiredCount =
     state.tributeOrder.length <= 16
-      ? Math.min(dead.length, Math.max(4, Math.round(living.length * 0.82)))
-      : state.tributeOrder.length <= 30
-      ? Math.min(dead.length, Math.max(6, Math.min(15, Math.ceil(living.length * 0.88))))
+      ? Math.min(dead.length, Math.max(4, Math.min(7, Math.round(living.length * 0.72))))
+      : state.tributeOrder.length <= 28
+      ? Math.min(dead.length, Math.max(7, Math.min(13, Math.ceil(living.length * 0.78))))
       : state.tributeOrder.length <= 42
-      ? Math.min(dead.length, Math.max(7, Math.min(18, Math.ceil(living.length * 0.84))))
-      : Math.min(dead.length, Math.max(8, Math.min(22, Math.ceil(living.length * 0.88))));
+      ? Math.min(dead.length, Math.max(9, Math.min(17, Math.ceil(living.length * 0.78))))
+      : Math.min(dead.length, Math.max(12, Math.min(20, Math.ceil(living.length * 0.78))));
   const rankedDead = [...dead].sort((a, b) => {
     const scoreA = collectBlackLanternTargetIds(state, a).length * 3 + (a.powerLevel ?? 0);
     const scoreB = collectBlackLanternTargetIds(state, b).length * 3 + (b.powerLevel ?? 0);

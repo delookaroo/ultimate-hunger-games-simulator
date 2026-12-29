@@ -8,6 +8,7 @@ import {
   TributeState,
 } from './types';
 import { getThemeLocationLabel } from './arenaThemes';
+import { classifyFnafAnimatronicCause, FnafBotKillKey } from './fnafSystem';
 
 function getThemeId(state: EngineState): ArenaThemeId {
   return state.config.arenaThemeId ?? 'classic';
@@ -22,6 +23,16 @@ function countBossKills(state: EngineState, pattern: RegExp): BossKillStats {
   const killedNames: string[] = [];
   for (const d of state.deathLog) {
     if (pattern.test(d.causeOfDeath ?? '')) {
+      killedNames.push(d.name);
+    }
+  }
+  return { kills: killedNames.length, killedNames };
+}
+
+function countFnafBotKills(state: EngineState, bot: FnafBotKillKey): BossKillStats {
+  const killedNames: string[] = [];
+  for (const d of state.deathLog) {
+    if (classifyFnafAnimatronicCause(d.causeOfDeath) === bot) {
       killedNames.push(d.name);
     }
   }
@@ -566,7 +577,7 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     pattern: /\bGolden Freddy\b/i,
     build: (state) => {
       const bs = state.biomeSystemState;
-      const ks = countBossKills(state, /golden freddy/i);
+      const ks = countFnafBotKills(state, 'goldenFreddy');
       const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.goldenFreddy ?? 0);
       return {
         id: 'boss_fnaf_golden_freddy',
@@ -591,7 +602,7 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     excludePattern: /\bGolden Freddy\b|\bFreddy'?s (?:After-Hours |Fazbear'?s )?Pizzeria\b/i,
     build: (state) => {
       const bs = state.biomeSystemState;
-      const ks = countBossKills(state, /\bfreddy\b(?!.*golden)/i);
+      const ks = countFnafBotKills(state, 'freddy');
       const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.freddy ?? 0);
       return {
         id: 'boss_fnaf_freddy',
@@ -605,7 +616,7 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         killedNames: ks.killedNames,
         locationLabel: safeLocLabel(state, bs?.fnafAnimatronics?.freddy),
         threatLevel: bs?.fnafPowerOutage ? 'POWER OUTAGE' : 'HIGH',
-        traits: ['Toreador March Ambush', 'Shadow Stalker', 'Heavy Endoskeleton'],
+        traits: ['Toreador March Ambush', '0% Power Outage Hunter', 'Heavy Endoskeleton'],
         loreNote: 'The star bear of the dining hall. When power hits 0%, his glowing eyes light up the dark.',
       };
     },
@@ -616,7 +627,7 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     pattern: /\bBonnie\b/i,
     build: (state) => {
       const bs = state.biomeSystemState;
-      const ks = countBossKills(state, /\bbonnie\b/i);
+      const ks = countFnafBotKills(state, 'bonnie');
       const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.bonnie ?? 0);
       return {
         id: 'boss_fnaf_bonnie',
@@ -641,7 +652,7 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     pattern: /\bChica\b/i,
     build: (state) => {
       const bs = state.biomeSystemState;
-      const ks = countBossKills(state, /\bchica\b/i);
+      const ks = countFnafBotKills(state, 'chica');
       const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.chica ?? 0);
       return {
         id: 'boss_fnaf_chica',
@@ -667,7 +678,7 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     build: (state) => {
       const bs = state.biomeSystemState;
       const aggro = bs?.fnafFoxyAggro ?? 0;
-      const ks = countBossKills(state, /\bfoxy\b/i);
+      const ks = countFnafBotKills(state, 'foxy');
       const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.foxy ?? 0);
       return {
         id: 'boss_fnaf_foxy',
@@ -693,7 +704,7 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     build: (state) => {
       const bs = state.biomeSystemState;
       const wind = Math.round(bs?.fnafMusicBoxWind ?? 100);
-      const ks = countBossKills(state, /puppet|marionette/i);
+      const ks = countFnafBotKills(state, 'puppet');
       const kills = Math.max(ks.kills, bs?.fnafAnimatronicKills?.puppet ?? 0);
       return {
         id: 'boss_fnaf_puppet',

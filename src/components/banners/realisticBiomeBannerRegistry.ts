@@ -670,6 +670,12 @@ import pirateFinCursedAlbatrossImg from '../../assets/images/pirate_fin_cursed_a
 import renDuomoImg from '../../assets/images/ren_loc_duomo_1798568273540.jpg';
 import renVillaGardensImg from '../../assets/images/ren_loc_villa_gardens_1798568274115.jpg';
 import renGrandCanalImg from '../../assets/images/ren_intro_1798568271987.jpg';
+import renDavinciYardImg from '../../assets/images/ren_loc_davinci_yard_1798569229714.jpg';
+import renEvOrnithopterCrashImg from '../../assets/images/ren_ev_ornithopter_crash_1798569231775.jpg';
+import renEvScaffoldDropImg from '../../assets/images/ren_ev_scaffold_drop_1798569231893.jpg';
+import renEvVineyardBlazeImg from '../../assets/images/ren_ev_vineyard_blaze_1798569232587.jpg';
+import renEvPlagueIncenseImg from '../../assets/images/ren_ev_plague_incense_1798569234506.jpg';
+import renEvAcquaAltaImg from '../../assets/images/ren_ev_acqua_alta_1798569235904.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1473,10 +1479,16 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_pirate_cove_fin_broadside_ring: { src: pirateFinBroadsideRingImg },
   mb_pirate_cove_fin_cursed_albatross: { src: pirateFinCursedAlbatrossImg },
 
-  // Renaissance Grand Canal & Piazza — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+  // Renaissance Grand Canal & Piazza — Locations (4/4), Events (5/6), Finals (0/4) (9/14)
   mb_renaissance_duomo: { src: renDuomoImg, nightVeilClass: 'bg-[#121024]/48' },
   mb_renaissance_villa_gardens: { src: renVillaGardensImg, nightVeilClass: 'bg-[#121024]/48' },
+  mb_renaissance_davinci_yard: { src: renDavinciYardImg, nightVeilClass: 'bg-[#121024]/48' },
   mb_renaissance_grand_canal: { src: renGrandCanalImg, nightVeilClass: 'bg-[#121024]/48' },
+  mb_renaissance_ev_ornithopter_crash: { src: renEvOrnithopterCrashImg },
+  mb_renaissance_ev_scaffold_drop: { src: renEvScaffoldDropImg },
+  mb_renaissance_ev_vineyard_blaze: { src: renEvVineyardBlazeImg },
+  mb_renaissance_ev_plague_incense: { src: renEvPlagueIncenseImg },
+  mb_renaissance_ev_acqua_alta: { src: renEvAcquaAltaImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

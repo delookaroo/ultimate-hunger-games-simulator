@@ -13,7 +13,8 @@ export interface FnafCallbacks {
     victim: TributeState,
     kind: 'blunt' | 'claw_gash' | 'burn',
     makeText: (part: string) => string,
-    loc?: LocationId
+    loc?: LocationId,
+    sourceLabel?: string
   ) => void;
   makeEntryId: () => string;
   rng?: () => number;
@@ -65,7 +66,36 @@ function ensureFnafSys(state: EngineState) {
   return sys;
 }
 
-type FnafBotKillKey = 'freddy' | 'bonnie' | 'chica' | 'foxy' | 'puppet' | 'goldenFreddy';
+export type FnafBotKillKey = 'freddy' | 'bonnie' | 'chica' | 'foxy' | 'puppet' | 'goldenFreddy';
+
+/**
+ * Classifies a death record's causeOfDeath string to the responsible FNAF animatronic.
+ * Power Outage / Toreador ambushes count toward Freddy Fazbear, and Golden Freddy
+ * is checked first so it is never misattributed to regular Freddy Fazbear.
+ */
+export function classifyFnafAnimatronicCause(causeOfDeath: string | undefined | null): FnafBotKillKey | null {
+  const c = (causeOfDeath ?? '').trim();
+  if (!c) return null;
+  if (/golden[\s-]freddy|golden hallucination|"it's me"|it's me.*hallucination/i.test(c)) {
+    return 'goldenFreddy';
+  }
+  if (/\b(?:the )?puppet\b|\bmarionette\b|music box/i.test(c)) {
+    return 'puppet';
+  }
+  if (/\bfoxy\b|pirate['’]?s? cove/i.test(c)) {
+    return 'foxy';
+  }
+  if (/\bbonnie\b/i.test(c)) {
+    return 'bonnie';
+  }
+  if (/\bchica\b/i.test(c)) {
+    return 'chica';
+  }
+  if (/(?<!golden\s)(?<!golden-)\bfreddy\b|power outage|0% power|toreador/i.test(c)) {
+    return 'freddy';
+  }
+  return null;
+}
 
 function recordFnafAnimatronicKill(state: EngineState, bot: FnafBotKillKey): void {
   const sys = ensureFnafSys(state);
@@ -395,8 +425,15 @@ export function runFnafPhaseTick(
           'blunt',
           (part) =>
             `DAY-MODE SERVO TWITCH! While scavenging near the Show Stage in ${locLabel('cornucopia')}, ${stageBot}'s hydraulic arm violently jerks out of lockdown, slamming into ${victim.name}'s ${part} before freezing rigid!`,
-          'cornucopia'
+          'cornucopia',
+          `${stageBot} (Day-Mode Servo Twitch)`
         );
+        if (!victim.alive) {
+          recordFnafAnimatronicKill(
+            state,
+            stageBot === 'Freddy Fazbear' ? 'freddy' : stageBot === 'Bonnie' ? 'bonnie' : 'chica'
+          );
+        }
         victim.insanityPoints = (victim.insanityPoints ?? 0) + 1;
       }
     }
@@ -679,6 +716,7 @@ export function runFnafPhaseTick(
         text: `IT'S ME — GOLDEN FREDDY APPARITION!! Every monitor flashes "IT'S ME" in strobing static as a lifeless, empty-eyed golden bear slumps suddenly inside ${locLabel(target.location)}! Frozen in terror, ${target.name} cannot tear ${p.poss} eyes away before a deafening screech shatters ${p.poss} mind!`,
       });
       cb.kill(target, 'overwhelmed by the Golden Freddy "IT\'S ME" hallucination', null);
+      if (!target.alive) recordFnafAnimatronicKill(state, 'goldenFreddy');
     } else {
       pushLoc(target.location, {
         id: cb.makeEntryId(),
@@ -730,8 +768,10 @@ export function runFnafPhaseTick(
         'blunt',
         (part) =>
           `0% POWER OUTAGE — FREDDY AMBUSH! As the generator dies and the Toreador March chimes across pitch-black ${locLabel(victim.location)}, Freddy Fazbear lunges out of the shadows, slamming ${victim.name}'s ${part} against the steel desk before ${victim.name} dives through the doorway!`,
-        victim.location
+        victim.location,
+        'Freddy Fazbear (0% Power Outage)'
       );
+      if (!victim.alive) recordFnafAnimatronicKill(state, 'freddy');
       victim.insanityPoints = (victim.insanityPoints ?? 0) + 1;
     }
     if (living().length <= 1) return;
@@ -767,8 +807,10 @@ export function runFnafPhaseTick(
         'claw_gash',
         (part) =>
           `THE PUPPET STRIKES! With the Music Box silent, the lanky Marionette sweeps through ${locLabel(victim.location)} ${bypassedDoorNote} Its razor-thin porcelain fingers slash ${victim.name}'s ${part} before ${victim.name} scrambles away!`,
-        victim.location
+        victim.location,
+        'The Puppet'
       );
+      if (!victim.alive) recordFnafAnimatronicKill(state, 'puppet');
       victim.insanityPoints = (victim.insanityPoints ?? 0) + 1;
     }
     // Reset music box partially after a Puppet strike so it doesn't chain-wipe every single night
@@ -844,8 +886,10 @@ export function runFnafPhaseTick(
           'claw_gash',
           (part) =>
             `FOXY CORRIDOR AMBUSH! Unchecked on CCTV, Foxy sprints through ${locLabel(target.location)}, raking ${getPronouns(target).poss} steel hook across ${target.name}'s ${part} before retreating into the dark!`,
-          target.location
+          target.location,
+          'Foxy'
         );
+        if (!target.alive) recordFnafAnimatronicKill(state, 'foxy');
       }
     }
   }
@@ -962,8 +1006,15 @@ export function runFnafPhaseTick(
         'blunt',
         (part) =>
           `ANIMATRONIC AMBUSH! Inside ${locLabel(botLoc)}, ${bot.flavor}—slamming a hydraulic fist into ${target.name}'s ${part} before ${target.name} scrambles behind a service counter!`,
-        botLoc
+        botLoc,
+        bot.name
       );
+      if (!target.alive) {
+        recordFnafAnimatronicKill(
+          state,
+          bot.name === 'Freddy Fazbear' ? 'freddy' : bot.name === 'Bonnie' ? 'bonnie' : 'chica'
+        );
+      }
       target.insanityPoints = (target.insanityPoints ?? 0) + 1;
     }
   }
@@ -1144,13 +1195,33 @@ export function buildFnafMapOverlay(state: EngineState): BiomeMapOverlayState | 
     pushBadge('lake', 'SPRINKLERS WET', 'danger');
   }
 
-  const kills = sys.fnafAnimatronicKills ?? {
+  const recordedKills = sys.fnafAnimatronicKills ?? {
     freddy: 0,
     bonnie: 0,
     chica: 0,
     foxy: 0,
     puppet: 0,
     goldenFreddy: 0,
+  };
+  const logKills: Record<FnafBotKillKey, number> = {
+    freddy: 0,
+    bonnie: 0,
+    chica: 0,
+    foxy: 0,
+    puppet: 0,
+    goldenFreddy: 0,
+  };
+  for (const d of state.deathLog ?? []) {
+    const botKey = classifyFnafAnimatronicCause(d.causeOfDeath);
+    if (botKey) logKills[botKey] += 1;
+  }
+  const kills = {
+    freddy: Math.max(recordedKills.freddy ?? 0, logKills.freddy),
+    bonnie: Math.max(recordedKills.bonnie ?? 0, logKills.bonnie),
+    chica: Math.max(recordedKills.chica ?? 0, logKills.chica),
+    foxy: Math.max(recordedKills.foxy ?? 0, logKills.foxy),
+    puppet: Math.max(recordedKills.puppet ?? 0, logKills.puppet),
+    goldenFreddy: Math.max(recordedKills.goldenFreddy ?? 0, logKills.goldenFreddy),
   };
   const fmtName = (label: string, k: number) => (k > 0 ? `${label} (${k}K)` : label);
 
@@ -1203,6 +1274,17 @@ export function buildFnafMapOverlay(state: EngineState): BiomeMapOverlayState | 
       colorHex: '#F43F5E',
       icon: 'ghost',
       detail: `${sys.fnafPuppetAwake ? 'UNLEASHED (Ignores Doors)' : musicBox <= 30 ? 'Stirring in Box' : 'Inside Gift Box'} · ${kills.puppet} kill${kills.puppet === 1 ? '' : 's'}`,
+    });
+  }
+
+  if (kills.goldenFreddy > 0) {
+    entities.push({
+      id: 'fnaf_golden_freddy',
+      name: fmtName('Golden Freddy', kills.goldenFreddy),
+      location: 'field',
+      colorHex: '#FACC15',
+      icon: 'ghost',
+      detail: `IT'S ME Apparition · ${kills.goldenFreddy} kill${kills.goldenFreddy === 1 ? '' : 's'}`,
     });
   }
 

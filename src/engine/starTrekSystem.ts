@@ -1553,10 +1553,10 @@ export function processStarTrekPhase(
   // --- 9. BORG COLLECTIVE: Outbreak, Adaptive Shielding, Cube/Locutus, Priority Sector Clashes & Balanced Assimilation ---
   const phaseTag = `${pageKind === 'night' ? 'Night' : 'Day'} ${Math.max(1, dayNumber)}`;
   const borgStartReady = dayNumber >= 2;
-  if (borgEnabled && borgStartReady && !sys.borgOutbreakActive && rng() < 0.78) {
+  if (borgEnabled && borgStartReady && !sys.borgOutbreakActive && rng() < 0.80) {
     sys.borgOutbreakActive = true;
     const initialWaveCount =
-      totalStart >= 96 ? 4 : totalStart >= 48 ? 3 : totalStart >= 24 ? 2 : 1;
+      totalStart >= 72 ? 4 : totalStart >= 44 ? 3 : totalStart >= 20 ? 2 : 1;
     for (let iw = 0; iw < initialWaveCount; iw++) {
       const liveWave = getLiving(state);
       if (liveWave.length === 0) break;
@@ -1657,8 +1657,8 @@ export function processStarTrekPhase(
       !sys.stBorgCubeArrived &&
       liveBeforeCube.length >= 1 &&
       activeBeforeCube.length >= 1 &&
-      (dayNumber >= 3 || aliveRatio <= 0.62 || activeBeforeCube.length >= Math.max(2, Math.round(totalStart * 0.08))) &&
-      rng() < 0.62;
+      (dayNumber >= 3 || aliveRatio <= 0.65 || activeBeforeCube.length >= Math.max(2, Math.round(totalStart * 0.08))) &&
+      rng() < 0.70;
 
     if (shouldCubeArrive || (sys.stBorgCubeArrived && !sys.stLocutusDefeated && liveBeforeCube.length >= 1 && activeBeforeCube.length > 0 && rng() < 0.56)) {
       const isArrival = !sys.stBorgCubeArrived;
@@ -1676,7 +1676,7 @@ export function processStarTrekPhase(
         sys.stLocutusDefeated = true;
       } else {
         const locutusName = sys.stLocutusName ?? 'Locutus of Borg';
-        const locutusStrikes = totalStart >= 72 ? 2 : 1;
+        const locutusStrikes = totalStart >= 44 ? 2 : 1;
 
         for (let ls = 0; ls < locutusStrikes; ls++) {
           const liveForLocutus = getLiving(state);
@@ -1685,7 +1685,7 @@ export function processStarTrekPhase(
           const sameSectorAllies = liveForLocutus.filter(
             (t) => t.id !== target.id && t.location === target.location
           );
-          const squadHelp = Math.min(3.2, sameSectorAllies.length * 0.9);
+          const squadHelp = Math.min(3.0, sameSectorAllies.length * 0.75);
           recordBorgEngagementAndMaybeAdapt(
             sys,
             target,
@@ -1706,7 +1706,8 @@ export function processStarTrekPhase(
             });
           }
 
-          if (anti.score + squadHelp + rng() * 3.8 >= 15.9) {
+          const locutusWinThresh = totalStart >= 32 ? 15.6 : totalStart >= 17 ? 14.8 : 14.2;
+          if (anti.score + squadHelp + rng() * 3.8 >= locutusWinThresh) {
             sys.stLocutusDefeated = true;
             if (locutusDrone) {
               const ldbs = ensureStarTrekTribute(locutusDrone);
@@ -1777,16 +1778,16 @@ export function processStarTrekPhase(
     const borgRolls = Math.min(
       7,
       Math.max(
-        updatedLiving.length === 1 && activeDrones.length > 0 ? Math.min(3, activeDrones.length) : 1,
-        Math.ceil(Math.max(activeDrones.length * 0.45, updatedLiving.length / 18))
+        updatedLiving.length === 1 && activeDrones.length > 0 ? Math.min(2, activeDrones.length) : 1,
+        Math.ceil(Math.max(activeDrones.length * 0.42, updatedLiving.length / 14))
       )
     );
     const skirmishChance =
       updatedLiving.length === 1 && activeDrones.length > 0
-        ? 0.96
+        ? 0.90
         : Math.min(
             0.86,
-            0.54 + activeDrones.length * 0.035 + (sys.stBorgCubeArrived && !sys.stLocutusDefeated ? 0.08 : 0)
+            0.56 + activeDrones.length * 0.032 + (sys.stBorgCubeArrived && !sys.stLocutusDefeated ? 0.06 : 0)
           );
     for (let b = 0; b < borgRolls; b++) {
       const liveNow = getLiving(state);
@@ -1811,7 +1812,7 @@ export function processStarTrekPhase(
       const sameDeckAllies = liveNow.filter(
         (t) => t.id !== target!.id && t.location === target!.location
       );
-      const squadBonus = Math.min(3.0, sameDeckAllies.length * 0.80);
+      const squadBonus = Math.min(3.0, sameDeckAllies.length * 0.72);
 
       recordBorgEngagementAndMaybeAdapt(sys, target, [leadDrone.id, target.id], logs, makeLogId);
 
@@ -1819,8 +1820,9 @@ export function processStarTrekPhase(
       const anti = computeAntiBorgScore(target, adapted);
 
       const rollVal = anti.score + squadBonus + rng() * 4.0;
-      const winThresh = totalStart <= 16 ? 13.0 : totalStart <= 28 ? 14.3 : 14.7;
-      const woundThresh = winThresh - 2.6;
+      const winThresh =
+        totalStart <= 16 ? 11.8 : totalStart <= 28 ? 13.45 : totalStart <= 40 ? 13.9 : 14.4;
+      const woundThresh = winThresh - 2.4;
 
       if (rollVal >= winThresh) {
         const ldbs = ensureStarTrekTribute(leadDrone);
@@ -1892,8 +1894,9 @@ export function processStarTrekPhase(
     const postSkirmishLiving = getLiving(state);
     const postDrones = getActiveStarTrekBorgDrones(state);
     const minDroneMass = Math.max(2, Math.ceil(totalStart * 0.12));
-    const maxHoldouts = Math.max(3, Math.ceil(totalStart * 0.18));
-    const waveChance = totalStart <= 16 ? 0.16 : totalStart <= 28 ? 0.30 : 0.34;
+    const maxHoldouts = Math.max(3, Math.ceil(totalStart * 0.20));
+    const waveChance =
+      totalStart <= 16 ? 0.14 : totalStart <= 28 ? 0.18 : totalStart <= 40 ? 0.24 : 0.26;
     if (
       postSkirmishLiving.length > 0 &&
       postSkirmishLiving.length <= maxHoldouts &&
@@ -1915,7 +1918,7 @@ export function processStarTrekPhase(
         if (dronesStillUp.length === 0) break;
         const anti = computeAntiBorgScore(holdout, Boolean(sys.stBorgAdaptedToPhasers));
         const droneAttacker = pick(dronesStillUp, rng);
-        if (anti.score + rng() * 4.0 >= 14.8) {
+        if (anti.score + rng() * 4.0 >= 14.2) {
           const dabs = ensureStarTrekTribute(droneAttacker);
           dabs.stBorgDroneActive = false;
           dabs.borgDestroyedWhen = phaseTag;

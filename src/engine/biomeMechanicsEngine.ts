@@ -8191,8 +8191,8 @@ export function processBiomePhaseEffects(
     };
     runFnafPhaseTick(state, isNight, fnafLocLogs, logs, {
       kill: (victim, cause, killerId) => killTributeCb(victim, cause, killerId, logs),
-      injure: (victim, _kind, makeText, loc) => {
-        injureSimpleCb(victim, 'animatronic strike');
+      injure: (victim, _kind, makeText, loc, sourceLabel) => {
+        injureSimpleCb(victim, sourceLabel ?? 'animatronic strike');
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
@@ -11395,13 +11395,12 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
         bannerDetail = `COALITION OF LIGHT TRUCE: All ${living.length} living tributes stand united! Defeat Nekron at ${getArenaTheme(biomeId).locationLabels.cornucopia} to shatter the Black Lantern Corps and resume the Games.`;
         entities.push({
           id: 'nekron_boss',
-          name: 'Nekron, Lord of the Unliving',
+          name: `Nekron (${nekron.hp}/${nekron.maxHp} HP)`,
           location: nekron.location,
-          colorHex: '#0F172A',
+          colorHex: '#C084FC',
           icon: 'ghost',
-          detail: `${nekron.hp}/${nekron.maxHp} HP · Avatar of Death`,
+          detail: `Nekron, Lord of the Unliving · ${nekron.hp}/${nekron.maxHp} HP · Avatar of Death`,
         });
-        pushSectorBadge(nekron.location, `NEKRON: ${nekron.hp}/${nekron.maxHp} HP`, 'danger');
 
         for (const bl of activeBLs) {
           const primaryTarget = bl.targetIds
@@ -11409,15 +11408,15 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
             .find((t) => t && t.alive);
           entities.push({
             id: `black_lantern_${bl.tributeId}`,
+            tributeId: bl.tributeId,
             name: `Black Lantern ${bl.name}`,
             location: bl.location,
-            colorHex: '#334155',
+            colorHex: '#CBD5E1',
             icon: 'ghost',
             detail: primaryTarget
               ? `${bl.hp}/${bl.maxHp} HP · Hunting ${primaryTarget.name}`
               : `${bl.hp}/${bl.maxHp} HP · Revenant`,
           });
-          pushSectorBadge(bl.location, `BLACK LANTERN: ${bl.name}`, 'danger');
         }
       } else {
         const bnAllowed = state.config.greenLanternBlackestNightEnabled !== false;
@@ -11507,13 +11506,12 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
     if (boss) {
       entities.push({
         id: 'comic_crisis_boss',
-        name: boss.name,
+        name: `${boss.name} (${boss.hp}/${boss.maxHp} HP)`,
         location: boss.location,
-        colorHex: '#EF4444',
+        colorHex: '#F87171',
         icon: 'beast',
-        detail: `${boss.hp}/${boss.maxHp} HP · Crisis Threat`,
+        detail: `${boss.title} · ${boss.hp}/${boss.maxHp} HP · Crisis Threat`,
       });
-      pushSectorBadge(boss.location, `CRISIS: ${boss.hp}/${boss.maxHp} HP`, 'danger');
     }
 
     if (world?.groundArtifacts?.length) {
