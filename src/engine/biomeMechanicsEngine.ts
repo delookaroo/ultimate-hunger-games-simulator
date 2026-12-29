@@ -18,6 +18,12 @@ import {
 import { getArenaTheme } from './arenaThemes';
 import { getPronouns } from './weaponsAndText';
 import { createTrackedLogs } from './snapshotHelpers';
+import { buildBossCardForMapEntity } from './entityCardBuilder';
+import {
+  buildLabyrinthMapOverlay,
+  ensureLabyrinthInitialized,
+  runLabyrinthPhaseTick,
+} from './labyrinthSystem';
 import {
   getEvolutionLineLabel,
   getMonsterById,
@@ -878,6 +884,9 @@ export function initBiomeMechanics(
   }
   if (biomeId === 'willy_wonka_factory') {
     initWonkaFactoryState(state, rng);
+  }
+  if (biomeId === 'labyrinth_maze') {
+    ensureLabyrinthInitialized(state, rng);
   }
   if (biomeId === 'alcatraz_prison') {
     sys.searchlightLocation = pick(['field', 'lake'], rng);
@@ -8283,6 +8292,19 @@ export function processBiomePhaseEffects(
     for (const t of living) refreshTributeBiomeTags(t);
   }
 
+  // --- 40e. THE SHIFTING LABYRINTH ---
+  if (biomeId === 'labyrinth_maze') {
+    runLabyrinthPhaseTick(state, isNight, dayNumber, logs, {
+      makeEntryId,
+      killTribute: (v, cause, killerId) => killTributeCb(v, cause, killerId ?? null, logs),
+      injureSimple: (v, kind) => injureSimpleCb(v, kind),
+      addInsanity,
+      addPopularity,
+      rng,
+    });
+    for (const t of living) refreshTributeBiomeTags(t);
+  }
+
   // --- 41. ALCATRAZ ISLAND PENITENTIARY — Yard Time vs Lights-Out, Outdoor Searchlights, Cellblock Lockdowns, Solitary & Escape Rafts ---
   if (biomeId === 'alcatraz_prison') {
     // Clear previous phase's searchlight illumination and 1-turn cellblock lockdown pins
@@ -11223,7 +11245,51 @@ export function processBiomePhaseEffects(
  * Builds the live map overlay snapshot for LiveArenaMap showing roaming entities,
  * sector hazard statuses (O2%, Pods, Portals), and global arena meters (Noise, Gravity, One Ring).
  */
+function enrichBiomeMapOverlay(
+  state: EngineState,
+  overlay: BiomeMapOverlayState | undefined
+): BiomeMapOverlayState | undefined {
+  if (!overlay) return undefined;
+  const enrichedEntities: BiomeMapEntity[] = overlay.entities.map((ent) => {
+    if (ent.tributeId || ent.bossCard) return ent;
+
+    // 1. Tribute-backed undead / assimilated / clone entities -> open their Tribute Card!
+    const tribMatch = ent.id.match(/^(?:black_lantern|borg|flood|walker|clone)_(.+)$/);
+    if (tribMatch && state.tributes[tribMatch[1]]) {
+      return {
+        ...ent,
+        tributeId: tribMatch[1],
+      };
+    }
+    if (state.tributes[ent.id]) {
+      return {
+        ...ent,
+        tributeId: ent.id,
+      };
+    }
+
+    // 2. Bosses, Kaiju, Animatronics, Agents, Roaming NPCs -> attach rich Boss Card!
+    return {
+      ...ent,
+      bossCard: buildBossCardForMapEntity(state, ent.name, ent.location, {
+        id: ent.id,
+        colorHex: ent.colorHex,
+        detail: ent.detail,
+        icon: ent.icon,
+      }),
+    };
+  });
+  return {
+    ...overlay,
+    entities: enrichedEntities,
+  };
+}
+
 export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState | undefined {
+  return enrichBiomeMapOverlay(state, buildBiomeMapOverlayRaw(state));
+}
+
+function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | undefined {
   const biomeId = state.config.arenaThemeId ?? 'classic';
   const sys = state.biomeSystemState;
   const isComicBiome =
@@ -11248,6 +11314,21 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
   }
   if (biomeId === 'willy_wonka_factory') {
     return buildWonkaMapOverlay(state);
+  }
+  if (biomeId === 'labyrinth_maze') {
+    const sysLab = state.biomeSystemState;
+    const minoCard = buildBossCardForMapEntity(
+      state,
+      'The Minotaur',
+      sysLab?.labyrinthMinotaurLocation ?? 'field',
+      {
+        id: 'labyrinth_minotaur',
+        colorHex: sysLab?.labyrinthMinotaurEnraged ? '#EF4444' : '#F97316',
+        detail: 'Bull of Knossos',
+        icon: 'beast',
+      }
+    );
+    return buildLabyrinthMapOverlay(state, minoCard);
   }
   if (!sys && !isComicBiome && !isGodzillaBiome && !isArcticBiome && !isOriginalFour) return undefined;
 
@@ -11383,9 +11464,12 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
           pushSectorBadge(bl.location, `BLACK LANTERN: ${bl.name}`, 'danger');
         }
       } else {
+        const bnAllowed = state.config.greenLanternBlackestNightEnabled !== false;
         bannerTitle = boss
           ? `SPECTRUM CRISIS: ${boss.name} (${boss.hp}/${boss.maxHp} HP)`
-          : `Oa Emotional Spectrum — Light Corps: ${greenBlue} · Dark Corps: ${yellowRed} · Blackest Night: ${bnMeter}%`;
+          : bnAllowed
+          ? `Oa Emotional Spectrum — Light Corps: ${greenBlue} · Dark Corps: ${yellowRed} · Blackest Night: ${bnMeter}%`
+          : `Oa Emotional Spectrum — Light Corps: ${greenBlue} · Dark Corps: ${yellowRed}`;
         const glExtras: string[] = [];
         if (world?.lanternDecree) {
           glExtras.push(`Oan Decree: ${world.lanternDecree.name} (${world.lanternDecree.turnsRemaining}t)`);
@@ -11408,7 +11492,9 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
         glExtras.push(`Relics Held: ${heldRelics}`);
         bannerDetail = boss
           ? `${boss.title} prowls ${getArenaTheme(biomeId).locationLabels[boss.location]} — rival Corps can rally together (+2 Power Surge)!`
-          : `${glExtras.join(' · ')} · Recharge rings at the Central Battery; beware Blackest Night rising at 100%!`;
+          : bnAllowed
+          ? `${glExtras.join(' · ')} · Recharge rings at the Central Battery; beware Blackest Night rising at 100%!`
+          : `${glExtras.join(' · ')} · Recharge rings at the Central Battery and master the seven Emotional Spectrum Corps!`;
       }
     } else if (biomeId === 'batman_gotham') {
       const exposedCount = living.filter((t) => t.secretIdentityStatus === 'exposed').length;
@@ -11747,7 +11833,7 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
     if (!t || t.alive || !t.biomeState) continue;
-    if (t.biomeState.isBorgAssimilated) {
+    if (t.biomeState.isBorgAssimilated && t.biomeState.stBorgDroneActive !== false) {
       entities.push({
         id: `borg_${t.id}`,
         name: `Borg: ${t.name}`,

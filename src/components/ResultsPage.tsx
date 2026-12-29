@@ -49,6 +49,7 @@ import {
   downloadSingleTributeFile,
 } from '../engine/tributeFile';
 import {
+  BossEntitySnapshot,
   KaijuVictimRecord,
   LOCATION_LABELS,
   LocationId,
@@ -66,6 +67,7 @@ import {
   HallOfFameStore,
 } from '../engine/hallOfFame';
 import { soundEngine } from '../engine/soundEffects';
+import { EntityInspectorModal } from './EntityInspectorModal';
 import { LiveArenaMap } from './LiveArenaMap';
 import { RelationshipKillGraph } from './RelationshipKillGraph';
 import { TributeAvatar } from './TributeAvatar';
@@ -246,6 +248,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   }, [page.rosterSnapshot]);
 
   const [resultsTab, setResultsTab] = useState<'overview' | 'awards' | 'drama' | 'events' | 'all'>('overview');
+  const [inspectedBoss, setInspectedBoss] = useState<BossEntitySnapshot | null>(null);
 
   const toggleSection = (key: ResultsSectionKey) => {
     setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -2054,7 +2057,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     <td className="py-3 px-4 whitespace-nowrap">
                       {isVictor ? (
                         <span className="text-[#D4AF37] font-semibold">
-                          {r.alcatrazEscaped ? 'Victor (Escaped)' : 'Victor'}
+                          {r.alcatrazEscaped || r.labyrinthEscaped ? 'Victor (Escaped)' : 'Victor'}
                         </span>
                       ) : r.isBlackLanternMinion && r.alive ? (
                         <span className="text-[#CBD5E1] font-semibold">
@@ -2063,6 +2066,10 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       ) : r.alcatrazEscaped ? (
                         <span className="text-[#10B981] font-semibold">
                           Escaped the Rock
+                        </span>
+                      ) : r.labyrinthEscaped ? (
+                        <span className="text-[#10B981] font-semibold">
+                          Escaped Labyrinth
                         </span>
                       ) : r.alive ? (
                         <span className="text-[#10B981]">Survived</span>
@@ -2408,6 +2415,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             selectedRegion="all"
             onSelectRegion={() => {}}
             onInspectTribute={(id) => setTimelineTributeId(id)}
+            onInspectBoss={(boss) => setInspectedBoss(boss)}
             allPages={pages}
             replayOnlyMode
           />
@@ -3491,6 +3499,18 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         open={recapOpen}
         onClose={() => setRecapOpen(false)}
         page={page}
+      />
+
+      {/* Map Boss & Kaiju Inspector Modal */}
+      <EntityInspectorModal
+        npcAlly={null}
+        boss={inspectedBoss}
+        roster={page.rosterSnapshot}
+        onClose={() => setInspectedBoss(null)}
+        onInspectTribute={(tid) => {
+          setInspectedBoss(null);
+          setTimelineTributeId(tid);
+        }}
       />
     </div>
   );

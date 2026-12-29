@@ -208,14 +208,21 @@ export function runStarTrekFinalBattleBorgCoalition(
     const drone = pick(dronesNow, rng);
     const defender = pick(liveNow, rng);
     const helpers = liveNow.filter((t) => t.id !== defender.id);
-    const squadBonus = Math.min(4.8, helpers.length * 1.15);
+    const squadBonus = Math.min(4.2, helpers.length * 1.05);
 
     recordBorgEngagementAndMaybeAdapt(sys, defender, [drone.id, defender.id], logs, makeLogId);
     const anti = computeAntiBorgScore(defender, Boolean(sys.stBorgAdaptedToPhasers));
     const totalScore = anti.score + squadBonus + rng() * 4.2;
 
-    if (totalScore >= 13.6) {
-      ensureStarTrekTribute(drone).stBorgDroneActive = false;
+    if (totalScore >= 14.1) {
+      const dbs = ensureStarTrekTribute(drone);
+      dbs.stBorgDroneActive = false;
+      dbs.borgDestroyedWhen = phaseLabel;
+      dbs.borgDestroyedCause = anti.usedMeleeBypass
+        ? `cleaved through adaptive shielding in melee by ${defender.name} atop ${locLabel(state, 'cornucopia')}`
+        : anti.usedRemodulator
+        ? `cortical node shattered by ${defender.name}’s remodulated fire atop ${locLabel(state, 'cornucopia')}`
+        : `shield matrix overloaded by ${defender.name} atop ${locLabel(state, 'cornucopia')}`;
       if (sys.stLocutusId === drone.id) sys.stLocutusDefeated = true;
       const helperMention =
         helpers.length > 0
@@ -235,7 +242,7 @@ export function runStarTrekFinalBattleBorgCoalition(
         involvedIds: [defender.id, drone.id],
         borgAssimilatedIds: [drone.id],
       });
-    } else if (totalScore >= 10.6) {
+    } else if (totalScore >= 11.1) {
       applyWoundCb(defender, `Borg drone ${drone.name}`);
       logs.push({
         id: makeLogId(),
@@ -745,11 +752,20 @@ export function tryStarTrekPreventDeath(
   // 1. Personal Forcefield Emitter absorbs sudden lethal blow
   if (bs?.stHasForcefield && bs.stForcefieldUp) {
     const burnedOut = consumeStarTrekForcefieldCharge(bs);
+    const forcedToBridge = Boolean(
+      (state.finalEventOccurred || state.inFinalePhase) && victim.location !== 'cornucopia'
+    );
+    if (forcedToBridge) {
+      victim.location = 'cornucopia';
+      if (victim.teamId && state.teams[victim.teamId]) {
+        state.teams[victim.teamId].location = 'cornucopia';
+      }
+    }
     logs.push({
       id: makeLogId(),
       category: 'combat',
       locationId: victim.location,
-      text: `FORCEFIELD FLARE! ${victim.name}’s Personal Forcefield Emitter flashes across ${getPronouns(victim).obj} and deflects ${threatPhrase}, ${burnedOut ? 'burning out permanently' : 'overloading'} just in time to save ${victim.name}’s life!`,
+      text: `FORCEFIELD FLARE! ${victim.name}’s Personal Forcefield Emitter flashes across ${getPronouns(victim).obj} and deflects ${threatPhrase}, ${burnedOut ? 'burning out permanently' : 'overloading'} just in time to save ${victim.name}’s life${forcedToBridge ? `—allowing ${victim.name} to fight through into ${locLabel(state, 'cornucopia')}` : ''}!`,
       involvedIds: [victim.id],
     });
     return true;
@@ -1017,18 +1033,18 @@ function computeAntiBorgScore(
   if (isEnergy) {
     if (borgAdapted) {
       if (hasRemod) {
-        score += 2.2;
+        score += 2.1;
         usedRemodulator = true;
       } else {
-        score -= 3.5;
+        score -= 3.8;
         usedUnadaptedEnergy = true;
       }
     } else {
-      score += 0.6;
+      score += 0.5;
     }
   } else if (isMelee) {
     // Physical blades & kinetic melee bypass Borg energy adaptation!
-    score += borgAdapted ? 2.0 : 0.8;
+    score += borgAdapted ? 1.9 : 0.8;
     usedMeleeBypass = borgAdapted;
   }
 
@@ -1250,7 +1266,7 @@ export function processStarTrekPhase(
   }
 
   // --- 3. Turbolift Lockout & Jefferies Tubes ---
-  if (rng() < 0.3) {
+  if (!state.finalEventOccurred && !state.inFinalePhase && rng() < 0.3) {
     const lockedDeck = pick(ALL_DECKS, rng);
     sys.stTurboliftLockoutLoc = lockedDeck;
     const stuck = living.filter((t) => t.location === lockedDeck);
@@ -1535,8 +1551,9 @@ export function processStarTrekPhase(
   }
 
   // --- 9. BORG COLLECTIVE: Outbreak, Adaptive Shielding, Cube/Locutus, Priority Sector Clashes & Balanced Assimilation ---
-  const borgStartReady = totalStart >= 24 ? dayNumber >= 2 : (dayNumber >= 2 || (dayNumber === 1 && pageKind === 'night'));
-  if (borgEnabled && borgStartReady && !sys.borgOutbreakActive && rng() < 0.68) {
+  const phaseTag = `${pageKind === 'night' ? 'Night' : 'Day'} ${Math.max(1, dayNumber)}`;
+  const borgStartReady = dayNumber >= 2;
+  if (borgEnabled && borgStartReady && !sys.borgOutbreakActive && rng() < 0.78) {
     sys.borgOutbreakActive = true;
     const initialWaveCount =
       totalStart >= 96 ? 4 : totalStart >= 48 ? 3 : totalStart >= 24 ? 2 : 1;
@@ -1546,7 +1563,7 @@ export function processStarTrekPhase(
       const target = pickStarTrekHazardTarget(liveWave, rng, 2.0, dayNumber);
       const anti = computeAntiBorgScore(target, Boolean(sys.stBorgAdaptedToPhasers));
       recordBorgEngagementAndMaybeAdapt(sys, target, [target.id], logs, makeLogId);
-      if (anti.score + rng() * 3.0 >= 14.5) {
+      if (anti.score + rng() * 3.0 >= 15.0) {
         logs.push({
           id: makeLogId(),
           category: 'arena',
@@ -1616,6 +1633,8 @@ export function processStarTrekPhase(
           dbs.isBorgAssimilated = false;
           dbs.stBorgDroneActive = false;
           dbs.stBorgDeassimilated = true;
+          dbs.borgDestroyedCause = `severed from the Borg Collective and revived by ${rescuer.name}`;
+          dbs.borgDestroyedWhen = phaseTag;
           state.deathsThisCycle = state.deathsThisCycle.filter((d) => d.tributeId !== drone.id);
           state.deathLog = state.deathLog.filter((d) => d.tributeId !== drone.id);
           logs.push({
@@ -1639,9 +1658,9 @@ export function processStarTrekPhase(
       liveBeforeCube.length >= 1 &&
       activeBeforeCube.length >= 1 &&
       (dayNumber >= 3 || aliveRatio <= 0.62 || activeBeforeCube.length >= Math.max(2, Math.round(totalStart * 0.08))) &&
-      rng() < 0.58;
+      rng() < 0.62;
 
-    if (shouldCubeArrive || (sys.stBorgCubeArrived && !sys.stLocutusDefeated && liveBeforeCube.length >= 1 && activeBeforeCube.length > 0 && rng() < 0.52)) {
+    if (shouldCubeArrive || (sys.stBorgCubeArrived && !sys.stLocutusDefeated && liveBeforeCube.length >= 1 && activeBeforeCube.length > 0 && rng() < 0.56)) {
       const isArrival = !sys.stBorgCubeArrived;
       if (isArrival) {
         sys.stBorgCubeArrived = true;
@@ -1666,7 +1685,7 @@ export function processStarTrekPhase(
           const sameSectorAllies = liveForLocutus.filter(
             (t) => t.id !== target.id && t.location === target.location
           );
-          const squadHelp = Math.min(3.4, sameSectorAllies.length * 0.95);
+          const squadHelp = Math.min(3.2, sameSectorAllies.length * 0.9);
           recordBorgEngagementAndMaybeAdapt(
             sys,
             target,
@@ -1687,10 +1706,17 @@ export function processStarTrekPhase(
             });
           }
 
-          if (anti.score + squadHelp + rng() * 3.8 >= 15.6) {
+          if (anti.score + squadHelp + rng() * 3.8 >= 15.9) {
             sys.stLocutusDefeated = true;
             if (locutusDrone) {
-              ensureStarTrekTribute(locutusDrone).stBorgDroneActive = false;
+              const ldbs = ensureStarTrekTribute(locutusDrone);
+              ldbs.stBorgDroneActive = false;
+              ldbs.borgDestroyedWhen = phaseTag;
+              ldbs.borgDestroyedCause = anti.usedMeleeBypass
+                ? `tactical rig shattered as Locutus by ${target.name} in melee combat in ${locLabel(state, target.location)}`
+                : anti.usedRemodulator
+                ? `tactical rig shattered as Locutus by ${target.name}’s remodulated nadion fire in ${locLabel(state, target.location)}`
+                : `tactical rig shattered as Locutus by ${target.name}’s point-blank burst in ${locLabel(state, target.location)}`;
             }
             let equippedArm = false;
             if ((sys.stBorgArmDrops ?? 0) < 2) {
@@ -1749,10 +1775,10 @@ export function processStarTrekPhase(
     const activeDrones = getActiveStarTrekBorgDrones(state);
 
     const borgRolls = Math.min(
-      8,
+      7,
       Math.max(
-        updatedLiving.length === 1 && activeDrones.length > 0 ? Math.min(4, activeDrones.length) : 1,
-        Math.ceil(Math.max(activeDrones.length * 0.42, updatedLiving.length / 18))
+        updatedLiving.length === 1 && activeDrones.length > 0 ? Math.min(3, activeDrones.length) : 1,
+        Math.ceil(Math.max(activeDrones.length * 0.45, updatedLiving.length / 18))
       )
     );
     const skirmishChance =
@@ -1760,7 +1786,7 @@ export function processStarTrekPhase(
         ? 0.96
         : Math.min(
             0.86,
-            0.52 + activeDrones.length * 0.035 + (sys.stBorgCubeArrived && !sys.stLocutusDefeated ? 0.10 : 0)
+            0.54 + activeDrones.length * 0.035 + (sys.stBorgCubeArrived && !sys.stLocutusDefeated ? 0.08 : 0)
           );
     for (let b = 0; b < borgRolls; b++) {
       const liveNow = getLiving(state);
@@ -1785,7 +1811,7 @@ export function processStarTrekPhase(
       const sameDeckAllies = liveNow.filter(
         (t) => t.id !== target!.id && t.location === target!.location
       );
-      const squadBonus = Math.min(3.2, sameDeckAllies.length * 0.85);
+      const squadBonus = Math.min(3.0, sameDeckAllies.length * 0.80);
 
       recordBorgEngagementAndMaybeAdapt(sys, target, [leadDrone.id, target.id], logs, makeLogId);
 
@@ -1793,11 +1819,18 @@ export function processStarTrekPhase(
       const anti = computeAntiBorgScore(target, adapted);
 
       const rollVal = anti.score + squadBonus + rng() * 4.0;
-      const winThresh = totalStart <= 16 ? 13.4 : totalStart <= 28 ? 14.0 : 14.5;
+      const winThresh = totalStart <= 16 ? 13.0 : totalStart <= 28 ? 14.3 : 14.7;
       const woundThresh = winThresh - 2.6;
 
       if (rollVal >= winThresh) {
-        ensureStarTrekTribute(leadDrone).stBorgDroneActive = false;
+        const ldbs = ensureStarTrekTribute(leadDrone);
+        ldbs.stBorgDroneActive = false;
+        ldbs.borgDestroyedWhen = phaseTag;
+        ldbs.borgDestroyedCause = anti.usedMeleeBypass
+          ? `destroyed by ${target.name} cleaving through adaptive shielding with ${WEAPONS[target.weaponId]?.name ?? 'melee steel'} in ${locLabel(state, target.location)}`
+          : anti.usedRemodulator
+          ? `shield shattered and shut down by ${target.name}’s remodulated phaser fire in ${locLabel(state, target.location)}`
+          : `destroyed by ${target.name} in ${locLabel(state, target.location)} before shields could adapt`;
         if (sys.stLocutusId === leadDrone.id) sys.stLocutusDefeated = true;
         let dropArm = false;
         if ((sys.stBorgArmDrops ?? 0) < 2 && rng() < 0.08) {
@@ -1860,7 +1893,7 @@ export function processStarTrekPhase(
     const postDrones = getActiveStarTrekBorgDrones(state);
     const minDroneMass = Math.max(2, Math.ceil(totalStart * 0.12));
     const maxHoldouts = Math.max(3, Math.ceil(totalStart * 0.18));
-    const waveChance = totalStart <= 16 ? 0.28 : totalStart <= 28 ? 0.36 : 0.44;
+    const waveChance = totalStart <= 16 ? 0.16 : totalStart <= 28 ? 0.30 : 0.34;
     if (
       postSkirmishLiving.length > 0 &&
       postSkirmishLiving.length <= maxHoldouts &&
@@ -1883,7 +1916,11 @@ export function processStarTrekPhase(
         const anti = computeAntiBorgScore(holdout, Boolean(sys.stBorgAdaptedToPhasers));
         const droneAttacker = pick(dronesStillUp, rng);
         if (anti.score + rng() * 4.0 >= 14.8) {
-          ensureStarTrekTribute(droneAttacker).stBorgDroneActive = false;
+          const dabs = ensureStarTrekTribute(droneAttacker);
+          dabs.stBorgDroneActive = false;
+          dabs.borgDestroyedWhen = phaseTag;
+          dabs.borgDestroyedCause = `destroyed by ${holdout.name}’s overloaded plasma conduit during a Last Stand in ${locLabel(state, holdout.location)}`;
+          if (sys.stLocutusId === droneAttacker.id) sys.stLocutusDefeated = true;
           logs.push({
             id: makeLogId(),
             category: 'combat',
@@ -1970,8 +2007,8 @@ export function processStarTrekPhase(
           involvedIds: [judged.id],
         });
       }
-    } else {
-      // Deck teleportation chaos
+    } else if (!state.finalEventOccurred && !state.inFinalePhase) {
+      // Deck teleportation chaos (only before Final Event so tributes never leave the Bridge!)
       const moved = curLiving.slice(0, Math.min(3, curLiving.length));
       const targetDeck = pick(ALL_DECKS, rng);
       for (const m of moved) {

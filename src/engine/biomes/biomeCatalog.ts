@@ -117,6 +117,7 @@ export const BIOME_CATALOG_META: Record<ArenaThemeId, BiomeCatalogMeta> = {
   roaring_twenties: { category: 'historical_myth', defaultBiomeWeaponsOnly: true },
   celestial_heavens: { category: 'historical_myth', defaultBiomeWeaponsOnly: true },
   hades_underworld: { category: 'historical_myth', defaultBiomeWeaponsOnly: true },
+  labyrinth_maze: { category: 'historical_myth', defaultBiomeWeaponsOnly: true, specialTag: 'Shifting Maze & Escapes' },
 
   // Fantasy & Horror
   arctic_station: { category: 'fantasy_horror', defaultBiomeWeaponsOnly: true, specialTag: 'The Thing' },

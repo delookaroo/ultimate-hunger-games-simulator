@@ -926,6 +926,49 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     },
   },
 
+  // ---- THE SHIFTING LABYRINTH ----
+  {
+    id: 'labyrinth_minotaur',
+    biomes: ['labyrinth_maze'],
+    pattern: /\bThe Minotaur\b|\bMinotaur\b|\bBull of Knossos\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /\bminotaur\b|bull of knossos/i);
+      const kills = Math.max(ks.kills, bs?.labyrinthMinotaurKills ?? 0);
+      const killedNames =
+        bs?.labyrinthMinotaurKilledNames && bs.labyrinthMinotaurKilledNames.length > 0
+          ? bs.labyrinthMinotaurKilledNames
+          : ks.killedNames;
+      const alive = bs?.labyrinthMinotaurAlive !== false;
+      const enraged = Boolean(bs?.labyrinthMinotaurEnraged);
+      const ring = bs?.labyrinthMinotaurRing ?? 3;
+      const hp = bs?.labyrinthMinotaurHp ?? (alive ? 100 : 0);
+      return {
+        id: 'boss_labyrinth_minotaur',
+        name: 'The Minotaur',
+        title: 'Bull of Knossos · Apex Labyrinth Stalker',
+        biomeId: getThemeId(state),
+        accentHex: enraged ? '#EF4444' : '#F97316',
+        iconKind: 'mutt',
+        status: !alive ? 'defeated' : enraged ? 'enraged' : 'active',
+        hp,
+        maxHp: 100,
+        kills,
+        killedNames,
+        locationLabel: `Ring ${ring} · ${safeLocLabel(state, bs?.labyrinthMinotaurLocation ?? 'field')}`,
+        threatLevel: enraged ? 'ENRAGED APEX BOSS' : 'APEX LABYRINTH BOSS',
+        traits: [
+          'Scent-Tracks Wounded Tributes',
+          'Corridor Charge & Goring',
+          'Drops Twin-Headed Labrys (Tier 4)',
+          ...(bs?.labyrinthMinotaurSlayerName ? [`Slain by ${bs.labyrinthMinotaurSlayerName}`] : []),
+        ],
+        loreNote:
+          'Half-man, half-bull guardian of King Minos’s shifting corridors. Hunts injured tributes across Rings 1–4 and guards the Inner Sanctum.',
+      };
+    },
+  },
+
   // ---- GREEN LANTERN: OA ----
   {
     id: 'gl_nekron',
@@ -1445,3 +1488,68 @@ export function attachNpcAllyAndBossCards(
     entry.involvedBosses = bosses;
   }
 }
+
+/**
+ * Builds an inspectable BossEntitySnapshot for a roaming boss, Kaiju, or arena entity
+ * rendered on the Live Arena Map, reusing all rich static & dynamic boss rules.
+ */
+export function buildBossCardForMapEntity(
+  state: EngineState,
+  entityName: string,
+  location?: LocationId | null,
+  fallback?: {
+    id?: string;
+    colorHex?: string;
+    detail?: string;
+    icon?: string;
+  }
+): BossEntitySnapshot {
+  const probeEntry: LogEntry = {
+    id: `map_probe_${fallback?.id ?? entityName}`,
+    category: 'arena',
+    locationId: location ?? undefined,
+    text: `${entityName}${fallback?.detail ? ` — ${fallback.detail}` : ''}`,
+  };
+  const matched = buildBossCardsForEntry(state, probeEntry);
+  if (matched.length > 0) {
+    const primary = matched[0];
+    return {
+      ...primary,
+      locationLabel: safeLocLabel(state, location) ?? primary.locationLabel,
+    };
+  }
+
+  const iconKindMap: Record<string, BossEntitySnapshot['iconKind']> = {
+    borg: 'borg',
+    flood: 'flood',
+    giant: 'ogre',
+    dino: 'kaiju',
+    beast: 'kaiju',
+    ghost: 'lantern',
+    army: 'agent',
+    krampus: 'villain',
+    clone: 'villain',
+    ring: 'villain',
+  };
+  const escaped = entityName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const killStats = escaped
+    ? countBossKills(state, new RegExp(escaped, 'i'))
+    : { kills: 0, killedNames: [] };
+
+  return {
+    id: `map_entity_${fallback?.id ?? entityName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+    name: entityName,
+    title: fallback?.detail || 'Arena Threat',
+    biomeId: getThemeId(state),
+    accentHex: fallback?.colorHex || '#F59E0B',
+    iconKind: (fallback?.icon && iconKindMap[fallback.icon]) || 'villain',
+    status: 'active',
+    kills: killStats.kills,
+    killedNames: killStats.killedNames,
+    locationLabel: safeLocLabel(state, location),
+    threatLevel: 'ARENA ENTITY',
+    traits: fallback?.detail ? [fallback.detail] : ['Active Arena Entity'],
+    loreNote: `${entityName} is actively operating in ${safeLocLabel(state, location) ?? 'the arena'}.`,
+  };
+}
+

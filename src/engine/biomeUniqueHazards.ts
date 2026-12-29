@@ -2,6 +2,7 @@ import type { ArenaThemeId, EngineState, LocationId, LogEntry, TributeState } fr
 import { getArenaTheme } from './arenaThemes';
 import { runFnafUniqueHazard } from './fnafSystem';
 import { runWonkaUniqueHazard } from './wonkaSystem';
+import { runLabyrinthUniqueHazard } from './labyrinthSystem';
 
 export interface UniqueHazardCallbacks {
   injure: (
@@ -27,6 +28,7 @@ const UNIQUE_HAZARD_BIOMES = new Set<ArenaThemeId>([
   'halo_ring',
   'godzilla_tokyo',
   'willy_wonka_factory',
+  'labyrinth_maze',
 ]);
 
 export function hasUniqueBiomeHazards(biomeId: ArenaThemeId | undefined): boolean {
@@ -78,6 +80,16 @@ export function runUniqueBiomeHazard(
   // 0b. Willy Wonka's Chocolate Factory
   if (biomeId === 'willy_wonka_factory') {
     return runWonkaUniqueHazard(state, victim, logs, {
+      kill: cb.kill,
+      injure: cb.injure,
+      makeEntryId: cb.makeLogId,
+      rng,
+    });
+  }
+
+  // 0c. The Shifting Labyrinth
+  if (biomeId === 'labyrinth_maze') {
+    return runLabyrinthUniqueHazard(state, victim, logs, {
       kill: cb.kill,
       injure: cb.injure,
       makeEntryId: cb.makeLogId,

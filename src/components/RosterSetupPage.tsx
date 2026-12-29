@@ -2183,6 +2183,49 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           </div>
                         )}
 
+                        {!isRandomSelected && activeBiomeId === 'green_lantern_oa' && (
+                          <div className="pt-1.5 space-y-1.5">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                              Blackest Night &amp; Black Lanterns
+                            </div>
+                            <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, greenLanternBlackestNightEnabled: true })
+                                }
+                                aria-pressed={simConfig.greenLanternBlackestNightEnabled !== false}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  simConfig.greenLanternBlackestNightEnabled !== false
+                                    ? 'bg-[#27272A] text-[#FAFAFA] border border-[#52525B]'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                Blackest Night Active (Default)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, greenLanternBlackestNightEnabled: false })
+                                }
+                                aria-pressed={simConfig.greenLanternBlackestNightEnabled === false}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  simConfig.greenLanternBlackestNightEnabled === false
+                                    ? 'bg-[#16A34A] text-white'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                Off — Emotional Spectrum War Only
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                              {simConfig.greenLanternBlackestNightEnabled !== false
+                                ? 'Fallen tributes charge the Blackest Night meter until Nekron rises with Black Lantern revenants and the Black Lantern Power Battery.'
+                                : 'Blackest Night, Nekron, Black Lantern rings, and the Black Power Battery are disabled — tributes battle purely across the seven living Emotional Spectrum Corps (plus White Lantern ascension).'}
+                            </p>
+                          </div>
+                        )}
+
                         {!isRandomSelected && activeBiomeId === 'capitol_city' && (
                           <div className="pt-1.5 space-y-1.5">
                             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
@@ -2284,6 +2327,77 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                 : simConfig.alcatrazBreakoutMode === 'first_ends_game'
                                 ? 'Rare (~25% of games): the first inmate or raft crew to launch across San Francisco Bay and slip past the Coast Guard searchlights immediately ends the game and wins!'
                                 : 'Rare (~25% of games): inmates or raft crews who break off Alcatraz become additional Victors alongside whoever wins on the island—the game keeps going for everyone left behind!'}
+                            </p>
+                          </div>
+                        )}
+                        {!isRandomSelected && activeBiomeId === 'labyrinth_maze' && (
+                          <div className="pt-2 space-y-1.5">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F5DFA0]">
+                              Labyrinth Escape Mode (Gate of Dawn)
+                            </div>
+                            <div
+                              role="group"
+                              aria-label="Labyrinth Escape Mode"
+                              className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#0F1419] border border-[#2A3441]"
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({
+                                    ...simConfig,
+                                    labyrinthEscapeMode: 'off',
+                                  })
+                                }
+                                aria-pressed={simConfig.labyrinthEscapeMode === 'off'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  simConfig.labyrinthEscapeMode === 'off'
+                                    ? 'bg-[#EF4444] text-white'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                No Escapes
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({
+                                    ...simConfig,
+                                    labyrinthEscapeMode: 'activated',
+                                  })
+                                }
+                                aria-pressed={(simConfig.labyrinthEscapeMode ?? 'activated') === 'activated'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  (simConfig.labyrinthEscapeMode ?? 'activated') === 'activated'
+                                    ? 'bg-[#D4AF37] text-[#0F1419]'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                Escapes Active (Game Continues)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({
+                                    ...simConfig,
+                                    labyrinthEscapeMode: 'first_ends_game',
+                                  })
+                                }
+                                aria-pressed={simConfig.labyrinthEscapeMode === 'first_ends_game'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  simConfig.labyrinthEscapeMode === 'first_ends_game'
+                                    ? 'bg-[#10B981] text-[#042F2E]'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                First Escape Ends Game
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                              {simConfig.labyrinthEscapeMode === 'off'
+                                ? 'The Gate of Dawn stays sealed—progressing to Ring 4 unlocks hoplite armor and mythic relics until the Collapsing Labyrinth finale decides the last survivor.'
+                                : simConfig.labyrinthEscapeMode === 'first_ends_game'
+                                ? 'Race to Ring 5: the first tribute (or intact team with them) to unlock and pass through the Gate of Dawn immediately wins and ends the Games!'
+                                : 'Tributes who navigate all 5 rings and breach the Gate of Dawn escape as Victors, while the Games continue for everyone still trapped inside the maze.'}
                             </p>
                           </div>
                         )}

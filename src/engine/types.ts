@@ -118,7 +118,8 @@ export type ArenaThemeId =
   | 'original_capitol_arena'
   | 'tenth_hunger_games'
   | 'fiftieth_hunger_games'
-  | 'willy_wonka_factory';
+  | 'willy_wonka_factory'
+  | 'labyrinth_maze';
 
 export type BiomeCategory =
   | 'original'
@@ -611,6 +612,9 @@ export interface TributeState {
   isBlackLantern?: boolean;
   becameBlackLanternWhen?: string;
   blackLanternKills?: number;
+  blackLanternDestroyedCause?: string | null;
+  blackLanternDestroyedWhen?: string | null;
+  preBlackLanternCauseOfDeath?: string | null;
   hasBlackPowerBattery?: boolean;
   isBlackLanternMinion?: boolean;
   blackLanternMasterId?: string | null;
@@ -1103,6 +1107,8 @@ export interface BiomeTributeState {
   stBorgDroneActive?: boolean;
   becameBorgWhen?: string;
   borgKills?: number;
+  borgDestroyedCause?: string | null;
+  borgDestroyedWhen?: string | null;
   stDivision?: 'command' | 'sciences' | 'operations';
   stCloakingDevice?: boolean;
   stCloakCharges?: number;
@@ -1527,6 +1533,17 @@ export interface BiomeTributeState {
   wonkaFizzyCharges?: number;
   wonkaCraftedRespirator?: boolean;
   wonkaCraftedApron?: boolean;
+  // The Shifting Labyrinth (labyrinth_maze)
+  labyrinthRing?: number; // 0 (Outer Courtyard) -> 4 (Minotaur's Sanctum) -> 5 (Gate of Dawn / Escaped)
+  labyrinthProgress?: number; // 0..100 tracked progression through the maze
+  labyrinthSectorSlot?: number; // 0..7 corridor slot for custom concentric map placement
+  labyrinthHasThread?: boolean; // Ariadne's Golden Thread (protects against wall shifts & guides allies)
+  labyrinthHasTorch?: boolean; // Torchlight (resists blackout & dark ambush)
+  labyrinthHasSunstoneLantern?: boolean; // Permanent radiant lantern
+  labyrinthHasKey?: boolean; // Sunstone Exit Sigil / Key for Gate of Dawn
+  labyrinthEscaped?: boolean; // Escaped through the Gate of Dawn!
+  labyrinthEscapePhaseLabel?: string;
+  labyrinthRiddlesSolved?: number;
 }
 
 export interface MonsterHistoryEntry {
@@ -1571,10 +1588,45 @@ export interface BiomeMapEntity {
   colorHex: string;
   icon: 'ring' | 'beast' | 'ghost' | 'borg' | 'flood' | 'giant' | 'dino' | 'army' | 'clone' | 'krampus';
   detail?: string;
+  /** When set, clicking this map entity opens the corresponding Tribute Card */
+  tributeId?: string;
+  /** When set, clicking this map entity opens the corresponding Boss / Entity Card */
+  bossCard?: BossEntitySnapshot;
 }
 
 export interface BiomeSectorOverlay {
   badges: { label: string; tone: 'danger' | 'warn' | 'info' | 'magic' }[];
+}
+
+export type LabyrinthAnomalyKind =
+  | 'none'
+  | 'wall_shift'
+  | 'torch_blackout'
+  | 'minotaur_roar'
+  | 'catacomb_fog'
+  | 'ceiling_tremor';
+
+export interface LabyrinthMapState {
+  escapeMode: 'off' | 'activated' | 'first_ends_game';
+  wallShiftIndex: number; // 0..7 rotates open/sealed corridor walls visually on the concentric map
+  activeAnomaly: LabyrinthAnomalyKind;
+  anomalyLabel?: string;
+  collapsedOuterRings: number; // 0..4 during Collapsing Labyrinth final event
+  exitGateState: 'disabled' | 'sealed' | 'key_found' | 'breached';
+  escapedCount: number;
+  escapedNames: string[];
+  keyHolderName?: string | null;
+  minotaur: {
+    alive: boolean;
+    ring: number; // 1..4
+    location: LocationId;
+    hp: number;
+    maxHp: number;
+    kills: number;
+    enraged: boolean;
+    slayerName?: string | null;
+    bossCard?: BossEntitySnapshot;
+  };
 }
 
 export interface BiomeMapOverlayState {
@@ -1585,6 +1637,7 @@ export interface BiomeMapOverlayState {
   meterTone?: 'ok' | 'warn' | 'danger';
   entities: BiomeMapEntity[];
   sectorOverlays: Partial<Record<LocationId, BiomeSectorOverlay>>;
+  labyrinthMapState?: LabyrinthMapState;
 }
 
 export interface ArenaBiomeSystemState {
@@ -1878,6 +1931,21 @@ export interface ArenaBiomeSystemState {
   wonkaOompaVerdictCount?: number;
   wonkaGobstoppersIssued?: number;
   wonkaHeirAwardedId?: string | null;
+  // The Shifting Labyrinth (labyrinth_maze)
+  labyrinthWallShiftIndex?: number;
+  labyrinthAnomaly?: LabyrinthAnomalyKind;
+  labyrinthMinotaurRing?: number;
+  labyrinthMinotaurLocation?: LocationId;
+  labyrinthMinotaurHp?: number;
+  labyrinthMinotaurAlive?: boolean;
+  labyrinthMinotaurKills?: number;
+  labyrinthMinotaurKilledNames?: string[];
+  labyrinthMinotaurEnraged?: boolean;
+  labyrinthMinotaurSlayerName?: string | null;
+  labyrinthEscapedIds?: string[];
+  labyrinthKeyHolderId?: string | null;
+  labyrinthCollapsedOuterRings?: number;
+  labyrinthExitUnlocked?: boolean;
   moorWispLoc?: LocationId | null;
   // Abandoned Subway Network
   subwayBlackout?: boolean;
@@ -2392,6 +2460,8 @@ export interface SimulationConfig {
   capitolMode?: 'standard' | 'siege'; // The Capitol: regular 76th Games PvP vs Co-Op Storm President Snow's Mansion mode
   alcatrazBreakoutMode?: 'off' | 'activated' | 'first_ends_game'; // Alcatraz Island Penitentiary: No Breakouts | Breakouts Activated (additional victors) | First Breakout Ends Game
   starTrekBorgEnabled?: boolean; // Star Trek Enterprise: toggle Borg Collective outbreak on/off (default true)
+  greenLanternBlackestNightEnabled?: boolean; // Green Lantern (Oa): toggle Blackest Night & Black Lanterns on/off (default true)
+  labyrinthEscapeMode?: 'off' | 'activated' | 'first_ends_game'; // The Shifting Labyrinth: No Escapes | Escapes Active (Game Continues) | First Escape Ends Game
 }
 
 export interface BiomeModeDefaultVars {
@@ -2781,17 +2851,32 @@ export interface TributeSnapshot {
   arcticQuarantined?: boolean;
   alcatrazEscaped?: boolean;
   alcatrazEscapePhaseLabel?: string;
+  labyrinthRing?: number;
+  labyrinthProgress?: number;
+  labyrinthHasThread?: boolean;
+  labyrinthHasTorch?: boolean;
+  labyrinthHasSunstoneLantern?: boolean;
+  labyrinthHasKey?: boolean;
+  labyrinthEscaped?: boolean;
+  labyrinthEscapePhaseLabel?: string;
+  labyrinthRiddlesSolved?: number;
   isBlackLantern?: boolean;
+  isBlackLanternActive?: boolean;
   isWhiteLantern?: boolean;
   becameBlackLanternWhen?: string;
   blackLanternKills?: number;
+  blackLanternDestroyedCause?: string | null;
+  blackLanternDestroyedWhen?: string | null;
   hasBlackPowerBattery?: boolean;
   isBlackLanternMinion?: boolean;
   blackLanternMasterId?: string | null;
   blackLanternMasterName?: string | null;
   isBorgAssimilated?: boolean;
+  stBorgDroneActive?: boolean;
   becameBorgWhen?: string;
   borgKills?: number;
+  borgDestroyedCause?: string | null;
+  borgDestroyedWhen?: string | null;
   powerName?: string;
   powerCategory?: string;
   powerDescription?: string;
@@ -3171,6 +3256,8 @@ export interface SimulationPage {
     godzillaLocation: LocationId | null;
     godzillaAlive: boolean;
     guestKaiju: ActiveGuestKaijuState | null;
+    godzillaBossCard?: BossEntitySnapshot;
+    guestKaijuBossCard?: BossEntitySnapshot;
   };
   godzillaFinalEventId?: GodzillaFinalEventId | null;
   godzillaEpilogueText?: string;

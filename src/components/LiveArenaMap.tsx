@@ -70,6 +70,8 @@ import {
 import { KaijuIcon } from './MonsterAndKaijuIcons';
 import {
   ArenaThemeId,
+  BiomeMapEntity,
+  BossEntitySnapshot,
   LocationId,
   PageWeatherState,
   SimulationPage,
@@ -91,6 +93,7 @@ import {
   getAvatarGlowPresentation,
   getCardGlowPresentation,
 } from './tributeGlows';
+import { LabyrinthArenaMap } from './LabyrinthArenaMap';
 
 interface LiveArenaMapProps {
   roster: TributeSnapshot[];
@@ -107,6 +110,7 @@ interface LiveArenaMapProps {
   tributeGlowsById?: Map<string, TributeGlowColor[]>;
   startGlowsById?: Map<string, TributeGlowColor[]>;
   onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
+  onInspectBoss?: (boss: BossEntitySnapshot) => void;
   /** Full simulation pages up to current point to power Map Movement Replay & cumulative Kill Markers */
   allPages?: SimulationPage[];
   /** Current page index in allPages (live mode respects no-spoilers up to this index) */
@@ -393,6 +397,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   tributeGlowsById,
   startGlowsById,
   onInspectTribute,
+  onInspectBoss,
   allPages,
   currentPageIndex,
   replayOnlyMode = false,
@@ -1049,6 +1054,15 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               )}
             </div>
           )}
+          {arenaThemeId === 'labyrinth_maze' ? (
+            <LabyrinthArenaMap
+              roster={activeRoster}
+              teams={activeTeams}
+              labyrinthState={activeBiomeOverlay?.labyrinthMapState}
+              onInspectTribute={onInspectTribute}
+              onInspectBoss={onInspectBoss}
+            />
+          ) : (
           <div
             className={`grid gap-2.5 ${
               showAllTributes
@@ -1217,13 +1231,39 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                     {hasKaijuThreat && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         {hasGodzilla && (
-                          <div
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!onInspectBoss) return;
+                              const card: BossEntitySnapshot =
+                                effectiveKaijuState?.godzillaBossCard ?? {
+                                  id: 'boss_map_godzilla',
+                                  name: 'Godzilla',
+                                  title: 'King of the Monsters · Apex Kaiju',
+                                  biomeId: arenaThemeId ?? 'godzilla_tokyo',
+                                  accentHex: '#38BDF8',
+                                  iconKind: 'kaiju',
+                                  status: 'active',
+                                  kills: 0,
+                                  locationLabel: regionLabel,
+                                  threatLevel: 'Apex Titan',
+                                  traits: ['Atomic Breath', 'Seismic Footfall', 'Armored Dorsal Plates'],
+                                  loreNote:
+                                    'Atomic-powered Titan stalking the arena sectors and unleashing devastating Atomic Breath.',
+                                };
+                              onInspectBoss(card);
+                            }}
                             title={
                               godzillaMovedFrom
-                                ? `Godzilla moved here from ${godzillaMovedFrom}`
-                                : 'Godzilla occupies this sector'
+                                ? `Godzilla moved here from ${godzillaMovedFrom} — Click to inspect Boss Card`
+                                : 'Godzilla occupies this sector — Click to inspect Boss Card'
                             }
-                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#0284C7]/25 border border-[#38BDF8]/75 text-[10px] font-mono font-bold text-[#7DD3FC]"
+                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#0284C7]/25 border border-[#38BDF8]/75 text-[10px] font-mono font-bold text-[#7DD3FC] transition-all ${
+                              onInspectBoss
+                                ? 'cursor-pointer hover:bg-[#0284C7]/45 hover:border-[#7DD3FC]'
+                                : ''
+                            }`}
                           >
                             <span className="relative flex h-2 w-2 shrink-0">
                               <span className="kaiju-beacon-ping absolute inline-flex h-full w-full rounded-full bg-[#38BDF8]" />
@@ -1233,17 +1273,42 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                             <span>
                               GODZILLA{godzillaMovedFrom ? ` ← ${godzillaMovedFrom}` : ' · SEISMIC ZONE'}
                             </span>
-                          </div>
+                          </button>
                         )}
 
                         {hasGuestKaiju && effectiveKaijuState?.guestKaiju && (
-                          <div
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!onInspectBoss || !effectiveKaijuState.guestKaiju) return;
+                              const card: BossEntitySnapshot =
+                                effectiveKaijuState.guestKaijuBossCard ?? {
+                                  id: `boss_map_kaiju_${effectiveKaijuState.guestKaiju.id}`,
+                                  name: effectiveKaijuState.guestKaiju.name,
+                                  title: 'Challenger Kaiju Titan',
+                                  biomeId: arenaThemeId ?? 'godzilla_tokyo',
+                                  accentHex: '#FB923C',
+                                  iconKind: 'kaiju',
+                                  status: 'active',
+                                  kills: 0,
+                                  locationLabel: regionLabel,
+                                  threatLevel: 'Apex Titan',
+                                  traits: ['Colossal Rampage', 'Titan Signature Attack'],
+                                  loreNote: `${effectiveKaijuState.guestKaiju.name} has invaded the arena, devastating sectors and clashing with rival Titans.`,
+                                };
+                              onInspectBoss(card);
+                            }}
                             title={
                               guestKaijuMovedFrom
-                                ? `${effectiveKaijuState.guestKaiju.name} moved here from ${guestKaijuMovedFrom}`
-                                : `${effectiveKaijuState.guestKaiju.name} occupies this sector`
+                                ? `${effectiveKaijuState.guestKaiju.name} moved here from ${guestKaijuMovedFrom} — Click to inspect Boss Card`
+                                : `${effectiveKaijuState.guestKaiju.name} occupies this sector — Click to inspect Boss Card`
                             }
-                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#EA580C]/25 border border-[#FB923C]/75 text-[10px] font-mono font-bold text-[#FDBA74]"
+                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#EA580C]/25 border border-[#FB923C]/75 text-[10px] font-mono font-bold text-[#FDBA74] transition-all ${
+                              onInspectBoss
+                                ? 'cursor-pointer hover:bg-[#EA580C]/45 hover:border-[#FDBA74]'
+                                : ''
+                            }`}
                           >
                             <span className="relative flex h-2 w-2 shrink-0">
                               <span className="kaiju-beacon-ping absolute inline-flex h-full w-full rounded-full bg-[#FB923C]" />
@@ -1254,7 +1319,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                               KAIJU: {effectiveKaijuState.guestKaiju.name.toUpperCase()}
                               {guestKaijuMovedFrom ? ` ← ${guestKaijuMovedFrom}` : ''}
                             </span>
-                          </div>
+                          </button>
                         )}
                       </div>
                     )}
@@ -1267,6 +1332,64 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                       if ((!secOverlay || secOverlay.badges.length === 0) && regEntities.length === 0) {
                         return null;
                       }
+                      const resolveEntityTributeId = (ent: BiomeMapEntity): string | undefined => {
+                        if (ent.tributeId) return ent.tributeId;
+                        const prefixMatch = ent.id.match(/^(?:black_lantern|borg|flood|walker|clone)_(.+)$/);
+                        if (prefixMatch?.[1]) return prefixMatch[1];
+                        return undefined;
+                      };
+                      const mapEntityIconToBossKind = (
+                        icon: BiomeMapEntity['icon']
+                      ): BossEntitySnapshot['iconKind'] => {
+                        switch (icon) {
+                          case 'borg':
+                            return 'borg';
+                          case 'flood':
+                            return 'flood';
+                          case 'ring':
+                            return 'lantern';
+                          case 'beast':
+                          case 'dino':
+                          case 'giant':
+                            return 'mutt';
+                          case 'clone':
+                          case 'army':
+                            return 'agent';
+                          default:
+                            return 'villain';
+                        }
+                      };
+                      const handleEntityClick = (
+                        e: React.MouseEvent,
+                        ent: BiomeMapEntity
+                      ) => {
+                        e.stopPropagation();
+                        const linkedTributeId = resolveEntityTributeId(ent);
+                        if (linkedTributeId && onInspectTribute) {
+                          const snap =
+                            activeRoster.find((r) => r.id === linkedTributeId) ??
+                            roster.find((r) => r.id === linkedTributeId);
+                          onInspectTribute(linkedTributeId, snap);
+                          return;
+                        }
+                        if (onInspectBoss) {
+                          const bossCard: BossEntitySnapshot = ent.bossCard ?? {
+                            id: `boss_map_${ent.id}`,
+                            name: ent.name,
+                            title: ent.detail ?? 'Arena Threat Entity',
+                            biomeId: arenaThemeId ?? 'classic',
+                            accentHex: ent.colorHex,
+                            iconKind: mapEntityIconToBossKind(ent.icon),
+                            status: 'active',
+                            kills: 0,
+                            locationLabel: regionLabel,
+                            threatLevel: 'High',
+                            traits: ['Sector Presence'],
+                            loreNote: ent.detail ?? `${ent.name} is active in this sector.`,
+                          };
+                          onInspectBoss(bossCard);
+                        }
+                      };
                       return (
                         <div className="mt-1.5 flex flex-wrap gap-1">
                           {secOverlay?.badges.map((b, idx) => (
@@ -1285,23 +1408,38 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                               {b.label}
                             </span>
                           ))}
-                        {regEntities.map((ent) => (
-                          <span
-                            key={ent.id}
-                            title={ent.detail ?? ent.name}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border bg-[#0F1419]/85"
-                            style={{
-                              borderColor: `${ent.colorHex}99`,
-                              color: ent.colorHex,
-                            }}
-                          >
-                            <span
-                              className="w-1.5 h-1.5 rounded-full shrink-0"
-                              style={{ backgroundColor: ent.colorHex }}
-                            />
-                            {ent.name}
-                          </span>
-                        ))}
+                        {regEntities.map((ent) => {
+                          const linkedTributeId = resolveEntityTributeId(ent);
+                          const isClickable = Boolean(
+                            (linkedTributeId && onInspectTribute) || onInspectBoss
+                          );
+                          const hint = linkedTributeId
+                            ? `${ent.detail ?? ent.name} — Click to inspect Tribute Card`
+                            : `${ent.detail ?? ent.name} — Click to inspect Boss Card`;
+                          return (
+                            <button
+                              key={ent.id}
+                              type="button"
+                              onClick={(e) => handleEntityClick(e, ent)}
+                              title={isClickable ? hint : ent.detail ?? ent.name}
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border bg-[#0F1419]/90 transition-all ${
+                                isClickable
+                                  ? 'cursor-pointer hover:brightness-125 hover:scale-[1.03]'
+                                  : ''
+                              }`}
+                              style={{
+                                borderColor: `${ent.colorHex}99`,
+                                color: ent.colorHex,
+                              }}
+                            >
+                              <span
+                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: ent.colorHex }}
+                              />
+                              {ent.name}
+                            </button>
+                          );
+                        })}
                       </div>
                     );
                   })()}
@@ -1531,6 +1669,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               );
             })}
           </div>
+          )}
         </div>
       )}
     </div>

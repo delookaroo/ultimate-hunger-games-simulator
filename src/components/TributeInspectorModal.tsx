@@ -346,7 +346,80 @@ export const TributeCardBody: React.FC<{
             </div>
           )}
 
-          {(tribute.isBlackLantern || tribute.hasBlackPowerBattery || tribute.isBlackLanternMinion) && (
+          {tribute.labyrinthEscaped && (
+            <div className="p-3.5 rounded-lg bg-[#10B981]/15 border border-[#10B981]/50 text-xs text-[#D1FAE5] flex items-start gap-2.5">
+              <Sparkles className="w-4 h-4 text-[#34D399] shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold text-[#6EE7B7]">Escaped The Shifting Labyrinth: </span>
+                Navigated all 5 concentric rings and stepped through the Gate of Dawn
+                {tribute.labyrinthEscapePhaseLabel
+                  ? ` during ${tribute.labyrinthEscapePhaseLabel}`
+                  : ''}{' '}
+                — safely beyond the Minotaur and shifting walls.
+              </div>
+            </div>
+          )}
+
+          {typeof tribute.labyrinthProgress === 'number' && !tribute.labyrinthEscaped && (
+            <div className="p-3.5 rounded-lg bg-[#D4AF37]/[0.08] border border-[#D4AF37]/40 text-xs text-[#E6E1D6] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[#F5DFA0]">
+                  Labyrinth Depth · Ring {tribute.labyrinthRing ?? 0} of 5
+                </span>
+                <span className="font-mono tabular-nums font-bold text-[#FDE68A]">
+                  {tribute.labyrinthProgress}%
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#0F1419] border border-white/10 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#D4AF37] transition-all duration-300"
+                  style={{ width: `${Math.max(0, Math.min(100, tribute.labyrinthProgress))}%` }}
+                />
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#C5BFA8]">
+                <span>
+                  Thread:{' '}
+                  <strong className={tribute.labyrinthHasThread ? 'text-[#FDE68A]' : 'text-[#94A3B8]'}>
+                    {tribute.labyrinthHasThread ? "Ariadne's Golden Thread" : 'None'}
+                  </strong>
+                </span>
+                <span>
+                  Light:{' '}
+                  <strong
+                    className={
+                      tribute.labyrinthHasSunstoneLantern
+                        ? 'text-[#FBBF24]'
+                        : tribute.labyrinthHasTorch
+                        ? 'text-[#FDBA74]'
+                        : 'text-[#FCA5A5]'
+                    }
+                  >
+                    {tribute.labyrinthHasSunstoneLantern
+                      ? 'Sunstone Lantern'
+                      : tribute.labyrinthHasTorch
+                      ? 'Cretan Torch'
+                      : 'In Darkness'}
+                  </strong>
+                </span>
+                {tribute.labyrinthHasKey && (
+                  <span className="text-[#FDE68A] font-semibold">· Holds Sunstone Exit Key</span>
+                )}
+                {(tribute.labyrinthRiddlesSolved ?? 0) > 0 && (
+                  <span>
+                    · Riddles Solved:{' '}
+                    <strong className="font-mono tabular-nums text-[#F8F5EE]">
+                      {tribute.labyrinthRiddlesSolved}
+                    </strong>
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {(tribute.isBlackLantern ||
+            tribute.hasBlackPowerBattery ||
+            tribute.isBlackLanternMinion ||
+            Boolean(tribute.blackLanternDestroyedCause)) && (
             <div className="p-3.5 rounded-lg bg-[#09090B] border border-[#52525B] text-xs text-[#E4E4E7] flex items-start gap-2.5 shadow-[0_0_14px_rgba(0,0,0,0.65)]">
               <Skull className="w-4 h-4 text-[#A1A1AA] shrink-0 mt-0.5" />
               <div className="space-y-1">
@@ -355,6 +428,10 @@ export const TributeCardBody: React.FC<{
                     ? 'Black Lantern Power Battery Bearer'
                     : tribute.isBlackLanternMinion
                     ? `Black Lantern Minion${tribute.blackLanternMasterName ? ` (Bound to ${tribute.blackLanternMasterName})` : ''}`
+                    : tribute.isBlackLanternActive
+                    ? 'Black Lantern Corps Revenant (Active)'
+                    : tribute.blackLanternDestroyedCause
+                    ? 'Former Black Lantern Corps Revenant (Destroyed)'
                     : 'Black Lantern Corps Revenant'}
                 </div>
                 <div className="text-[#A1A1AA] flex flex-wrap gap-x-3 gap-y-0.5">
@@ -368,15 +445,32 @@ export const TributeCardBody: React.FC<{
                     </span>
                   </span>
                 </div>
+                {tribute.blackLanternDestroyedCause && (
+                  <div className="pt-1 mt-1 border-t border-[#3F3F46]/70 text-[#E4E4E7]">
+                    <span className="font-semibold text-[#FAFAFA]">
+                      Cause of Death as Black Lantern
+                      {tribute.blackLanternDestroyedWhen ? ` (${tribute.blackLanternDestroyedWhen})` : ''}:{' '}
+                    </span>
+                    {renderLinkedText(tribute.blackLanternDestroyedCause)}
+                  </div>
+                )}
               </div>
             </div>
           )}
 
-          {tribute.isBorgAssimilated && (
+          {(tribute.isBorgAssimilated || Boolean(tribute.borgDestroyedCause)) && (
             <div className="p-3.5 rounded-lg bg-[#052E16]/85 border border-[#15803D] text-xs text-[#DCFCE7] flex items-start gap-2.5">
               <Bot className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <div className="font-semibold text-[#86EFAC]">Borg Collective Drone</div>
+                <div className="font-semibold text-[#86EFAC]">
+                  {tribute.isBorgAssimilated && tribute.stBorgDroneActive
+                    ? 'Borg Collective Drone (Active)'
+                    : tribute.isBorgAssimilated && tribute.borgDestroyedCause
+                    ? 'Borg Collective Drone (Destroyed)'
+                    : tribute.borgDestroyedCause
+                    ? 'Former Borg Collective Drone'
+                    : 'Borg Collective Drone'}
+                </div>
                 <div className="text-[#BBF7D0]/85 flex flex-wrap gap-x-3 gap-y-0.5">
                   {tribute.becameBorgWhen && <span>Assimilated: {tribute.becameBorgWhen}</span>}
                   <span>
@@ -386,6 +480,15 @@ export const TributeCardBody: React.FC<{
                     </span>
                   </span>
                 </div>
+                {tribute.borgDestroyedCause && (
+                  <div className="pt-1 mt-1 border-t border-[#15803D]/70 text-[#DCFCE7]">
+                    <span className="font-semibold text-[#BBF7D0]">
+                      Cause of Death as Borg
+                      {tribute.borgDestroyedWhen ? ` (${tribute.borgDestroyedWhen})` : ''}:{' '}
+                    </span>
+                    {renderLinkedText(tribute.borgDestroyedCause)}
+                  </div>
+                )}
               </div>
             </div>
           )}

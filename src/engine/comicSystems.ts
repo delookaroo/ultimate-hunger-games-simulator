@@ -2453,6 +2453,23 @@ export function handleComicDeathHook(
       killer.blackLanternKills = (killer.blackLanternKills ?? 0) + 1;
     }
 
+    // Track separate cause of destruction AS a Black Lantern if a Black Power Battery Bearer or Black Lantern Minion falls in combat/hazards
+    if (victim.hasBlackPowerBattery || victim.isBlackLanternMinion) {
+      const blCause =
+        victim.causeOfDeath ??
+        (killer ? `destroyed by ${killer.name}` : 'destroyed in the arena');
+      victim.blackLanternDestroyedCause = blCause;
+      victim.blackLanternDestroyedWhen = phaseTag;
+      if (victim.isBlackLanternMinion) {
+        victim.isBlackLanternMinion = false;
+        victim.blackLanternMasterId = null;
+        victim.blackLanternMasterName = null;
+        if (victim.preBlackLanternCauseOfDeath) {
+          victim.causeOfDeath = victim.preBlackLanternCauseOfDeath;
+        }
+      }
+    }
+
     // 1. Looting the Black Lantern Power Battery when the Battery Bearer falls!
     if (victim.hasBlackPowerBattery) {
       victim.hasBlackPowerBattery = false;
@@ -2460,7 +2477,9 @@ export function handleComicDeathHook(
         .map((id) => state.tributes[id])
         .filter((m) => m && m.alive && m.isBlackLanternMinion && m.blackLanternMasterId === victim.id);
       const validKiller = killer && killer.alive && killer.id !== victim.id ? killer : null;
+      const blackestNightAllowed = state.config.greenLanternBlackestNightEnabled !== false;
       const killerTakesControl =
+        blackestNightAllowed &&
         validKiller &&
         !validKiller.isBlackLanternMinion &&
         !validKiller.whiteLanternAscended &&
@@ -2475,6 +2494,8 @@ export function handleComicDeathHook(
         validKiller.isBlackLantern = true;
         validKiller.becameBlackLanternWhen = validKiller.becameBlackLanternWhen ?? phaseTag;
         validKiller.blackLanternKills = validKiller.blackLanternKills ?? 0;
+        validKiller.blackLanternDestroyedCause = null;
+        validKiller.blackLanternDestroyedWhen = null;
         validKiller.lanternColor = 'Black';
         validKiller.powerName = 'Black Lantern Power Battery';
         validKiller.powerCategory = 'Death Spectrum';
@@ -2506,6 +2527,9 @@ export function handleComicDeathHook(
         // Good killer (or White Lantern, or Neutral deciding not to use it, or hazard death) purifies the Battery & frees minions!
         const freedNames: string[] = [];
         const freedIds: string[] = [];
+        const releaseReason = validKiller
+          ? `released to the afterlife when ${validKiller.name} shattered the Black Power Battery`
+          : `released to the afterlife when ${victim.name}’s Black Power Battery collapsed`;
         for (const min of livingMinions) {
           if (min.teamId && state.teams[min.teamId]) {
             state.teams[min.teamId].memberIds = state.teams[min.teamId].memberIds.filter((id) => id !== min.id);
@@ -2515,7 +2539,9 @@ export function handleComicDeathHook(
           min.blackLanternMasterId = null;
           min.blackLanternMasterName = null;
           min.teamId = null;
-          min.causeOfDeath = 'released to the afterlife when the Black Power Battery was purified';
+          min.blackLanternDestroyedCause = releaseReason;
+          min.blackLanternDestroyedWhen = phaseTag;
+          min.causeOfDeath = min.preBlackLanternCauseOfDeath ?? releaseReason;
           recordLanternCorpsLeave(state, min, 'Black', 'Black Power Battery purified', phaseTag);
           freedNames.push(min.name);
           freedIds.push(min.id);
@@ -2524,7 +2550,7 @@ export function handleComicDeathHook(
             name: min.name,
             district: min.district,
             avatarUrl: min.avatarUrl,
-            causeOfDeath: min.causeOfDeath,
+            causeOfDeath: releaseReason,
             phaseLabel: phaseTag,
             order: state.deathLog.length + 1,
             location: min.location,
@@ -2550,7 +2576,11 @@ export function handleComicDeathHook(
     }
 
     // 2. While Nekron is alive during Blackest Night: EVERY dying tribute is 100% guaranteed to rise as a Black Lantern!
-    if (world.blackestNightActive && world.nekronState?.alive) {
+    if (
+      state.config.greenLanternBlackestNightEnabled !== false &&
+      world.blackestNightActive &&
+      world.nekronState?.alive
+    ) {
       if (!world.blackLanterns) world.blackLanterns = [];
       const alreadyBL = world.blackLanterns.some((b) => b.tributeId === victim.id && b.alive);
       if (!alreadyBL) {
@@ -2559,6 +2589,8 @@ export function handleComicDeathHook(
         victim.isBlackLantern = true;
         victim.becameBlackLanternWhen = victim.becameBlackLanternWhen ?? phaseTag;
         victim.blackLanternKills = victim.blackLanternKills ?? 0;
+        victim.blackLanternDestroyedCause = null;
+        victim.blackLanternDestroyedWhen = null;
         victim.lanternColor = 'Black';
         victim.secondaryPowerName = undefined;
         victim.secondaryPowerCategory = undefined;
@@ -2575,7 +2607,11 @@ export function handleComicDeathHook(
           blackLanternIds: [victim.id],
         });
       }
-    } else if (!victim.isBlackLanternMinion && !victim.hasBlackPowerBattery) {
+    } else if (
+      state.config.greenLanternBlackestNightEnabled !== false &&
+      !victim.isBlackLanternMinion &&
+      !victim.hasBlackPowerBattery
+    ) {
       // 3. Post-Nekron Black Lantern Power Battery Bearer raises slain foes & dead teammates as Evil Black Lantern Minions!
       const activeBearer = livingNow.find((t) => t.hasBlackPowerBattery && t.id !== victim.id);
       if (activeBearer) {
@@ -2592,6 +2628,9 @@ export function handleComicDeathHook(
         if (killerIsBearerOrTeammate || victimWasBearerTeammate) {
           // Raise victim as an Evil Black Lantern Minion bound to activeBearer!
           preservePreBlackLanternRing(victim);
+          if (victim.causeOfDeath && !victim.preBlackLanternCauseOfDeath) {
+            victim.preBlackLanternCauseOfDeath = victim.causeOfDeath;
+          }
           recordLanternCorpsLeave(state, victim, null, `Raised as ${activeBearer.name}’s Black Lantern Minion`, phaseTag);
           victim.alive = true;
           victim.causeOfDeath = null;
@@ -2604,6 +2643,8 @@ export function handleComicDeathHook(
           victim.blackLanternMasterName = activeBearer.name;
           victim.becameBlackLanternWhen = victim.becameBlackLanternWhen ?? phaseTag;
           victim.blackLanternKills = victim.blackLanternKills ?? 0;
+          victim.blackLanternDestroyedCause = null;
+          victim.blackLanternDestroyedWhen = null;
           victim.lanternColor = 'Black';
           victim.powerName = 'Black Lantern Ring (Minion)';
           victim.powerCategory = 'Death Spectrum';
@@ -2769,7 +2810,12 @@ export function handleComicDeathHook(
     }
 
     // Dynamic Blackest Night Meter consistently triggers at ~50% of roster dead across ALL roster sizes!
-    if (!world.blackestNightTriggered && !world.blackestNightPendingEvent && !state.finalEventOccurred) {
+    if (
+      state.config.greenLanternBlackestNightEnabled !== false &&
+      !world.blackestNightTriggered &&
+      !world.blackestNightPendingEvent &&
+      !state.finalEventOccurred
+    ) {
       const totalRoster = Math.max(8, state.tributeOrder.length);
       const targetDeaths = getBlackestNightTargetDeaths(totalRoster);
       world.blackestNightTargetDeaths = targetDeaths;
@@ -4472,6 +4518,8 @@ export function processComicUniversePhase(
           }
           if (wasFormerBL) {
             recordLanternCorpsLeave(state, fallen, 'Black', `Purified and revived by White Lantern ${reviver.name}`, phaseTag);
+            fallen.blackLanternDestroyedCause = `purified and restored to life by White Lantern ${reviver.name}`;
+            fallen.blackLanternDestroyedWhen = phaseTag;
             fallen.isBlackLantern = false;
             fallen.isBlackLanternMinion = false;
             fallen.hasBlackPowerBattery = false;
@@ -4715,7 +4763,7 @@ export function processComicUniversePhase(
     }
 
     // 7D3. Post-Nekron Black Power Battery Corpse-Harvest Pulse (keeps the Black Lantern bearer a genuine necromantic threat)
-    if (!world.blackestNightActive) {
+    if (state.config.greenLanternBlackestNightEnabled !== false && !world.blackestNightActive) {
       const batteryBearer = currentLiving.find((m) => m.alive && m.hasBlackPowerBattery);
       if (batteryBearer) {
         const bearerMinions = currentLiving.filter(
@@ -4736,6 +4784,9 @@ export function processComicUniversePhase(
             const corpse = fallenPool[Math.floor(rng() * fallenPool.length)];
             const phaseTag = `${isNight ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
             preservePreBlackLanternRing(corpse);
+            if (corpse.causeOfDeath && !corpse.preBlackLanternCauseOfDeath) {
+              corpse.preBlackLanternCauseOfDeath = corpse.causeOfDeath;
+            }
             recordLanternCorpsLeave(state, corpse, null, `Raised by ${batteryBearer.name}’s Black Power Battery`, phaseTag);
             corpse.alive = true;
             corpse.causeOfDeath = null;
@@ -4748,6 +4799,8 @@ export function processComicUniversePhase(
             corpse.blackLanternMasterName = batteryBearer.name;
             corpse.becameBlackLanternWhen = corpse.becameBlackLanternWhen ?? phaseTag;
             corpse.blackLanternKills = corpse.blackLanternKills ?? 0;
+            corpse.blackLanternDestroyedCause = null;
+            corpse.blackLanternDestroyedWhen = null;
             corpse.lanternColor = 'Black';
             corpse.powerName = 'Black Lantern Ring (Minion)';
             corpse.powerCategory = 'Death Spectrum';
@@ -4911,6 +4964,14 @@ export function processComicUniversePhase(
           (multiCorpsTier >= 2 ? 2 : multiCorpsTier === 1 ? 1 : 0) +
           (squadPower >= 26 ? 3 : 2);
 
+        const livingNames = livingGroup.map((d) => d.name).join(', ');
+        const blNames = blPack.map((b) => b.name).join(', ');
+        const shatterMethod = hasWhite
+          ? 'blinding White Life-Light'
+          : isMultiCorpsTeam
+          ? `combined ${distinctColors.size}-Corps Spectrum fire`
+          : 'concentrated hard-light volleys';
+
         let dmgPool = totalLivingDmg;
         const shatteredThisClash: typeof blPack = [];
         for (const bl of blPack) {
@@ -4922,12 +4983,13 @@ export function processComicUniversePhase(
             bl.alive = false;
             shatteredThisClash.push(bl);
             const blTrib = state.tributes[bl.tributeId];
-            if (blTrib) recordLanternCorpsLeave(state, blTrib, 'Black', 'Shattered by Coalition of Light', phaseTag);
+            if (blTrib) {
+              blTrib.blackLanternDestroyedCause = `shattered in ${theme.locationLabels[sector]} by ${livingNames} using ${shatterMethod}`;
+              blTrib.blackLanternDestroyedWhen = phaseTag;
+              recordLanternCorpsLeave(state, blTrib, 'Black', 'Shattered by Coalition of Light', phaseTag);
+            }
           }
         }
-
-        const livingNames = livingGroup.map((d) => d.name).join(', ');
-        const blNames = blPack.map((b) => b.name).join(', ');
 
         if (shatteredThisClash.length > 0) {
           for (const d of livingGroup) {
@@ -5089,7 +5151,11 @@ export function processComicUniversePhase(
             for (const bl of blackLanterns) {
               if (bl.alive) {
                 const blTrib = state.tributes[bl.tributeId];
-                if (blTrib) recordLanternCorpsLeave(state, blTrib, 'Black', 'Nekron shattered in Brightest Day', phaseTag);
+                if (blTrib) {
+                  blTrib.blackLanternDestroyedCause = `crumbled to dust when ${teamNames} shattered Nekron in Brightest Day`;
+                  blTrib.blackLanternDestroyedWhen = phaseTag;
+                  recordLanternCorpsLeave(state, blTrib, 'Black', 'Nekron shattered in Brightest Day', phaseTag);
+                }
               }
               bl.alive = false;
               bl.hp = 0;
@@ -6191,6 +6257,11 @@ export function startBlackestNightEvent(
   phaseLabel?: string
 ): LogEntry[] {
   const world = ensureComicWorldState(state);
+  if (state.config.greenLanternBlackestNightEnabled === false) {
+    world.blackestNightPendingEvent = false;
+    world.blackestNightActive = false;
+    return [];
+  }
   const theme = getArenaTheme(state.config.arenaThemeId);
   const logs: LogEntry[] = [];
   const bnPhaseTag = phaseLabel ?? `${state.isNightPhase ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;

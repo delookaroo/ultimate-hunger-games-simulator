@@ -15712,6 +15712,7 @@ export function resolveRandomEncounterForParty(
     'tenth_hunger_games',
     'original_capitol_arena',
     'willy_wonka_factory',
+    'labyrinth_maze',
   ]);
   const isUrbanOrSterileSupply = noWildNatureSupplyBiomes.has(state.config.arenaThemeId ?? '');
 

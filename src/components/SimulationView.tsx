@@ -1397,6 +1397,16 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     page.arenaThemeId === 'arctic_station'
       ? bannerCountRoster.filter((r) => r.alive && r.isAssimilatedThing).length
       : 0;
+  const activeBorgCount = bannerCountRoster.filter(
+    (r) => r.isBorgAssimilated && r.stBorgDroneActive
+  ).length;
+  const activeBlackLanternCount = bannerCountRoster.filter(
+    (r) => r.isBlackLanternActive
+  ).length;
+  const labyrinthEscapedCount =
+    page.arenaThemeId === 'labyrinth_maze'
+      ? bannerCountRoster.filter((r) => r.labyrinthEscaped).length
+      : 0;
   const standingsAliveCount = standingsRoster.filter((r) => r.alive).length;
   const standingsDeadCount = standingsRoster.length - standingsAliveCount;
   const visibleStandings = hideDeadTributes
@@ -1779,6 +1789,21 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   · {assimilatedAliveCount} Assimilated
                 </span>
               )}
+              {activeBorgCount > 0 && (
+                <span className="text-[#4ADE80] font-semibold">
+                  · {activeBorgCount} Borg
+                </span>
+              )}
+              {activeBlackLanternCount > 0 && (
+                <span className="text-[#E4E4E7] font-semibold">
+                  · {activeBlackLanternCount} Black {activeBlackLanternCount === 1 ? 'Lantern' : 'Lanterns'}
+                </span>
+              )}
+              {labyrinthEscapedCount > 0 && (
+                <span className="text-[#34D399] font-semibold">
+                  · {labyrinthEscapedCount} Escaped
+                </span>
+              )}
               {hasStartCountRoster && (
                 <span
                   className="inline-flex items-center rounded border border-[#2A3441] bg-[#0F1419]/85 overflow-hidden text-[10px] font-sans ml-0.5"
@@ -1874,6 +1899,21 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
               {page.arenaThemeId === 'arctic_station' && (
                 <span className="text-[#F472B6] font-semibold">
                   · {assimilatedAliveCount} assimilated
+                </span>
+              )}
+              {activeBorgCount > 0 && (
+                <span className="text-[#4ADE80] font-semibold">
+                  · {activeBorgCount} Borg
+                </span>
+              )}
+              {activeBlackLanternCount > 0 && (
+                <span className="text-[#E4E4E7] font-semibold">
+                  · {activeBlackLanternCount} Black {activeBlackLanternCount === 1 ? 'Lantern' : 'Lanterns'}
+                </span>
+              )}
+              {labyrinthEscapedCount > 0 && (
+                <span className="text-[#34D399] font-semibold">
+                  · {labyrinthEscapedCount} escaped
                 </span>
               )}
             </span>
@@ -2313,6 +2353,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           tributeGlowsById={pageTributeGlowsById}
           startGlowsById={startOfPhaseGlowsById}
           onInspectTribute={handleInspectTribute}
+          onInspectBoss={handleInspectBoss}
           allPages={pages}
           currentPageIndex={currentIndex}
         />

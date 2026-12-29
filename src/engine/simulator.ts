@@ -155,12 +155,35 @@ import {
   syncStarWarsVehicleLocationForParty,
 } from './starWarsSystem';
 
+import { buildBossCardForMapEntity } from './entityCardBuilder';
+
 function buildKaijuMapStateSnapshot(state: EngineState): SimulationPage['kaijuMapState'] {
   if (state.config.arenaThemeId !== 'godzilla_tokyo') return undefined;
+  const godzillaAlive = state.godzillaAlive !== false;
+  const godzillaLocation = state.godzillaLocation ?? null;
+  const guestKaiju = state.activeGuestKaiju ? { ...state.activeGuestKaiju } : null;
   return {
-    godzillaLocation: state.godzillaLocation ?? null,
-    godzillaAlive: state.godzillaAlive !== false,
-    guestKaiju: state.activeGuestKaiju ? { ...state.activeGuestKaiju } : null,
+    godzillaLocation,
+    godzillaAlive,
+    guestKaiju,
+    godzillaBossCard:
+      godzillaAlive && godzillaLocation
+        ? buildBossCardForMapEntity(state, 'Godzilla', godzillaLocation, {
+            id: 'godzilla',
+            colorHex: '#38BDF8',
+            detail: 'King of the Monsters',
+            icon: 'beast',
+          })
+        : undefined,
+    guestKaijuBossCard:
+      guestKaiju
+        ? buildBossCardForMapEntity(state, guestKaiju.name, guestKaiju.location, {
+            id: `guest_kaiju_${guestKaiju.id}`,
+            colorHex: '#FB923C',
+            detail: 'Apex Challenger Kaiju',
+            icon: 'beast',
+          })
+        : undefined,
   };
 }
 
@@ -1970,11 +1993,14 @@ function ensureVictorAnnouncementLogged(
     return;
   }
 
-  // Alcatraz Island Penitentiary: restore any escaped tributes and merge them as additional Victors!
+  // Alcatraz Island Penitentiary & The Shifting Labyrinth: restore any escaped tributes and merge them as additional Victors!
   const alcatrazEscapedIds =
     state.config.arenaThemeId === 'alcatraz_prison'
       ? state.biomeSystemState?.alcatrazEscapedIds ?? []
+      : state.config.arenaThemeId === 'labyrinth_maze'
+      ? state.biomeSystemState?.labyrinthEscapedIds ?? []
       : [];
+  const isLabyrinthEscapeMerge = state.config.arenaThemeId === 'labyrinth_maze';
   let mergedAlcatrazAdditionalVictors = false;
   if (alcatrazEscapedIds.length > 0) {
     const escapedTributes: TributeState[] = [];
@@ -1994,7 +2020,18 @@ function ensureVictorAnnouncementLogged(
         .filter((id) => !alcatrazEscapedIds.includes(id))
         .map((id) => state.tributes[id])
         .filter((t): t is TributeState => Boolean(t));
-      if (nonEscapedVictors.length === 0) {
+      if (isLabyrinthEscapeMerge) {
+        if (nonEscapedVictors.length === 0) {
+          state.victoryMessage = `LABYRINTH ESCAPE VICTORY! No tribute remained inside the collapsing corridors — ${escNames}, who escaped through the Gate of Dawn earlier, ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        } else {
+          const baseMsg = state.victoryMessage
+            ? state.victoryMessage
+            : nonEscapedVictors.length === 1
+            ? `${nonEscapedVictors[0].name} of District ${nonEscapedVictors[0].district} conquered the final battle inside the Labyrinth.`
+            : `${formatTributeNames(nonEscapedVictors)} conquered the final battle inside the Labyrinth.`;
+          state.victoryMessage = `${baseMsg} Additionally, ${escNames} escaped the Labyrinth through the Gate of Dawn earlier and ${escapedTributes.length === 1 ? 'is' : 'are'} also crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        }
+      } else if (nonEscapedVictors.length === 0) {
         state.victoryMessage = `ALCATRAZ BREAKOUT VICTORY! No remaining inmate survived on the island — ${escNames}, who successfully escaped Alcatraz across San Francisco Bay earlier, ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
       } else {
         const baseMsg = state.victoryMessage
@@ -2781,6 +2818,8 @@ function checkSameTeamOrEndgame(
     const escapedIds =
       state.config.arenaThemeId === 'alcatraz_prison'
         ? state.biomeSystemState?.alcatrazEscapedIds ?? []
+        : state.config.arenaThemeId === 'labyrinth_maze'
+        ? state.biomeSystemState?.labyrinthEscapedIds ?? []
         : [];
     if (escapedIds.length > 0) {
       const escapedList = escapedIds
@@ -2788,7 +2827,10 @@ function checkSameTeamOrEndgame(
         .filter((t): t is TributeState => Boolean(t));
       for (const et of escapedList) et.alive = true;
       state.victorIds = escapedList.map((et) => et.id);
-      state.victoryMessage = `ALCATRAZ BREAKOUT VICTORY! No remaining inmate survived on the island — ${formatTributeNames(escapedList)}, who escaped Alcatraz earlier, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`;
+      state.victoryMessage =
+        state.config.arenaThemeId === 'labyrinth_maze'
+          ? `LABYRINTH ESCAPE VICTORY! No remaining tribute survived inside the maze — ${formatTributeNames(escapedList)}, who escaped through the Gate of Dawn earlier, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
+          : `ALCATRAZ BREAKOUT VICTORY! No remaining inmate survived on the island — ${formatTributeNames(escapedList)}, who escaped Alcatraz earlier, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`;
     } else {
       state.victorIds = [];
       state.victoryMessage = 'Every tribute in the arena has perished. There is no victor.';
@@ -5521,6 +5563,38 @@ function runArenaDisasterOrRestock(
   };
 }
 
+/**
+ * Strict Final Event invariant: once a Final Event has occurred, every living tribute
+ * (and every active team) MUST be in the final showdown area ('cornucopia')—no exceptions.
+ * Anyone saved from death during evacuation or combat by a forcefield, revival, or artifact
+ * is immediately brought into 'cornucopia' and remains there.
+ */
+function enforceFinalEventLocationInvariant(state: EngineState): void {
+  if (!state.finalEventOccurred) return;
+  const escapedSet = new Set(
+    state.config.arenaThemeId === 'alcatraz_prison'
+      ? state.biomeSystemState?.alcatrazEscapedIds ?? []
+      : state.config.arenaThemeId === 'labyrinth_maze'
+      ? state.biomeSystemState?.labyrinthEscapedIds ?? []
+      : []
+  );
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (!t || !t.alive || escapedSet.has(t.id)) continue;
+    if (t.location !== 'cornucopia') {
+      t.location = 'cornucopia';
+    }
+    if (t.biomeState?.matrixInZion) {
+      t.biomeState.matrixInZion = false;
+    }
+  }
+  for (const tm of Object.values(state.teams)) {
+    if (tm.location !== 'cornucopia') {
+      tm.location = 'cornucopia';
+    }
+  }
+}
+
 function runFinalEventAndBattle(
   state: EngineState,
   dayNumber: number,
@@ -5562,8 +5636,11 @@ function runFinalEventAndBattle(
   const biomeFinalTypes = finalTheme.finalEvents;
   const classicFinalTypes = getArenaTheme('classic').finalEvents;
 
+  const blockBlackestNightFinal =
+    Boolean(state.comicWorldState?.blackestNightTriggered) ||
+    state.config.greenLanternBlackestNightEnabled === false;
   let eligibleBiomeFinals =
-    state.comicWorldState?.blackestNightTriggered && biomeFinalTypes.length > 1
+    blockBlackestNightFinal && biomeFinalTypes.length > 1
       ? biomeFinalTypes.filter((ft) => !ft.bannerKey.includes('blackest_night'))
       : biomeFinalTypes;
 
@@ -5666,7 +5743,19 @@ function runFinalEventAndBattle(
             orangeEventIds: [t.id],
           });
           killTribute(state, t, chosen.cause, phaseLabel, logs);
-          if (state.config.arenaThemeId === 'godzilla_tokyo') {
+          if (t.alive) {
+            // Strict Final Event invariant: anyone saved from death (e.g. Forcefield, Transporter, Revival, Artifact)
+            // MUST still make it to the final showdown area—no one stays stranded outside 'cornucopia'.
+            setTributeLocation(t, 'cornucopia');
+            if (t.teamId && state.teams[t.teamId]) state.teams[t.teamId].location = 'cornucopia';
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: `Barely cheating death, ${t.name} scrambles straight onto ${locText(state, 'cornucopia')} for the final showdown!`,
+              involvedIds: [t.id],
+              orangeEventIds: [t.id],
+            });
+          } else if (state.config.arenaThemeId === 'godzilla_tokyo') {
             recordGodzillaFinalEventKill(
               state,
               t,
@@ -5710,6 +5799,7 @@ function runFinalEventAndBattle(
       }
     }
     state.deferImmediateMedicalTreatment = false;
+    enforceFinalEventLocationInvariant(state);
 
     tryTreatAllCriticalInjuriesImmediate(
       state,
@@ -6030,6 +6120,7 @@ function runFinalEventAndBattle(
     allowBroadcasts: !state.gameOver,
   });
   ensureVictorAnnouncementLogged(state, logs);
+  enforceFinalEventLocationInvariant(state);
 
   return {
     id: nextId('page'),
@@ -7861,7 +7952,13 @@ function handleDayFoodHunting(
         }
       }
       const scavengeFinds =
-        huntTheme.id === 'willy_wonka_factory'
+        huntTheme.id === 'labyrinth_maze'
+          ? [
+              `sealed clay amphorae of dried figs, olives, and barley cakes (${totalLbsFound} lbs)`,
+              `edible bioluminescent catacomb fungi and preserved Cretan travel rations (${totalLbsFound} lbs)`,
+              `dusty temple offering jars packed with honeyed grain and salted meats (${totalLbsFound} lbs)`,
+            ]
+          : huntTheme.id === 'willy_wonka_factory'
           ? [
               `edible peppermint meadow tufts, gummy blossoms, and Snozzberry Rations (${totalLbsFound} lbs)`,
               `foil-wrapped Wonka Whipple-Scrumptious bars and Lickable Wallpaper strips (${totalLbsFound} lbs)`,
@@ -9130,7 +9227,8 @@ export function advanceSimulation(prevState: EngineState): {
       theme.id === 'abandoned_subway' ||
       theme.id === 'matrix_construct' ||
       theme.id === 'green_lantern_oa' ||
-      theme.id === 'willy_wonka_factory';
+      theme.id === 'willy_wonka_factory' ||
+      theme.id === 'labyrinth_maze';
     const weatherEventBase = isEnclosedNoOutdoorWeather
       ? 0
       : (state.config.weatherEventChance ?? 10) / 100;
@@ -10991,6 +11089,7 @@ export function advanceSimulation(prevState: EngineState): {
         : null;
 
     syncGreenLanternPhaseState(state);
+    enforceFinalEventLocationInvariant(state);
     const page: SimulationPage = {
       id: nextId('page'),
       kind: 'day',
@@ -11311,7 +11410,8 @@ export function advanceSimulation(prevState: EngineState): {
     nightTheme.id === 'abandoned_subway' ||
     nightTheme.id === 'matrix_construct' ||
     nightTheme.id === 'green_lantern_oa' ||
-    nightTheme.id === 'willy_wonka_factory';
+    nightTheme.id === 'willy_wonka_factory' ||
+    nightTheme.id === 'labyrinth_maze';
   const nightWeatherEventBase = isEnclosedNightNoWeather
     ? 0
     : (state.config.weatherEventChance ?? 10) / 100;
@@ -12539,6 +12639,7 @@ export function advanceSimulation(prevState: EngineState): {
     ...outroLogs,
   ];
 
+  enforceFinalEventLocationInvariant(state);
   const activeHolodeckNight =
     state.config.arenaThemeId === 'star_trek_enterprise'
       ? getActiveHolodeckProgram(state)

@@ -1106,10 +1106,10 @@ export function processWonkaFactoryPhase(
     }
   }
 
-  // --- 5. GREAT GLASS ELEVATOR FAST-TRAVEL (Team-Safe!) ---
+  // --- 5. GREAT GLASS ELEVATOR FAST-TRAVEL (Team-Safe! Disabled once Final Event locks the showdown area) ---
   const prevElev = sys.wonkaElevatorLocation ?? 'forest';
   const riders = living.filter((t) => t.alive && t.location === prevElev);
-  if (riders.length > 0 && rng() < 0.25) {
+  if (!state.finalEventOccurred && !state.inFinalePhase && riders.length > 0 && rng() < 0.25) {
     const rider = pick(riders, rng);
     const dest = pick(
       ALL_LOCATIONS.filter((l) => l !== prevElev),

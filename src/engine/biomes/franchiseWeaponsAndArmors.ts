@@ -329,6 +329,14 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   wonka_fizzypop_launcher: { id: 'wonka_fizzypop_launcher', name: 'Fizzy-Pop Pressure Launcher', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'shock', traitLabel: 'Carbonated Burst', traitDescription: 'Pressurized Inventing Room soda cannon firing concussive cork-rockets' },
   wonka_brass_cane: { id: 'wonka_brass_cane', name: 'Wonka’s Weighted Brass Cane', tier: 4, statType: 'dex', damageType: 'blunt', style: 'melee', biomeTrait: 'ambush', traitLabel: 'Showman’s Flourish', traitDescription: 'Balanced gold-knobbed showman’s cane concealing weighted brass strike-core' },
   wonka_toffee_hammer: { id: 'wonka_toffee_hammer', name: 'Heavy Toffee Hammer', tier: 4, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Brittle Breaker', traitDescription: 'Dense cast-brass confectionery mallet forged to crack giant slabs of butter-toffee' },
+  // The Shifting Labyrinth
+  lab_obsidian_dagger: { id: 'lab_obsidian_dagger', name: 'Catacomb Flint Dagger', tier: 1, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'ambush', traitLabel: 'Alcove Strike', traitDescription: 'Chipped volcanic-glass dagger concealed in mossy labyrinth niches' },
+  lab_torch_club: { id: 'lab_torch_club', name: 'Iron-Bound Brazen Torch', tier: 2, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'burn', traitLabel: 'Blazing Pitch', traitDescription: 'Heavy iron-caged Cretan wall torch that lights dark corridors and sears foes' },
+  lab_bronze_kopis: { id: 'lab_bronze_kopis', name: 'Cretan Bronze Kopis', tier: 3, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Curved Edge', traitDescription: 'Forward-curved bronze Greek short sword forged for tight stone corridors' },
+  lab_gorgon_spear: { id: 'lab_gorgon_spear', name: 'Hoplite Dory Spear', tier: 3, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'reach', traitLabel: 'Corridor Phalanx', traitDescription: 'Balanced ashwood and bronze spear ideal for holding narrow labyrinth choke points' },
+  lab_daedalus_bow: { id: 'lab_daedalus_bow', name: 'Daedalus Horn Composite Bow', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Ricochet Draw', traitDescription: 'Mastercrafted horn-and-sinew recurve bow capable of threading arrows down long galleries' },
+  lab_chain_flail: { id: 'lab_chain_flail', name: 'Gargoyle Sentinel Chain-Flail', tier: 4, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Stone-Shatter', traitDescription: 'Weighted bronze temple censer reforged into a brutal swinging flail' },
+  lab_minotaur_labrys: { id: 'lab_minotaur_labrys', name: 'Minotaur’s Twin-Headed Labrys', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Bull of Knossos', traitDescription: 'Colossal double-bitted bronze battleaxe claimed from the Labyrinth’s Inner Sanctum' },
 };
 
 export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
@@ -451,4 +459,9 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   wonka_nougat_cuirass: { id: 'wonka_nougat_cuirass', name: 'Hardened Nougat Cuirass', tier: 2 },
   wonka_loompa_overalls: { id: 'wonka_loompa_overalls', name: 'Oompa-Loompa Loompaland Overalls', tier: 3 },
   wonka_golden_foil_cloak: { id: 'wonka_golden_foil_cloak', name: 'Golden Foil Wrapper Cloak', tier: 4 },
+  // The Shifting Labyrinth Armors
+  lab_linen_chiton: { id: 'lab_linen_chiton', name: 'Woven Linothorax Tunic', tier: 1 },
+  lab_leather_greaves: { id: 'lab_leather_greaves', name: 'Cretan Leather Cuirass & Greaves', tier: 2 },
+  lab_hoplite_bronze: { id: 'lab_hoplite_bronze', name: 'Hoplite Bronze Breastplate', tier: 3 },
+  lab_aegis_plate: { id: 'lab_aegis_plate', name: 'Gilded Daedalus Aegis Plate', tier: 4 },
 };

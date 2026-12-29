@@ -376,6 +376,7 @@ const SYMBOL_THEME_ROWS: SymbolThemeRow[] = [
   { themeId: 'arena_springfield', name: 'The Simpsons · Springfield', group: 'franchise', note: 'Pink frosted donuts, nuclear cooling towers, cartoon mallet & slingshot, three-eyed fish & radiation' },
   { themeId: 'arena_shreks_swamp', name: 'Fairytale Swamp', group: 'franchise', note: 'Layered swamp onions, will-o’-wisps, swamp potions & green moons' },
   { themeId: 'arena_willy_wonka_factory', name: "Willy Wonka's Chocolate Factory", group: 'franchise', note: 'Golden Tickets, velvet top hats, candy canes, bubbling inventing potions & factory swirls' },
+  { themeId: 'arena_labyrinth_maze', name: 'The Shifting Labyrinth', group: 'arena_season', note: 'Concentric Cretan maze rings, Minotaur horns & Sunstone Exit Keys' },
   { themeId: 'arena_green_lantern_oa', name: 'Green Lantern · Oa', group: 'franchise', note: 'Emerald power construct fist, Power Lantern rings, hero masks & comic bubbles' },
   { themeId: 'arena_batman_gotham', name: 'Batman · Gotham City', group: 'franchise', note: 'Bat-signals, batarangs, bats, noir fedoras & detective glasses' },
   { themeId: 'arena_spiderman_nyc', name: 'Spider-Man · NYC', group: 'franchise', note: 'Web-slinger mask, spider-webs, action bursts & news cameras' },

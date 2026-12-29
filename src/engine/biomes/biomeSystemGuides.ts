@@ -11,6 +11,18 @@ export interface BiomeSystemGuide {
  * displayed directly on that biome's page inside the Arena Mechanics Reference.
  */
 export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>> = {
+  labyrinth_maze: {
+    systemTitle: 'The Shifting Labyrinth — 5-Ring Progression, Ariadne’s Thread, The Minotaur & Gate of Dawn Escapes',
+    summary:
+      'A colossal Cretan stone-and-hedge maze with tracked 5-ring progression (Entry Courtyard → Outer Hedges → Catacombs → Hall of Mirrors → Minotaur’s Inner Sanctum → Gate of Dawn), shifting corridor walls, Ariadne’s Golden Thread, torchlight blackouts, riddle doors, a prowling Minotaur boss, a custom Concentric Labyrinth Live Map, and 3 configurable Escape Modes.',
+    mechanics: [
+      'Three Escape Modes (Setup Toggle): Choose No Escapes (pure maze survival until the Collapsing Labyrinth), Escapes Active (escapees through Ring 5’s Gate of Dawn become additional Victors while the remaining tributes keep fighting), or First Escape Ends Game (the first tribute or intact team to unlock and cross the Gate of Dawn immediately wins!).',
+      'Tracked 5-Ring Labyrinth Progression (0–100%): Every tribute’s depth (Ring 0 to Ring 5) and progress score are tracked live across the custom Concentric Labyrinth Map, Tribute Cards, and Standings. High INT and Torchlight accelerate breakthroughs, while panicked or unlit tributes risk dead-ends and loops.',
+      'Ariadne’s Golden Thread & Shifting Stone Walls: Periodic Wall Shifts rotate the maze’s open passages visually on the map and can split teams—unless they carry Ariadne’s Golden Thread, which locks in ring progress and lets teammates follow the golden trail straight forward (while rivals can cut or trace the thread to ambush!).',
+      'The Minotaur, Riddle Doors & Sunstone Relics: A towering Minotaur prowls Rings 1–4 hunting wounded tributes (clickable Boss Card; slaying it awards the Tier 4 Minotaur’s Twin-Headed Labrys!). Sphinx Riddle Doors reward high-INT tributes with shortcuts, Sunstone Lanterns, and the Sunstone Exit Key needed to unseal Ring 5.',
+      'Indoor Maze Atmosphere & Collapsing Labyrinth Finale: Outdoor sky weather is disabled and replaced by Grinding Wall Shifts, Torch Blackouts, Echoing Minotaur Roars, Creeping Catacomb Fog, and Ceiling Tremors. If the game reaches the Final Event, outer rings crush inward toward the Central Brazen Sanctum.',
+    ],
+  },
   willy_wonka_factory: {
     systemTitle: "Willy Wonka's Chocolate Factory — Heir Favor, Temptations & The Great Glass Elevator",
     summary:

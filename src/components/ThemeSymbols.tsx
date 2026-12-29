@@ -2159,6 +2159,39 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'hazard') return <WispLanternIcon className={className} />;
     if (cat === 'medical') return <PotionIcon className={className} />;
   }
+  if (themeId === 'arena_labyrinth_maze') {
+    if (isVictorAnnouncement || eventCat === 'arena' || cat === 'movement') {
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" stroke="#D4AF37" strokeWidth="1.6" strokeDasharray="13 3.5" />
+          <circle cx="12" cy="12" r="6" stroke="#F5DFA0" strokeWidth="1.5" strokeDasharray="8.5 3" />
+          <circle cx="12" cy="12" r="2.4" fill="#D4AF37" />
+        </svg>
+      );
+    }
+    if (cat === 'combat' || cat === 'hazard') {
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M4.5 9C3.5 5.2 6.8 3.5 8.8 6.8L15.2 6.8C17.2 3.5 20.5 5.2 19.5 9C18 12.6 15.8 16.5 12 19.2C8.2 16.5 6 12.6 4.5 9Z"
+            fill="#92400E"
+            stroke="#F5D76E"
+            strokeWidth="1.5"
+          />
+          <circle cx="9.6" cy="11.5" r="1.1" fill="#FEF08A" />
+          <circle cx="14.4" cy="11.5" r="1.1" fill="#FEF08A" />
+        </svg>
+      );
+    }
+    if (cat === 'supply' || cat === 'sponsor') {
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <circle cx="9" cy="12" r="4.2" stroke="#F5D76E" strokeWidth="1.8" />
+          <path d="M13.2 12H20.5M17.5 12V15.2M20 12V14.4" stroke="#D4AF37" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
+    }
+  }
   if (themeId === 'arena_giant_insect_hive') {
     if (eventCat === 'arena') return <HoneycombHexIcon className={className} />;
     if (cat === 'supply') return <HoneycombHexIcon className={className} />;

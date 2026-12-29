@@ -768,7 +768,10 @@ export function buildSingleTributeSnapshot(
     cha: t.cha,
     morality: t.morality,
     courage: t.courage,
-    alive: t.alive || Boolean(t.biomeState?.alcatrazEscaped),
+    alive:
+      t.alive ||
+      Boolean(t.biomeState?.alcatrazEscaped) ||
+      Boolean(t.biomeState?.labyrinthEscaped),
     kills: t.kills,
     killedNames: [...(t.killedNames ?? [])],
     randomEnemyKills: t.randomEnemyKills ?? 0,
@@ -867,17 +870,42 @@ export function buildSingleTributeSnapshot(
     thingFinalStatus: t.thingFinalStatus,
     alcatrazEscaped: Boolean(t.biomeState?.alcatrazEscaped),
     alcatrazEscapePhaseLabel: t.biomeState?.alcatrazEscapePhaseLabel,
+    labyrinthRing: t.biomeState?.labyrinthRing,
+    labyrinthProgress: t.biomeState?.labyrinthProgress,
+    labyrinthHasThread: Boolean(t.biomeState?.labyrinthHasThread),
+    labyrinthHasTorch: Boolean(t.biomeState?.labyrinthHasTorch),
+    labyrinthHasSunstoneLantern: Boolean(t.biomeState?.labyrinthHasSunstoneLantern),
+    labyrinthHasKey: Boolean(t.biomeState?.labyrinthHasKey),
+    labyrinthEscaped: Boolean(t.biomeState?.labyrinthEscaped),
+    labyrinthEscapePhaseLabel: t.biomeState?.labyrinthEscapePhaseLabel,
+    labyrinthRiddlesSolved: t.biomeState?.labyrinthRiddlesSolved ?? 0,
     isBlackLantern: Boolean(t.isBlackLantern),
+    isBlackLanternActive: Boolean(
+      (t.alive && (t.hasBlackPowerBattery || t.isBlackLanternMinion)) ||
+        Boolean(
+          state.comicWorldState?.blackestNightActive &&
+            state.comicWorldState?.blackLanterns?.some((bl) => bl.tributeId === t.id && bl.alive)
+        )
+    ),
     isWhiteLantern: Boolean(t.lanternColor === 'White' || t.whiteLanternAscended),
     becameBlackLanternWhen: t.becameBlackLanternWhen,
     blackLanternKills: t.blackLanternKills ?? 0,
+    blackLanternDestroyedCause: t.blackLanternDestroyedCause ?? null,
+    blackLanternDestroyedWhen: t.blackLanternDestroyedWhen ?? null,
     hasBlackPowerBattery: Boolean(t.hasBlackPowerBattery),
     isBlackLanternMinion: Boolean(t.isBlackLanternMinion),
     blackLanternMasterId: t.blackLanternMasterId ?? null,
     blackLanternMasterName: t.blackLanternMasterName ?? null,
     isBorgAssimilated: Boolean(t.biomeState?.isBorgAssimilated),
+    stBorgDroneActive: Boolean(
+      !t.alive &&
+        t.biomeState?.isBorgAssimilated &&
+        t.biomeState?.stBorgDroneActive !== false
+    ),
     becameBorgWhen: t.biomeState?.becameBorgWhen,
     borgKills: t.biomeState?.borgKills ?? 0,
+    borgDestroyedCause: t.biomeState?.borgDestroyedCause ?? null,
+    borgDestroyedWhen: t.biomeState?.borgDestroyedWhen ?? null,
     arcticClearedHuman: Boolean(
       t.alive &&
         t.arcticClearedUntilDay !== undefined &&

@@ -11,6 +11,7 @@ import { GENRE_FANTASY_BIOMES } from './genreFantasyBiomes';
 import { EXPANSION_WAVE_2_BIOMES } from './expansionWave2Biomes';
 import { CLASSIC_HUNGER_GAMES_MEGA_BIOMES } from '../hungerGamesClassicBiomes';
 import { WILLY_WONKA_MEGA_BIOME } from '../wonkaSystem';
+import { LABYRINTH_MEGA_BIOME } from '../labyrinthSystem';
 
 export const ALL_MEGA_BIOMES: BuiltMegaBiome[] = [
   ...MEGA_BIOMES_PART_1,
@@ -22,6 +23,7 @@ export const ALL_MEGA_BIOMES: BuiltMegaBiome[] = [
   ...EXPANSION_WAVE_2_BIOMES,
   ...CLASSIC_HUNGER_GAMES_MEGA_BIOMES,
   WILLY_WONKA_MEGA_BIOME,
+  LABYRINTH_MEGA_BIOME,
 ];
 
 export const MEGA_ARENA_THEMES: Record<string, ArenaThemeDef> = {};
