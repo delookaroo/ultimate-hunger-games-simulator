@@ -34,12 +34,9 @@ export default defineConfig(() => {
                 if (full !== distAssets) scanForRawRefs(full);
               } else if (/\.(html|js|css|json)$/i.test(entry.name)) {
                 const text = fs.readFileSync(full, 'utf8');
-                const matches = text.match(/\/?src\/assets\/[^"'`\s)?#]+/g);
-                if (matches) {
-                  for (const m of matches) {
-                    const rel = m.replace(/^\/?src\/assets\//, '');
-                    if (rel) referencedRelPaths.add(rel);
-                  }
+                const matches = text.matchAll(/["'`(]\/src\/assets\/([^"'`\s)?#]+)["'`)]/g);
+                for (const m of matches) {
+                  if (m[1]) referencedRelPaths.add(m[1]);
                 }
               }
             }

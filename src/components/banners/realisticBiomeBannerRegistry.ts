@@ -652,6 +652,12 @@ import alienEvLuminousAcidMistImg from '../../assets/images/alien_ev_luminous_ac
 import alienFinIkranFlockImg from '../../assets/images/alien_fin_ikran_flock_1798536716562.jpg';
 import alienFinViperwolfPackImg from '../../assets/images/alien_fin_viperwolf_pack_1798536719036.jpg';
 import alienFinFluxCollapseImg from '../../assets/images/alien_fin_flux_collapse_1798536721407.jpg';
+import alienFinToxicSporeFloodImg from '../../assets/images/alien_fin_toxic_spore_flood_1798566220282.jpg';
+import pirateGalleonImg from '../../assets/images/pirate_galleon_1798566220688.jpg';
+import pirateSmugglerJungleImg from '../../assets/images/pirate_smuggler_jungle_1798566220839.jpg';
+import pirateSkullBeachImg from '../../assets/images/pirate_skull_beach_1798566221218.jpg';
+import pirateSeaGrottoImg from '../../assets/images/pirate_sea_grotto_1798566224098.jpg';
+import pirateEvBroadsideImg from '../../assets/images/pirate_ev_broadside_1798566223174.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1423,7 +1429,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_infernal_hellscape_fin_hellhound_legion: { src: infernalFinHellhoundLegionImg },
   mb_infernal_hellscape_fin_gargoyle_demons: { src: infernalFinGargoyleDemonsImg },
   mb_infernal_hellscape_fin_rising_styx: { src: infernalFinRisingStyxImg },
-  // Bioluminescent Xeno-Jungle — Locations (4/4), Events (3/6), Finals (0/4) (7/14)
+  // Bioluminescent Xeno-Jungle — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_alien_jungle_floating_arch: { src: alienFloatingArchImg, nightVeilClass: 'bg-[#070A1F]/42' },
   mb_alien_jungle_neon_rainforest: { src: alienNeonRainforestImg, nightVeilClass: 'bg-[#070A1F]/44' },
   mb_alien_jungle_sky_terrace: { src: alienSkyTerraceImg, nightVeilClass: 'bg-[#070A1F]/42' },
@@ -1437,6 +1443,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_alien_jungle_fin_ikran_flock: { src: alienFinIkranFlockImg },
   mb_alien_jungle_fin_viperwolf_pack: { src: alienFinViperwolfPackImg },
   mb_alien_jungle_fin_flux_collapse: { src: alienFinFluxCollapseImg },
+  mb_alien_jungle_fin_toxic_spore_flood: { src: alienFinToxicSporeFloodImg },
+
+  // Shipwreck Pirate Cove — Locations (4/4), Events (1/6), Finals (0/4) (5/14)
+  mb_pirate_cove_galleon: { src: pirateGalleonImg, nightVeilClass: 'bg-[#061424]/48' },
+  mb_pirate_cove_smuggler_jungle: { src: pirateSmugglerJungleImg, nightVeilClass: 'bg-[#061424]/48' },
+  mb_pirate_cove_skull_beach: { src: pirateSkullBeachImg, nightVeilClass: 'bg-[#061424]/46' },
+  mb_pirate_cove_sea_grotto: { src: pirateSeaGrottoImg, nightVeilClass: 'bg-[#041422]/45' },
+  mb_pirate_cove_ev_broadside_barrage: { src: pirateEvBroadsideImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },
