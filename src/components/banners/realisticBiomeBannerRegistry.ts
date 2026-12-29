@@ -688,6 +688,12 @@ import roaringRumPierImg from '../../assets/images/roaring_loc_rum_pier_17985720
 import roaringEvMidnightFireworksImg from '../../assets/images/roaring_ev_midnight_fireworks_1798572050739.jpg';
 import roaringEvDecoSkylightShatterImg from '../../assets/images/roaring_ev_deco_skylight_shatter_1798572050343.jpg';
 import roaringEvDriveByRaidImg from '../../assets/images/roaring_ev_drive_by_raid_1798572055542.jpg';
+import roaringEvDistilleryBlastImg from '../../assets/images/roaring_ev_distillery_blast_1798573304632.jpg';
+import roaringEvJazzBargeRamImg from '../../assets/images/roaring_ev_jazz_barge_ram_1798573306314.jpg';
+import roaringEvHarborSmokeScreenImg from '../../assets/images/roaring_ev_harbor_smoke_screen_1798573306981.jpg';
+import roaringFeSpotlightRingImg from '../../assets/images/roaring_fe_spotlight_ring_1798573306824.jpg';
+import roaringFeGrandFinaleFireworksImg from '../../assets/images/roaring_fe_grand_finale_fireworks_1798573308355.jpg';
+import roaringFeSyndicateEnforcersImg from '../../assets/images/roaring_fe_syndicate_enforcers_1798573309458.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1515,6 +1521,12 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_roaring_twenties_ev_midnight_fireworks: { src: roaringEvMidnightFireworksImg },
   mb_roaring_twenties_ev_deco_skylight_shatter: { src: roaringEvDecoSkylightShatterImg },
   mb_roaring_twenties_ev_drive_by_raid: { src: roaringEvDriveByRaidImg },
+  mb_roaring_twenties_ev_distillery_blast: { src: roaringEvDistilleryBlastImg },
+  mb_roaring_twenties_ev_jazz_barge_ram: { src: roaringEvJazzBargeRamImg },
+  mb_roaring_twenties_ev_harbor_smoke_screen: { src: roaringEvHarborSmokeScreenImg },
+  mb_roaring_twenties_fe_spotlight_ring: { src: roaringFeSpotlightRingImg },
+  mb_roaring_twenties_fe_grand_finale_fireworks: { src: roaringFeGrandFinaleFireworksImg },
+  mb_roaring_twenties_fe_syndicate_enforcers: { src: roaringFeSyndicateEnforcersImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },
