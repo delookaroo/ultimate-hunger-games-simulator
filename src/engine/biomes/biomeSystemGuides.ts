@@ -540,6 +540,36 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Living Briar-Thorn Bleed Trails & Gilded Ballroom Honor Duels: Sprinting through the Thorn-Hedge Labyrinth without Rose-Attar Antidote or Tier 3+ armor risks briar scratches that Marble Hounds track; formal 1v1 Ballroom fencing duels award huge Capitol popularity.',
     ],
   },
+  leprechaun_isles: {
+    systemTitle: 'Shifting Pot of Gold, Trickster Wishes, Wishing-Well Rituals & Roaming Dullahan',
+    summary:
+      'Rain-swept Celtic cliffs where a shifting Pot of Gold sparks Rainbow Bridge escapes and Gold-Fever ambushes, a roaming Leprechaun grants 1–2 trickster Wishes, the Wishing-Well Peat Bog cleanses curses, and the Gold-Crazed Dullahan hunts greedy hoarders.',
+    mechanics: [
+      'Shifting Pot of Gold & Rainbow Bridge: Each day, a glowing rainbow anchors the Pot of Gold in a sector on the Live Arena Map. Claiming it grants rich sponsor/gear windfalls and Gold Fever (+1.2 combat), or lets injured tributes ride the Rainbow Bridge to escape danger—while tempting rivals to ambush the holder.',
+      'Clickable Emerald Leprechaun & Trickster Wishes (1–2 Cap): Spotting and catching the roaming Leprechaun grants 1–2 Wishes (or inflicts Cursed Luck on a fumble). Spending a Wish cheats death with a classic trickster price—teleporting you clear while vanishing your weapon or bruising you.',
+      'Wishing-Well Peat Bog & Roaming Gold-Crazed Dullahan (115 HP): Visiting the Wishing-Well Peat Bog lets tributes cleanse Cursed Luck or claim a Well Blessing (+0.8 combat). At night or during Irish storms, the headless Dullahan hunts Gold-Fever and Wish bearers and can be slain for his Tier 4 Shadow Spine-Whip.',
+    ],
+  },
+  candy_wonderland: {
+    systemTitle: 'Easter Egg Hunt, Golden Egg Jackpots, Sugar Rush/Crash Cycle & Armored March Hare',
+    summary:
+      'A pastel springtime meadow (with freezing weather disabled) where painted eggs hide supplies, Pop-Rock traps, and 1–2 coveted Golden Eggs, sweets trigger a Sugar Rush → Sugar Crash cycle cured by clean Mint-Spring water, and the Armored March Hare hunts Golden Egg thieves.',
+    mechanics: [
+      'Painted Egg Hunt & Golden Egg Jackpot: Each phase, painted eggs appear in marked map sectors. Cracked eggs grant food, healing, and Sugar Rush—or detonate as Trick Pop-Rock Eggs. Only 1–2 Golden Eggs spawn per match, granting huge sponsor & gear boosts while broadcasting the holder’s location on the Live Arena Map.',
+      'Sugar Rush → Sugar Crash Cycle: Gorging on candy and eggs triggers 2 phases of Sugar Rush (+1.5 combat), followed by a Sugar Crash (−1.2 combat sluggishness) unless washed down with clean water from the Mint Spring beside the Chocolate River.',
+      'Clickable Boss — Armored March Hare (110 HP): Patrols the Giant Woven Basket and Painted Egg Meadow, relentlessly hunting anyone carrying a Golden Egg. Strong fighters and allies can slay him to claim the Tier 4 Pastel Spring-Shears.',
+    ],
+  },
+  candyland: {
+    systemTitle: 'Rainbow-Tile Shortcut Cards, Sticky Molasses Swamp, King Kandy’s Crown & Lord Licorice',
+    summary:
+      'A storybook board-game kingdom where Color Shortcut Cards warp tributes across landmarks—or yank them backward into the Sticky Molasses Swamp—while King Kandy’s Crown, Queen Frostine, and roaming villain Lord Licorice turn every square into a trap.',
+    mechanics: [
+      'Rainbow-Tile Board-Game Shortcut Cards: Pre-final, tributes draw Specialty Cards to leap instantly to Peppermint Forest, Gumdrop Mountain, or Candy Castle for ambushes and loot—or draw a dreaded Swamp Card that drops them straight into the Sticky Molasses Swamp.',
+      'Sticky Molasses Swamp Trap & King Kandy’s Crown: Molasses-trapped tributes suffer −1.5 combat until they pass a STR/DEX escape check (aided by Peanut-Brittle Shields) or an ally hauls them free. Claiming King Kandy’s Crown in Candy Castle grants +1.4 combat and sponsor favor while painting a target on the Live Arena Map.',
+      'Clickable Boss — Lord Licorice (115 HP) & Queen Frostine: Lord Licorice stalks Peppermint Forest and the Molasses Swamp hunting stranded and Crowned tributes (slayable for his Tier 4 Shadow-Bramble Greatsword), while Queen Frostine appears over Gumdrop Mountain to bestow Mint-Chill recovery or flash-frost brawlers.',
+    ],
+  },
   mirror_citadel: {
     systemTitle: 'Mirror-Double Reflections & Shifted Illusions',
     summary:

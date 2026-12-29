@@ -1315,6 +1315,20 @@ export interface BiomeTributeState {
   // Emerald Leprechaun Isles
   wishesRemaining?: number;
   cursedLuck?: boolean;
+  leprechaunGoldFever?: boolean;
+  leprechaunFairyDazed?: boolean;
+  leprechaunWishingWellBlessed?: boolean;
+  // Springtime Candy & Egg Wonderland (Easter)
+  easterEggsFound?: number;
+  hasGoldenEgg?: boolean;
+  sugarRushTurns?: number;
+  sugarCrashTurns?: number;
+  // Sugar-Spire Candyland Kingdom
+  candylandMolassesTrapped?: boolean;
+  candylandHasKingCrown?: boolean;
+  candylandFrostineBuff?: number;
+  candylandFrostineChilled?: boolean;
+  candylandShortcutsDrawn?: number;
   // Nutcracker Toy Kingdom
   windUpTension?: number; // 0..100
   // Dune: Arrakis
@@ -1795,6 +1809,43 @@ export interface ArenaBiomeSystemState {
   roseMasqueradeNight?: boolean;
   roseDuelsHeld?: number;
   roseCupidBowClaimedById?: string | null;
+  // Emerald Leprechaun Isles State & Dullahan Boss
+  potOfGoldLocation?: LocationId | null;
+  potOfGoldHolderId?: string | null;
+  potOfGoldClaims?: number;
+  leprechaunLocation?: LocationId | null;
+  leprechaunCaughtCount?: number;
+  dullahanLocation?: LocationId | null;
+  dullahanAlive?: boolean;
+  dullahanHp?: number;
+  dullahanEnraged?: boolean;
+  dullahanKills?: number;
+  dullahanKilledNames?: string[];
+  dullahanSlayerName?: string | null;
+  // Springtime Candy & Egg Wonderland (Easter) State & March Hare Boss
+  easterEggSectors?: LocationId[];
+  goldenEggHolderId?: string | null;
+  goldenEggLocation?: LocationId | null;
+  goldenEggsSpawned?: number;
+  easterEggsCracked?: number;
+  marchHareLocation?: LocationId | null;
+  marchHareAlive?: boolean;
+  marchHareHp?: number;
+  marchHareEnraged?: boolean;
+  marchHareKills?: number;
+  marchHareKilledNames?: string[];
+  marchHareSlayerName?: string | null;
+  // Sugar-Spire Candyland Kingdom State & Lord Licorice Boss
+  kingKandyCrownHolderId?: string | null;
+  lordLicoriceLocation?: LocationId | null;
+  lordLicoriceAlive?: boolean;
+  lordLicoriceHp?: number;
+  lordLicoriceEnraged?: boolean;
+  lordLicoriceKills?: number;
+  lordLicoriceKilledNames?: string[];
+  lordLicoriceSlayerName?: string | null;
+  queenFrostineActive?: boolean;
+  candylandShortcutsTriggered?: number;
   // Flood / Borg outbreak flags & Star Trek shipboard state
   borgOutbreakActive?: boolean;
   floodOutbreakActive?: boolean;
@@ -2915,6 +2966,14 @@ export interface TributeSnapshot {
   roseBriarBleeding?: boolean;
   roseBallroomDuelsWon?: number;
   roseCupidTruceTurns?: number;
+  leprechaunGoldFever?: boolean;
+  leprechaunWishingWellBlessed?: boolean;
+  hasGoldenEgg?: boolean;
+  sugarRushTurns?: number;
+  sugarCrashTurns?: number;
+  candylandMolassesTrapped?: boolean;
+  candylandHasKingCrown?: boolean;
+  candylandFrostineBuff?: number;
   isBlackLantern?: boolean;
   isBlackLanternActive?: boolean;
   isWhiteLantern?: boolean;

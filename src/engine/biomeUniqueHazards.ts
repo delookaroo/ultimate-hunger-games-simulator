@@ -33,6 +33,9 @@ const UNIQUE_HAZARD_BIOMES = new Set<ArenaThemeId>([
   'north_pole',
   'cursed_fairground',
   'rose_chateau',
+  'leprechaun_isles',
+  'candy_wonderland',
+  'candyland',
 ]);
 
 export function hasUniqueBiomeHazards(biomeId: ArenaThemeId | undefined): boolean {

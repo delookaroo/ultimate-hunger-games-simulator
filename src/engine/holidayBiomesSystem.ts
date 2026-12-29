@@ -78,7 +78,14 @@ function upgradeWeaponIfBetter(t: TributeState, weaponId: string): boolean {
 }
 
 export function isHolidayBiome(biomeId: string | undefined): boolean {
-  return biomeId === 'north_pole' || biomeId === 'cursed_fairground' || biomeId === 'rose_chateau';
+  return (
+    biomeId === 'north_pole' ||
+    biomeId === 'cursed_fairground' ||
+    biomeId === 'rose_chateau' ||
+    biomeId === 'leprechaun_isles' ||
+    biomeId === 'candy_wonderland' ||
+    biomeId === 'candyland'
+  );
 }
 
 // ============================================================================
@@ -150,6 +157,78 @@ export function initHolidayBiome(
     sys.roseMasqueradeNight = false;
     sys.roseDuelsHeld = 0;
     sys.roseCupidBowClaimedById = null;
+    return;
+  }
+
+  const bossMaxHp = (base: number) =>
+    living.length >= 32 ? base + 55 : living.length >= 18 ? base + 20 : Math.max(90, base - 15);
+
+  if (biomeId === 'leprechaun_isles') {
+    for (const t of living) {
+      const bs = ensureTributeBiome(t);
+      bs.wishesRemaining = 0;
+      bs.cursedLuck = false;
+      bs.leprechaunGoldFever = false;
+      bs.leprechaunFairyDazed = false;
+      bs.leprechaunWishingWellBlessed = false;
+    }
+    sys.potOfGoldLocation = pick(OUTER_LOCS, rng);
+    sys.potOfGoldHolderId = null;
+    sys.potOfGoldClaims = 0;
+    sys.leprechaunLocation = pick(OUTER_LOCS, rng);
+    sys.leprechaunCaughtCount = 0;
+    sys.dullahanLocation = pick(['forest', 'field'] as LocationId[], rng);
+    sys.dullahanAlive = true;
+    sys.dullahanHp = bossMaxHp(115);
+    sys.dullahanEnraged = false;
+    sys.dullahanKills = 0;
+    sys.dullahanKilledNames = [];
+    sys.dullahanSlayerName = null;
+    return;
+  }
+
+  if (biomeId === 'candy_wonderland') {
+    for (const t of living) {
+      const bs = ensureTributeBiome(t);
+      bs.easterEggsFound = 0;
+      bs.hasGoldenEgg = false;
+      bs.sugarRushTurns = 0;
+      bs.sugarCrashTurns = 0;
+    }
+    sys.easterEggSectors = ['forest', 'field'];
+    sys.goldenEggHolderId = null;
+    sys.goldenEggLocation = null;
+    sys.goldenEggsSpawned = 0;
+    sys.easterEggsCracked = 0;
+    sys.marchHareLocation = pick(['cornucopia', 'field'] as LocationId[], rng);
+    sys.marchHareAlive = true;
+    sys.marchHareHp = bossMaxHp(110);
+    sys.marchHareEnraged = false;
+    sys.marchHareKills = 0;
+    sys.marchHareKilledNames = [];
+    sys.marchHareSlayerName = null;
+    return;
+  }
+
+  if (biomeId === 'candyland') {
+    for (const t of living) {
+      const bs = ensureTributeBiome(t);
+      bs.candylandMolassesTrapped = false;
+      bs.candylandHasKingCrown = false;
+      bs.candylandFrostineBuff = 0;
+      bs.candylandFrostineChilled = false;
+      bs.candylandShortcutsDrawn = 0;
+    }
+    sys.kingKandyCrownHolderId = null;
+    sys.lordLicoriceLocation = pick(['forest', 'lake'] as LocationId[], rng);
+    sys.lordLicoriceAlive = true;
+    sys.lordLicoriceHp = bossMaxHp(110);
+    sys.lordLicoriceEnraged = false;
+    sys.lordLicoriceKills = 0;
+    sys.lordLicoriceKilledNames = [];
+    sys.lordLicoriceSlayerName = null;
+    sys.queenFrostineActive = false;
+    sys.candylandShortcutsTriggered = 0;
   }
 }
 
@@ -183,6 +262,24 @@ export function getHolidayTributeTags(t: TributeState): string[] {
   if (bs.roseScornedFury) tags.push('Scorned Fury');
   if (bs.roseBriarBleeding) tags.push('Briar Bleed');
   if ((bs.roseCupidTruceTurns ?? 0) > 0) tags.push('Cupid Truce');
+
+  // Emerald Leprechaun Isles
+  if ((bs.wishesRemaining ?? 0) > 0) tags.push(`Wishes x${bs.wishesRemaining}`);
+  if (bs.leprechaunGoldFever) tags.push('Gold Fever');
+  if (bs.leprechaunWishingWellBlessed) tags.push('Well Blessed');
+  if (bs.cursedLuck) tags.push('Cursed Luck');
+  if (bs.leprechaunFairyDazed) tags.push('Fairy-Dazed');
+
+  // Springtime Candy & Egg Wonderland (Easter)
+  if (bs.hasGoldenEgg) tags.push('Golden Egg');
+  if ((bs.sugarRushTurns ?? 0) > 0) tags.push(`Sugar Rush (${bs.sugarRushTurns}t)`);
+  else if ((bs.sugarCrashTurns ?? 0) > 0) tags.push('Sugar Crash');
+
+  // Sugar-Spire Candyland Kingdom
+  if (bs.candylandHasKingCrown) tags.push('King Kandy’s Crown');
+  if (bs.candylandMolassesTrapped) tags.push('Molasses Trapped');
+  if ((bs.candylandFrostineBuff ?? 0) > 0) tags.push('Frostine Blessing');
+  if (bs.candylandFrostineChilled) tags.push('Frostine Chilled');
 
   return tags;
 }
@@ -221,6 +318,23 @@ export function getHolidayCombatBonus(t: TributeState, isNight: boolean): number
   if ((bs.roseBallroomDuelsWon ?? 0) > 0) {
     bonus += Math.min(1.5, (bs.roseBallroomDuelsWon ?? 0) * 0.6);
   }
+
+  // Emerald Leprechaun Isles
+  if (bs.leprechaunGoldFever) bonus += 1.2;
+  if (bs.leprechaunWishingWellBlessed) bonus += 0.8;
+  if (bs.cursedLuck) bonus -= 1.4;
+  if (bs.leprechaunFairyDazed) bonus -= 1.1;
+
+  // Springtime Candy & Egg Wonderland (Easter)
+  if (bs.hasGoldenEgg) bonus += 1.5;
+  if ((bs.sugarRushTurns ?? 0) > 0) bonus += 1.5;
+  else if ((bs.sugarCrashTurns ?? 0) > 0) bonus -= 1.2;
+
+  // Sugar-Spire Candyland Kingdom
+  if (bs.candylandHasKingCrown) bonus += 1.4;
+  if ((bs.candylandFrostineBuff ?? 0) > 0) bonus += 1.0;
+  if (bs.candylandMolassesTrapped) bonus -= 1.5;
+  if (bs.candylandFrostineChilled) bonus -= 1.0;
 
   return bonus;
 }
@@ -283,6 +397,53 @@ export function tryHolidayPreventDeath(
       text: `TOY-SOLDIER SACRIFICE! ${victim.name}’s wound-up Clockwork Toy-Soldier lunges between ${victim.name} and the killing blow (${cause}), shattering into brass gears and springs so ${p.subj} survives${
         state.finalEventOccurred ? ` and reaches ${locLabel(state, 'cornucopia')}!` : '!'
       }`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // Emerald Leprechaun Isles: Trickster Wish cheats death at a classic fae price (drops weapon or bruises + teleports clear)
+  if (biomeId === 'leprechaun_isles' && (bs.wishesRemaining ?? 0) > 0 && !isExecution) {
+    bs.wishesRemaining = Math.max(0, (bs.wishesRemaining ?? 1) - 1);
+    const p = getPronouns(victim);
+    let tricksterPrice = '';
+    if (victim.weaponId && victim.weaponId !== 'fists') {
+      const lostWep = WEAPONS[victim.weaponId]?.name ?? 'weapon';
+      victim.weaponId = 'fists';
+      victim.weaponPoisoned = false;
+      tricksterPrice = `—yet the Leprechaun’s trickster bargain turns ${p.poss} ${lostWep} into dry shamrock leaves!`;
+    } else if (bs.leprechaunGoldFever) {
+      bs.leprechaunGoldFever = false;
+      const sys = ensureSys(state);
+      if (sys.potOfGoldHolderId === victim.id) {
+        sys.potOfGoldHolderId = null;
+        sys.potOfGoldLocation = state.finalEventOccurred ? 'cornucopia' : 'field';
+      }
+      tricksterPrice = `—yet the Leprechaun’s trickster bargain strips away ${p.poss} stolen Pot of Gold!`;
+    } else if (victim.armorId && victim.armorId !== 'none') {
+      victim.armorId = 'none';
+      tricksterPrice = `—yet the Leprechaun’s trickster bargain unravels ${p.poss} armor into clover petals!`;
+    } else {
+      bs.leprechaunFairyDazed = true;
+      tricksterPrice = `—yet the fae backlash leaves ${p.obj} shaken and Fairy-Dazed (−1.1 Combat)!`;
+    }
+    if (state.finalEventOccurred) {
+      victim.location = 'cornucopia';
+    } else {
+      const otherLocs = ALL_LOCS.filter((l) => l !== victim.location);
+      const hash = state.dayNumber + victim.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0);
+      victim.location = otherLocs[hash % otherLocs.length] ?? 'forest';
+    }
+    // Prevent immediate re-death on same-tick starvation/critical cascade
+    victim.hunger = Math.max(0, victim.hunger - 1);
+    if (victim.criticalInjuries.length >= 2) {
+      victim.criticalInjuries = victim.criticalInjuries.slice(0, 1);
+    }
+    refreshTags(victim);
+    logs.push({
+      id: makeEntryId(),
+      category: 'sponsor',
+      text: `TRICKSTER WISH! Emerald sparks whirl around ${victim.name}, spending a Leprechaun Wish to warp clear of death (${cause}) into ${locLabel(state, victim.location)} ${tricksterPrice} (${bs.wishesRemaining} ${bs.wishesRemaining === 1 ? 'wish' : 'wishes'} left.)`,
       involvedIds: [victim.id],
     });
     return true;
@@ -358,6 +519,78 @@ export function handleHolidayDeathHook(
       }
     }
   }
+
+  // Emerald Leprechaun Isles: Transfer stolen Pot of Gold on kill (or drop it back onto the map)
+  if (biomeId === 'leprechaun_isles') {
+    const sys = ensureSys(state);
+    if (victim.biomeState?.leprechaunGoldFever || sys.potOfGoldHolderId === victim.id) {
+      if (victim.biomeState) victim.biomeState.leprechaunGoldFever = false;
+      if (killer && killer.alive) {
+        const kbs = ensureTributeBiome(killer);
+        kbs.leprechaunGoldFever = true;
+        sys.potOfGoldHolderId = killer.id;
+        sys.potOfGoldLocation = null;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `POT OF GOLD LOOTED! ${killer.name} pries the gleaming Pot of Gold from ${victim.name}’s fallen pack—inheriting Gold Fever (+1.2 Combat) and painting a glowing bounty on ${getPronouns(killer).poss} back!`,
+          involvedIds: [killer.id, victim.id],
+        });
+        refreshTags(killer);
+      } else {
+        sys.potOfGoldHolderId = null;
+        sys.potOfGoldLocation = state.finalEventOccurred ? 'cornucopia' : victim.location;
+      }
+    }
+  }
+
+  // Springtime Candy & Egg Wonderland: Transfer Golden Egg on kill (or drop it into the meadow)
+  if (biomeId === 'candy_wonderland') {
+    const sys = ensureSys(state);
+    if (victim.biomeState?.hasGoldenEgg || sys.goldenEggHolderId === victim.id) {
+      if (victim.biomeState) victim.biomeState.hasGoldenEgg = false;
+      if (killer && killer.alive) {
+        const kbs = ensureTributeBiome(killer);
+        kbs.hasGoldenEgg = true;
+        kbs.sugarRushTurns = 2;
+        kbs.sugarCrashTurns = 0;
+        sys.goldenEggHolderId = killer.id;
+        sys.goldenEggLocation = null;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `GOLDEN EGG SEIZED! ${killer.name} snatches the gleaming Golden Egg from ${victim.name}, triggering a fresh Sugar Rush (+1.5 Combat) and drawing the Armored March Hare’s wrath!`,
+          involvedIds: [killer.id, victim.id],
+        });
+        refreshTags(killer);
+      } else {
+        sys.goldenEggHolderId = null;
+        sys.goldenEggLocation = state.finalEventOccurred ? 'cornucopia' : victim.location;
+      }
+    }
+  }
+
+  // Sugar-Spire Candyland Kingdom: Transfer King Kandy's Crown on kill (or return it to Candy Castle)
+  if (biomeId === 'candyland') {
+    const sys = ensureSys(state);
+    if (victim.biomeState?.candylandHasKingCrown || sys.kingKandyCrownHolderId === victim.id) {
+      if (victim.biomeState) victim.biomeState.candylandHasKingCrown = false;
+      if (killer && killer.alive) {
+        const kbs = ensureTributeBiome(killer);
+        kbs.candylandHasKingCrown = true;
+        sys.kingKandyCrownHolderId = killer.id;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `KING KANDY’S CROWN CLAIMED! ${killer.name} lifts King Kandy’s jeweled Crown off ${victim.name}—commanding royal morale (+1.4 Combat) and Capitol sponsor favor!`,
+          involvedIds: [killer.id, victim.id],
+        });
+        refreshTags(killer);
+      } else {
+        sys.kingKandyCrownHolderId = null;
+      }
+    }
+  }
 }
 
 // ============================================================================
@@ -381,6 +614,12 @@ export function runHolidayBiomePhaseTick(
     runCursedFairgroundPhase(state, living, isNight, dayNumber, logs, cb);
   } else if (biomeId === 'rose_chateau') {
     runRoseChateauPhase(state, living, isNight, dayNumber, logs, cb);
+  } else if (biomeId === 'leprechaun_isles') {
+    runLeprechaunIslesPhase(state, living, isNight, dayNumber, logs, cb);
+  } else if (biomeId === 'candy_wonderland') {
+    runCandyWonderlandPhase(state, living, isNight, dayNumber, logs, cb);
+  } else if (biomeId === 'candyland') {
+    runCandylandPhase(state, living, isNight, dayNumber, logs, cb);
   }
 }
 
@@ -1310,6 +1549,1034 @@ function runRoseChateauPhase(
   }
 }
 
+// ----------------------------------------------------------------------------
+// 4. EMERALD LEPRECHAUN ISLES (ST. PATRICK'S DAY)
+// ----------------------------------------------------------------------------
+
+function runLeprechaunIslesPhase(
+  state: EngineState,
+  living: TributeState[],
+  isNight: boolean,
+  dayNumber: number,
+  logs: LogEntry[],
+  cb: HolidayPhaseCallbacks
+): void {
+  const sys = ensureSys(state);
+  const { rng, makeEntryId, addPopularity, refreshTags, injureSimple, kill } = cb;
+
+  // Clear previous phase's temporary Fairy-Ring daze
+  for (const t of living) {
+    if (t.biomeState?.leprechaunFairyDazed) {
+      t.biomeState.leprechaunFairyDazed = false;
+      refreshTags(t);
+    }
+  }
+
+  // Validate Pot of Gold holder is still alive
+  let goldHolder = sys.potOfGoldHolderId ? state.tributes[sys.potOfGoldHolderId] : null;
+  if (goldHolder && !goldHolder.alive) {
+    sys.potOfGoldHolderId = null;
+    goldHolder = null;
+  }
+
+  // A. Shifting Pot of Gold & Rainbow Bridge
+  const totalRosterCount = Object.keys(state.tributes).length;
+  const dullahanMaxHp = totalRosterCount >= 32 ? 170 : totalRosterCount >= 18 ? 135 : 100;
+
+  if (!goldHolder) {
+    if (!isNight || !sys.potOfGoldLocation) {
+      sys.potOfGoldLocation = state.finalEventOccurred ? 'cornucopia' : pick(ALL_LOCS, rng);
+    }
+    const seekers = living.filter((t) => t.location === sys.potOfGoldLocation);
+    if (seekers.length > 0 && rng() < 0.62) {
+      const claimer = pick(seekers, rng);
+      const cbs = ensureTributeBiome(claimer);
+      const rivalsHere = seekers.filter((o) => o.id !== claimer.id && (!o.teamId || o.teamId !== claimer.teamId));
+      // Wounded or outnumbered tribute can ride the Rainbow Bridge to escape danger (pre-final)!
+      if (
+        !state.finalEventOccurred &&
+        (claimer.criticalInjuries.length >= 1 || rivalsHere.length >= 2) &&
+        rng() < 0.56
+      ) {
+        const dest = pick(ALL_LOCS.filter((l) => l !== claimer.location), rng);
+        claimer.location = dest;
+        claimer.hunger = Math.max(0, claimer.hunger - 1);
+        addPopularity(claimer, 1.2);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `RAINBOW BRIDGE ESCAPE! Cornered beside the shifting rainbow, ${claimer.name} vaults onto the shimmering Rainbow Bridge and streaks cleanly across the cliffs to ${locLabel(state, dest)}!`,
+          involvedIds: [claimer.id],
+        });
+      } else {
+        cbs.leprechaunGoldFever = true;
+        sys.potOfGoldHolderId = claimer.id;
+        sys.potOfGoldLocation = null;
+        sys.potOfGoldClaims = (sys.potOfGoldClaims ?? 0) + 1;
+        claimer.hunger = Math.max(0, claimer.hunger - 2);
+        claimer.thirst = Math.max(0, claimer.thirst - 2);
+        upgradeWeaponIfBetter(claimer, rng() < 0.55 ? 'claiomh_solais' : 'rainbow_lance');
+        addPopularity(claimer, 2.2);
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `POT OF GOLD CLAIMED! Where the shimmering rainbow touches down in ${locLabel(state, claimer.location)}, ${claimer.name} seizes the Pot of Gold—scoring rich Celtic arms and Gold Fever (+1.2 Combat), while painting a golden target on ${getPronouns(claimer).poss} back!`,
+          involvedIds: [claimer.id],
+        });
+        refreshTags(claimer);
+        goldHolder = claimer;
+      }
+    }
+  } else if (dayNumber >= 1 && rng() < 0.38) {
+    // Rival Gold-Fever ambush attempt in the same sector—or holder rides Rainbow Bridge to flee!
+    const rival = living.find(
+      (o) =>
+        o.id !== goldHolder!.id &&
+        o.location === goldHolder!.location &&
+        (!o.teamId || o.teamId !== goldHolder!.teamId)
+    );
+    if (rival) {
+      if (!state.finalEventOccurred && goldHolder.criticalInjuries.length >= 1 && rng() < 0.42) {
+        const dest = pick(ALL_LOCS.filter((l) => l !== goldHolder!.location), rng);
+        goldHolder.location = dest;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `RAINBOW BRIDGE ESCAPE! Spotting ${rival.name} closing in for the Pot of Gold, ${goldHolder.name} leaps onto a shimmering rainbow arch and races across the cliffs into ${locLabel(state, dest)}!`,
+          involvedIds: [goldHolder.id, rival.id],
+        });
+      } else {
+        const rPower = rival.dex + rival.str + rng() * 3;
+        const hPower = goldHolder.dex + goldHolder.str + 1.2 + rng() * 3;
+        if (rPower > hPower) {
+          const hbs = ensureTributeBiome(goldHolder);
+          const rbs = ensureTributeBiome(rival);
+          hbs.leprechaunGoldFever = false;
+          rbs.leprechaunGoldFever = true;
+          sys.potOfGoldHolderId = rival.id;
+          addPopularity(rival, 1.5);
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `GOLD-FEVER AMBUSH! Tempted by the gleaming bullion in ${locLabel(state, rival.location)}, ${rival.name} blindsides ${goldHolder.name} and snatches away the Pot of Gold!`,
+            involvedIds: [rival.id, goldHolder.id],
+          });
+          refreshTags(goldHolder);
+          refreshTags(rival);
+        } else {
+          injureSimple(rival, 'Pot of Gold ambush bruise');
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `GOLD-FEVER DEFENSE! ${rival.name} lunges for ${goldHolder.name}’s Pot of Gold in ${locLabel(state, goldHolder.location)}, but ${goldHolder.name} smashes ${rival.name} back into the clover!`,
+            involvedIds: [goldHolder.id, rival.id],
+          });
+        }
+      }
+    }
+  }
+
+  // B. Wishing-Well Peat Bog Ritual (lake)
+  const bogVisitors = living.filter((t) => t.location === 'lake');
+  if (bogVisitors.length > 0 && rng() < 0.44) {
+    const visitor = pick(bogVisitors, rng);
+    const vbs = ensureTributeBiome(visitor);
+    if (vbs.cursedLuck) {
+      vbs.cursedLuck = false;
+      vbs.leprechaunWishingWellBlessed = true;
+      visitor.thirst = 0;
+      logs.push({
+        id: makeEntryId(),
+        category: 'sponsor',
+        text: `WISHING-WELL CLEANSING: ${visitor.name} tosses a silver coin and spare rations into the Wishing-Well Peat Bog—emerald ripples wash away ${getPronouns(visitor).poss} Cursed Leprechaun Luck and grant a Well Blessing (+0.8 Combat)!`,
+        involvedIds: [visitor.id],
+      });
+      refreshTags(visitor);
+    } else if (!vbs.leprechaunWishingWellBlessed && rng() < 0.68) {
+      vbs.leprechaunWishingWellBlessed = true;
+      if (visitor.criticalInjuries.length > 0 && rng() < 0.5) {
+        visitor.criticalInjuries = visitor.criticalInjuries.slice(0, -1);
+      }
+      visitor.thirst = Math.max(0, visitor.thirst - 2);
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `WISHING-WELL BLESSING: Kneeling beside the Wishing-Well Peat Bog, ${visitor.name} makes a quiet offering—the emerald spring mends ${getPronouns(visitor).poss} spirits and grants a Well Blessing (+0.8 Combat)!`,
+        involvedIds: [visitor.id],
+      });
+      refreshTags(visitor);
+    } else if (rng() < 0.32) {
+      injureSimple(visitor, 'wishing-well peat spirit tug');
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `BOG SPIRIT WRATH! Reaching greedily into the Wishing-Well Peat Bog, ${visitor.name} is yanked ankle-deep into cold sucking peat before wrenching free bruised!`,
+        involvedIds: [visitor.id],
+      });
+    }
+  }
+
+  // C. Roaming Emerald Leprechaun Trickster (capped catches per match so Wishes never drag games!)
+  sys.leprechaunLocation = state.finalEventOccurred ? 'cornucopia' : pick(OUTER_LOCS, rng);
+  const maxCatchesThisMatch = totalRosterCount >= 32 ? 4 : totalRosterCount >= 18 ? 3 : 2;
+  const totalActiveWishes = living.reduce((acc, t) => acc + (t.biomeState?.wishesRemaining ?? 0), 0);
+  const lepWatchers = living.filter(
+    (t) =>
+      t.location === sys.leprechaunLocation &&
+      (t.biomeState?.wishesRemaining ?? 0) === 0 &&
+      !t.biomeState?.cursedLuck
+  );
+  if (lepWatchers.length > 0 && rng() < 0.38) {
+    const chaser = pick(lepWatchers, rng);
+    const cbs = ensureTributeBiome(chaser);
+    const catchChance = 0.4 + (chaser.dex >= 3 ? 0.18 : 0) + (chaser.hasBiomeCraftedItem ? 0.15 : 0);
+    if (
+      (sys.leprechaunCaughtCount ?? 0) < maxCatchesThisMatch &&
+      totalActiveWishes < 3 &&
+      rng() < catchChance
+    ) {
+      const granted = chaser.dex >= 3 && (chaser.hasBiomeCraftedItem || rng() < 0.45) ? 2 : 1;
+      cbs.wishesRemaining = granted;
+      sys.leprechaunCaughtCount = (sys.leprechaunCaughtCount ?? 0) + 1;
+      addPopularity(chaser, 1.4);
+      logs.push({
+        id: makeEntryId(),
+        category: 'sponsor',
+        text: `LEPRECHAUN CAUGHT! In ${locLabel(state, chaser.location)}, ${chaser.name} corners the grinning Emerald Leprechaun by his buckled boots and claims ${granted} Trickster Wish${granted === 1 ? '' : 'es'}—capable of cheating death at a fae price!`,
+        involvedIds: [chaser.id],
+      });
+      refreshTags(chaser);
+    } else {
+      cbs.cursedLuck = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `LEPRECHAUN’S CURSE! ${chaser.name} lunges at the Emerald Leprechaun in ${locLabel(state, chaser.location)}, grabbing only a puff of fool’s-gold dust—flipping ${getPronouns(chaser).poss} fortune into Cursed Leprechaun Luck (−1.4 Combat until cleansed at the Wishing-Well)!`,
+        involvedIds: [chaser.id],
+      });
+      refreshTags(chaser);
+    }
+  }
+
+  // D. Clickable Roaming Boss — Gold-Crazed Dullahan (scales with roster size: 100 / 135 / 170 HP)
+  if (sys.dullahanAlive !== false && dayNumber >= 1) {
+    const stormy = Boolean(state.isFoggy || state.isThunderstormPhase || isNight);
+    const goldOrWishPrey = living.filter(
+      (t) =>
+        t.biomeState?.leprechaunGoldFever ||
+        (t.biomeState?.wishesRemaining ?? 0) > 0 ||
+        t.biomeState?.cursedLuck
+    );
+    const chosenTarget =
+      goldOrWishPrey.length > 0
+        ? pick(goldOrWishPrey, rng)
+        : stormy
+        ? pick(living, rng)
+        : null;
+
+    if (chosenTarget && (stormy || rng() < 0.45)) {
+      sys.dullahanLocation = chosenTarget.location;
+    } else {
+      sys.dullahanLocation = state.finalEventOccurred ? 'cornucopia' : pick(OUTER_LOCS, rng);
+    }
+
+    const encounterChance = stormy ? 0.68 : 0.36;
+    const atLoc = living.filter((t) => t.location === sys.dullahanLocation);
+    const target =
+      atLoc.find((t) => t.biomeState?.leprechaunGoldFever) ??
+      atLoc.find((t) => (t.biomeState?.wishesRemaining ?? 0) > 0) ??
+      atLoc.find((t) => t.biomeState?.cursedLuck) ??
+      (stormy && atLoc.length > 0 ? pick(atLoc, rng) : null);
+
+    if (target && rng() < encounterChance) {
+      const tbs = ensureTributeBiome(target);
+      const markedPrey = Boolean(
+        tbs.leprechaunGoldFever || (tbs.wishesRemaining ?? 0) > 0 || tbs.cursedLuck
+      );
+      const alliesHere = living.filter(
+        (o) => o.id !== target.id && o.location === target.location && o.teamId && o.teamId === target.teamId
+      );
+      const weaponTier = target.weaponId ? WEAPONS[target.weaponId]?.tier ?? 1 : 0;
+      const fighterPower =
+        target.str +
+        target.dex +
+        weaponTier +
+        (target.hasBiomeCraftedItem ? 1.5 : 0) +
+        (tbs.leprechaunWishingWellBlessed ? 1.0 : 0) +
+        alliesHere.length * 2.2 -
+        target.criticalInjuries.length * 1.8;
+      const dullahanHp = sys.dullahanHp ?? dullahanMaxHp;
+
+      if (fighterPower >= 8.5 && rng() < 0.46) {
+        const dmg = Math.round(24 + fighterPower * 2.8 + rng() * 15);
+        const nextHp = Math.max(0, dullahanHp - dmg);
+        sys.dullahanHp = nextHp;
+        sys.dullahanEnraged = nextHp > 0 && nextHp <= Math.round(dullahanMaxHp * 0.48);
+
+        if (nextHp <= 0) {
+          sys.dullahanAlive = false;
+          sys.dullahanLocation = null;
+          sys.dullahanSlayerName = target.name;
+          tbs.cursedLuck = false;
+          upgradeWeaponIfBetter(target, 'dullahan_spine_whip');
+          addPopularity(target, 4);
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `DULLAHAN SLAIN! ${
+              alliesHere.length > 0 ? `${target.name} and ${alliesHere[0].name}` : target.name
+            } unseat the Gold-Crazed Dullahan in ${locLabel(state, target.location)} and banish the headless rider—${target.name} claims Dullahan’s Shadow Spine-Whip (Tier 4)!`,
+            involvedIds: alliesHere.length > 0 ? [target.id, alliesHere[0].id] : [target.id],
+          });
+          refreshTags(target);
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `DULLAHAN CLASH! Hoofbeats thunder across ${locLabel(state, target.location)} as ${target.name}${
+              alliesHere.length > 0 ? ` and ${alliesHere[0].name}` : ''
+            } stagger the Gold-Crazed Dullahan for ${dmg} damage (Dullahan HP: ${nextHp}/${dullahanMaxHp})!`,
+            involvedIds: alliesHere.length > 0 ? [target.id, alliesHere[0].id] : [target.id],
+          });
+        }
+      } else if (alliesHere.length > 0 && rng() < 0.48) {
+        const rescuer = alliesHere[0];
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `DULLAHAN RESCUE! As the Gold-Crazed Dullahan’s shadow spine-whip snaps toward ${target.name} in ${locLabel(state, target.location)}, ${rescuer.name} hurls a handful of iron coins across the steed’s path, pulling ${target.name} clear!`,
+          involvedIds: [target.id, rescuer.id],
+        });
+      } else if (
+        dayNumber >= 2 &&
+        (markedPrey || target.criticalInjuries.length >= 1) &&
+        (target.criticalInjuries.length >= 1 || fighterPower < 6.0) &&
+        rng() < (target.criticalInjuries.length >= 1 ? 0.64 : 0.42)
+      ) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `CLAIMED BY THE DULLAHAN! Cracking a blazing shadow spine-whip through ${locLabel(state, target.location)}, the Gold-Crazed Dullahan rides down ${target.name} in a storm of emerald sparks!`,
+          involvedIds: [target.id],
+        });
+        kill(target, 'struck down by the Gold-Crazed Dullahan', null, logs);
+        if (!target.alive) {
+          sys.dullahanKills = (sys.dullahanKills ?? 0) + 1;
+          sys.dullahanKilledNames = [...(sys.dullahanKilledNames ?? []), target.name];
+        }
+      } else {
+        injureSimple(target, 'Dullahan shadow spine-whip gash');
+        if (!tbs.cursedLuck && rng() < 0.45) {
+          tbs.cursedLuck = true;
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `DULLAHAN CHARGE! The headless Gold-Crazed Dullahan bursts from the fog of ${locLabel(state, target.location)}, slashing ${target.name} with his spine-whip before ${target.name} dives behind a standing stone!`,
+          involvedIds: [target.id],
+        });
+        refreshTags(target);
+      }
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 5. SPRINGTIME CANDY & EGG WONDERLAND (EASTER)
+// ----------------------------------------------------------------------------
+
+function runCandyWonderlandPhase(
+  state: EngineState,
+  living: TributeState[],
+  isNight: boolean,
+  dayNumber: number,
+  logs: LogEntry[],
+  cb: HolidayPhaseCallbacks
+): void {
+  const sys = ensureSys(state);
+  const { rng, makeEntryId, addPopularity, refreshTags, injureSimple, kill } = cb;
+
+  // A. Sugar Rush -> Sugar Crash Cycle & Mint-Spring Clean-Water Cure
+  const totalRosterCount = Object.keys(state.tributes).length;
+  const marchHareMaxHp = totalRosterCount >= 32 ? 165 : totalRosterCount >= 18 ? 130 : 95;
+  let crashLogged = false;
+  for (const t of living) {
+    const bs = ensureTributeBiome(t);
+    if ((bs.sugarCrashTurns ?? 0) > 0) {
+      if (t.location === 'lake') {
+        bs.sugarCrashTurns = 0;
+        refreshTags(t);
+      } else {
+        bs.sugarCrashTurns = Math.max(0, (bs.sugarCrashTurns ?? 1) - 1);
+        refreshTags(t);
+      }
+    }
+    if ((bs.sugarRushTurns ?? 0) > 0) {
+      bs.sugarRushTurns = Math.max(0, (bs.sugarRushTurns ?? 1) - 1);
+      if (bs.sugarRushTurns === 0) {
+        // Trigger Sugar Crash unless actively rinsing at the Mint Spring or cleanly hydrated on a lucky roll
+        const dodgedCrash = t.location === 'lake' || (t.thirst === 0 && rng() < 0.35);
+        if (!dodgedCrash) {
+          bs.sugarCrashTurns = 2;
+          if (!crashLogged) {
+            crashLogged = true;
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `SUGAR CRASH! ${t.name}’s manic candy rush wears off without clean Mint-Spring water to rinse it down—leaving ${t.name} sluggish and jittery (−1.2 Combat)!`,
+              involvedIds: [t.id],
+            });
+          }
+        }
+        refreshTags(t);
+      }
+    }
+  }
+
+  // Mint Spring clean water relief beside the Swirling Chocolate River (lake)
+  const riverVisitors = living.filter((t) => t.location === 'lake');
+  if (riverVisitors.length > 0 && rng() < 0.45) {
+    const crashed = riverVisitors.find((t) => (t.biomeState?.sugarCrashTurns ?? 0) > 0);
+    const visitor = crashed ?? pick(riverVisitors, rng);
+    const vbs = ensureTributeBiome(visitor);
+    if ((vbs.sugarCrashTurns ?? 0) > 0 || rng() < 0.65) {
+      const hadCrash = (vbs.sugarCrashTurns ?? 0) > 0;
+      vbs.sugarCrashTurns = 0;
+      visitor.thirst = 0;
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `MINT-SPRING RELIEF: ${visitor.name} drinks crisp unsweetened water from the Mint Spring beside the Swirling Chocolate River${
+          hadCrash ? ', instantly clearing a brutal Sugar Crash!' : ', staying sharp while rivals bog down in syrup!'
+        }`,
+        involvedIds: [visitor.id],
+      });
+      refreshTags(visitor);
+    } else {
+      injureSimple(visitor, 'molten caramel riverbank scald');
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `STICKY CHOCOLATE BANK! A warm taffy shelf collapses along the Swirling Chocolate River, scalding and tangling ${visitor.name} before ${getPronouns(visitor).subj} claws onto a marshmallow boulder!`,
+        involvedIds: [visitor.id],
+      });
+    }
+  }
+
+  // Validate Golden Egg holder
+  let goldenHolder = sys.goldenEggHolderId ? state.tributes[sys.goldenEggHolderId] : null;
+  if (goldenHolder && !goldenHolder.alive) {
+    sys.goldenEggHolderId = null;
+    goldenHolder = null;
+  }
+
+  // B. Painted Easter Egg Hunt & Golden Egg Jackpot (1–2 Golden Eggs per match!)
+  const poolLocs = state.finalEventOccurred ? (['cornucopia'] as LocationId[]) : ALL_LOCS;
+  const eggSectors: LocationId[] = [];
+  const shuffled = [...poolLocs].sort(() => rng() - 0.5);
+  eggSectors.push(...shuffled.slice(0, Math.min(2, shuffled.length)));
+  if (!state.finalEventOccurred && rng() < 0.45 && shuffled[2]) {
+    eggSectors.push(shuffled[2]);
+  }
+  sys.easterEggSectors = eggSectors;
+
+  // Spawn 1st Golden Egg early, and allow a dramatic 2nd Golden Egg mid-game (Day 3+)!
+  const canSpawnFirst = !goldenHolder && !sys.goldenEggLocation && (sys.goldenEggsSpawned ?? 0) === 0 && dayNumber >= 1 && rng() < 0.48;
+  const canSpawnSecond = !sys.goldenEggLocation && (sys.goldenEggsSpawned ?? 0) === 1 && dayNumber >= 3 && living.length >= 5 && rng() < 0.42;
+  if (canSpawnFirst || canSpawnSecond) {
+    const candidateLocs = goldenHolder && !state.finalEventOccurred
+      ? ALL_LOCS.filter((l) => l !== goldenHolder!.location)
+      : poolLocs;
+    sys.goldenEggLocation = pick(candidateLocs.length > 0 ? candidateLocs : poolLocs, rng);
+    sys.goldenEggsSpawned = (sys.goldenEggsSpawned ?? 0) + 1;
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      text: `GOLDEN EGG SPOTTED! A dazzling gilded Easter Egg gleams amid ${locLabel(state, sys.goldenEggLocation)}—every tribute on the arena map can spot its golden beacon!`,
+      involvedIds: [],
+    });
+  }
+
+  // Try claiming unclaimed Golden Egg
+  if (sys.goldenEggLocation) {
+    const goldenFinders = living.filter(
+      (t) => t.location === sys.goldenEggLocation && !t.biomeState?.hasGoldenEgg
+    );
+    if (goldenFinders.length > 0 && rng() < 0.72) {
+      const winner = pick(goldenFinders, rng);
+      const wbs = ensureTributeBiome(winner);
+      wbs.hasGoldenEgg = true;
+      wbs.easterEggsFound = (wbs.easterEggsFound ?? 0) + 1;
+      wbs.sugarRushTurns = 2;
+      wbs.sugarCrashTurns = 0;
+      sys.goldenEggHolderId = winner.id;
+      sys.goldenEggLocation = null;
+      sys.easterEggsCracked = (sys.easterEggsCracked ?? 0) + 1;
+      winner.hunger = 0;
+      winner.thirst = Math.max(0, winner.thirst - 2);
+      upgradeWeaponIfBetter(winner, rng() < 0.55 ? 'egg_launcher' : 'rock_candy_claymore');
+      addPopularity(winner, 3);
+      logs.push({
+        id: makeEntryId(),
+        category: 'sponsor',
+        text: `GOLDEN EGG JACKPOT! ${winner.name} claims the gleaming Golden Egg in ${locLabel(state, winner.location)}—earning a Capitol windfall, Tier 4 Easter arms, and Sugar Rush (+1.5 Combat), while broadcasting ${getPronouns(winner).poss} position to rivals and the Armored March Hare!`,
+        involvedIds: [winner.id],
+      });
+      refreshTags(winner);
+      goldenHolder = winner;
+    }
+  } else if (goldenHolder && dayNumber >= 1 && rng() < 0.34) {
+    // Rival tries to snatch the Golden Egg!
+    const thief = living.find(
+      (o) =>
+        o.id !== goldenHolder!.id &&
+        o.location === goldenHolder!.location &&
+        (!o.teamId || o.teamId !== goldenHolder!.teamId)
+    );
+    if (thief) {
+      const thiefScore = thief.dex + thief.str + rng() * 3.2;
+      const holderScore = goldenHolder.dex + goldenHolder.str + 1.4 + rng() * 3.2;
+      if (thiefScore > holderScore) {
+        const hbs = ensureTributeBiome(goldenHolder);
+        const tbs = ensureTributeBiome(thief);
+        hbs.hasGoldenEgg = false;
+        tbs.hasGoldenEgg = true;
+        tbs.sugarRushTurns = 2;
+        tbs.sugarCrashTurns = 0;
+        sys.goldenEggHolderId = thief.id;
+        addPopularity(thief, 1.8);
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `GOLDEN EGG HEIST! ${thief.name} tackles ${goldenHolder.name} in ${locLabel(state, thief.location)} and sprints off with the Golden Egg!`,
+          involvedIds: [thief.id, goldenHolder.id],
+        });
+        refreshTags(goldenHolder);
+        refreshTags(thief);
+      } else {
+        injureSimple(thief, 'Golden Egg scuffle bruise');
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `GOLDEN EGG DEFENSE! ${thief.name} lunges for ${goldenHolder.name}’s Golden Egg in ${locLabel(state, goldenHolder.location)}, but ${goldenHolder.name} cracks ${thief.name} across the ribs and keeps the prize!`,
+          involvedIds: [goldenHolder.id, thief.id],
+        });
+      }
+    }
+  }
+
+  // Painted Egg cracking (1–2 tributes per phase)
+  const hunters = living.filter((t) => eggSectors.includes(t.location));
+  const huntCount = living.length >= 16 ? 2 : 1;
+  const usedIds = new Set<string>();
+  for (let i = 0; i < huntCount; i++) {
+    const avail = hunters.filter((t) => !usedIds.has(t.id));
+    if (avail.length === 0 || rng() > 0.72) break;
+    const hunter = pick(avail, rng);
+    usedIds.add(hunter.id);
+    const hbs = ensureTributeBiome(hunter);
+    hbs.easterEggsFound = (hbs.easterEggsFound ?? 0) + 1;
+    sys.easterEggsCracked = (sys.easterEggsCracked ?? 0) + 1;
+
+    const roll = rng();
+    if (roll < 0.62) {
+      hunter.hunger = Math.max(0, hunter.hunger - 2);
+      hbs.sugarRushTurns = 2;
+      hbs.sugarCrashTurns = 0;
+      if (rng() < 0.32 && hunter.criticalInjuries.length > 0) {
+        hunter.criticalInjuries = hunter.criticalInjuries.slice(0, -1);
+      }
+      addPopularity(hunter, 0.8);
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `PAINTED EGG HUNT (TREAT!): Cracking a pastel-striped egg in ${locLabel(state, hunter.location)}, ${hunter.name} scores high-energy confections and med-balm—igniting a 2-phase Sugar Rush (+1.5 Combat)!`,
+        involvedIds: [hunter.id],
+      });
+    } else if (roll < 0.85) {
+      injureSimple(hunter, 'exploding pop-rock trick egg blast');
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `TRICK POP-ROCK EGG! The painted shell ${hunter.name} pries open in ${locLabel(state, hunter.location)} detonates in a fizzing sour-acid pop-rock burst, blistering ${hunter.name}!`,
+        involvedIds: [hunter.id],
+      });
+    } else {
+      hbs.sugarCrashTurns = 1;
+      injureSimple(hunter, 'sticky taffy trick-egg snare');
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `STICKY TAFFY EGG TRAP! A pressurized Easter egg bursts over ${hunter.name} in ${locLabel(state, hunter.location)}, tangling ${getPronouns(hunter).poss} boots in molten taffy and bruising ${getPronouns(hunter).obj}!`,
+        involvedIds: [hunter.id],
+      });
+    }
+    refreshTags(hunter);
+  }
+
+  // C. Clickable Roaming Boss — Armored March Hare (95 / 130 / 165 HP)
+  if (sys.marchHareAlive !== false && dayNumber >= 1) {
+    const hareTargetPrey =
+      goldenHolder ??
+      living.find((t) => t.location === 'cornucopia' || t.location === 'field') ??
+      null;
+
+    if (goldenHolder && rng() < 0.78) {
+      sys.marchHareLocation = goldenHolder.location;
+    } else if (state.finalEventOccurred) {
+      sys.marchHareLocation = 'cornucopia';
+    } else {
+      sys.marchHareLocation = pick(['cornucopia', 'field', 'forest'] as LocationId[], rng);
+    }
+
+    const atLoc = living.filter((t) => t.location === sys.marchHareLocation);
+    const target =
+      atLoc.find((t) => t.biomeState?.hasGoldenEgg) ??
+      (atLoc.length > 0 ? pick(atLoc, rng) : hareTargetPrey && hareTargetPrey.location === sys.marchHareLocation ? hareTargetPrey : null);
+    const encounterChance = target?.biomeState?.hasGoldenEgg ? 0.76 : isNight ? 0.56 : 0.42;
+
+    if (target && rng() < encounterChance) {
+      const hasGold = Boolean(target.biomeState?.hasGoldenEgg);
+      const alliesHere = living.filter(
+        (o) => o.id !== target.id && o.location === target.location && o.teamId && o.teamId === target.teamId
+      );
+      const weaponTier = target.weaponId ? WEAPONS[target.weaponId]?.tier ?? 1 : 0;
+      const power =
+        target.str +
+        target.dex +
+        weaponTier +
+        ((target.biomeState?.sugarRushTurns ?? 0) > 0 ? 1.5 : 0) +
+        (target.hasBiomeCraftedItem ? 1.4 : 0) +
+        alliesHere.length * 2.2 -
+        target.criticalInjuries.length * 1.7;
+      const hareHp = sys.marchHareHp ?? marchHareMaxHp;
+
+      if (power >= 8.2 && rng() < 0.48) {
+        const dmg = Math.round(25 + power * 2.9 + rng() * 15);
+        const nextHp = Math.max(0, hareHp - dmg);
+        sys.marchHareHp = nextHp;
+        sys.marchHareEnraged = nextHp > 0 && nextHp <= Math.round(marchHareMaxHp * 0.48);
+
+        if (nextHp <= 0) {
+          sys.marchHareAlive = false;
+          sys.marchHareLocation = null;
+          sys.marchHareSlayerName = target.name;
+          upgradeWeaponIfBetter(target, 'march_hare_shears');
+          addPopularity(target, 4);
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `MARCH HARE SLAIN! ${
+              alliesHere.length > 0 ? `${target.name} and ${alliesHere[0].name}` : target.name
+            } topple the towering Armored March Hare in ${locLabel(state, target.location)}—${target.name} claims March Hare’s Pastel Spring-Shears (Tier 4)!`,
+            involvedIds: alliesHere.length > 0 ? [target.id, alliesHere[0].id] : [target.id],
+          });
+          refreshTags(target);
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `MARCH HARE CLASH! ${target.name}${
+              alliesHere.length > 0 ? ` and ${alliesHere[0].name}` : ''
+            } deflect the Armored March Hare’s pastel shears in ${locLabel(state, target.location)}, dealing ${dmg} damage (HP: ${nextHp}/${marchHareMaxHp})!`,
+            involvedIds: alliesHere.length > 0 ? [target.id, alliesHere[0].id] : [target.id],
+          });
+        }
+      } else if (alliesHere.length > 0 && rng() < 0.5) {
+        const rescuer = alliesHere[0];
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `MARCH HARE RESCUE! As the Armored March Hare leaps at ${target.name} in ${locLabel(state, target.location)}, ${rescuer.name} hurls a pop-rock egg beneath its armored paws, dragging ${target.name} clear!`,
+          involvedIds: [target.id, rescuer.id],
+        });
+      } else if (
+        dayNumber >= 2 &&
+        (hasGold || target.criticalInjuries.length >= 1 || power < 5.5) &&
+        rng() < (target.criticalInjuries.length >= 1 ? 0.6 : hasGold ? 0.4 : 0.28)
+      ) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `MARCH HARE RECKONING! Bounding forty feet across ${locLabel(state, target.location)}, the Armored March Hare shears straight through ${target.name}’s guard${
+            hasGold ? ' to reclaim the Golden Egg!' : '!'
+          }`,
+          involvedIds: [target.id],
+        });
+        kill(target, 'cut down by the Armored March Hare', null, logs);
+        if (!target.alive) {
+          sys.marchHareKills = (sys.marchHareKills ?? 0) + 1;
+          sys.marchHareKilledNames = [...(sys.marchHareKilledNames ?? []), target.name];
+        }
+      } else {
+        injureSimple(target, 'Armored March Hare spring-shears slash');
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `MARCH HARE AMBUSH! The Armored March Hare vaults into ${locLabel(state, target.location)} and slashes ${target.name} with jagged pastel shears before ${target.name} dives behind a giant painted egg!`,
+          involvedIds: [target.id],
+        });
+      }
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 6. SUGAR-SPIRE CANDYLAND KINGDOM (STORYBOOK BOARD-GAME BIOME)
+// ----------------------------------------------------------------------------
+
+function runCandylandPhase(
+  state: EngineState,
+  living: TributeState[],
+  isNight: boolean,
+  dayNumber: number,
+  logs: LogEntry[],
+  cb: HolidayPhaseCallbacks
+): void {
+  const sys = ensureSys(state);
+  const { rng, makeEntryId, addPopularity, refreshTags, injureSimple, kill } = cb;
+
+  // Tick down Frostine buffs & clear stale chills; clear molasses trap if final event has converged everyone
+  for (const t of living) {
+    const bs = ensureTributeBiome(t);
+    if (bs.candylandFrostineChilled) {
+      bs.candylandFrostineChilled = false;
+      refreshTags(t);
+    }
+    if ((bs.candylandFrostineBuff ?? 0) > 0) {
+      bs.candylandFrostineBuff = Math.max(0, (bs.candylandFrostineBuff ?? 1) - 1);
+      refreshTags(t);
+    }
+    if (state.finalEventOccurred && bs.candylandMolassesTrapped) {
+      bs.candylandMolassesTrapped = false;
+      refreshTags(t);
+    }
+  }
+
+  // A. Sticky Molasses Swamp Trap Resolution (STR/DEX escape check or ally rescue)
+  const trappedList = living.filter((t) => t.biomeState?.candylandMolassesTrapped);
+  for (const trapped of trappedList) {
+    const tbs = ensureTributeBiome(trapped);
+    const allyHere = living.find(
+      (o) =>
+        o.id !== trapped.id &&
+        o.location === trapped.location &&
+        o.teamId &&
+        o.teamId === trapped.teamId &&
+        !o.biomeState?.candylandMolassesTrapped
+    );
+    if (allyHere) {
+      tbs.candylandMolassesTrapped = false;
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        text: `MOLASSES SWAMP RESCUE! ${allyHere.name} braces against a licorice root and hauls ${trapped.name} free from the Sticky Molasses Swamp!`,
+        involvedIds: [allyHere.id, trapped.id],
+      });
+      refreshTags(trapped);
+    } else {
+      const escapeScore = trapped.str + trapped.dex + (trapped.hasBiomeCraftedItem ? 2 : 0);
+      if (escapeScore >= 6 || rng() < 0.52) {
+        tbs.candylandMolassesTrapped = false;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `MOLASSES ESCAPE: Using ${
+            trapped.hasBiomeCraftedItem ? `${getPronouns(trapped).poss} Hardened Peanut-Brittle Shield as leverage` : 'every ounce of strength'
+          }, ${trapped.name} wrenches ${getPronouns(trapped).poss} boots free of the Sticky Molasses Swamp!`,
+          involvedIds: [trapped.id],
+        });
+        refreshTags(trapped);
+      } else {
+        injureSimple(trapped, 'scalding molasses suction strain');
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `STUCK IN THE MOLASSES SWAMP! Thick brown syrup clings waist-high around ${trapped.name}, bogging ${getPronouns(trapped).obj} down for another phase (−1.5 Combat)!`,
+          involvedIds: [trapped.id],
+        });
+      }
+    }
+  }
+
+  // B. Rainbow-Tile Board-Game Shortcut Cards (Pre-Final only so post-final stays in Candy Castle!)
+  if (!state.finalEventOccurred && dayNumber >= 1) {
+    const cardDraws = living.length >= 16 ? 2 : 1;
+    const drawnIds = new Set<string>();
+    for (let i = 0; i < cardDraws; i++) {
+      const pool = living.filter((t) => !drawnIds.has(t.id) && !t.biomeState?.candylandMolassesTrapped);
+      if (pool.length === 0 || rng() > 0.68) break;
+      const drawer = pick(pool, rng);
+      drawnIds.add(drawer.id);
+      const dbs = ensureTributeBiome(drawer);
+      dbs.candylandShortcutsDrawn = (dbs.candylandShortcutsDrawn ?? 0) + 1;
+      sys.candylandShortcutsTriggered = (sys.candylandShortcutsTriggered ?? 0) + 1;
+
+      const cardRoll = rng();
+      if (cardRoll < 0.65) {
+        const specialties: { loc: LocationId; card: string }[] = [
+          { loc: 'forest', card: 'Peppermint Stick Card' },
+          { loc: 'field', card: 'Gumdrop Pass Card' },
+          { loc: 'cornucopia', card: 'Rainbow Trail Shortcut to Candy Castle' },
+        ];
+        const chosen = pick(
+          specialties.filter((s) => s.loc !== drawer.location).length > 0
+            ? specialties.filter((s) => s.loc !== drawer.location)
+            : specialties,
+          rng
+        );
+        drawer.location = chosen.loc;
+        drawer.hunger = Math.max(0, drawer.hunger - 1);
+        addPopularity(drawer, 0.9);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `RAINBOW-TILE SHORTCUT (${chosen.card})! Glowing colored tiles carry ${drawer.name} cleanly across the board straight into ${locLabel(state, chosen.loc)} with fresh candy rations!`,
+          involvedIds: [drawer.id],
+        });
+      } else {
+        drawer.location = 'lake';
+        dbs.candylandMolassesTrapped = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `DREADED SWAMP CARD! The rainbow path twists backward beneath ${drawer.name}, yanking ${getPronouns(drawer).obj} straight into the Sticky Molasses Swamp—bogged down (−1.5 Combat) until ${getPronouns(drawer).subj} breaks free!`,
+          involvedIds: [drawer.id],
+        });
+        refreshTags(drawer);
+      }
+    }
+  }
+
+  // C. King Kandy's Crown Relic (Candy Castle Spires)
+  let crownHolder = sys.kingKandyCrownHolderId ? state.tributes[sys.kingKandyCrownHolderId] : null;
+  if (crownHolder && !crownHolder.alive) {
+    sys.kingKandyCrownHolderId = null;
+    crownHolder = null;
+  }
+  if (!crownHolder) {
+    const castleSeekers = living.filter((t) => t.location === 'cornucopia');
+    if (castleSeekers.length > 0 && rng() < 0.56) {
+      const monarch = pick(castleSeekers, rng);
+      const mbs = ensureTributeBiome(monarch);
+      mbs.candylandHasKingCrown = true;
+      sys.kingKandyCrownHolderId = monarch.id;
+      upgradeWeaponIfBetter(monarch, rng() < 0.55 ? 'gumdrop_mortar' : 'rock_candy_claymore');
+      addPopularity(monarch, 2.5);
+      logs.push({
+        id: makeEntryId(),
+        category: 'sponsor',
+        text: `KING KANDY’S CROWN! Inside the sugar-frosted throne hall of Candy Castle Spires, ${monarch.name} claims King Kandy’s Crown (+1.4 Combat & Sponsor Favor)—turning ${getPronouns(monarch).refl} into the kingdom’s prime target!`,
+        involvedIds: [monarch.id],
+      });
+      refreshTags(monarch);
+      crownHolder = monarch;
+    }
+  } else if (dayNumber >= 1 && rng() < 0.34) {
+    // Royal Sponsor Drop OR rival coup attempt
+    const rival = living.find(
+      (o) =>
+        o.id !== crownHolder!.id &&
+        o.location === crownHolder!.location &&
+        (!o.teamId || o.teamId !== crownHolder!.teamId)
+    );
+    if (rival && rng() < 0.65) {
+      const rScore = rival.str + rival.dex + rng() * 3.2;
+      const cScore = crownHolder.str + crownHolder.dex + 1.4 + rng() * 3.2;
+      if (rScore > cScore) {
+        const hbs = ensureTributeBiome(crownHolder);
+        const rbs = ensureTributeBiome(rival);
+        hbs.candylandHasKingCrown = false;
+        rbs.candylandHasKingCrown = true;
+        sys.kingKandyCrownHolderId = rival.id;
+        addPopularity(rival, 1.8);
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `CANDY CASTLE COUP! ${rival.name} ambushes ${crownHolder.name} in ${locLabel(state, rival.location)} and wrests King Kandy’s Crown right off ${getPronouns(crownHolder).poss} brow!`,
+          involvedIds: [rival.id, crownHolder.id],
+        });
+        refreshTags(crownHolder);
+        refreshTags(rival);
+      } else {
+        injureSimple(rival, 'Candy Castle crown-guard bruise');
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `ROYAL DEFENSE! ${rival.name} tries to seize King Kandy’s Crown in ${locLabel(state, crownHolder.location)}, but ${crownHolder.name} beats ${rival.name} back across the rainbow tiles!`,
+          involvedIds: [crownHolder.id, rival.id],
+        });
+      }
+    } else {
+      crownHolder.hunger = Math.max(0, crownHolder.hunger - 1);
+      crownHolder.thirst = Math.max(0, crownHolder.thirst - 1);
+      addPopularity(crownHolder, 0.8);
+      logs.push({
+        id: makeEntryId(),
+        category: 'sponsor',
+        text: `ROYAL TRIBUTE: Gleaming silver parachutes drift down to King Kandy’s Crown bearer ${crownHolder.name} with cool soda-spring flasks and gingerbread rations!`,
+        involvedIds: [crownHolder.id],
+      });
+    }
+  }
+
+  // D. Queen Frostine on Gumdrop Mountain (field)
+  const mountainClimbers = living.filter((t) => t.location === 'field');
+  if (mountainClimbers.length > 0 && rng() < 0.44) {
+    sys.queenFrostineActive = true;
+    const target = pick(mountainClimbers, rng);
+    const tbs = ensureTributeBiome(target);
+    if (target.morality !== 'evil' && rng() < 0.62) {
+      tbs.candylandFrostineBuff = 2;
+      tbs.candylandFrostineChilled = false;
+      target.thirst = 0;
+      target.hunger = Math.max(0, target.hunger - 1);
+      addPopularity(target, 1.0);
+      logs.push({
+        id: makeEntryId(),
+        category: 'sponsor',
+        text: `QUEEN FROSTINE’S BLESSING! Gliding down Gumdrop Mountain Pass, Queen Frostine grants ${target.name} a crystal chalice from the Ice-Cream Sea—restoring hydration and a 2-phase Mint-Chill Blessing (+1.0 Combat)!`,
+        involvedIds: [target.id],
+      });
+    } else {
+      tbs.candylandFrostineChilled = true;
+      injureSimple(target, 'Queen Frostine subzero sherbet frostbite');
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `QUEEN FROSTINE’S FLASH-FROST! Displeased by bloodshed on Gumdrop Mountain Pass, Queen Frostine sweeps a subzero sherbet gale across ${target.name}, chilling ${getPronouns(target).obj} (−1.0 Combat)!`,
+        involvedIds: [target.id],
+      });
+    }
+    refreshTags(target);
+  } else {
+    sys.queenFrostineActive = false;
+  }
+
+  // E. Clickable Roaming Villain Boss — Lord Licorice (95 / 130 / 165 HP)
+  const totalRosterCount = Object.keys(state.tributes).length;
+  const licoriceMaxHp = totalRosterCount >= 32 ? 165 : totalRosterCount >= 18 ? 130 : 95;
+
+  if (sys.lordLicoriceAlive !== false && dayNumber >= 1) {
+    const trappedPrey = living.filter((t) => t.biomeState?.candylandMolassesTrapped);
+    if (trappedPrey.length > 0 && rng() < 0.72) {
+      sys.lordLicoriceLocation = trappedPrey[0].location;
+    } else if (crownHolder && rng() < 0.48) {
+      sys.lordLicoriceLocation = crownHolder.location;
+    } else if (state.finalEventOccurred) {
+      sys.lordLicoriceLocation = 'cornucopia';
+    } else {
+      sys.lordLicoriceLocation = pick(['forest', 'lake'] as LocationId[], rng);
+    }
+
+    const atLoc = living.filter((t) => t.location === sys.lordLicoriceLocation);
+    const target =
+      atLoc.find((t) => t.biomeState?.candylandMolassesTrapped) ??
+      atLoc.find((t) => t.biomeState?.candylandHasKingCrown) ??
+      (atLoc.length > 0 ? pick(atLoc, rng) : null);
+    const encounterChance =
+      target?.biomeState?.candylandMolassesTrapped
+        ? 0.68
+        : target?.biomeState?.candylandHasKingCrown
+        ? 0.62
+        : isNight
+        ? 0.52
+        : 0.38;
+
+    if (target && rng() < encounterChance) {
+      const tbs = ensureTributeBiome(target);
+      const isTrapped = Boolean(tbs.candylandMolassesTrapped);
+      const alliesHere = living.filter(
+        (o) => o.id !== target.id && o.location === target.location && o.teamId && o.teamId === target.teamId
+      );
+      const weaponTier = target.weaponId ? WEAPONS[target.weaponId]?.tier ?? 1 : 0;
+      const power =
+        target.str +
+        target.dex +
+        weaponTier +
+        (target.hasBiomeCraftedItem ? 1.4 : 0) +
+        (tbs.candylandHasKingCrown ? 1.4 : 0) +
+        ((tbs.candylandFrostineBuff ?? 0) > 0 ? 1.0 : 0) -
+        (isTrapped ? 1.2 : 0) +
+        alliesHere.length * 2.2 -
+        target.criticalInjuries.length * 1.6;
+      const licoriceHp = sys.lordLicoriceHp ?? licoriceMaxHp;
+
+      if (power >= 7.6 && rng() < 0.5) {
+        const dmg = Math.round(26 + power * 3.0 + rng() * 15);
+        const nextHp = Math.max(0, licoriceHp - dmg);
+        sys.lordLicoriceHp = nextHp;
+        sys.lordLicoriceEnraged = nextHp > 0 && nextHp <= Math.round(licoriceMaxHp * 0.48);
+
+        if (nextHp <= 0) {
+          sys.lordLicoriceAlive = false;
+          sys.lordLicoriceLocation = null;
+          sys.lordLicoriceSlayerName = target.name;
+          tbs.candylandMolassesTrapped = false;
+          upgradeWeaponIfBetter(target, 'licorice_greatsword');
+          addPopularity(target, 4);
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `LORD LICORICE DEFEATED! ${
+              alliesHere.length > 0 ? `${target.name} and ${alliesHere[0].name}` : target.name
+            } shatter Lord Licorice’s black-bramble guard in ${locLabel(state, target.location)}—${target.name} claims Lord Licorice’s Shadow-Bramble Greatsword (Tier 4)!`,
+            involvedIds: alliesHere.length > 0 ? [target.id, alliesHere[0].id] : [target.id],
+          });
+          refreshTags(target);
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `LORD LICORICE CLASH! ${target.name}${
+              alliesHere.length > 0 ? ` and ${alliesHere[0].name}` : ''
+            } hack through Lord Licorice’s black-licorice snares in ${locLabel(state, target.location)}, dealing ${dmg} damage (HP: ${nextHp}/${licoriceMaxHp})!`,
+            involvedIds: alliesHere.length > 0 ? [target.id, alliesHere[0].id] : [target.id],
+          });
+        }
+      } else if (alliesHere.length > 0 && rng() < 0.52) {
+        const rescuer = alliesHere[0];
+        tbs.candylandMolassesTrapped = false;
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `LORD LICORICE RESCUE! As Lord Licorice closes in on ${target.name} in ${locLabel(state, target.location)}, ${rescuer.name} slashes the black-licorice coils apart and pulls ${target.name} to safety!`,
+          involvedIds: [target.id, rescuer.id],
+        });
+        refreshTags(target);
+      } else if (
+        dayNumber >= 2 &&
+        (isTrapped || target.criticalInjuries.length >= 1 || power < 5.2) &&
+        rng() < (target.criticalInjuries.length >= 1 ? 0.55 : isTrapped ? 0.34 : 0.24)
+      ) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `SNARED BY LORD LICORICE! Thorny black-licorice vines pin ${target.name} down in ${locLabel(state, target.location)} as Lord Licorice delivers a ruthless finishing cleave!`,
+          involvedIds: [target.id],
+        });
+        kill(target, 'slain by Lord Licorice', null, logs);
+        if (!target.alive) {
+          sys.lordLicoriceKills = (sys.lordLicoriceKills ?? 0) + 1;
+          sys.lordLicoriceKilledNames = [...(sys.lordLicoriceKilledNames ?? []), target.name];
+        }
+      } else {
+        injureSimple(target, 'Lord Licorice black-bramble snare slash');
+        if (!state.finalEventOccurred && target.location === 'lake') {
+          tbs.candylandMolassesTrapped = true;
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `LORD LICORICE AMBUSH! Emerging from shadows in ${locLabel(state, target.location)}, Lord Licorice lashes ${target.name} with thorny black-licorice vines before ${target.name} breaks away bleeding!`,
+          involvedIds: [target.id],
+        });
+        refreshTags(target);
+      }
+    }
+  }
+}
+
 // ============================================================================
 // UNIQUE ENVIRONMENTAL HAZARDS (replaces generic berries / tracker jackers)
 // ============================================================================
@@ -1457,6 +2724,220 @@ export function runHolidayBiomeUniqueHazard(
     return true;
   }
 
+  if (biomeId === 'leprechaun_isles') {
+    const roll = rng();
+    const vbs = ensureTributeBiome(victim);
+    if (roll < 0.28) {
+      // Fairy-Ring Time-Slip
+      if (victim.hasBiomeCraftedItem || (victim.int >= 3 && rng() < 0.5)) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `FAIRY-RING TIME-SLIP: Glowing emerald toadstools flare around ${victim.name} in ${loc}, but ${
+            victim.hasBiomeCraftedItem ? `${p.poss} Four-Leaf Luck Charm` : `${p.poss} sharp wits`
+          } breaks the fae illusion before it can snatch ${p.obj}!`,
+          involvedIds: [victim.id],
+        });
+      } else {
+        vbs.leprechaunFairyDazed = true;
+        if (!state.finalEventOccurred) {
+          const other = ALL_LOCS.filter((l) => l !== victim.location);
+          victim.location = pick(other, rng);
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `FAIRY-RING TIME-SLIP! Stepping across a glowing mushroom ring in ${loc}, ${victim.name} loses a blink of time and stumbles out in ${locLabel(state, victim.location)} disoriented (−1.1 Combat)!`,
+          involvedIds: [victim.id],
+        });
+      }
+    } else if (roll < 0.54) {
+      // Wishing-Well Peat Bog Sink
+      if (victim.str >= 3 && rng() < 0.55) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `PEAT BOG SINKHOLE: Floating moss gives way beneath ${victim.name} in ${loc}, but ${p.subj} hauls ${p.refl} onto a gnarled oak root unscathed!`,
+          involvedIds: [victim.id],
+        });
+      } else if (victim.criticalInjuries.length >= 2 && rng() < 0.28) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `SWALLOWED BY THE PEAT BOG! Exhausted and wounded in ${loc}, ${victim.name} sinks beneath the emerald moss shelf before anyone can reach ${p.obj}!`,
+          involvedIds: [victim.id],
+        });
+        kill(victim, 'swallowed by a Wishing-Well peat sinkhole', null);
+      } else {
+        injure(victim, 'blunt', (part) => `peat sinkhole wrenching ${p.poss} ${part}`);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `PEAT BOG SINKHOLE! Cold emerald mud pulls ${victim.name} hip-deep in ${loc}, spraining ${p.poss} limbs as ${p.subj} drags free!`,
+          involvedIds: [victim.id],
+        });
+      }
+    } else if (roll < 0.78) {
+      // Fool's-Gold Leprechaun Trap
+      if (victim.hasBiomeCraftedItem || victim.dex >= 3) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `FOOL’S-GOLD SNARE: ${victim.name} spots the brass tripwire around a gleaming coin-pile in ${loc} and sidesteps the Leprechaun snare cleanly!`,
+          involvedIds: [victim.id],
+        });
+      } else {
+        vbs.cursedLuck = true;
+        injure(victim, 'blunt', (part) => `rigged fool’s-gold coin trap bruising ${p.poss} ${part}`);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `FOOL’S-GOLD TRAP! Touching a glittering coin stash in ${loc} springs a Leprechaun snare—battering ${victim.name} and cursing ${p.obj} with Cursed Leprechaun Luck!`,
+          involvedIds: [victim.id],
+        });
+      }
+    } else {
+      // Banshee Omen Wail
+      vbs.leprechaunFairyDazed = true;
+      injure(victim, 'poison', () => `piercing Banshee omen vertigo`);
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `BANSHEE OMEN WAIL! A chilling emerald shriek tears across ${loc}, leaving ${victim.name} bleeding from the ears and rattled (−1.1 Combat)!`,
+        involvedIds: [victim.id],
+      });
+    }
+    return true;
+  }
+
+  if (biomeId === 'candy_wonderland') {
+    const roll = rng();
+    if (roll < 0.28) {
+      // Sticky Molten Taffy Trap
+      if (victim.hasBiomeCraftedItem || (victim.str >= 3 && rng() < 0.55)) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `MOLTEN TAFFY TRAP: Bubbling pink taffy surges across ${loc}, but ${victim.name} braces with ${
+            victim.hasBiomeCraftedItem ? `${p.poss} Tempered Sugar-Glass Buckler` : 'quick footwork'
+          } and vaults free!`,
+          involvedIds: [victim.id],
+        });
+      } else {
+        injure(victim, 'burn', (part) => `scalding molten taffy burn on ${p.poss} ${part}`);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `STICKY MOLTEN TAFFY! A sun-warmed crust cracks in ${loc}, coating ${victim.name}’s boots in scalding pink taffy before ${p.subj} tears clear!`,
+          involvedIds: [victim.id],
+        });
+      }
+    } else if (roll < 0.54) {
+      // Exploding Pop-Rock Egg
+      if (victim.dex >= 3 && rng() < 0.52) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `EXPLODING POP-ROCK EGG! A cracked pastel egg hisses beneath ${victim.name} in ${loc}, but ${p.subj} dives clear before the fizzy blast goes off!`,
+          involvedIds: [victim.id],
+        });
+      } else {
+        injure(victim, 'blunt', (part) => `exploding pop-rock egg concussion to ${p.poss} ${part}`);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `EXPLODING POP-ROCK EGG! Stepping on a rigged hollow egg in ${loc} blasts ${victim.name} backward in a crackling cloud of candy shrapnel!`,
+          involvedIds: [victim.id],
+        });
+      }
+    } else if (roll < 0.78) {
+      // Sour-Citric Blister Mist
+      injure(victim, 'poison', () => `caustic sour-citric candy mist irritation`);
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `SOUR-CITRIC BLISTER MIST: Neon-green fizz bursts from crushed sour-drops in ${loc}, stinging ${victim.name}’s lungs and eyes!`,
+        involvedIds: [victim.id],
+      });
+    } else {
+      // Hollow Porcelain Shell Ambush
+      injure(victim, 'claw_gash', (part) => `shattered porcelain Easter-egg shard gash to ${p.poss} ${part}`);
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `HOLLOW PORCELAIN AMBUSH! A giant painted egg shatters along ${loc}, showering ${victim.name} in razor-edged porcelain shards!`,
+        involvedIds: [victim.id],
+      });
+    }
+    return true;
+  }
+
+  if (biomeId === 'candyland') {
+    const roll = rng();
+    const vbs = ensureTributeBiome(victim);
+    if (roll < 0.28) {
+      // Sticky Molasses Sinkhole
+      if (victim.hasBiomeCraftedItem || (victim.str >= 3 && rng() < 0.55)) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `MOLASSES SINKHOLE: Thick syrup bubbles beneath ${victim.name} in ${loc}, but ${victim.name} leaps cleanly onto a solid wafer tile!`,
+          involvedIds: [victim.id],
+        });
+      } else {
+        if (!state.finalEventOccurred) {
+          victim.location = 'lake';
+          vbs.candylandMolassesTrapped = true;
+        }
+        injure(victim, 'blunt', (part) => `molasses sinkhole wrenching ${p.poss} ${part}`);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `MOLASSES SWAMP SINKHOLE! A sugar-wafer crust collapses beneath ${victim.name} in ${loc}, plunging ${p.obj} into sticky brown molasses!`,
+          involvedIds: [victim.id],
+        });
+      }
+    } else if (roll < 0.54) {
+      // Lord Licorice Bramble Trap
+      if (victim.dex >= 3 && rng() < 0.52) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `LICORICE BRAMBLE TRAP: Coiled black-licorice vines whip across ${loc}, but ${victim.name} slices clear without a scratch!`,
+          involvedIds: [victim.id],
+        });
+      } else {
+        injure(victim, 'claw_gash', (part) => `thorny black-licorice bramble laceration to ${p.poss} ${part}`);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `LORD LICORICE BRAMBLE TRAP! Hidden black-licorice thorns whip up across ${loc}, gashing ${victim.name} as ${p.subj} tears free!`,
+          involvedIds: [victim.id],
+        });
+      }
+    } else if (roll < 0.78) {
+      // Shattering Peppermint Cane Shards
+      injure(victim, 'claw_gash', (part) => `shattering peppermint shard cut to ${p.poss} ${part}`);
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `SHATTERING PEPPERMINT SHARDS! A towering striped candy-cane cracks overhead in ${loc}, raining razor-sharp mint splinters onto ${victim.name}!`,
+        involvedIds: [victim.id],
+      });
+    } else {
+      // Queen Frostine Chill
+      vbs.candylandFrostineChilled = true;
+      injure(victim, 'hypothermia', () => `Queen Frostine subzero sherbet chill`);
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `FROSTINE FLASH-CHILL! A sudden freezing blast from the Ice-Cream Sea sweeps ${loc}, numbing ${victim.name} (−1.0 Combat)!`,
+        involvedIds: [victim.id],
+      });
+    }
+    return true;
+  }
+
   return false;
 }
 
@@ -1581,30 +3062,234 @@ export function buildHolidayBiomeMapOverlay(
     };
   }
 
-  // Rose-Thorn Château & Masquerade
-  const masked = living.filter((t) => t.biomeState?.hasMasqueradeMask && !t.biomeState?.masqueradeUnmasked).length;
-  const scorned = living.filter((t) => t.biomeState?.roseScornedFury).length;
-  const bleeding = living.filter((t) => t.biomeState?.roseBriarBleeding).length;
-  const duels = sys?.roseDuelsHeld ?? 0;
-  const cupidBearer = sys?.roseCupidBowClaimedById ? state.tributes[sys.roseCupidBowClaimedById] : null;
+  if (biomeId === 'rose_chateau') {
+    const masked = living.filter((t) => t.biomeState?.hasMasqueradeMask && !t.biomeState?.masqueradeUnmasked).length;
+    const scorned = living.filter((t) => t.biomeState?.roseScornedFury).length;
+    const bleeding = living.filter((t) => t.biomeState?.roseBriarBleeding).length;
+    const duels = sys?.roseDuelsHeld ?? 0;
+    const cupidBearer = sys?.roseCupidBowClaimedById ? state.tributes[sys.roseCupidBowClaimedById] : null;
 
-  pushBadge('cornucopia', duels > 0 ? `Ballroom Duels (${duels})` : 'Honor Duel Floor', 'magic');
-  pushBadge('forest', bleeding > 0 ? `Briar Bleed (${bleeding})` : 'Living Barbed Hedges', 'danger');
-  if (cupidBearer && cupidBearer.alive) {
-    pushBadge(cupidBearer.location, `Cupid’s Bow: ${cupidBearer.name}`, 'info');
-  } else {
-    pushBadge('field', 'Cupid’s Arrow Unclaimed', 'info');
+    pushBadge('cornucopia', duels > 0 ? `Ballroom Duels (${duels})` : 'Honor Duel Floor', 'magic');
+    pushBadge('forest', bleeding > 0 ? `Briar Bleed (${bleeding})` : 'Living Barbed Hedges', 'danger');
+    if (cupidBearer && cupidBearer.alive) {
+      pushBadge(cupidBearer.location, `Cupid’s Bow: ${cupidBearer.name}`, 'info');
+    } else {
+      pushBadge('field', 'Cupid’s Arrow Unclaimed', 'info');
+    }
+
+    return {
+      bannerTitle: `Rose-Thorn Château · Masked ${masked}/${living.length} · Scorned Fury ${scorned} · Ballroom Duels ${duels}`,
+      bannerDetail: [
+        sys?.roseMasqueradeNight ? 'Moonlit Masquerade Courtship Active' : 'Baroque Garden Intrigue',
+        cupidBearer?.alive ? `Cupid’s Golden Bow: ${cupidBearer.name}` : 'Cupid’s Golden Arrow Hidden in Ballroom/Orangerie',
+        bleeding > 0 ? `${bleeding} Briar-Bleeding (Hound Trail)` : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      entities,
+      sectorOverlays,
+    };
   }
 
+  const totalRosterCount = Object.keys(state.tributes).length;
+
+  if (biomeId === 'leprechaun_isles') {
+    const totalWishes = living.reduce((acc, t) => acc + (t.biomeState?.wishesRemaining ?? 0), 0);
+    const cursedCount = living.filter((t) => t.biomeState?.cursedLuck).length;
+    const goldHolder = sys?.potOfGoldHolderId ? state.tributes[sys.potOfGoldHolderId] : null;
+    const dullahanAlive = sys?.dullahanAlive !== false;
+    const dullahanMaxHp = totalRosterCount >= 32 ? 170 : totalRosterCount >= 18 ? 135 : 100;
+
+    if (dullahanAlive && sys?.dullahanLocation) {
+      const hp = sys.dullahanHp ?? dullahanMaxHp;
+      const enraged = Boolean(sys.dullahanEnraged);
+      const bossCard = bossCardBuilder('Gold-Crazed Dullahan', sys.dullahanLocation, {
+        id: 'dullahan',
+        colorHex: enraged ? '#EF4444' : '#10B981',
+        detail: `${hp}/${dullahanMaxHp} HP · Hunts Gold & Wishes`,
+        icon: 'beast',
+      });
+      entities.push({
+        id: 'dullahan',
+        name: enraged ? 'Wrathful Dullahan' : 'Gold-Crazed Dullahan',
+        location: sys.dullahanLocation,
+        colorHex: enraged ? '#EF4444' : '#10B981',
+        icon: 'beast',
+        detail: `${hp}/${dullahanMaxHp} HP`,
+        bossCard,
+      });
+      pushBadge(sys.dullahanLocation, 'Dullahan Riding', 'danger');
+    }
+
+    if (sys?.leprechaunLocation) {
+      const lepCard = bossCardBuilder('Emerald Leprechaun', sys.leprechaunLocation, {
+        id: 'leprechaun',
+        colorHex: '#FACC15',
+        detail: 'Trickster · Grants 1–2 Wishes',
+        icon: 'ghost',
+      });
+      entities.push({
+        id: 'leprechaun',
+        name: 'Emerald Leprechaun',
+        location: sys.leprechaunLocation,
+        colorHex: '#FACC15',
+        icon: 'ghost',
+        detail: 'Trickster Sighting',
+        bossCard: lepCard,
+      });
+    }
+
+    if (goldHolder && goldHolder.alive) {
+      pushBadge(goldHolder.location, `Pot of Gold: ${goldHolder.name}`, 'magic');
+    } else if (sys?.potOfGoldLocation) {
+      pushBadge(sys.potOfGoldLocation, 'Rainbow Pot of Gold', 'magic');
+    }
+    pushBadge('lake', 'Wishing-Well Rituals', 'info');
+
+    const bannerTitle = dullahanAlive
+      ? `Leprechaun Isles · Wishes ${totalWishes} · Cursed ${cursedCount} · Dullahan ${sys?.dullahanHp ?? dullahanMaxHp}/${dullahanMaxHp} HP`
+      : `Leprechaun Isles · Dullahan Slain by ${sys?.dullahanSlayerName ?? 'Victor'} · Wishes ${totalWishes}`;
+    const bannerDetail = [
+      goldHolder?.alive
+        ? `Pot of Gold Held by ${goldHolder.name} (Gold Fever)`
+        : sys?.potOfGoldLocation
+        ? `Rainbow Pot of Gold in ${locLabel(state, sys.potOfGoldLocation)}`
+        : 'Rainbow Shifting',
+      'Wishing-Well Peat Bog Cleanses Curses',
+    ].join(' · ');
+
+    return {
+      bannerTitle,
+      bannerDetail,
+      entities,
+      sectorOverlays,
+    };
+  }
+
+  if (biomeId === 'candy_wonderland') {
+    const rushers = living.filter((t) => (t.biomeState?.sugarRushTurns ?? 0) > 0).length;
+    const crashed = living.filter((t) => (t.biomeState?.sugarCrashTurns ?? 0) > 0).length;
+    const goldenHolder = sys?.goldenEggHolderId ? state.tributes[sys.goldenEggHolderId] : null;
+    const hareAlive = sys?.marchHareAlive !== false;
+    const marchHareMaxHp = totalRosterCount >= 32 ? 165 : totalRosterCount >= 18 ? 130 : 95;
+
+    if (hareAlive && sys?.marchHareLocation) {
+      const hp = sys.marchHareHp ?? marchHareMaxHp;
+      const enraged = Boolean(sys.marchHareEnraged);
+      const bossCard = bossCardBuilder('Armored March Hare', sys.marchHareLocation, {
+        id: 'march_hare',
+        colorHex: enraged ? '#EF4444' : '#EC4899',
+        detail: `${hp}/${marchHareMaxHp} HP · Golden-Egg Guardian`,
+        icon: 'beast',
+      });
+      entities.push({
+        id: 'march_hare',
+        name: enraged ? 'Frenzied March Hare' : 'Armored March Hare',
+        location: sys.marchHareLocation,
+        colorHex: enraged ? '#EF4444' : '#EC4899',
+        icon: 'beast',
+        detail: `${hp}/${marchHareMaxHp} HP`,
+        bossCard,
+      });
+      pushBadge(sys.marchHareLocation, 'March Hare Patrol', 'danger');
+    }
+
+    for (const sec of sys?.easterEggSectors ?? []) {
+      pushBadge(sec, 'Painted Egg Hunt', 'info');
+    }
+    if (goldenHolder && goldenHolder.alive) {
+      pushBadge(goldenHolder.location, `Golden Egg: ${goldenHolder.name}`, 'magic');
+    } else if (sys?.goldenEggLocation) {
+      pushBadge(sys.goldenEggLocation, 'Unclaimed Golden Egg!', 'magic');
+    }
+    pushBadge('lake', 'Mint-Spring Crash Cure', 'info');
+
+    const bannerTitle = hareAlive
+      ? `Easter Wonderland · Sugar Rush ${rushers} · Crash ${crashed} · March Hare ${sys?.marchHareHp ?? marchHareMaxHp}/${marchHareMaxHp} HP`
+      : `Easter Wonderland · March Hare Slain by ${sys?.marchHareSlayerName ?? 'Victor'} · Eggs Cracked ${sys?.easterEggsCracked ?? 0}`;
+    const bannerDetail = [
+      goldenHolder?.alive
+        ? `Golden Egg Held by ${goldenHolder.name}`
+        : sys?.goldenEggLocation
+        ? `Golden Egg Gleaming in ${locLabel(state, sys.goldenEggLocation)}`
+        : `Golden Eggs Spawned: ${sys?.goldenEggsSpawned ?? 0}/2`,
+      `${sys?.easterEggsCracked ?? 0} Painted Eggs Cracked`,
+    ].join(' · ');
+
+    return {
+      bannerTitle,
+      bannerDetail,
+      entities,
+      sectorOverlays,
+    };
+  }
+
+  // Sugar-Spire Candyland Kingdom
+  const trappedCount = living.filter((t) => t.biomeState?.candylandMolassesTrapped).length;
+  const crownHolder = sys?.kingKandyCrownHolderId ? state.tributes[sys.kingKandyCrownHolderId] : null;
+  const licoriceAlive = sys?.lordLicoriceAlive !== false;
+  const licoriceMaxHp = totalRosterCount >= 32 ? 165 : totalRosterCount >= 18 ? 130 : 95;
+
+  if (licoriceAlive && sys?.lordLicoriceLocation) {
+    const hp = sys.lordLicoriceHp ?? licoriceMaxHp;
+    const enraged = Boolean(sys.lordLicoriceEnraged);
+    const bossCard = bossCardBuilder('Lord Licorice', sys.lordLicoriceLocation, {
+      id: 'lord_licorice',
+      colorHex: enraged ? '#EF4444' : '#A855F7',
+      detail: `${hp}/${licoriceMaxHp} HP · Swamp & Forest Villain`,
+      icon: 'beast',
+    });
+    entities.push({
+      id: 'lord_licorice',
+      name: enraged ? 'Wrathful Lord Licorice' : 'Lord Licorice',
+      location: sys.lordLicoriceLocation,
+      colorHex: enraged ? '#EF4444' : '#A855F7',
+      icon: 'beast',
+      detail: `${hp}/${licoriceMaxHp} HP`,
+      bossCard,
+    });
+    pushBadge(sys.lordLicoriceLocation, 'Lord Licorice Stalking', 'danger');
+  }
+
+  if (sys?.queenFrostineActive) {
+    const frostCard = bossCardBuilder('Queen Frostine', 'field', {
+      id: 'queen_frostine',
+      colorHex: '#38BDF8',
+      detail: 'Ice-Cream Blessing / Flash-Frost',
+      icon: 'ghost',
+    });
+    entities.push({
+      id: 'queen_frostine',
+      name: 'Queen Frostine',
+      location: 'field',
+      colorHex: '#38BDF8',
+      icon: 'ghost',
+      detail: 'Gumdrop Mountain',
+      bossCard: frostCard,
+    });
+    pushBadge('field', 'Queen Frostine Present', 'info');
+  } else {
+    pushBadge('field', 'Gumdrop Mountain', 'info');
+  }
+
+  if (crownHolder && crownHolder.alive) {
+    pushBadge(crownHolder.location, `King’s Crown: ${crownHolder.name}`, 'magic');
+  } else {
+    pushBadge('cornucopia', 'King Kandy’s Crown Unclaimed', 'magic');
+  }
+  pushBadge('lake', trappedCount > 0 ? `Molasses Trapped (${trappedCount})` : 'Sticky Molasses Swamp', 'warn');
+
+  const bannerTitle = licoriceAlive
+    ? `Candyland · Shortcuts ${sys?.candylandShortcutsTriggered ?? 0} · Swamp Trapped ${trappedCount} · Lord Licorice ${sys?.lordLicoriceHp ?? licoriceMaxHp}/${licoriceMaxHp} HP`
+    : `Candyland · Lord Licorice Defeated by ${sys?.lordLicoriceSlayerName ?? 'Victor'} · Shortcuts ${sys?.candylandShortcutsTriggered ?? 0}`;
+  const bannerDetail = [
+    crownHolder?.alive ? `King Kandy’s Crown: ${crownHolder.name}` : 'King Kandy’s Crown Awaits in Candy Castle',
+    sys?.queenFrostineActive ? 'Queen Frostine Active on Gumdrop Mountain' : 'Rainbow-Tile Shortcut Cards Active',
+  ].join(' · ');
+
   return {
-    bannerTitle: `Rose-Thorn Château · Masked ${masked}/${living.length} · Scorned Fury ${scorned} · Ballroom Duels ${duels}`,
-    bannerDetail: [
-      sys?.roseMasqueradeNight ? 'Moonlit Masquerade Courtship Active' : 'Baroque Garden Intrigue',
-      cupidBearer?.alive ? `Cupid’s Golden Bow: ${cupidBearer.name}` : 'Cupid’s Golden Arrow Hidden in Ballroom/Orangerie',
-      bleeding > 0 ? `${bleeding} Briar-Bleeding (Hound Trail)` : null,
-    ]
-      .filter(Boolean)
-      .join(' · '),
+    bannerTitle,
+    bannerDetail,
     entities,
     sectorOverlays,
   };

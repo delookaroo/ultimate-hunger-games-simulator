@@ -1090,6 +1090,200 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     },
   },
 
+  // ---- EMERALD LEPRECHAUN ISLES: GOLD-CRAZED DULLAHAN ----
+  {
+    id: 'leprechaun_dullahan',
+    biomes: ['leprechaun_isles'],
+    pattern: /\bDullahan\b|\bGold-Crazed Dullahan\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /\bdullahan\b/i);
+      const kills = Math.max(ks.kills, bs?.dullahanKills ?? 0);
+      const killedNames =
+        bs?.dullahanKilledNames && bs.dullahanKilledNames.length > 0
+          ? bs.dullahanKilledNames
+          : ks.killedNames;
+      const alive = bs?.dullahanAlive !== false;
+      const enraged = Boolean(bs?.dullahanEnraged);
+      const rosterN = Object.keys(state.tributes).length;
+      const maxHp = rosterN >= 32 ? 170 : rosterN >= 18 ? 135 : 100;
+      const hp = bs?.dullahanHp ?? (alive ? maxHp : 0);
+      return {
+        id: 'boss_leprechaun_dullahan',
+        name: enraged ? 'Wrathful Dullahan' : 'Gold-Crazed Dullahan',
+        title: 'Headless Celtic Rider · Isles Boss',
+        biomeId: getThemeId(state),
+        accentHex: enraged ? '#EF4444' : '#10B981',
+        iconKind: 'villain',
+        status: !alive ? 'defeated' : enraged ? 'enraged' : 'active',
+        hp,
+        maxHp,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.dullahanLocation),
+        threatLevel: enraged ? 'ENRAGED CELTIC BOSS' : 'HEADLESS GOLD HUNTER',
+        traits: [
+          'Hunts Gold Fever, Wish Bearers & Cursed Luck',
+          'Rides Through Night, Rain & Coastal Fog',
+          'Drops Dullahan’s Shadow Spine-Whip (Tier 4)',
+          ...(bs?.dullahanSlayerName ? [`Slain by ${bs.dullahanSlayerName}`] : []),
+        ],
+        loreNote:
+          'Headless shadow-armored rider cracking a crackling spine-whip through the emerald mists. Relentlessly pursues tributes who hoard Pot of Gold loot or Leprechaun Wishes.',
+      };
+    },
+  },
+
+  // ---- EMERALD LEPRECHAUN ISLES: EMERALD LEPRECHAUN TRICKSTER ----
+  {
+    id: 'leprechaun_trickster',
+    biomes: ['leprechaun_isles'],
+    pattern: /\bEmerald Leprechaun\b|\bLeprechaun\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const caught = bs?.leprechaunCaughtCount ?? 0;
+      return {
+        id: 'boss_leprechaun_trickster',
+        name: 'Emerald Leprechaun',
+        title: 'Fae Trickster of the Rainbow Vault',
+        biomeId: getThemeId(state),
+        accentHex: '#FACC15',
+        iconKind: 'agent',
+        status: 'active',
+        kills: 0,
+        killedNames: [],
+        locationLabel: safeLocLabel(state, bs?.leprechaunLocation),
+        threatLevel: 'TRICKSTER ENTITY',
+        traits: [
+          'Grants 1–2 Trickster Wishes When Caught',
+          'Wishes Cheat Death at a Trickster Price',
+          'Curses Clumsy Chasers with Cursed Luck',
+          `Caught ${caught} Time${caught === 1 ? '' : 's'} This Match`,
+        ],
+        loreNote:
+          'Slippery emerald-coated fae cobbler darting between rainbow arches. Catching him yields 1–2 fate-twisting Wishes, while fumbling invites Cursed Leprechaun Luck.',
+      };
+    },
+  },
+
+  // ---- SPRINGTIME CANDY & EGG WONDERLAND: ARMORED MARCH HARE ----
+  {
+    id: 'easter_march_hare',
+    biomes: ['candy_wonderland'],
+    pattern: /\bMarch Hare\b|\bArmored March Hare\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /march hare/i);
+      const kills = Math.max(ks.kills, bs?.marchHareKills ?? 0);
+      const killedNames =
+        bs?.marchHareKilledNames && bs.marchHareKilledNames.length > 0
+          ? bs.marchHareKilledNames
+          : ks.killedNames;
+      const alive = bs?.marchHareAlive !== false;
+      const enraged = Boolean(bs?.marchHareEnraged);
+      const rosterN = Object.keys(state.tributes).length;
+      const maxHp = rosterN >= 32 ? 165 : rosterN >= 18 ? 130 : 95;
+      const hp = bs?.marchHareHp ?? (alive ? maxHp : 0);
+      return {
+        id: 'boss_easter_march_hare',
+        name: enraged ? 'Frenzied March Hare' : 'Armored March Hare',
+        title: 'Guardian of the Golden Egg · Easter Boss',
+        biomeId: getThemeId(state),
+        accentHex: enraged ? '#EF4444' : '#EC4899',
+        iconKind: 'mutt',
+        status: !alive ? 'defeated' : enraged ? 'enraged' : 'active',
+        hp,
+        maxHp,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.marchHareLocation),
+        threatLevel: enraged ? 'ENRAGED EASTER BOSS' : 'GOLDEN-EGG GUARDIAN',
+        traits: [
+          'Patrols Giant Woven Basket & Painted Egg Meadow',
+          'Relentlessly Hunts Golden Egg Thieves',
+          'Drops March Hare’s Pastel Spring-Shears (Tier 4)',
+          ...(bs?.marchHareSlayerName ? [`Slain by ${bs.marchHareSlayerName}`] : []),
+        ],
+        loreNote:
+          'Six-foot enameled war-hare wielding jagged pastel spring-shears. Anyone who cracks open a Golden Egg draws his immediate wrath across the meadow.',
+      };
+    },
+  },
+
+  // ---- SUGAR-SPIRE CANDYLAND KINGDOM: LORD LICORICE ----
+  {
+    id: 'candyland_lord_licorice',
+    biomes: ['candyland'],
+    pattern: /\bLord Licorice\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /lord licorice/i);
+      const kills = Math.max(ks.kills, bs?.lordLicoriceKills ?? 0);
+      const killedNames =
+        bs?.lordLicoriceKilledNames && bs.lordLicoriceKilledNames.length > 0
+          ? bs.lordLicoriceKilledNames
+          : ks.killedNames;
+      const alive = bs?.lordLicoriceAlive !== false;
+      const enraged = Boolean(bs?.lordLicoriceEnraged);
+      const rosterN = Object.keys(state.tributes).length;
+      const maxHp = rosterN >= 32 ? 165 : rosterN >= 18 ? 130 : 95;
+      const hp = bs?.lordLicoriceHp ?? (alive ? maxHp : 0);
+      return {
+        id: 'boss_candyland_lord_licorice',
+        name: enraged ? 'Wrathful Lord Licorice' : 'Lord Licorice',
+        title: 'Master of the Black-Bramble Snares · Candyland Boss',
+        biomeId: getThemeId(state),
+        accentHex: enraged ? '#EF4444' : '#A855F7',
+        iconKind: 'villain',
+        status: !alive ? 'defeated' : enraged ? 'enraged' : 'active',
+        hp,
+        maxHp,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.lordLicoriceLocation),
+        threatLevel: enraged ? 'ENRAGED STORYBOOK BOSS' : 'SWAMP & FOREST VILLAIN',
+        traits: [
+          'Stalks Peppermint Forest & Sticky Molasses Swamp',
+          'Hunts Molasses-Trapped Tributes & Crown Bearers',
+          'Drops Shadow-Bramble Greatsword (Tier 4)',
+          ...(bs?.lordLicoriceSlayerName ? [`Slain by ${bs.lordLicoriceSlayerName}`] : []),
+        ],
+        loreNote:
+          'Scheming lord of thorny black-licorice snares who stalks stranded wanderers in the Molasses Swamp and covets King Kandy’s Crown.',
+      };
+    },
+  },
+
+  // ---- SUGAR-SPIRE CANDYLAND KINGDOM: QUEEN FROSTINE ----
+  {
+    id: 'candyland_queen_frostine',
+    biomes: ['candyland'],
+    pattern: /\bQueen Frostine\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      return {
+        id: 'boss_candyland_queen_frostine',
+        name: 'Queen Frostine',
+        title: 'Sovereign of the Ice-Cream Sea · Gumdrop Mountain',
+        biomeId: getThemeId(state),
+        accentHex: '#38BDF8',
+        iconKind: 'agent',
+        status: bs?.queenFrostineActive ? 'active' : 'dormant',
+        kills: 0,
+        killedNames: [],
+        locationLabel: safeLocLabel(state, 'field'),
+        threatLevel: 'STORYBOOK SOVEREIGN',
+        traits: [
+          'Appears Over Gumdrop Mountain Pass',
+          'Bestows Mint-Chill Recovery (+1.0 Combat & Hydration)',
+          'Can Trigger Subzero Sherbet Flash-Frost (−1.0 Combat)',
+        ],
+        loreNote:
+          'Mercurial queen gliding down rainbow stairs from the Ice-Cream Sea—blessing fortunate climbers with cool sherbet vitality or freezing brawlers in their tracks.',
+      };
+    },
+  },
+
   // ---- GREEN LANTERN: OA ----
   {
     id: 'gl_nekron',

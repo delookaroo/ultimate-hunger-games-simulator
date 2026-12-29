@@ -408,8 +408,6 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   else if ((bs.iceFrostbiteStage ?? 0) === 1 && t.alive) tags.push('Glacial Chill');
   if (bs.iceMammothIvoryUpgrade && t.alive) tags.push('Mammoth Ivory');
   tags.push(...getHolidayTributeTags(t));
-  if ((bs.wishesRemaining ?? 0) > 0) tags.push(`${bs.wishesRemaining} Wishes`);
-  if (bs.cursedLuck) tags.push('Cursed Luck');
   if (typeof bs.windUpTension === 'number' && bs.windUpTension <= 35) {
     tags.push(`Wind-Up ${Math.round(bs.windUpTension)}%`);
   }
@@ -1139,7 +1137,6 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (bs.cursedAztecGold && isNight) bonus += 2.5;
   if (bs.uavActive) bonus += 1.5;
   if (bs.shellshocked) bonus -= 1.5;
-  if (bs.cursedLuck) bonus -= 1.5;
   if (typeof bs.windUpTension === 'number' && bs.windUpTension <= 25) bonus -= 2.0;
 
   // Wave 2 Biome Combat Modifiers
@@ -1372,19 +1369,6 @@ export function tryBiomePreventDeath(
       id: makeEntryId(),
       category: 'combat',
       text: `Flesh tears away from ${victim.name} to reveal a gleaming chrome T-800 endoskeleton and glowing red optics — the Infiltrator Terminator shrugs off the fatal strike (${cause})!`,
-      involvedIds: [victim.id],
-    });
-    return true;
-  }
-
-  // Emerald Leprechaun Isles: Spend 1 Wish to cheat certain death
-  if ((bs.wishesRemaining ?? 0) > 0) {
-    bs.wishesRemaining = Math.max(0, (bs.wishesRemaining ?? 1) - 1);
-    refreshTributeBiomeTags(victim);
-    logs.push({
-      id: makeEntryId(),
-      category: 'sponsor',
-      text: `In a flash of emerald sparks, ${victim.name} burns a Leprechaun Wish to twist fate and miraculously survive (${cause})! (${bs.wishesRemaining} ${bs.wishesRemaining === 1 ? 'wish' : 'wishes'} remaining.)`,
       involvedIds: [victim.id],
     });
     return true;
@@ -6491,31 +6475,6 @@ export function processBiomePhaseEffects(
       makeEntryId,
       rng,
     });
-  }
-
-  // --- 30. EMERALD LEPRECHAUN ISLES: Capture a Leprechaun (3 Wishes) & Cursed Gold ---
-  if (biomeId === 'leprechaun_isles') {
-    const t = pick(living, rng);
-    const bs = ensureTributeBiome(t);
-    if (!bs.wishesRemaining && !bs.cursedLuck && rng() < 0.45) {
-      if (t.dex >= 2 || rng() < 0.6) {
-        bs.wishesRemaining = 3;
-        logs.push({
-          id: makeEntryId(),
-          category: 'sponsor',
-          text: `${t.name} catches a grinning Leprechaun by the emerald heels and claims 3 Wishes — capable of cheating even death itself!`,
-          involvedIds: [t.id],
-        });
-      } else {
-        bs.cursedLuck = true;
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `${t.name} pilfers coins from an unguarded Pot of Gold — flipping ${t.name}’s fortune backward with Cursed Leprechaun Luck!`,
-          involvedIds: [t.id],
-        });
-      }
-    }
   }
 
   // --- 31. NUTCRACKER TOY KINGDOM: Wind-Up Stamina & Midnight Mouse King's Army ---

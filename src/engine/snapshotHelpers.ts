@@ -328,7 +328,33 @@ function buildBiomeUniqueItems(
     items.push({ label: 'Cupid’s Truce', detail: `${bs.roseCupidTruceTurns}t`, tone: 'emerald' });
   }
   if ((bs.wishesRemaining ?? 0) > 0) {
-    items.push({ label: `Leprechaun Wishes x${bs.wishesRemaining}`, tone: 'emerald' });
+    items.push({ label: `Trickster Wishes x${bs.wishesRemaining}`, detail: 'Fae Death-Cheat', tone: 'emerald' });
+  }
+  if (bs.leprechaunGoldFever) {
+    items.push({ label: 'Pot of Gold (Gold Fever)', detail: '+1.2 Combat · Target', tone: 'amber' });
+  }
+  if (bs.leprechaunWishingWellBlessed) {
+    items.push({ label: 'Wishing-Well Blessing', detail: '+0.8 Combat', tone: 'emerald' });
+  }
+  if (bs.cursedLuck) {
+    items.push({ label: 'Cursed Leprechaun Luck', detail: '−1.4 Combat', tone: 'rose' });
+  }
+  if (bs.hasGoldenEgg) {
+    items.push({ label: 'Golden Easter Egg', detail: '+1.5 Combat · Hunted', tone: 'amber' });
+  }
+  if ((bs.sugarRushTurns ?? 0) > 0) {
+    items.push({ label: 'Sugar Rush', detail: `+1.5 Combat (${bs.sugarRushTurns}t)`, tone: 'emerald' });
+  } else if ((bs.sugarCrashTurns ?? 0) > 0) {
+    items.push({ label: 'Sugar Crash', detail: '−1.2 Combat · Needs Water', tone: 'rose' });
+  }
+  if (bs.candylandHasKingCrown) {
+    items.push({ label: 'King Kandy’s Crown', detail: '+1.4 Combat · Target', tone: 'amber' });
+  }
+  if (bs.candylandMolassesTrapped) {
+    items.push({ label: 'Molasses Swamp Trap', detail: '−1.5 Combat · Bogged', tone: 'rose' });
+  }
+  if ((bs.candylandFrostineBuff ?? 0) > 0) {
+    items.push({ label: 'Queen Frostine Blessing', detail: `+1.0 Combat (${bs.candylandFrostineBuff}t)`, tone: 'sky' });
   }
   if (bs.duneIsLisanAlGaib) items.push({ label: 'Lisan al-Gaib', detail: 'Golden Path Prescience', tone: 'sky' });
   if (bs.duneHasTheVoice && !bs.duneIsLisanAlGaib) items.push({ label: 'The Voice', detail: 'Bene Gesserit Command', tone: 'purple' });
@@ -916,6 +942,14 @@ export function buildSingleTributeSnapshot(
     roseBriarBleeding: Boolean(t.biomeState?.roseBriarBleeding),
     roseBallroomDuelsWon: t.biomeState?.roseBallroomDuelsWon ?? 0,
     roseCupidTruceTurns: t.biomeState?.roseCupidTruceTurns ?? 0,
+    leprechaunGoldFever: Boolean(t.biomeState?.leprechaunGoldFever),
+    leprechaunWishingWellBlessed: Boolean(t.biomeState?.leprechaunWishingWellBlessed),
+    hasGoldenEgg: Boolean(t.biomeState?.hasGoldenEgg),
+    sugarRushTurns: t.biomeState?.sugarRushTurns ?? 0,
+    sugarCrashTurns: t.biomeState?.sugarCrashTurns ?? 0,
+    candylandMolassesTrapped: Boolean(t.biomeState?.candylandMolassesTrapped),
+    candylandHasKingCrown: Boolean(t.biomeState?.candylandHasKingCrown),
+    candylandFrostineBuff: t.biomeState?.candylandFrostineBuff ?? 0,
     isBlackLantern: Boolean(t.isBlackLantern),
     isBlackLanternActive: Boolean(
       (t.alive && (t.hasBlackPowerBattery || t.isBlackLanternMinion)) ||

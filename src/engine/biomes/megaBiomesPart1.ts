@@ -393,7 +393,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     },
     randomEncounterMultiplier: 1.05,
     predatorEncounterWeightMultiplier: 1.0,
-    weatherMultipliers: { rain: 2.1, heatwave: 0.15, freezing: 0.5, fog: 1.8 },
+    weatherMultipliers: { rain: 2.1, heatwave: 0, freezing: 0.45, fog: 1.8 },
     scarcity: { foodHuntMultiplier: 1.05, waterSearchMultiplier: 1.3, lakeWaterSource: 'fresh emerald spring water from the Wishing-Well', otherWaterSource: 'clean Irish rain caught in clover leaves' },
     huntingGame: {
       large: ['Irish highland elk', 'highland elk', 'an Irish highland elk'],
@@ -436,9 +436,9 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
       },
       passiveTwist: { id: 'bounty_sponsors', label: 'Pot-of-Gold Sponsor Jackpots' },
       guideSummary: {
-        crafting: 'INT 2+ tributes weave a Four-Leaf Luck Charm that grants a persistent combat and survival edge.',
-        weatherAndTwists: 'Frequent Irish rain (2.1x) and cliff fog (1.8x) feed shimmering rainbows and boost sponsor gift generosity.',
-        specialNotes: "Signature St. Patrick's Day biome featuring Blackthorn Shillelaghs, Emerald Chakrams, Rainbow Pikes, and Gold-Coin Slings.",
+        crafting: 'INT 2+ tributes weave a Four-Leaf Luck Charm that grants a persistent combat edge and shields against Fairy-Ring & Leprechaun tricks.',
+        weatherAndTwists: 'Frequent Irish rain (2.1x) and cliff fog (1.8x) with heatwaves disabled; shifting Pot of Gold jackpots, Rainbow Bridge escapes, Wishing-Well rituals, and the roaming Gold-Crazed Dullahan.',
+        specialNotes: "Signature St. Patrick's Day biome featuring Claiomh Solais Celtic Broadswords, Blackthorn Shillelaghs, Emerald Chakrams, Rainbow Pikes, and Gold-Coin Slings.",
       },
     },
     events: [
@@ -462,7 +462,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
       trident: ['rainbow_lance', 'trident'],
       bow: ['leprechaun_sling', 'bow'],
       javelin: ['clover_chakram', 'javelin'],
-      longsword: ['excalibur_blade', 'longsword'],
+      longsword: ['claiomh_solais', 'longsword'],
     },
     armorOverrides: { padded: 'emerald_cloak', leather: 'clover_hide', chainmail: 'gold_coin_mail' },
     siteTheme: {
@@ -509,7 +509,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     },
     randomEncounterMultiplier: 1.05,
     predatorEncounterWeightMultiplier: 1.0,
-    weatherMultipliers: { rain: 1.2, heatwave: 1.15, freezing: 0.1, fog: 0.8 },
+    weatherMultipliers: { rain: 1.15, heatwave: 1.1, freezing: 0, fog: 0.7 },
     scarcity: { foodHuntMultiplier: 1.35, waterSearchMultiplier: 0.85, lakeWaterSource: 'clear mint-spring water beside the Chocolate River', otherWaterSource: 'fresh dew tapped from sugar-lily blooms' },
     huntingGame: {
       large: ['giant meadow hare', 'giant meadow hares', 'a giant meadow hare'],
@@ -550,11 +550,11 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
         bonusSummary: 'Hardened spun-sugar shield grants +1 melee defense in clashes.',
         craftLog: (n, poss) => `${n} melts rock-candy shards over embers to cast a Tempered Sugar-Glass Buckler for ${poss} arm.`,
       },
-      passiveTwist: { id: 'sugar_rush', label: 'Confectionery Sugar Rush' },
+      passiveTwist: { id: 'sugar_rush', label: 'Easter Egg Hunt & Sugar Rush Cycle' },
       guideSummary: {
-        crafting: 'INT 2+ tributes cast a Tempered Sugar-Glass Buckler for +1 combat edge.',
-        weatherAndTwists: 'Abundant food (1.35x) fuels manic bursts of energy, while clean unsweetened water is scarcer (0.85x).',
-        specialNotes: 'Signature Easter arena stocked with Rock-Candy Claymores, Painted Egg Mortars, Jawbreaker Flails, and Caramel Pikes.',
+        crafting: 'INT 2+ tributes cast a Tempered Sugar-Glass Buckler for +1 combat edge and sticky taffy resistance.',
+        weatherAndTwists: 'Springtime meadow with freezing weather disabled; Painted Egg Hunts spawn supply eggs, Pop-Rock traps, and 1–2 Golden Eggs while sweets trigger a Sugar Rush → Sugar Crash cycle cleared by clean Mint-Spring water.',
+        specialNotes: 'Signature Easter arena stalked by the Armored March Hare and stocked with Painted Egg Mortars, Rock-Candy Claymores, Jawbreaker Flails, and Caramel Pikes.',
       },
     },
     events: [

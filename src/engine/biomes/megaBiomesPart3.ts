@@ -1498,11 +1498,11 @@ export const MEGA_BIOMES_PART_3: BuiltMegaBiome[] = [
         bonusSummary: 'Grants +1 crunchy combat defense and absorbs sticky swamp snares.',
         craftLog: (n, poss) => `${n} tempers caramelized shards over embers into a Hardened Peanut-Brittle Shield for ${poss} arm.`,
       },
-      passiveTwist: { id: 'sugar_rush', label: 'Storybook Sugar-Rush & Sticky Swamps' },
+      passiveTwist: { id: 'arcane_surge', label: 'Rainbow-Tile Board Shortcuts & Relic Crown' },
       guideSummary: {
-        crafting: 'INT 2+ tributes bake a Hardened Peanut-Brittle Shield for +1 combat edge.',
-        weatherAndTwists: 'Abundant sweets (1.4x food) spark high-energy clashes while clean unsweetened water is rarer (0.8x).',
-        specialNotes: 'Equipped with Rock-Candy Claymores, Colossal Jawbreaker Flails, Hard-Spun Caramel Pikes, Braided Black-Licorice Whips, and Sugar-Glass Plate.',
+        crafting: 'INT 2+ tributes bake a Hardened Peanut-Brittle Shield for +1 combat edge and Molasses Swamp escape leverage.',
+        weatherAndTwists: 'Whimsical board-game Shortcut Cards warp tributes across landmarks—or yank them into the Sticky Molasses Swamp—while King Kandy’s Crown, Queen Frostine, and roaming Lord Licorice reshape every phase.',
+        specialNotes: 'Equipped with Peppermint-Bore Gumdrop Mortars, Rock-Candy Claymores, Colossal Jawbreaker Flails, Hard-Spun Caramel Pikes, and Braided Black-Licorice Whips.',
       },
     },
     events: [
@@ -1525,7 +1525,8 @@ export const MEGA_BIOMES_PART_3: BuiltMegaBiome[] = [
       mace: ['jawbreaker_flail', 'mace'],
       spear: ['caramel_spear', 'peppermint_halberd'],
       daggers: ['licorice_whip', 'daggers'],
-      crossbow: ['egg_launcher', 'crossbow'],
+      crossbow: ['gumdrop_mortar', 'crossbow'],
+      bow: ['gumdrop_mortar', 'bow'],
     },
     armorOverrides: { padded: 'wafer_vest', leather: 'hard_taffy_cuirass', chainmail: 'rock_candy_plate' },
     siteTheme: {
