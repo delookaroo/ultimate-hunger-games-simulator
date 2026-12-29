@@ -676,6 +676,12 @@ import renEvScaffoldDropImg from '../../assets/images/ren_ev_scaffold_drop_17985
 import renEvVineyardBlazeImg from '../../assets/images/ren_ev_vineyard_blaze_1798569232587.jpg';
 import renEvPlagueIncenseImg from '../../assets/images/ren_ev_plague_incense_1798569234506.jpg';
 import renEvAcquaAltaImg from '../../assets/images/ren_ev_acqua_alta_1798569235904.jpg';
+import renEvMasqueradeAmbushImg from '../../assets/images/ren_ev_masquerade_ambush_1798571606223.jpg';
+import renFinInquisitionFireImg from '../../assets/images/ren_fin_inquisition_fire_1798571606460.jpg';
+import renFinDavinciGlidersImg from '../../assets/images/ren_fin_davinci_gliders_1798571607001.jpg';
+import renFinBronzeCondottieriImg from '../../assets/images/ren_fin_bronze_condottieri_1798571609078.jpg';
+import renFinVeniceSinkingImg from '../../assets/images/ren_fin_venice_sinking_1798571609516.jpg';
+import roaringBallroomImg from '../../assets/images/roaring_loc_ballroom_1798571609998.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1479,7 +1485,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_pirate_cove_fin_broadside_ring: { src: pirateFinBroadsideRingImg },
   mb_pirate_cove_fin_cursed_albatross: { src: pirateFinCursedAlbatrossImg },
 
-  // Renaissance Grand Canal & Piazza — Locations (4/4), Events (5/6), Finals (0/4) (9/14)
+  // Renaissance Grand Canal & Piazza — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
   mb_renaissance_duomo: { src: renDuomoImg, nightVeilClass: 'bg-[#121024]/48' },
   mb_renaissance_villa_gardens: { src: renVillaGardensImg, nightVeilClass: 'bg-[#121024]/48' },
   mb_renaissance_davinci_yard: { src: renDavinciYardImg, nightVeilClass: 'bg-[#121024]/48' },
@@ -1489,6 +1495,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_renaissance_ev_vineyard_blaze: { src: renEvVineyardBlazeImg },
   mb_renaissance_ev_plague_incense: { src: renEvPlagueIncenseImg },
   mb_renaissance_ev_acqua_alta: { src: renEvAcquaAltaImg },
+  mb_renaissance_ev_masquerade_ambush: { src: renEvMasqueradeAmbushImg },
+  mb_renaissance_fin_inquisition_fire: { src: renFinInquisitionFireImg },
+  mb_renaissance_fin_davinci_gliders: { src: renFinDavinciGlidersImg },
+  mb_renaissance_fin_bronze_condottieri: { src: renFinBronzeCondottieriImg },
+  mb_renaissance_fin_venice_sinking: { src: renFinVeniceSinkingImg },
+
+  // Roaring Twenties Art-Deco Metropolis — Locations (1/4), Events (0/6), Finals (0/4) (1/14)
+  mb_roaring_twenties_ballroom: { src: roaringBallroomImg, nightVeilClass: 'bg-[#0A0C1C]/46' },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },
