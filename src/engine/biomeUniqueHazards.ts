@@ -3,6 +3,7 @@ import { getArenaTheme } from './arenaThemes';
 import { runFnafUniqueHazard } from './fnafSystem';
 import { runWonkaUniqueHazard } from './wonkaSystem';
 import { runLabyrinthUniqueHazard } from './labyrinthSystem';
+import { isHolidayBiome, runHolidayBiomeUniqueHazard } from './holidayBiomesSystem';
 
 export interface UniqueHazardCallbacks {
   injure: (
@@ -29,6 +30,9 @@ const UNIQUE_HAZARD_BIOMES = new Set<ArenaThemeId>([
   'godzilla_tokyo',
   'willy_wonka_factory',
   'labyrinth_maze',
+  'north_pole',
+  'cursed_fairground',
+  'rose_chateau',
 ]);
 
 export function hasUniqueBiomeHazards(biomeId: ArenaThemeId | undefined): boolean {
@@ -90,6 +94,16 @@ export function runUniqueBiomeHazard(
   // 0c. The Shifting Labyrinth
   if (biomeId === 'labyrinth_maze') {
     return runLabyrinthUniqueHazard(state, victim, logs, {
+      kill: cb.kill,
+      injure: cb.injure,
+      makeEntryId: cb.makeLogId,
+      rng,
+    });
+  }
+
+  // 0d. Holiday Biomes (North Pole, Cursed Harvest Fairground, Rose-Thorn Château)
+  if (isHolidayBiome(biomeId)) {
+    return runHolidayBiomeUniqueHazard(state, victim, logs, {
       kill: cb.kill,
       injure: cb.injure,
       makeEntryId: cb.makeLogId,

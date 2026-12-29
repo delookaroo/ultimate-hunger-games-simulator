@@ -25,6 +25,16 @@ import {
   runLabyrinthPhaseTick,
 } from './labyrinthSystem';
 import {
+  buildHolidayBiomeMapOverlay,
+  getHolidayCombatBonus,
+  getHolidayTributeTags,
+  handleHolidayDeathHook,
+  initHolidayBiome,
+  isHolidayBiome,
+  runHolidayBiomePhaseTick,
+  tryHolidayPreventDeath,
+} from './holidayBiomesSystem';
+import {
   getEvolutionLineLabel,
   getMonsterById,
   getMonsterStageName,
@@ -397,12 +407,7 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if ((bs.iceFrostbiteStage ?? 0) >= 2 && t.alive) tags.push('Deep Frostbite');
   else if ((bs.iceFrostbiteStage ?? 0) === 1 && t.alive) tags.push('Glacial Chill');
   if (bs.iceMammothIvoryUpgrade && t.alive) tags.push('Mammoth Ivory');
-  if (typeof bs.naughtyScore === 'number') {
-    if (bs.naughtyScore >= 2) tags.push('Nice List');
-    else if (bs.naughtyScore <= -2) tags.push('Naughty List');
-  }
-  if ((bs.carnivalTickets ?? 0) > 0) tags.push(`Tickets: ${bs.carnivalTickets}`);
-  if (bs.cursedMask) tags.push('Cursed Mask');
+  tags.push(...getHolidayTributeTags(t));
   if ((bs.wishesRemaining ?? 0) > 0) tags.push(`${bs.wishesRemaining} Wishes`);
   if (bs.cursedLuck) tags.push('Cursed Luck');
   if (typeof bs.windUpTension === 'number' && bs.windUpTension <= 35) {
@@ -742,13 +747,9 @@ export function initBiomeMechanics(
     sys.gravityDirection = 'Normal';
   }
 
-  // 11. North Pole: Initialize Naughty/Nice scores from morality
-  if (biomeId === 'north_pole') {
-    for (const t of living) {
-      const bs = ensureTributeBiome(t);
-      bs.naughtyScore = t.morality === 'good' ? 2 : t.morality === 'evil' ? -2 : 0;
-    }
-    sys.krampusLocation = pick(OUTER_LOCATIONS, rng);
+  // 11. Holiday Biomes (North Pole, Cursed Harvest Fairground, Rose-Thorn Château)
+  if (isHolidayBiome(biomeId)) {
+    initHolidayBiome(state, living, rng);
   }
 
   // 12. Nutcracker Toy Kingdom: Wind-up tension starts at 100%
@@ -1076,6 +1077,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   bonus += getShrekCombatBonus(t, null);
   bonus += getMortalKombatCombatBonus(t, null, isNight);
   bonus += getWonkaCombatModifier(t);
+  bonus += getHolidayCombatBonus(t, isNight);
   if (bs.cyberware && bs.cyberware.length > 0) bonus += Math.min(3.5, bs.cyberware.length * 1.2);
   if (bs.isCyberpsycho) bonus += 2.0;
   if (bs.isTerminator) bonus += 2.5;
@@ -1244,6 +1246,11 @@ export function tryBiomePreventDeath(
   const bs = victim.biomeState;
   if (!bs || !victim.alive) return false;
   const lowerCause = cause.toLowerCase();
+
+  // Holiday Biomes: Zoltar Fortune-Teller Token (Fairground) & Clockwork Toy-Soldier Sacrifice (North Pole)
+  if (tryHolidayPreventDeath(victim, cause, state, logs, makeEntryId, refreshTributeBiomeTags)) {
+    return true;
+  }
 
   // Halo Energy Shield absorbs sudden lethal blows on foot (NEVER while fighting inside a Halo vehicle,
   // NEVER on vehicle explosions because applyHaloVehicleDamage already handles explosion shield saves,
@@ -1860,11 +1867,9 @@ export function handleBiomeDeathHook(
     });
   }
 
-  // 7. North Pole: Killing lowers Naughty/Nice score
-  if (biomeId === 'north_pole' && killer && killer.alive) {
-    const kbs = ensureTributeBiome(killer);
-    kbs.naughtyScore = (kbs.naughtyScore ?? 0) - 2;
-    refreshTributeBiomeTags(killer);
+  // 7. Holiday Biomes (North Pole Naughty Score & Rose Château Unmasking / Scorned Fury)
+  if (isHolidayBiome(biomeId)) {
+    handleHolidayDeathHook(state, killer, victim, logs, makeEntryId, refreshTributeBiomeTags);
   }
 
   // 7b. Shrek's Swamp: Royal Bounty payout & Magic Mirror / Potion looting
@@ -6476,70 +6481,16 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 28. NORTH POLE: Naughty or Nice List & Krampus ---
-  if (biomeId === 'north_pole') {
-    sys.krampusLocation = pick(OUTER_LOCATIONS, rng);
-    if (isNight) {
-      const nice = living.filter((t) => (t.biomeState?.naughtyScore ?? 0) >= 1);
-      if (nice.length > 0) {
-        const gifted = pick(nice, rng);
-        gifted.hunger = 0;
-        gifted.thirst = 0;
-        addPopularity(gifted, 1);
-        logs.push({
-          id: makeEntryId(),
-          category: 'sponsor',
-          text: `NICE LIST REWARD: Santa’s sleigh drops a ribbon-wrapped care package beside ${gifted.name} under the pines — restoring food, warmth, and holiday cheer!`,
-          involvedIds: [gifted.id],
-        });
-      }
-      const naughty = living.filter((t) => (t.biomeState?.naughtyScore ?? 0) <= -1);
-      if (naughty.length > 0 && rng() < 0.55) {
-        const target = pick(naughty, rng);
-        sys.krampusLocation = target.location;
-        if (target.str + target.dex >= 6 && rng() < 0.6) {
-          logs.push({
-            id: makeEntryId(),
-            category: 'wildlife',
-            text: `NAUGHTY LIST: Chains rattle as Krampus stalks ${target.name} through ${locLabel(state, target.location)} — ${target.name} escapes with only a lump of cursed coal!`,
-            involvedIds: [target.id],
-          });
-        } else {
-          logs.push({
-            id: makeEntryId(),
-            category: 'wildlife',
-            text: `NAUGHTY LIST: Krampus corners ${target.name} in ${locLabel(state, target.location)} and drags ${target.name} away in birch chains!`,
-            involvedIds: [target.id],
-          });
-          killTributeCb(target, 'Krampus (Naughty List)', null, logs);
-        }
-      }
-    }
-  }
-
-  // --- 29. CURSED HARVEST FAIRGROUND: Carnival Tickets & Prize Booth ---
-  if (biomeId === 'cursed_fairground') {
-    const t = pick(living, rng);
-    const bs = ensureTributeBiome(t);
-    bs.carnivalTickets = (bs.carnivalTickets ?? 0) + 1 + Math.floor(rng() * 2);
-    if (bs.carnivalTickets >= 3 && !bs.cursedMask) {
-      bs.carnivalTickets -= 3;
-      bs.cursedMask = true;
-      addPopularity(t, 1.5);
-      logs.push({
-        id: makeEntryId(),
-        category: 'supply',
-        text: `${t.name} cashes in 3 Carnival Tickets at the creaking Prize Booth for a Cursed Harlequin Mask that conceals ${t.name}’s tracks!`,
-        involvedIds: [t.id],
-      });
-    } else {
-      logs.push({
-        id: makeEntryId(),
-        category: 'supply',
-        text: `${t.name} beats a rigged midway attraction in ${locLabel(state, t.location)} and pockets Carnival Tickets (Total: ${bs.carnivalTickets}).`,
-        involvedIds: [t.id],
-      });
-    }
+  // --- 28–29b. HOLIDAY BIOMES (North Pole, Cursed Harvest Fairground, Rose-Thorn Château) ---
+  if (isHolidayBiome(biomeId)) {
+    runHolidayBiomePhaseTick(state, living, isNight, dayNumber, logs, {
+      kill: killTributeCb,
+      injureSimple: injureSimpleCb,
+      addPopularity,
+      refreshTags: refreshTributeBiomeTags,
+      makeEntryId,
+      rng,
+    });
   }
 
   // --- 30. EMERALD LEPRECHAUN ISLES: Capture a Leprechaun (3 Wishes) & Cursed Gold ---
@@ -11329,6 +11280,11 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
       }
     );
     return buildLabyrinthMapOverlay(state, minoCard);
+  }
+  if (isHolidayBiome(biomeId)) {
+    return buildHolidayBiomeMapOverlay(state, (name, loc, fallback) =>
+      buildBossCardForMapEntity(state, name, loc, fallback)
+    );
   }
   if (!sys && !isComicBiome && !isGodzillaBiome && !isArcticBiome && !isOriginalFour) return undefined;
 

@@ -492,7 +492,7 @@ export function ensureLabyrinthInitialized(state: EngineState, rng: () => number
   sys.labyrinthWallShiftIndex = Math.floor(rng() * 8);
   sys.labyrinthAnomaly = 'none';
   sys.labyrinthMinotaurAlive = true;
-  sys.labyrinthMinotaurHp = 100;
+  sys.labyrinthMinotaurHp = 150;
   sys.labyrinthMinotaurRing = 3;
   sys.labyrinthMinotaurLocation = pick(OUTER_LOCATIONS, rng);
   sys.labyrinthMinotaurKills = 0;
@@ -599,11 +599,11 @@ export function runLabyrinthPhaseTick(
           text: `SHIFTING STONE WALLS! Massive limestone blocks grind across the corridors, slamming shut between ${separated.name} and the rest of ${teamLabel} — cutting ${separated.name} off in ${locLabel(separated.location)}! (Carrying Ariadne’s Golden Thread prevents team splits.)`,
         });
       } else {
-        const affected = unthreaded.slice(0, 2);
+        const affected = unthreaded.slice(0, 3);
         for (const t of affected) {
           const tbs = ensureLabTribute(t);
-          if ((tbs.labyrinthProgress ?? 0) > 15 && rng() < 0.45) {
-            tbs.labyrinthProgress = Math.max(0, (tbs.labyrinthProgress ?? 0) - 7);
+          if ((tbs.labyrinthProgress ?? 0) > 12 && rng() < 0.52) {
+            tbs.labyrinthProgress = Math.max(0, (tbs.labyrinthProgress ?? 0) - 8);
             tbs.labyrinthRing = progressToLabyrinthRing(tbs.labyrinthProgress, false);
           }
         }
@@ -657,7 +657,7 @@ export function runLabyrinthPhaseTick(
       const p = getPronouns(target);
       if (target.dex >= 3 || rng() < 0.55) {
         const tbs = ensureLabTribute(target);
-        tbs.labyrinthProgress = Math.min(100, (tbs.labyrinthProgress ?? 0) + 10);
+        tbs.labyrinthProgress = Math.min(100, (tbs.labyrinthProgress ?? 0) + 8);
         tbs.labyrinthRing = progressToLabyrinthRing(tbs.labyrinthProgress, false);
         logs.push({
           id: cb.makeEntryId(),
@@ -689,18 +689,18 @@ export function runLabyrinthPhaseTick(
     const hasLight = Boolean(bs.labyrinthHasTorch || bs.labyrinthHasSunstoneLantern);
     const hasThread = Boolean(bs.labyrinthHasThread);
 
-    let gain = 3 + Math.floor(rng() * 5);
+    let gain = 3 + Math.floor(rng() * 4); // 3..6 base per phase (slower than 3..7, earned progression)
     if (t.int >= 4) gain += 2;
     else if (t.int >= 3) gain += 1;
     else if (t.int <= 1) gain -= 1;
-    if (hasLight) gain += 2;
+    if (hasLight) gain += 1;
     if (bs.labyrinthHasSunstoneLantern) gain += 1;
-    if (hasThread) gain += 2;
-    if (isBlackout && !hasLight) gain -= 4;
+    if (hasThread) gain += 1;
+    if (isBlackout && !hasLight) gain -= 3;
     if (isFog && !hasLight && !hasThread) gain -= 2;
 
-    if (!hasThread && !hasLight && t.int <= 2 && rng() < 0.22 && (bs.labyrinthProgress ?? 0) > 12) {
-      gain = -Math.min(7, 2 + Math.floor(rng() * 5));
+    if (!hasThread && !hasLight && t.int <= 2 && rng() < 0.24 && (bs.labyrinthProgress ?? 0) > 12) {
+      gain = -Math.min(6, 3 + Math.floor(rng() * 4));
     }
 
     const cap = escapeMode === 'off' ? 99 : 100;
@@ -838,13 +838,14 @@ export function runLabyrinthPhaseTick(
     if (rng() < solveChance) {
       sbs.labyrinthRiddlesSolved = (sbs.labyrinthRiddlesSolved ?? 0) + 1;
       const cap = escapeMode === 'off' ? 99 : 100;
-      sbs.labyrinthProgress = Math.min(cap, (sbs.labyrinthProgress ?? 0) + 11);
+      sbs.labyrinthProgress = Math.min(cap, (sbs.labyrinthProgress ?? 0) + 9);
       sbs.labyrinthRing = progressToLabyrinthRing(sbs.labyrinthProgress, false);
       cb.addPopularity(solver, 1.2);
 
       const needsKey =
         escapeMode !== 'off' &&
         (sbs.labyrinthRing ?? 0) >= 3 &&
+        (sbs.labyrinthProgress ?? 0) >= 68 &&
         !sbs.labyrinthHasKey &&
         (!sys.labyrinthKeyHolderId || !state.tributes[sys.labyrinthKeyHolderId]?.alive);
       if (needsKey) {
@@ -899,22 +900,42 @@ export function runLabyrinthPhaseTick(
           (t.biomeState?.labyrinthRing ?? 0) >= 1 &&
           (t.criticalInjuries.length > 0 || t.str < t.initialStr || t.dex < t.initialDex)
       );
+      const deepRunners = aliveNow.filter((t) => (t.biomeState?.labyrinthRing ?? 0) >= 3);
       if (wounded.length > 0 && rng() < 0.65) {
         const quarry = pick(wounded, rng);
         sys.labyrinthMinotaurRing = Math.max(1, Math.min(4, quarry.biomeState?.labyrinthRing ?? 2));
         sys.labyrinthMinotaurLocation = quarry.location;
+      } else if (deepRunners.length > 0 && rng() < 0.48) {
+        // Actively stalks tributes pushing deep toward the Inner Sanctum & Gate of Dawn!
+        const runner = [...deepRunners].sort(
+          (a, b) => (b.biomeState?.labyrinthProgress ?? 0) - (a.biomeState?.labyrinthProgress ?? 0)
+        )[0];
+        sys.labyrinthMinotaurRing = Math.max(1, Math.min(4, runner.biomeState?.labyrinthRing ?? 3));
+        sys.labyrinthMinotaurLocation = runner.location;
       } else {
-        const curRing = sys.labyrinthMinotaurRing ?? 3;
-        const step = rng() < 0.5 ? -1 : 1;
-        sys.labyrinthMinotaurRing = Math.max(1, Math.min(4, curRing + step));
-        sys.labyrinthMinotaurLocation = pick(ALL_LOCATIONS, rng);
+        const populated = aliveNow.filter((t) => (t.biomeState?.labyrinthRing ?? 0) >= 1);
+        if (populated.length > 0 && rng() < 0.55) {
+          const stalked = pick(populated, rng);
+          sys.labyrinthMinotaurRing = Math.max(1, Math.min(4, stalked.biomeState?.labyrinthRing ?? 2));
+          sys.labyrinthMinotaurLocation = stalked.location;
+        } else {
+          const curRing = sys.labyrinthMinotaurRing ?? 3;
+          const step = rng() < 0.5 ? -1 : 1;
+          sys.labyrinthMinotaurRing = Math.max(1, Math.min(4, curRing + step));
+          sys.labyrinthMinotaurLocation = pick(ALL_LOCATIONS, rng);
+        }
       }
     }
 
     const mRing = sys.labyrinthMinotaurRing ?? 3;
     const sameRingTargets = aliveNow.filter((t) => (t.biomeState?.labyrinthRing ?? 0) === mRing);
-    if (sameRingTargets.length > 0 && rng() < (isNight ? 0.58 : 0.44)) {
-      const target = pick(sameRingTargets, rng);
+    const minoEncounterOdds = sys.labyrinthMinotaurEnraged ? 0.76 : isNight ? 0.68 : 0.52;
+    if (sameRingTargets.length > 0 && rng() < minoEncounterOdds) {
+      // Prioritize wounded, unlit, or key-bearing prey inside the ring
+      const priorityTargets = sameRingTargets.filter(
+        (t) => t.criticalInjuries.length > 0 || t.biomeState?.labyrinthHasKey || !t.biomeState?.labyrinthHasTorch
+      );
+      const target = priorityTargets.length > 0 && rng() < 0.6 ? pick(priorityTargets, rng) : pick(sameRingTargets, rng);
       const p = getPronouns(target);
       const alliesPresent = aliveNow
         .filter(
@@ -929,15 +950,17 @@ export function runLabyrinthPhaseTick(
 
       const weaponTier = target.weaponId ? WEAPONS[target.weaponId]?.tier ?? 1 : 0;
       const armorTier = target.armorId ? ARMORS[target.armorId]?.tier ?? 0 : 0;
+      const injuryPenalty = target.criticalInjuries.length * 1.4;
       const partyPower =
         fighters.reduce((sum, m) => sum + m.str + m.dex + (m.weaponId ? WEAPONS[m.weaponId]?.tier ?? 1 : 0), 0) +
-        armorTier;
+        armorTier * 0.75 -
+        injuryPenalty;
       const enragedMod = sys.labyrinthMinotaurEnraged ? 2.0 : 0;
-      const roll = partyPower + rng() * 6 - (8.5 + enragedMod);
+      const roll = partyPower + rng() * 5.5 - (10.2 + enragedMod);
 
-      if (roll >= 3.0) {
-        const dmg = Math.min(sys.labyrinthMinotaurHp ?? 100, 28 + Math.floor(rng() * 24) + weaponTier * 6);
-        sys.labyrinthMinotaurHp = Math.max(0, (sys.labyrinthMinotaurHp ?? 100) - dmg);
+      if (roll >= 3.2) {
+        const dmg = Math.min(sys.labyrinthMinotaurHp ?? 150, 24 + Math.floor(rng() * 20) + weaponTier * 5);
+        sys.labyrinthMinotaurHp = Math.max(0, (sys.labyrinthMinotaurHp ?? 150) - dmg);
         if (sys.labyrinthMinotaurHp <= 0) {
           sys.labyrinthMinotaurAlive = false;
           sys.labyrinthMinotaurSlayerName = target.name;
@@ -948,7 +971,7 @@ export function runLabyrinthPhaseTick(
             tbs.labyrinthHasKey = true;
             sys.labyrinthKeyHolderId = target.id;
           }
-          for (const f of fighters) cb.addPopularity(f, 3.5);
+          for (const f of fighters) cb.addPopularity(f, 4.0);
           logs.push({
             id: cb.makeEntryId(),
             category: 'arena',
@@ -957,18 +980,18 @@ export function runLabyrinthPhaseTick(
             text: `THE MINOTAUR IS SLAIN! In a thunderous corridor duel inside ${getLabyrinthRingLabel(mRing)}, ${fNames} ${fighters.length === 1 ? 'brings' : 'bring'} down the Bull of Knossos! ${target.name} claims the colossal Minotaur’s Twin-Headed Labrys (Tier 4)${escapeMode !== 'off' ? ' and wrenches the Sunstone Exit Key from its brazen collar!' : ' and Gilded Daedalus Aegis Plate!'}`,
           });
         } else {
-          if (sys.labyrinthMinotaurHp <= 50) sys.labyrinthMinotaurEnraged = true;
+          if (sys.labyrinthMinotaurHp <= 75) sys.labyrinthMinotaurEnraged = true;
           cb.addPopularity(target, 1.5);
           logs.push({
             id: cb.makeEntryId(),
             category: 'arena',
             locationId: target.location,
             involvedIds: fighters.map((f) => f.id),
-            text: `MINOTAUR WOUNDED! Cornered in ${getLabyrinthRingShortLabel(mRing)}, ${fNames} ${fighters.length === 1 ? 'drives' : 'drive'} steel into the charging Minotaur (${sys.labyrinthMinotaurHp}/100 HP remaining) before slipping down a side passage${sys.labyrinthMinotaurEnraged ? ' — leaving the beast ENRAGED!' : '!'}`,
+            text: `MINOTAUR WOUNDED! Cornered in ${getLabyrinthRingShortLabel(mRing)}, ${fNames} ${fighters.length === 1 ? 'drives' : 'drive'} steel into the charging Minotaur (${sys.labyrinthMinotaurHp}/150 HP remaining) before slipping down a side passage${sys.labyrinthMinotaurEnraged ? ' — leaving the beast ENRAGED!' : '!'}`,
           });
         }
-      } else if (roll >= -1.5) {
-        if (target.dex >= 3 && rng() < 0.55) {
+      } else if (roll >= (target.criticalInjuries.length > 0 ? 0.8 : -0.3)) {
+        if (target.dex >= 4 && rng() < 0.35) {
           logs.push({
             id: cb.makeEntryId(),
             category: 'arena',
@@ -979,7 +1002,7 @@ export function runLabyrinthPhaseTick(
         } else {
           cb.injureSimple(target, 'blunt');
           const tbs = ensureLabTribute(target);
-          tbs.labyrinthProgress = Math.max(0, (tbs.labyrinthProgress ?? 0) - 9);
+          tbs.labyrinthProgress = Math.max(0, (tbs.labyrinthProgress ?? 0) - 10);
           tbs.labyrinthRing = progressToLabyrinthRing(tbs.labyrinthProgress, false);
           logs.push({
             id: cb.makeEntryId(),
@@ -1016,11 +1039,11 @@ export function runLabyrinthPhaseTick(
     }
   }
 
-  if (escapeMode !== 'off' && !state.gameOver && !state.finalEventOccurred && dayNumber >= 3) {
+  if (escapeMode !== 'off' && !state.gameOver && !state.finalEventOccurred && dayNumber >= 5) {
     const aliveNow = getLivingMazeTributes(state);
     const totalRosterCount = Object.keys(state.tributes).length;
     const escapedSoFar = (sys.labyrinthEscapedIds ?? []).length;
-    const maxActivatedEscapes = Math.max(2, Math.round(totalRosterCount * 0.22));
+    const maxActivatedEscapes = Math.max(1, Math.round(totalRosterCount * 0.14));
     const canMoreEscape =
       escapeMode === 'first_ends_game' || escapedSoFar < maxActivatedEscapes;
 
@@ -1030,7 +1053,7 @@ export function runLabyrinthPhaseTick(
           if (!bs || bs.labyrinthEscaped) return false;
           const prog = bs.labyrinthProgress ?? 0;
           const ring = bs.labyrinthRing ?? 0;
-          return ring >= 4 && (prog >= 96 || (prog >= 88 && Boolean(bs.labyrinthHasKey)));
+          return ring >= 4 && (prog >= 96 || (prog >= 89 && Boolean(bs.labyrinthHasKey)));
         })
       : [];
 
@@ -1042,12 +1065,17 @@ export function runLabyrinthPhaseTick(
       })[0];
       const lbs = ensureLabTribute(leader);
       const hasKey = Boolean(lbs.labyrinthHasKey);
-      const escapeChance = Math.min(
-        0.72,
-        (hasKey ? 0.48 : 0.20) +
-          (lbs.labyrinthHasThread ? 0.08 : 0) +
-          (lbs.labyrinthHasSunstoneLantern ? 0.06 : 0) +
-          Math.max(0, (leader.int - 2) * 0.04)
+      const minotaurGuardingGate = Boolean(sys.labyrinthMinotaurAlive && (sys.labyrinthMinotaurRing ?? 3) >= 4);
+      const escapeChance = Math.max(
+        0.06,
+        Math.min(
+          0.5,
+          (hasKey ? 0.36 : 0.14) +
+            (lbs.labyrinthHasThread ? 0.06 : 0) +
+            (lbs.labyrinthHasSunstoneLantern ? 0.05 : 0) +
+            Math.max(0, (leader.int - 2) * 0.03) -
+            (minotaurGuardingGate ? 0.1 : 0)
+        )
       );
 
       if (rng() < escapeChance) {
@@ -1060,7 +1088,8 @@ export function runLabyrinthPhaseTick(
             (m) =>
               m.id !== leader.id &&
               Boolean(leader.teamId && m.teamId === leader.teamId) &&
-              (m.biomeState?.labyrinthRing ?? 0) >= 3
+              (m.biomeState?.labyrinthRing ?? 0) >= 3 &&
+              (m.biomeState?.labyrinthProgress ?? 0) >= 72
           )
           .slice(0, maxExtraAllies);
         const escapeParty = [leader, ...alliedEscapers];
@@ -1247,7 +1276,7 @@ export function buildLabyrinthMapOverlay(
   const minoAlive = sys.labyrinthMinotaurAlive !== false;
   const minoRing = sys.labyrinthMinotaurRing ?? 3;
   const minoLoc: LocationId = sys.labyrinthMinotaurLocation ?? 'field';
-  const minoHp = sys.labyrinthMinotaurHp ?? 100;
+  const minoHp = sys.labyrinthMinotaurHp ?? 150;
   const minoKills = sys.labyrinthMinotaurKills ?? 0;
   const minoEnraged = Boolean(sys.labyrinthMinotaurEnraged);
 
@@ -1305,7 +1334,7 @@ export function buildLabyrinthMapOverlay(
       ring: minoRing,
       location: minoLoc,
       hp: minoHp,
-      maxHp: 100,
+      maxHp: 150,
       kills: minoKills,
       enraged: minoEnraged,
       slayerName: sys.labyrinthMinotaurSlayerName ?? null,

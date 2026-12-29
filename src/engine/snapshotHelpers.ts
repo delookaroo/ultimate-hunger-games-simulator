@@ -303,9 +303,30 @@ function buildBiomeUniqueItems(
     items.push({ label: `Treasure Map (${bs.treasureMapPieces}/3)`, tone: 'amber' });
   }
   if ((bs.carnivalTickets ?? 0) > 0) {
-    items.push({ label: `Carnival Tickets x${bs.carnivalTickets}`, tone: 'amber' });
+    items.push({ label: `Carnival Tickets x${bs.carnivalTickets}`, detail: 'Prize Booth (3/5/7)', tone: 'amber' });
   }
-  if (bs.cursedMask) items.push({ label: 'Cursed Carnival Mask', tone: 'purple' });
+  if (bs.cursedMask) items.push({ label: 'Cursed Harlequin Mask', detail: '+1.6 Night Ambush', tone: 'purple' });
+  if ((bs.zoltarTokens ?? 0) > 0) {
+    items.push({ label: `Zoltar Token x${bs.zoltarTokens}`, detail: 'Dodges 1 Fatal Blow', tone: 'emerald' });
+  }
+  if (bs.hasClockworkToySoldier && (bs.clockworkToySoldierUses ?? 0) > 0) {
+    items.push({ label: 'Clockwork Toy-Soldier', detail: `${bs.clockworkToySoldierUses} uses · Ambush Shield`, tone: 'amber' });
+  }
+  if (bs.hasCursedCoal) {
+    items.push({ label: 'Lump of Cursed Coal', detail: 'Beacons Krampus', tone: 'rose' });
+  }
+  if (bs.hasMasqueradeMask && !bs.masqueradeUnmasked) {
+    items.push({ label: 'Venetian Masquerade Mask', detail: 'Disguised Intent', tone: 'purple' });
+  }
+  if (bs.roseScornedFury) {
+    items.push({ label: 'Scorned Fury', detail: '+2.3 Combat Vengeance', tone: 'rose' });
+  }
+  if (bs.roseBriarBleeding) {
+    items.push({ label: 'Briar-Thorn Bleed', detail: 'Hound Scent Trail', tone: 'rose' });
+  }
+  if ((bs.roseCupidTruceTurns ?? 0) > 0) {
+    items.push({ label: 'Cupid’s Truce', detail: `${bs.roseCupidTruceTurns}t`, tone: 'emerald' });
+  }
   if ((bs.wishesRemaining ?? 0) > 0) {
     items.push({ label: `Leprechaun Wishes x${bs.wishesRemaining}`, tone: 'emerald' });
   }
@@ -879,6 +900,22 @@ export function buildSingleTributeSnapshot(
     labyrinthEscaped: Boolean(t.biomeState?.labyrinthEscaped),
     labyrinthEscapePhaseLabel: t.biomeState?.labyrinthEscapePhaseLabel,
     labyrinthRiddlesSolved: t.biomeState?.labyrinthRiddlesSolved ?? 0,
+    naughtyScore: t.biomeState?.naughtyScore,
+    hasClockworkToySoldier: Boolean(t.biomeState?.hasClockworkToySoldier),
+    clockworkToySoldierUses: t.biomeState?.clockworkToySoldierUses ?? 0,
+    hasCursedCoal: Boolean(t.biomeState?.hasCursedCoal),
+    krampusMarked: Boolean(t.biomeState?.krampusMarked),
+    carnivalTickets: t.biomeState?.carnivalTickets,
+    cursedMask: Boolean(t.biomeState?.cursedMask),
+    zoltarTokens: t.biomeState?.zoltarTokens ?? 0,
+    trickOrTreatCount: t.biomeState?.trickOrTreatCount ?? 0,
+    fairgroundIllusionDazed: Boolean(t.biomeState?.fairgroundIllusionDazed),
+    hasMasqueradeMask: Boolean(t.biomeState?.hasMasqueradeMask),
+    masqueradeUnmasked: Boolean(t.biomeState?.masqueradeUnmasked),
+    roseScornedFury: Boolean(t.biomeState?.roseScornedFury),
+    roseBriarBleeding: Boolean(t.biomeState?.roseBriarBleeding),
+    roseBallroomDuelsWon: t.biomeState?.roseBallroomDuelsWon ?? 0,
+    roseCupidTruceTurns: t.biomeState?.roseCupidTruceTurns ?? 0,
     isBlackLantern: Boolean(t.isBlackLantern),
     isBlackLanternActive: Boolean(
       (t.alive && (t.hasBlackPowerBattery || t.isBlackLanternMinion)) ||

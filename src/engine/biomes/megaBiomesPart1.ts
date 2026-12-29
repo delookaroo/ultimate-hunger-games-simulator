@@ -7,7 +7,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     name: "North Pole & Santa's Workshop",
     tagline: 'Toymaker factories, candy-cane pines, and polar auroras',
     description:
-      "A glittering subzero expanse centered on Santa's Clockwork Workshop. Freezing blizzards sap stamina relentlessly, rouge wind-up toy soldiers patrol the drifts, and INT 2+ tributes can forge Hearth-Coal Warmers.",
+      "A glittering subzero expanse centered on Santa's Clockwork Workshop. Krampus stalks the Naughty List as a slayable boss, Workshop holders assemble Clockwork Toy-Soldier allies, Midnight Sleigh Drops shower gifts or coal traps, and geothermal cocoa vents thaw the frozen pond.",
     backdrop: 'winter_village',
     accentHex: '#DC2626',
     accent2Hex: '#22C55E',
@@ -38,8 +38,8 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     },
     randomEncounterMultiplier: 1.0,
     predatorEncounterWeightMultiplier: 1.05,
-    weatherMultipliers: { rain: 0.25, heatwave: 0.05, freezing: 2.3, fog: 1.1 },
-    scarcity: { foodHuntMultiplier: 0.9, waterSearchMultiplier: 1.1, lakeWaterSource: 'melted glacier ice from the Frozen Pond', otherWaterSource: 'fresh snow melted over a workshop hearth' },
+    weatherMultipliers: { rain: 0, heatwave: 0, freezing: 2.3, fog: 1.1 },
+    scarcity: { foodHuntMultiplier: 0.9, waterSearchMultiplier: 1.1, lakeWaterSource: 'steaming geothermal vents beside the Frozen Hot-Cocoa Pond', otherWaterSource: 'fresh snow melted over a workshop hearth' },
     huntingGame: {
       large: ['caribou stag', 'caribou', 'a caribou stag'],
       small: ['arctic snow-hare', 'arctic snow-hares', 'an arctic snow-hare'],
@@ -81,9 +81,9 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
       },
       passiveTwist: { id: 'freezing_chill', label: 'Polar Freeze Pressure' },
       guideSummary: {
-        crafting: 'INT 2+ tributes can forge a Hearth-Coal Warmer that protects against subzero freezes and chills.',
-        weatherAndTwists: 'Relentless North Pole blizzards occur 2.3x more often; sponsors prioritize thermal gear and hot rations.',
-        specialNotes: 'Signature Christmas holiday arena featuring peppermint halberds, antler frost bows, nutcracker mallets, and Krampus Blood Moon hunts.',
+        crafting: 'INT 2+ tributes forge Hearth-Coal Warmers; Workshop holders can also assemble Clockwork Toy-Soldier allies or sabotage toy conveyor belts.',
+        weatherAndTwists: 'Pure polar climate (rain and heatwaves disabled; 2.3x blizzards) plus Polar Aurora nights granting clarity and spotting ambushes.',
+        specialNotes: 'Dynamic Naughty/Nice List karma, slayable roaming Krampus boss (drops Krampus’s Birch-Iron Flail), Christmas Eve Midnight Sleigh Drops, and geothermal cocoa pond shores.',
       },
     },
     events: [
@@ -127,7 +127,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     name: 'Cursed Harvest Fairground',
     tagline: 'Haunted corn maze, rusted ferris wheel, and midnight midway',
     description:
-      'An abandoned autumn carnival glowing with cursed jack-o-lanterns. Towering cornstalk mazes grant high ambush stealth (+10%), animatronic carnival horrors roam after dark, and INT 2+ tributes craft Cursed Ward Lanterns.',
+      'An abandoned autumn carnival glowing with cursed jack-o-lanterns. Tributes earn Carnival Tickets for a tiered Prize Booth (Masks, Rigged Weapons & Zoltar death-dodge tokens), brave Trick-or-Treat stalls and the House of Mirrors, and survive the roaming Hollow-Crown Pumpkin King after dark.',
     backdrop: 'fairground_midway',
     accentHex: '#F97316',
     accent2Hex: '#A855F7',
@@ -158,8 +158,8 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     },
     randomEncounterMultiplier: 1.12,
     predatorEncounterWeightMultiplier: 1.18,
-    weatherMultipliers: { rain: 1.3, heatwave: 0.2, freezing: 0.9, fog: 2.2 },
-    scarcity: { foodHuntMultiplier: 0.95, waterSearchMultiplier: 0.95, lakeWaterSource: 'filtered rainwater from the Black-Mirror Pond', otherWaterSource: 'harvest cider jugs hidden in prize stalls' },
+    weatherMultipliers: { rain: 1.3, heatwave: 0, freezing: 0, fog: 2.2 },
+    scarcity: { foodHuntMultiplier: 0.95, waterSearchMultiplier: 0.95, needsMode: 'scavenge', lakeWaterSource: 'filtered rainwater from the Black-Mirror Pond', otherWaterSource: 'harvest cider jugs hidden in prize stalls' },
     huntingGame: {
       large: ['feral harvest hog', 'feral harvest hogs', 'a feral harvest hog'],
       small: ['cornfield raccoon', 'cornfield raccoons', 'a cornfield raccoon'],
@@ -201,9 +201,9 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
       },
       passiveTwist: { id: 'undead_dread', label: 'Haunted Midway Dread' },
       guideSummary: {
-        crafting: 'INT 2+ tributes can craft a Warding Jack-o-Lantern to ward off nocturnal terrors and ambushes.',
-        weatherAndTwists: 'Thick autumn fog rolls in 2.2x more often; Corn Maze camouflage adds +10% stealth; eerie dread heightens betrayal.',
-        specialNotes: 'Signature Halloween arena with harvest scythes, high-striker mallets, juggler cleavers, and haunted carnival events.',
+        crafting: 'INT 2+ tributes craft Warding Jack-o-Lanterns to pierce maze fog, prevent Corn Maze night ambushes, and deter the Pumpkin King.',
+        weatherAndTwists: 'Crisp October nights (heatwaves & freezing blizzards disabled; 2.2x autumn fog) with +10% Corn Maze stealth and scavenge-first carnival rations.',
+        specialNotes: 'Tiered Carnival Ticket Prize Booth (3: Cursed Mask, 5: Rigged Weapon, 7: Zoltar Token fatal dodge), Trick-or-Treat mystery stalls, House of Mirrors illusions, and slayable night-roaming Pumpkin King boss.',
       },
     },
     events: [
@@ -241,10 +241,10 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
   // 3. ROSE-THORN CHATEAU & HEDGE LABYRINTH (Valentine's Day)
   buildMegaBiome({
     id: 'rose_chateau',
-    name: 'Rose-Thorn Château & Labyrinth',
-    tagline: 'Baroque marble palace, razor rose hedges, and moonlit fountains',
+    name: 'Rose-Thorn Château & Masquerade',
+    tagline: 'Baroque masquerade palace, barbed rose gardens, and moonlit duels',
     description:
-      'An opulent baroque estate ringed by towering rose-thorn mazes. Romance and alliances blossom faster under moonlit balconies, razor briars bleed careless runners, and INT 2+ tributes distill Antidote Rose-Elixirs.',
+      'An opulent baroque masquerade estate ringed by living barbed-rose hedges. Masked tributes court allies and romances faster under moonlit balconies, betrayal or grief triggers Scorned Fury, aristocratic Ballroom Honor Duels draw Capitol fortunes, and Cupid’s Golden Arrow awaits in the Orangerie.',
     backdrop: 'chateau_hedges',
     accentHex: '#F43F5E',
     accent2Hex: '#FBBF24',
@@ -275,8 +275,8 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     },
     randomEncounterMultiplier: 1.05,
     predatorEncounterWeightMultiplier: 0.95,
-    weatherMultipliers: { rain: 1.1, heatwave: 0.6, freezing: 0.4, fog: 1.5 },
-    scarcity: { foodHuntMultiplier: 1.0, waterSearchMultiplier: 1.15, lakeWaterSource: 'clear fountain water from the Swan Canal', otherWaterSource: 'carved marble drinking basins in the courtyard' },
+    weatherMultipliers: { rain: 1.1, heatwave: 0.1, freezing: 0, fog: 1.5 },
+    scarcity: { foodHuntMultiplier: 1.0, waterSearchMultiplier: 1.15, needsMode: 'scavenge', lakeWaterSource: 'clear fountain water from the Swan Canal', otherWaterSource: 'carved marble drinking basins and banquet hampers' },
     huntingGame: {
       large: ['white palace stag', 'white palace stags', 'a white palace stag'],
       small: ['velvet garden rabbit', 'garden rabbits', 'a velvet garden rabbit'],
@@ -318,9 +318,9 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
       },
       passiveTwist: { id: 'bounty_sponsors', label: 'Masquerade Sponsor Glamour' },
       guideSummary: {
-        crafting: 'INT 2+ tributes can distill a Rose-Attar Antidote to purge venoms and intoxicating gases.',
-        weatherAndTwists: 'High stealth (+8%) inside the sculpted hedge walls; sponsors lavish extra dramatic gifts in the baroque palace.',
-        specialNotes: "Signature Valentine's Day arena equipped with Gilded Cupid Longbows, Chandelier Crystal Rapiers, and Rose-Thorn Whips.",
+        crafting: 'INT 2+ tributes distill Rose-Attar Antidotes to cure barbed briar bleeds, belladonna venoms, and narcotic perfume haze.',
+        weatherAndTwists: 'Mild moonlit baroque spring (freezing blizzards disabled; heatwaves rare) with scavenge-first banquet hampers and high Masquerade sponsor glamour.',
+        specialNotes: 'Venetian Masquerade Masks, accelerated moonlit courtship & Scorned Fury vendettas, Living Briar-Thorn bleed trails, Cupid’s Golden Arrow relic, and 1v1 Gilded Ballroom Honor Duels.',
       },
     },
     events: [

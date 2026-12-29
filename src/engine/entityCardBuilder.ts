@@ -211,6 +211,32 @@ function buildNpcAlliesForEntry(
       }
     }
 
+    // 2b. North Pole Clockwork Toy-Soldier Ally
+    if (getThemeId(state) === 'north_pole' && bs?.hasClockworkToySoldier) {
+      const mentioned = /\bClockwork Toy-Soldier\b|\bToy-Soldier\b/i.test(text);
+      if (mentioned || (isCombatOrKill && activeInEntry)) {
+        registerAlly(
+          t,
+          `toy_soldier_${t.id}`,
+          {
+            id: `npc_toy_soldier_${t.id}`,
+            name: 'Clockwork Toy-Soldier',
+            role: 'Workshop Wind-Up Ally',
+            biomeId: getThemeId(state),
+            status: t.alive && (bs.clockworkToySoldierUses ?? 0) > 0 ? 'active' : 'departed',
+            combatBonus: 5,
+            abilities: [
+              'Combat Flank (+1.8 Combat)',
+              'Fatal Ambush Sacrifice Shield',
+              `Remaining Wind-Up Charges: ${bs.clockworkToySoldierUses ?? 0}`,
+            ],
+            loreNote: `Brass-armored toy-soldier wound up inside Santa’s Workshop by ${t.name}. Flanks rivals in combat and throws itself in front of lethal ambushes.`,
+          },
+          isCombatOrKill && activeInEntry
+        );
+      }
+    }
+
     // 3. Monster Tamer Partner Monster
     if (bs?.partnerMonster) {
       const monsterName = bs.partnerMonster;
@@ -942,7 +968,7 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
       const alive = bs?.labyrinthMinotaurAlive !== false;
       const enraged = Boolean(bs?.labyrinthMinotaurEnraged);
       const ring = bs?.labyrinthMinotaurRing ?? 3;
-      const hp = bs?.labyrinthMinotaurHp ?? (alive ? 100 : 0);
+      const hp = bs?.labyrinthMinotaurHp ?? (alive ? 150 : 0);
       return {
         id: 'boss_labyrinth_minotaur',
         name: 'The Minotaur',
@@ -952,7 +978,7 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         iconKind: 'mutt',
         status: !alive ? 'defeated' : enraged ? 'enraged' : 'active',
         hp,
-        maxHp: 100,
+        maxHp: 150,
         kills,
         killedNames,
         locationLabel: `Ring ${ring} · ${safeLocLabel(state, bs?.labyrinthMinotaurLocation ?? 'field')}`,
@@ -965,6 +991,90 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         ],
         loreNote:
           'Half-man, half-bull guardian of King Minos’s shifting corridors. Hunts injured tributes across Rings 1–4 and guards the Inner Sanctum.',
+      };
+    },
+  },
+
+  // ---- NORTH POLE: KRAMPUS ----
+  {
+    id: 'north_pole_krampus',
+    biomes: ['north_pole'],
+    pattern: /\bKrampus\b|\bBells-of-Dread Krampus\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /\bkrampus\b/i);
+      const kills = Math.max(ks.kills, bs?.krampusKills ?? 0);
+      const killedNames =
+        bs?.krampusKilledNames && bs.krampusKilledNames.length > 0
+          ? bs.krampusKilledNames
+          : ks.killedNames;
+      const alive = bs?.krampusAlive !== false;
+      const enraged = Boolean(bs?.krampusEnraged);
+      const hp = bs?.krampusHp ?? (alive ? 110 : 0);
+      return {
+        id: 'boss_north_pole_krampus',
+        name: enraged ? 'Enraged Krampus' : 'Krampus',
+        title: 'Chains of the Naughty List · Polar Boss',
+        biomeId: getThemeId(state),
+        accentHex: enraged ? '#EF4444' : '#DC2626',
+        iconKind: 'villain',
+        status: !alive ? 'defeated' : enraged ? 'enraged' : 'active',
+        hp,
+        maxHp: 110,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.krampusLocation),
+        threatLevel: enraged ? 'ENRAGED HOLIDAY BOSS' : 'NAUGHTY-LIST STALKER',
+        traits: [
+          'Tracks Naughty List & Cursed Coal',
+          'Birch-Iron Chain Lash & Ambush',
+          'Drops Krampus’s Birch-Iron Flail (Tier 4)',
+          ...(bs?.krampusSlayerName ? [`Slain by ${bs.krampusSlayerName}`] : []),
+        ],
+        loreNote:
+          'Horned winter punisher who prowls the polar snowdrifts hunting Naughty-List killers and Cursed Coal bearers. Can be driven off by allies or slain for his Tier 4 Birch-Iron Flail.',
+      };
+    },
+  },
+
+  // ---- CURSED HARVEST FAIRGROUND: HOLLOW-CROWN PUMPKIN KING ----
+  {
+    id: 'fairground_pumpkin_king',
+    biomes: ['cursed_fairground'],
+    pattern: /\bPumpkin King\b|\bHollow-Crown Pumpkin King\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /pumpkin king|hollow-crown/i);
+      const kills = Math.max(ks.kills, bs?.pumpkinKingKills ?? 0);
+      const killedNames =
+        bs?.pumpkinKingKilledNames && bs.pumpkinKingKilledNames.length > 0
+          ? bs.pumpkinKingKilledNames
+          : ks.killedNames;
+      const alive = bs?.pumpkinKingAlive !== false;
+      const enraged = Boolean(bs?.pumpkinKingEnraged);
+      const hp = bs?.pumpkinKingHp ?? (alive ? 105 : 0);
+      return {
+        id: 'boss_fairground_pumpkin_king',
+        name: enraged ? 'Blazing Pumpkin King' : 'Hollow-Crown Pumpkin King',
+        title: 'Nocturnal Harvest Reaper · Fairground Boss',
+        biomeId: getThemeId(state),
+        accentHex: enraged ? '#EF4444' : '#F97316',
+        iconKind: 'villain',
+        status: !alive ? 'defeated' : enraged ? 'enraged' : 'active',
+        hp,
+        maxHp: 105,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.pumpkinKingLocation),
+        threatLevel: enraged ? 'ENRAGED HARVEST BOSS' : 'NOCTURNAL MIDWAY BOSS',
+        traits: [
+          'Hunts Haunted Corn Maze & Pumpkin Patch at Night',
+          'Recoils from Warding Jack-o-Lanterns',
+          'Drops Rusted Harvest Scythe & +4 Tickets',
+          ...(bs?.pumpkinKingSlayerName ? [`Slain by ${bs.pumpkinKingSlayerName}`] : []),
+        ],
+        loreNote:
+          'Blazing gourd-crowned terror wielding a flaming harvest scythe through the October fog. Unwarded wanderers are prime prey—yet courageous fighters can topple him for elite loot.',
       };
     },
   },

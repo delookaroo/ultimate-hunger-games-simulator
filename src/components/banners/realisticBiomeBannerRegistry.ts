@@ -658,6 +658,18 @@ import pirateSmugglerJungleImg from '../../assets/images/pirate_smuggler_jungle_
 import pirateSkullBeachImg from '../../assets/images/pirate_skull_beach_1798566221218.jpg';
 import pirateSeaGrottoImg from '../../assets/images/pirate_sea_grotto_1798566224098.jpg';
 import pirateEvBroadsideImg from '../../assets/images/pirate_ev_broadside_1798566223174.jpg';
+import pirateEvHurricaneImg from '../../assets/images/pirate_ev_hurricane_1798566477214.jpg';
+import pirateEvPowderBlastImg from '../../assets/images/pirate_ev_powder_blast_1798566481540.jpg';
+import pirateEvSkeletonCrewImg from '../../assets/images/pirate_ev_skeleton_crew_1798566479487.jpg';
+import pirateEvGrottoTideImg from '../../assets/images/pirate_ev_grotto_tide_1798566479686.jpg';
+import pirateEvKrakenGrottoImg from '../../assets/images/pirate_ev_kraken_grotto_1798566481500.jpg';
+import pirateFinMaelstromImg from '../../assets/images/pirate_fin_maelstrom_1798566483621.jpg';
+import pirateFinDavyJonesImg from '../../assets/images/pirate_fin_davy_jones_1798568270375.jpg';
+import pirateFinBroadsideRingImg from '../../assets/images/pirate_fin_broadside_ring_1798568270873.jpg';
+import pirateFinCursedAlbatrossImg from '../../assets/images/pirate_fin_cursed_albatross_1798568271104.jpg';
+import renDuomoImg from '../../assets/images/ren_loc_duomo_1798568273540.jpg';
+import renVillaGardensImg from '../../assets/images/ren_loc_villa_gardens_1798568274115.jpg';
+import renGrandCanalImg from '../../assets/images/ren_intro_1798568271987.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1445,12 +1457,26 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_alien_jungle_fin_flux_collapse: { src: alienFinFluxCollapseImg },
   mb_alien_jungle_fin_toxic_spore_flood: { src: alienFinToxicSporeFloodImg },
 
-  // Shipwreck Pirate Cove — Locations (4/4), Events (1/6), Finals (0/4) (5/14)
+  // Shipwreck Pirate Cove — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_pirate_cove_galleon: { src: pirateGalleonImg, nightVeilClass: 'bg-[#061424]/48' },
   mb_pirate_cove_smuggler_jungle: { src: pirateSmugglerJungleImg, nightVeilClass: 'bg-[#061424]/48' },
   mb_pirate_cove_skull_beach: { src: pirateSkullBeachImg, nightVeilClass: 'bg-[#061424]/46' },
   mb_pirate_cove_sea_grotto: { src: pirateSeaGrottoImg, nightVeilClass: 'bg-[#041422]/45' },
   mb_pirate_cove_ev_broadside_barrage: { src: pirateEvBroadsideImg },
+  mb_pirate_cove_ev_caribbean_hurricane: { src: pirateEvHurricaneImg },
+  mb_pirate_cove_ev_powder_magazine: { src: pirateEvPowderBlastImg },
+  mb_pirate_cove_ev_skeleton_crew: { src: pirateEvSkeletonCrewImg },
+  mb_pirate_cove_ev_grotto_high_tide: { src: pirateEvGrottoTideImg },
+  mb_pirate_cove_ev_kraken_grotto: { src: pirateEvKrakenGrottoImg },
+  mb_pirate_cove_fin_maelstrom_vortex: { src: pirateFinMaelstromImg },
+  mb_pirate_cove_fin_davy_jones_crew: { src: pirateFinDavyJonesImg },
+  mb_pirate_cove_fin_broadside_ring: { src: pirateFinBroadsideRingImg },
+  mb_pirate_cove_fin_cursed_albatross: { src: pirateFinCursedAlbatrossImg },
+
+  // Renaissance Grand Canal & Piazza — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+  mb_renaissance_duomo: { src: renDuomoImg, nightVeilClass: 'bg-[#121024]/48' },
+  mb_renaissance_villa_gardens: { src: renVillaGardensImg, nightVeilClass: 'bg-[#121024]/48' },
+  mb_renaissance_grand_canal: { src: renGrandCanalImg, nightVeilClass: 'bg-[#121024]/48' },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

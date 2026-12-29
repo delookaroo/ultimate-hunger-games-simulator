@@ -1292,9 +1292,26 @@ export interface BiomeTributeState {
   iceMammothIvoryUpgrade?: boolean;
   // North Pole
   naughtyScore?: number; // >0 nice, <0 naughty
+  hasClockworkToySoldier?: boolean;
+  clockworkToySoldierUses?: number;
+  hasCursedCoal?: boolean;
+  krampusMarked?: boolean;
+  northPoleNiceDeeds?: number;
+  northPoleNaughtyDeeds?: number;
   // Cursed Fairground
   carnivalTickets?: number;
   cursedMask?: boolean;
+  zoltarTokens?: number;
+  trickOrTreatCount?: number;
+  carnivalRiggedWeapon?: boolean;
+  fairgroundIllusionDazed?: boolean;
+  // Rose-Thorn Château & Masquerade
+  hasMasqueradeMask?: boolean;
+  masqueradeUnmasked?: boolean;
+  roseScornedFury?: boolean;
+  roseBriarBleeding?: boolean;
+  roseBallroomDuelsWon?: number;
+  roseCupidTruceTurns?: number;
   // Emerald Leprechaun Isles
   wishesRemaining?: number;
   cursedLuck?: boolean;
@@ -1757,6 +1774,27 @@ export interface ArenaBiomeSystemState {
   trexLocation?: LocationId | null;
   mouseKingLocation?: LocationId | null;
   krampusLocation?: LocationId | null;
+  krampusAlive?: boolean;
+  krampusHp?: number;
+  krampusEnraged?: boolean;
+  krampusKills?: number;
+  krampusKilledNames?: string[];
+  krampusSlayerName?: string | null;
+  northPoleSleighDropDone?: boolean;
+  northPoleAuroraActive?: boolean;
+  // Cursed Harvest Fairground Boss & Economy
+  pumpkinKingLocation?: LocationId | null;
+  pumpkinKingAlive?: boolean;
+  pumpkinKingHp?: number;
+  pumpkinKingEnraged?: boolean;
+  pumpkinKingKills?: number;
+  pumpkinKingKilledNames?: string[];
+  pumpkinKingSlayerName?: string | null;
+  fairgroundTicketsRedeemed?: number;
+  // Rose-Thorn Château & Masquerade State
+  roseMasqueradeNight?: boolean;
+  roseDuelsHeld?: number;
+  roseCupidBowClaimedById?: string | null;
   // Flood / Borg outbreak flags & Star Trek shipboard state
   borgOutbreakActive?: boolean;
   floodOutbreakActive?: boolean;
@@ -2860,6 +2898,23 @@ export interface TributeSnapshot {
   labyrinthEscaped?: boolean;
   labyrinthEscapePhaseLabel?: string;
   labyrinthRiddlesSolved?: number;
+  // Holiday biomes inspector fields
+  naughtyScore?: number;
+  hasClockworkToySoldier?: boolean;
+  clockworkToySoldierUses?: number;
+  hasCursedCoal?: boolean;
+  krampusMarked?: boolean;
+  carnivalTickets?: number;
+  cursedMask?: boolean;
+  zoltarTokens?: number;
+  trickOrTreatCount?: number;
+  fairgroundIllusionDazed?: boolean;
+  hasMasqueradeMask?: boolean;
+  masqueradeUnmasked?: boolean;
+  roseScornedFury?: boolean;
+  roseBriarBleeding?: boolean;
+  roseBallroomDuelsWon?: number;
+  roseCupidTruceTurns?: number;
   isBlackLantern?: boolean;
   isBlackLanternActive?: boolean;
   isWhiteLantern?: boolean;

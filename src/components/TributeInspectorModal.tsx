@@ -416,6 +416,129 @@ export const TributeCardBody: React.FC<{
             </div>
           )}
 
+          {typeof tribute.naughtyScore === 'number' && (
+            <div className="p-3.5 rounded-lg bg-[#0B1929]/90 border border-[#38BDF8]/40 text-xs text-[#E0F2FE] space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#F8FAFC] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  Santa’s Ledger Standing:{' '}
+                  <span
+                    className={
+                      tribute.naughtyScore >= 2
+                        ? 'text-[#86EFAC]'
+                        : tribute.naughtyScore <= -2
+                        ? 'text-[#FCA5A5]'
+                        : 'text-[#FDE68A]'
+                    }
+                  >
+                    {tribute.naughtyScore >= 2
+                      ? 'Nice List'
+                      : tribute.naughtyScore <= -2
+                      ? 'Naughty List'
+                      : 'Neutral'}
+                  </span>
+                </span>
+                <span className="font-mono tabular-nums font-semibold text-[#BAE6FD]">
+                  Score: {tribute.naughtyScore > 0 ? `+${tribute.naughtyScore}` : tribute.naughtyScore}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#CBD5E1]">
+                <span>
+                  Workshop Ally:{' '}
+                  <strong className={tribute.hasClockworkToySoldier ? 'text-[#FDE68A]' : 'text-[#94A3B8]'}>
+                    {tribute.hasClockworkToySoldier
+                      ? `Clockwork Toy-Soldier (${tribute.clockworkToySoldierUses ?? 0} charges)`
+                      : 'None'}
+                  </strong>
+                </span>
+                {tribute.hasCursedCoal && (
+                  <span className="text-[#FCA5A5] font-semibold">· Carrying Cursed Coal (Beacons Krampus)</span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {(typeof tribute.carnivalTickets === 'number' ||
+            tribute.cursedMask ||
+            (tribute.zoltarTokens ?? 0) > 0 ||
+            (tribute.trickOrTreatCount ?? 0) > 0) && (
+            <div className="p-3.5 rounded-lg bg-[#1A0E24]/90 border border-[#F97316]/45 text-xs text-[#FFEDD5] space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#FDBA74] flex items-center gap-1.5">
+                  <Award className="w-3.5 h-3.5 text-[#F97316]" />
+                  Midway Prize Booth Ledger
+                </span>
+                <span className="font-mono tabular-nums font-semibold text-[#FDE68A]">
+                  {tribute.carnivalTickets ?? 0} Carnival Ticket{(tribute.carnivalTickets ?? 0) === 1 ? '' : 's'}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#E2D4F0]">
+                <span>
+                  Harlequin Mask:{' '}
+                  <strong className={tribute.cursedMask ? 'text-[#D8B4FE]' : 'text-[#94A3B8]'}>
+                    {tribute.cursedMask ? 'Equipped (+Night Ambush)' : 'Unclaimed (3 Tix)'}
+                  </strong>
+                </span>
+                <span>
+                  Zoltar Token:{' '}
+                  <strong className={(tribute.zoltarTokens ?? 0) > 0 ? 'text-[#86EFAC]' : 'text-[#94A3B8]'}>
+                    {(tribute.zoltarTokens ?? 0) > 0
+                      ? `x${tribute.zoltarTokens} (Fatal Dodge Ready)`
+                      : 'None (7 Tix)'}
+                  </strong>
+                </span>
+                {(tribute.trickOrTreatCount ?? 0) > 0 && (
+                  <span>
+                    · Stalls Visited:{' '}
+                    <strong className="font-mono tabular-nums text-[#FFF7ED]">
+                      {tribute.trickOrTreatCount}
+                    </strong>
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {(tribute.hasMasqueradeMask ||
+            tribute.masqueradeUnmasked ||
+            tribute.roseScornedFury ||
+            tribute.roseBriarBleeding ||
+            (tribute.roseBallroomDuelsWon ?? 0) > 0) && (
+            <div className="p-3.5 rounded-lg bg-[#240C1C]/90 border border-[#F43F5E]/45 text-xs text-[#FFE4E6] space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#FDA4AF] flex items-center gap-1.5">
+                  <Heart className="w-3.5 h-3.5 text-[#F43F5E]" />
+                  Château Masquerade Standing
+                </span>
+                <span className="font-mono tabular-nums font-semibold text-[#FDE68A]">
+                  {tribute.roseScornedFury
+                    ? 'SCORNED FURY'
+                    : tribute.hasMasqueradeMask && !tribute.masqueradeUnmasked
+                    ? 'Masked'
+                    : 'Unmasked'}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#FBCFE8]">
+                {(tribute.roseBallroomDuelsWon ?? 0) > 0 && (
+                  <span>
+                    Ballroom Duels Won:{' '}
+                    <strong className="font-mono tabular-nums text-[#FDE68A]">
+                      {tribute.roseBallroomDuelsWon}
+                    </strong>
+                  </span>
+                )}
+                {tribute.roseBriarBleeding && (
+                  <span className="text-[#FCA5A5] font-semibold">· Briar-Thorn Bleed (Hound Scent Trail)</span>
+                )}
+                {(tribute.roseCupidTruceTurns ?? 0) > 0 && (
+                  <span className="text-[#86EFAC] font-semibold">
+                    · Cupid’s Truce ({tribute.roseCupidTruceTurns}t)
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           {(tribute.isBlackLantern ||
             tribute.hasBlackPowerBattery ||
             tribute.isBlackLanternMinion ||

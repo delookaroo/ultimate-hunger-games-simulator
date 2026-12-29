@@ -510,11 +510,34 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   north_pole: {
-    systemTitle: 'Naughty vs. Nice List Karma',
+    systemTitle: 'Naughty/Nice Ledger, Roaming Krampus Boss, Workshop Toys & Midnight Sleigh Drops',
     summary:
-      'Every heroic or cruel deed shifts each tribute’s standing on Santa’s ledger, influencing gift drops and coal traps.',
+      'Every merciful or ruthless act shifts each tribute on Santa’s Ledger while a slayable Krampus hunts Naughty tributes, Workshop holders assemble Clockwork Toy-Soldier allies, and Christmas Eve Sleigh Drops rain gifts or coal traps across a pure polar winter.',
     mechanics: [
-      'Nice-list tributes receive generous holiday supply drops; Naughty-list killers draw harsher winter retaliation.',
+      'Dynamic Naughty/Nice List & Midnight Sleigh Drop: Sharing, sparing, or tending allies raises Nice standing for hot cocoa, medkits, and sponsor gifts; kills and betrayals drop tributes onto the Naughty List—risking Jack-in-the-Box Bombs or Cursed Coal that beacons Krampus.',
+      'Clickable Roaming Krampus Boss (110 HP): Stalks Naughty-List and Cursed Coal bearers across sectors on the Live Arena Map. Healthy tributes and teammates can fight back, rescue allies, or slay Krampus to claim Krampus’s Birch-Iron Flail (Tier 4)!',
+      'Workshop Toy-Soldier Assembly & Geothermal Cocoa Pond: Holding Santa’s Workshop lets survivors wind up a loyal Clockwork Toy-Soldier ally (+2.0 combat flank + sacrifices itself to stop one fatal ambush) or sabotage conveyor traps, while geothermal vents along the pond restore warmth with thin-ice risk.',
+      'Pure Polar Climate & Aurora Nights: Rain and heatwaves are disabled; periodic Polar Aurora nights boost ranged/INT precision and expose stealthy ambushes.',
+    ],
+  },
+  cursed_fairground: {
+    systemTitle: 'Tiered Midway Prize Booth, Roaming Pumpkin King, Trick-or-Treat & House of Mirrors',
+    summary:
+      'A haunted October carnival where tributes win Carnival Tickets for a 3-tier Prize Booth (Cursed Masks, Rigged Trick-Weapons, and fatal-dodging Zoltar Tokens) while surviving Trick-or-Treat booths, mirror illusions, and the nocturnal Hollow-Crown Pumpkin King.',
+    mechanics: [
+      'Carnival Tickets & Tiered Prize Booth: Beat midway games and Trick-or-Treat stalls to cash in 3 Tickets (Cursed Harlequin Mask: +1.5 ambush stealth), 5 Tickets (Rigged Juggler Razor-Pins or High-Striker Sledge), or 7 Tickets (Zoltar Fortune-Teller Token: dodges one lethal Arena Event or ambush!).',
+      'Clickable Night Boss — Hollow-Crown Pumpkin King (100 HP): Stalks the Haunted Corn Maze and Pumpkin Patch after dark, targeting tributes without a Warding Jack-o-Lantern—yet can be battled and slain for Tier 4 harvest loot and massive sponsor fame.',
+      'Trick-or-Treat Booths, House of Mirrors & Corn Maze Stalking: Mystery booths yield funnel cakes, kettle corn, and bonus tickets—or spring jack-in-the-box traps, nausea, and living scarecrows; unwarded wanderers risk mirror daze or Corn Maze night separation.',
+    ],
+  },
+  rose_chateau: {
+    systemTitle: 'Masquerade Masks, Scorned Fury, Living Briar Trails, Cupid’s Arrow & Ballroom Duels',
+    summary:
+      'An opulent moonlit baroque palace where masked rivals court swift romances and alliances, heartbreak ignites Scorned Fury, barbed rose-hedges leave bleed trails for Clockwork Marble Hounds, and aristocratic Ballroom Duels shower Capitol gold.',
+    mechanics: [
+      'Masquerade Masks & Accelerated Courtship: Venetian masks grant a +1.0 surprise edge until unmasked by blood or betrayal, while moonlit balconies and swan canals spark faster alliances and true romances.',
+      'Scorned Fury & Cupid’s Golden Arrow: Losing a lover to murder or infidelity ignites Scorned Fury (+2.5 combat rage & vendetta). Claiming the mythic Cupid’s Golden Arrow in the Ballroom or Orangerie unlocks lethal precision and dramatic emergency truces.',
+      'Living Briar-Thorn Bleed Trails & Gilded Ballroom Honor Duels: Sprinting through the Thorn-Hedge Labyrinth without Rose-Attar Antidote or Tier 3+ armor risks briar scratches that Marble Hounds track; formal 1v1 Ballroom fencing duels award huge Capitol popularity.',
     ],
   },
   mirror_citadel: {
