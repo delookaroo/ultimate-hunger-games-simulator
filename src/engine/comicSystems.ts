@@ -1341,6 +1341,7 @@ function attemptMasterLanternColor(
     t.powerDescription =
       'An extraordinarily rare incandescent ring commanding all seven hues of the Emotional Spectrum and defying death.';
     t.powerMechanicId = 'healing_factor';
+    t.comicAlignment = 'hero';
     t.secondaryPowerName = undefined;
     t.secondaryPowerCategory = undefined;
     t.secondaryPowerDescription = undefined;
@@ -1380,6 +1381,9 @@ function attemptMasterLanternColor(
 }
 
 export function hasLanternColor(t: TributeState, color: string): boolean {
+  if (isBlackLanternTribute(t)) {
+    return color === 'Black';
+  }
   const isWhite = t.lanternColor === 'White' || Boolean(t.whiteLanternAscended);
   if (color === 'White' && isWhite) return true;
   if (isWhite && isRegularLanternColor(color)) return true;
@@ -1434,12 +1438,102 @@ export function syncGreenLanternPhaseState(state: EngineState): void {
   syncBlackLanternMinionTeams(state);
 }
 
+function matchesCurrentPhaseLabel(
+  label: string | null | undefined,
+  phaseTag: string
+): boolean {
+  if (!label) return false;
+  return (
+    label === phaseTag ||
+    label === `Arena Event (${phaseTag})` ||
+    label === `Final Event (${phaseTag})`
+  );
+}
+
+function didDieOrFallAsBlackLanternOnPhase(
+  state: EngineState,
+  t: TributeState,
+  phaseTag: string
+): boolean {
+  if (matchesCurrentPhaseLabel(t.deathPhaseLabel, phaseTag)) return true;
+  if (matchesCurrentPhaseLabel(t.blackLanternDestroyedWhen, phaseTag)) return true;
+  return state.deathLog.some(
+    (dr) => dr.tributeId === t.id && matchesCurrentPhaseLabel(dr.phaseLabel, phaseTag)
+  );
+}
+
+function getLanternDefaultMechanicId(color: string): TributeState['powerMechanicId'] {
+  switch (color) {
+    case 'Green':
+      return 'vibranium_reflect';
+    case 'Yellow':
+      return 'hellfire_vengeance';
+    case 'Red':
+      return 'gamma_rage';
+    case 'Blue':
+      return 'healing_factor';
+    case 'Violet':
+      return 'telepathy_read';
+    case 'Orange':
+      return 'symbiote_hunger';
+    case 'Indigo':
+      return 'mystic_portal';
+    case 'White':
+      return 'healing_factor';
+    case 'Black':
+      return 'symbiote_hunger';
+    default:
+      return 'vibranium_reflect';
+  }
+}
+
+function getLanternDefaultAlignment(color: string): 'hero' | 'villain' {
+  if (color === 'Yellow' || color === 'Red' || color === 'Orange' || color === 'Black') {
+    return 'villain';
+  }
+  return 'hero';
+}
+
+function clearHostilityBetweenTributeAndTeam(
+  state: EngineState,
+  tribute: TributeState,
+  allyIds: Iterable<string>
+): void {
+  const allySet = new Set<string>(allyIds);
+  allySet.delete(tribute.id);
+  if (tribute.archNemesisId && allySet.has(tribute.archNemesisId)) {
+    tribute.archNemesisId = null;
+  }
+  tribute.hatedTributes = (tribute.hatedTributes ?? []).filter(
+    (h) => !allySet.has(h.targetId)
+  );
+  if (tribute.killedAllyGrudges) {
+    tribute.killedAllyGrudges = tribute.killedAllyGrudges.filter(
+      (g) => !allySet.has(g.killerId)
+    );
+  }
+  for (const allyId of allySet) {
+    const ally = state.tributes[allyId];
+    if (!ally) continue;
+    if (ally.archNemesisId === tribute.id) ally.archNemesisId = null;
+    ally.hatedTributes = (ally.hatedTributes ?? []).filter(
+      (h) => h.targetId !== tribute.id
+    );
+    if (ally.killedAllyGrudges) {
+      ally.killedAllyGrudges = ally.killedAllyGrudges.filter(
+        (g) => g.killerId !== tribute.id
+      );
+    }
+  }
+}
+
 /**
  * Authoritative invariant: every living Black Lantern Minion is permanently bound to their
  * Black Power Battery master's team (creating a team for the master if solo) and can never leave it.
  */
 export function syncBlackLanternMinionTeams(state: EngineState): void {
   if (state.comicWorldState?.blackestNightActive) return;
+  const currentPhaseTag = `${state.isNightPhase ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
   for (const id of state.tributeOrder) {
     const m = state.tributes[id];
     if (!m || !m.alive || !m.isBlackLanternMinion || !m.blackLanternMasterId) continue;
@@ -1447,6 +1541,7 @@ export function syncBlackLanternMinionTeams(state: EngineState): void {
     if (!master || !master.alive || !master.hasBlackPowerBattery) continue;
 
     let masterTeamId = master.teamId;
+    let createdMasterTeam = false;
     if (!masterTeamId || !state.teams[masterTeamId]) {
       masterTeamId = `bl_battery_${master.id}`;
       state.teams[masterTeamId] = {
@@ -1457,6 +1552,7 @@ export function syncBlackLanternMinionTeams(state: EngineState): void {
         trap: null,
       };
       master.teamId = masterTeamId;
+      createdMasterTeam = true;
     }
 
     const oldTeamId = m.teamId;
@@ -1473,10 +1569,41 @@ export function syncBlackLanternMinionTeams(state: EngineState): void {
 
     const mTeam = state.teams[masterTeamId];
     if (!mTeam.memberIds.includes(master.id)) mTeam.memberIds.unshift(master.id);
-    if (!mTeam.memberIds.includes(m.id)) mTeam.memberIds.push(m.id);
+    const wasAlreadyInTeam = mTeam.memberIds.includes(m.id);
+    if (!wasAlreadyInTeam) mTeam.memberIds.push(m.id);
     m.teamId = masterTeamId;
     m.separatedFromTeam = false;
     m.location = master.location;
+
+    // Record in teamHistory if newly formed or newly joined
+    let histRec = state.teamHistory.find((r) => r.id === masterTeamId);
+    if (createdMasterTeam && !histRec) {
+      histRec = {
+        id: masterTeamId,
+        teamNumber: state.teamHistory.length + 1,
+        initialLeaderName: master.name,
+        initialMemberIds: [...mTeam.memberIds],
+        initialMemberNames: mTeam.memberIds.map((mid) => state.tributes[mid]?.name ?? 'Unknown'),
+        formedPhaseLabel: currentPhaseTag,
+        formedNote: `${master.name} bound ${m.name} with the Black Power Battery`,
+        endedPhaseLabel: null,
+        endedReason: null,
+        isActiveAtEnd: false,
+        events: [],
+      };
+      state.teamHistory.push(histRec);
+    } else if (!wasAlreadyInTeam && histRec) {
+      histRec.events.push({
+        id: `bljoin_${masterTeamId}_${m.id}_${histRec.events.length}`,
+        phaseLabel: currentPhaseTag,
+        kind: 'joined',
+        tributeIds: [m.id],
+        tributeNames: [m.name],
+        reason: `raised as ${master.name}’s Black Lantern Minion`,
+      });
+    }
+
+    clearHostilityBetweenTributeAndTeam(state, m, mTeam.memberIds);
   }
 }
 
@@ -2325,11 +2452,18 @@ export function evaluateComicTeamCombo(
   const hasMech = (t: TributeState, m: string) =>
     t.powerMechanicId === m || t.secondaryPowerMechanicId === m;
 
-  // 0. Green Lantern Spectrum Synergies (Blue Hope supercharging Green Willpower!)
+  // 0. Green Lantern Spectrum Synergies (Blue Hope supercharging Green Willpower — never for Black Lanterns!)
   if (universe === 'green_lantern') {
-    const blueL = living.find((a) => a.lanternColor === 'Blue' || /Blue Lantern/i.test(a.secondaryPowerName ?? ''));
+    const blueL = living.find(
+      (a) =>
+        !isBlackLanternTribute(a) &&
+        (a.lanternColor === 'Blue' || /Blue Lantern/i.test(a.secondaryPowerName ?? ''))
+    );
     const greenL = living.find(
-      (a) => a.id !== blueL?.id && (a.lanternColor === 'Green' || /Green Lantern/i.test(a.secondaryPowerName ?? ''))
+      (a) =>
+        a.id !== blueL?.id &&
+        !isBlackLanternTribute(a) &&
+        (a.lanternColor === 'Green' || /Green Lantern/i.test(a.secondaryPowerName ?? ''))
     );
     if (blueL && greenL) {
       return {
@@ -2416,7 +2550,59 @@ export function evaluateComicTeamCombo(
     };
   }
 
-  // 6. Matching Faction Coalition Finisher
+  // 6. Matching Faction Coalition Finisher (Green Lantern uses each fighter's ACTUAL current ring color!)
+  if (universe === 'green_lantern') {
+    const getCurRingColor = (t: TributeState): string =>
+      isBlackLanternTribute(t) ? 'Black' : t.lanternColor || 'Green';
+    const blackDuo = living.filter((a) => isBlackLanternTribute(a));
+    if (blackDuo.length >= 2) {
+      return {
+        bonus: 1.0,
+        logText: `BLACK LANTERN ONSLAUGHT! ${blackDuo[0].name} and ${blackDuo[1].name} unleash a chilling twin Black Lantern necrotic assault on ${targetName} (+1.0 synergy)!`,
+        involvedIds: [blackDuo[0].id, blackDuo[1].id],
+      };
+    }
+    const nonBlackHeroes = living.filter(
+      (a) => !isBlackLanternTribute(a) && a.comicAlignment === 'hero'
+    );
+    if (nonBlackHeroes.length >= 2) {
+      const a = nonBlackHeroes[0];
+      const b = nonBlackHeroes[1];
+      const cA = getCurRingColor(a);
+      const cB = getCurRingColor(b);
+      const logText =
+        cA === cB
+          ? `HEROIC TEAM-UP! ${a.name} and ${b.name} execute a synchronized twin ${cA} Lantern tandem strike against ${targetName} (+1.0 synergy)!`
+          : `HEROIC TEAM-UP! ${a.name} and ${b.name} combine their ${cA} and ${cB} Lantern powers in a synchronized tandem strike against ${targetName} (+1.0 synergy)!`;
+      return {
+        bonus: 1.0,
+        logText,
+        involvedIds: [a.id, b.id],
+      };
+    }
+    const glVillains = living.filter(
+      (a) => isBlackLanternTribute(a) || a.comicAlignment === 'villain'
+    );
+    if (glVillains.length >= 2) {
+      const a = glVillains[0];
+      const b = glVillains[1];
+      const cA = getCurRingColor(a);
+      const cB = getCurRingColor(b);
+      const logText =
+        cA === 'Black' && cB === 'Black'
+          ? `BLACK LANTERN ONSLAUGHT! ${a.name} and ${b.name} unleash a chilling twin Black Lantern necrotic assault on ${targetName} (+1.0 synergy)!`
+          : cA === cB
+          ? `VILLAINOUS CROSSFIRE! ${a.name} and ${b.name} unleash a ruthless twin ${cA} Lantern ambush on ${targetName} (+1.0 synergy)!`
+          : `VILLAINOUS CROSSFIRE! ${a.name} and ${b.name} combine their ${cA} and ${cB} Lantern powers in a ruthless ambush on ${targetName} (+1.0 synergy)!`;
+      return {
+        bonus: 1.0,
+        logText,
+        involvedIds: [a.id, b.id],
+      };
+    }
+    return null;
+  }
+
   const heroes = living.filter((a) => a.comicAlignment === 'hero');
   const villains = living.filter((a) => a.comicAlignment === 'villain');
   if (heroes.length >= 2) {
@@ -2427,8 +2613,6 @@ export function evaluateComicTeamCombo(
         ? 'Justice-style'
         : universe === 'xmen'
         ? 'X-Men strike-team'
-        : universe === 'green_lantern'
-        ? 'Lantern Corps hard-light'
         : 'Spider-Verse';
     return {
       bonus: 1.0,
@@ -2444,8 +2628,6 @@ export function evaluateComicTeamCombo(
         ? 'Legion of Doom'
         : universe === 'xmen'
         ? 'Brotherhood of Mutants'
-        : universe === 'green_lantern'
-        ? 'Sinestro & Red Spectrum'
         : 'Sinister Syndicate';
     return {
       bonus: 1.0,
@@ -2972,8 +3154,10 @@ export function handleComicDeathHook(
         validKiller.blackLanternDestroyedCause = null;
         validKiller.blackLanternDestroyedWhen = null;
         validKiller.lanternColor = 'Black';
+        validKiller.comicAlignment = 'villain';
         validKiller.powerName = 'Black Lantern Power Battery';
         validKiller.powerCategory = 'Death Spectrum';
+        validKiller.powerMechanicId = 'symbiote_hunger';
         validKiller.powerDescription =
           'Commands the Black Lantern Power Battery, raising slain foes and fallen allies as obedient Black Lantern Minions.';
         validKiller.secondaryPowerName = undefined;
@@ -3067,6 +3251,8 @@ export function handleComicDeathHook(
         victim.blackLanternDestroyedCause = null;
         victim.blackLanternDestroyedWhen = null;
         victim.lanternColor = 'Black';
+        victim.comicAlignment = 'villain';
+        victim.powerMechanicId = 'symbiote_hunger';
         victim.secondaryPowerName = undefined;
         victim.secondaryPowerCategory = undefined;
         victim.secondaryPowerDescription = undefined;
@@ -3112,6 +3298,7 @@ export function handleComicDeathHook(
           victim.criticalInjuries = [];
           victim.pendingCriticalDeath = false;
           victim.morality = 'evil';
+          victim.comicAlignment = 'villain';
           victim.isBlackLantern = true;
           victim.isBlackLanternMinion = true;
           victim.blackLanternMasterId = activeBearer.id;
@@ -3123,6 +3310,7 @@ export function handleComicDeathHook(
           victim.lanternColor = 'Black';
           victim.powerName = 'Black Lantern Ring (Minion)';
           victim.powerCategory = 'Death Spectrum';
+          victim.powerMechanicId = 'symbiote_hunger';
           victim.powerDescription = `Reanimated Black Lantern Minion bound unconditionally to ${activeBearer.name}’s Black Power Battery.`;
           victim.secondaryPowerName = undefined;
           victim.secondaryPowerCategory = undefined;
@@ -3137,30 +3325,13 @@ export function handleComicDeathHook(
           const cycIdx = state.deathsThisCycle.findIndex((d) => d.tributeId === victim.id);
           if (cycIdx !== -1) state.deathsThisCycle.splice(cycIdx, 1);
 
-          // Automatically place minion onto activeBearer's team (creating one if solo) & enforce binding
+          // Automatically place minion onto activeBearer's team (creating one if solo) & clear all hostilities
           syncBlackLanternMinionTeams(state);
-
-          // Clear stale Arch-Nemesis and hatred links between the newly raised minion and their new team/master
-          const newTeamMemberIds = new Set<string>(
+          const newTeamMemberIds =
             activeBearer.teamId && state.teams[activeBearer.teamId]
               ? state.teams[activeBearer.teamId].memberIds
-              : [activeBearer.id]
-          );
-          if (victim.archNemesisId && newTeamMemberIds.has(victim.archNemesisId)) {
-            victim.archNemesisId = null;
-          }
-          victim.hatedTributes = (victim.hatedTributes ?? []).filter(
-            (h) => !newTeamMemberIds.has(h.targetId)
-          );
-          for (const allyId of newTeamMemberIds) {
-            if (allyId === victim.id) continue;
-            const ally = state.tributes[allyId];
-            if (!ally) continue;
-            if (ally.archNemesisId === victim.id) ally.archNemesisId = null;
-            ally.hatedTributes = (ally.hatedTributes ?? []).filter(
-              (h) => h.targetId !== victim.id
-            );
-          }
+              : [activeBearer.id];
+          clearHostilityBetweenTributeAndTeam(state, victim, newTeamMemberIds);
 
           logs.push({
             id: makeEntryId(),
@@ -4955,128 +5126,7 @@ export function processComicUniversePhase(
       }
     }
 
-    // 7B.6. White Lantern Ally Revival (revives a recently killed ally OR a shattered Black Lantern, restoring their original primary ring!)
-    {
-      const livingWhites = currentLiving.filter(
-        (m) => m.alive && m.lanternColor === 'White' && m.whiteLanternAscended
-      );
-      if (livingWhites.length > 0 && state.deathLog.length > 0) {
-        if (!world.whiteLanternAllyRevivals) world.whiteLanternAllyRevivals = {};
-        const preTeams = world.preBlackestNightTributeTeamIds ?? {};
-        const recentDeathWindow = state.deathLog.slice(-8);
-        const phaseTag = `${isNight ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
-        for (const reviver of livingWhites) {
-          const usedCount = world.whiteLanternAllyRevivals[reviver.id] ?? 0;
-          if (usedCount >= 1) continue;
-          if (rng() >= 0.28) continue;
-
-          // Include shattered Black Lanterns alongside recently killed allies so White Light can redeem them back to life!
-          const shatteredBLIds = new Set(
-            (world.blackLanterns ?? [])
-              .filter((b) => !b.alive)
-              .map((b) => b.tributeId)
-          );
-          const candidatePoolIds = Array.from(
-            new Set([
-              ...recentDeathWindow.map((dr) => dr.tributeId),
-              ...Array.from(shatteredBLIds),
-            ])
-          );
-
-          const eligibleFallen = candidatePoolIds
-            .map((id) => state.tributes[id])
-            .filter((dead): dead is TributeState => {
-              if (!dead || dead.alive || dead.id === reviver.id) return false;
-              if (dead.revivedById) return false;
-              const reviverHatesDead = reviver.hatedTributes.some((h) => h.targetId === dead.id);
-              const deadHatesReviver = dead.hatedTributes.some((h) => h.targetId === reviver.id);
-              if (reviverHatesDead || deadHatesReviver) return false;
-              const wasRomantic = Boolean(reviver.loverIds?.includes(dead.id) || dead.loverIds?.includes(reviver.id));
-              const wasBloodOath = Boolean(reviver.bloodOathPartnerId === dead.id || dead.bloodOathPartnerId === reviver.id);
-              const wasPreTeam = Boolean(preTeams[reviver.id] && preTeams[reviver.id] === preTeams[dead.id]);
-              const wasPastTeammate = state.teamHistory.some(
-                (tr) => tr.initialMemberIds.includes(reviver.id) && tr.initialMemberIds.includes(dead.id)
-              );
-              const sameDistrict = reviver.district === dead.district;
-              const coalitionComrade = Boolean(world.blackestNightActive);
-              const wasShatteredBL = shatteredBLIds.has(dead.id);
-              return wasRomantic || wasBloodOath || wasPreTeam || wasPastTeammate || sameDistrict || coalitionComrade || wasShatteredBL;
-            });
-
-          if (eligibleFallen.length === 0) continue;
-          const fallen = eligibleFallen[eligibleFallen.length - 1];
-          const wasFormerBL = Boolean(fallen.isBlackLantern || shatteredBLIds.has(fallen.id));
-
-          // Perform White Lantern Ally Revival!
-          fallen.alive = true;
-          fallen.causeOfDeath = null;
-          fallen.criticalInjuries = [];
-          fallen.pendingCriticalDeath = false;
-          fallen.hunger = Math.min(fallen.hunger, 1);
-          fallen.thirst = Math.min(fallen.thirst, 1);
-          fallen.location = reviver.location;
-          fallen.ringCharge = 100;
-          fallen.revivedById = reviver.id;
-          state.deathsThisCycle = state.deathsThisCycle.filter((d) => d.tributeId !== fallen.id);
-          state.deathLog = state.deathLog.filter((d) => d.tributeId !== fallen.id);
-
-          // If the revived tribute was a Black Lantern (active or shattered), purge the Black Ring & restore their original primary ring!
-          let purgedBLNote = '';
-          if (world.blackLanterns) {
-            const bl = world.blackLanterns.find((b) => b.tributeId === fallen.id);
-            if (bl) {
-              bl.alive = false;
-              bl.hp = 0;
-            }
-          }
-          if (wasFormerBL) {
-            recordLanternCorpsLeave(state, fallen, 'Black', `Purified and revived by White Lantern ${reviver.name}`, phaseTag);
-            fallen.blackLanternDestroyedCause = `purified and restored to life by White Lantern ${reviver.name}`;
-            fallen.blackLanternDestroyedWhen = phaseTag;
-            fallen.isBlackLantern = false;
-            fallen.isBlackLanternMinion = false;
-            fallen.hasBlackPowerBattery = false;
-            fallen.blackLanternMasterId = null;
-            fallen.blackLanternMasterName = null;
-            const restoredColor = fallen.preBlackLanternColor && fallen.preBlackLanternColor !== 'Black'
-              ? fallen.preBlackLanternColor
-              : 'Green';
-            fallen.lanternColor = restoredColor;
-            fallen.powerName = fallen.preBlackLanternPowerName ?? `${restoredColor} Lantern Ring (Restored)`;
-            fallen.powerCategory = fallen.preBlackLanternPowerCategory ?? `${restoredColor} Spectrum`;
-            fallen.powerDescription =
-              fallen.preBlackLanternPowerDescription ??
-              `Restored ${restoredColor} Lantern ring purified from the grip of the Blackest Night.`;
-            recordLanternCorpsJoin(state, fallen, restoredColor, 'revived', phaseTag);
-            purgedBLNote = `, shattering Death’s hold and restoring ${getPronouns(fallen).poss} original ${restoredColor} Power Ring`;
-          }
-
-          // Rejoin reviver's team if applicable
-          if (reviver.teamId && state.teams[reviver.teamId]) {
-            const tm = state.teams[reviver.teamId];
-            if (!tm.memberIds.includes(fallen.id)) tm.memberIds.push(fallen.id);
-            fallen.teamId = reviver.teamId;
-          } else {
-            fallen.teamId = null;
-          }
-
-          world.whiteLanternAllyRevivals[reviver.id] = usedCount + 1;
-          recordGoodDeedPerformed(reviver, `Revived fallen ally ${fallen.name} with the White Light of Life`);
-          reviver.goodDeedsToward[fallen.id] = (reviver.goodDeedsToward[fallen.id] ?? 0) + 2;
-          reviver.permanentGoodDeedsToward[fallen.id] = (reviver.permanentGoodDeedsToward[fallen.id] ?? 0) + 2;
-
-          logs.push({
-            id: makeEntryId(),
-            category: 'revival',
-            locationId: reviver.location,
-            text: `WHITE LIGHT REVIVAL!! Channeling the radiant Entity of Life in ${theme.locationLabels[reviver.location]}, White Lantern ${reviver.name} commands "${fallen.name} of District ${fallen.district}—LIVE!" Blinding white fire restores ${wasFormerBL ? 'former Black Lantern ' : 'fallen ally '}${fallen.name} to life at ${reviver.name}’s side${purgedBLNote}!`,
-            involvedIds: [reviver.id, fallen.id],
-            revivedIds: [fallen.id, reviver.id],
-          });
-          currentLiving.push(fallen);
-        }
-      }
-    }
+    // (White Lantern Ally Revival runs right after 7E so tributes & Black Lanterns fallen on this exact phase are eligible.)
 
     // 7C. Guardians of Oa Law Decrees (periodic 2-phase rules shifts when Blackest Night is inactive)
     if (!world.blackestNightActive && !world.lanternDecree && currentLiving.length >= 4 && rng() < 0.24) {
@@ -5275,13 +5325,14 @@ export function processComicUniversePhase(
       }
     }
 
-    // 7D3. Post-Nekron Black Power Battery Corpse-Harvest Pulse (keeps the Black Lantern bearer a genuine necromantic threat)
+    // 7D3. Post-Nekron Black Power Battery Corpse-Harvest Pulse (ONLY tributes or Black Lanterns fallen on THIS exact phase!)
     if (state.config.greenLanternBlackestNightEnabled !== false && !world.blackestNightActive) {
       const batteryBearer = currentLiving.find((m) => m.alive && m.hasBlackPowerBattery);
       if (batteryBearer) {
         const bearerMinions = currentLiving.filter(
           (m) => m.alive && m.isBlackLanternMinion && m.blackLanternMasterId === batteryBearer.id
         );
+        const phaseTag = `${isNight ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
         if (bearerMinions.length < 2 && rng() < 0.30) {
           const fallenPool = state.tributeOrder
             .map((id) => state.tributes[id])
@@ -5291,11 +5342,11 @@ export function processComicUniversePhase(
                 !d.alive &&
                 !d.isBlackLanternMinion &&
                 !d.hasBlackPowerBattery &&
-                d.id !== batteryBearer.id
+                d.id !== batteryBearer.id &&
+                didDieOrFallAsBlackLanternOnPhase(state, d, phaseTag)
             );
           if (fallenPool.length > 0) {
             const corpse = fallenPool[Math.floor(rng() * fallenPool.length)];
-            const phaseTag = `${isNight ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
             preservePreBlackLanternRing(corpse);
             if (corpse.causeOfDeath && !corpse.preBlackLanternCauseOfDeath) {
               corpse.preBlackLanternCauseOfDeath = corpse.causeOfDeath;
@@ -5306,6 +5357,7 @@ export function processComicUniversePhase(
             corpse.criticalInjuries = [];
             corpse.pendingCriticalDeath = false;
             corpse.morality = 'evil';
+            corpse.comicAlignment = 'villain';
             corpse.isBlackLantern = true;
             corpse.isBlackLanternMinion = true;
             corpse.blackLanternMasterId = batteryBearer.id;
@@ -5317,6 +5369,7 @@ export function processComicUniversePhase(
             corpse.lanternColor = 'Black';
             corpse.powerName = 'Black Lantern Ring (Minion)';
             corpse.powerCategory = 'Death Spectrum';
+            corpse.powerMechanicId = 'symbiote_hunger';
             corpse.powerDescription = `Reanimated Black Lantern Minion bound unconditionally to ${batteryBearer.name}’s Black Power Battery.`;
             corpse.secondaryPowerName = undefined;
             corpse.secondaryPowerCategory = undefined;
@@ -5326,7 +5379,13 @@ export function processComicUniversePhase(
             corpse.ringCharge = 100;
             corpse.location = batteryBearer.location;
             recordLanternCorpsJoin(state, corpse, 'Black', 'black_revenant', phaseTag);
+            state.deathsThisCycle = state.deathsThisCycle.filter((d) => d.tributeId !== corpse.id);
             syncBlackLanternMinionTeams(state);
+            const bearerTeamMembers =
+              batteryBearer.teamId && state.teams[batteryBearer.teamId]
+                ? state.teams[batteryBearer.teamId].memberIds
+                : [batteryBearer.id];
+            clearHostilityBetweenTributeAndTeam(state, corpse, bearerTeamMembers);
             currentLiving.push(corpse);
 
             logs.push({
@@ -5335,7 +5394,7 @@ export function processComicUniversePhase(
               locationId: batteryBearer.location,
               involvedIds: [batteryBearer.id, corpse.id],
               blackLanternIds: [batteryBearer.id, corpse.id],
-              text: `BLACK POWER BATTERY PULSE! Raising Nekron’s obsidian lantern in ${theme.locationLabels[batteryBearer.location]}, ${batteryBearer.name} summons a Black Ring onto fallen ${corpse.name}—“RISE!”—binding ${corpse.name} as a Lv ${corpse.powerLevel} Black Lantern Minion!`,
+              text: `BLACK POWER BATTERY PULSE! Raising Nekron’s obsidian lantern in ${theme.locationLabels[batteryBearer.location]}, ${batteryBearer.name} summons a Black Ring onto freshly fallen ${corpse.name}—“RISE!”—binding ${corpse.name} onto ${batteryBearer.name}’s team as a Lv ${corpse.powerLevel} Black Lantern Minion!`,
             });
           }
         }
@@ -5767,8 +5826,10 @@ export function processComicUniversePhase(
               batteryCandidate.becameBlackLanternWhen = batteryCandidate.becameBlackLanternWhen ?? phaseTag;
               batteryCandidate.blackLanternKills = batteryCandidate.blackLanternKills ?? 0;
               batteryCandidate.lanternColor = 'Black';
+              batteryCandidate.comicAlignment = 'villain';
               batteryCandidate.powerName = 'Black Lantern Power Battery';
               batteryCandidate.powerCategory = 'Death Spectrum';
+              batteryCandidate.powerMechanicId = 'symbiote_hunger';
               batteryCandidate.powerDescription =
                 'Commands Nekron’s salvaged Black Lantern Power Battery, turning slain foes and fallen allies into loyal Black Lantern Minions.';
               batteryCandidate.secondaryPowerName = undefined;
@@ -5872,6 +5933,242 @@ export function processComicUniversePhase(
           text: `BLACK LANTERN CORPS VICTORY!! With the last spark of living light snuffed out across Oa, Nekron raises his obsidian scythe over a silent arena—the Blackest Night claims total dominion!`,
           involvedIds: [],
         });
+      }
+    }
+
+    // 7F. White Lantern Ally Revival (ONLY revives a tribute who died OR a Black Lantern destroyed on THIS exact phase, immediately making them allies on the reviver's team!)
+    if (!state.gameOver) {
+      const livingWhites = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((m): m is TributeState => Boolean(m && m.alive && m.lanternColor === 'White' && m.whiteLanternAscended));
+      if (livingWhites.length > 0) {
+        if (!world.whiteLanternAllyRevivals) world.whiteLanternAllyRevivals = {};
+        const preTeams = world.preBlackestNightTributeTeamIds ?? {};
+        const phaseTag = `${isNight ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
+        const shatteredBLThisPhaseIds = new Set(
+          (world.blackLanterns ?? [])
+            .filter((b) => {
+              if (b.alive) return false;
+              const bt = state.tributes[b.tributeId];
+              return Boolean(bt && matchesCurrentPhaseLabel(bt.blackLanternDestroyedWhen, phaseTag));
+            })
+            .map((b) => b.tributeId)
+        );
+
+        for (const reviver of livingWhites) {
+          const usedCount = world.whiteLanternAllyRevivals[reviver.id] ?? 0;
+          if (usedCount >= 1) continue;
+          if (rng() >= 0.28) continue;
+
+          const eligibleFallen = state.tributeOrder
+            .map((id) => state.tributes[id])
+            .filter((dead): dead is TributeState => {
+              if (!dead || dead.alive || dead.id === reviver.id) return false;
+              if (dead.revivedById) return false;
+              // STRICT SAME-PHASE RULE: only tributes who died on THIS phase or Black Lanterns destroyed on THIS phase!
+              if (!didDieOrFallAsBlackLanternOnPhase(state, dead, phaseTag)) return false;
+              const reviverHatesDead = reviver.hatedTributes.some((h) => h.targetId === dead.id);
+              const deadHatesReviver = dead.hatedTributes.some((h) => h.targetId === reviver.id);
+              if (reviverHatesDead || deadHatesReviver) return false;
+              const wasRomantic = Boolean(reviver.loverIds?.includes(dead.id) || dead.loverIds?.includes(reviver.id));
+              const wasBloodOath = Boolean(reviver.bloodOathPartnerId === dead.id || dead.bloodOathPartnerId === reviver.id);
+              const wasPreTeam = Boolean(preTeams[reviver.id] && preTeams[reviver.id] === preTeams[dead.id]);
+              const wasPastTeammate = state.teamHistory.some(
+                (tr) => tr.initialMemberIds.includes(reviver.id) && tr.initialMemberIds.includes(dead.id)
+              );
+              const sameDistrict = reviver.district === dead.district;
+              const coalitionComrade = Boolean(world.blackestNightActive);
+              const wasShatteredBLThisPhase = shatteredBLThisPhaseIds.has(dead.id);
+              return (
+                wasRomantic ||
+                wasBloodOath ||
+                wasPreTeam ||
+                wasPastTeammate ||
+                sameDistrict ||
+                coalitionComrade ||
+                wasShatteredBLThisPhase
+              );
+            });
+
+          if (eligibleFallen.length === 0) continue;
+          const fallen = eligibleFallen[eligibleFallen.length - 1];
+          const wasFormerBL = Boolean(fallen.isBlackLantern || shatteredBLThisPhaseIds.has(fallen.id));
+
+          // Perform White Lantern Ally Revival!
+          fallen.alive = true;
+          fallen.causeOfDeath = null;
+          fallen.criticalInjuries = [];
+          fallen.pendingCriticalDeath = false;
+          fallen.hunger = Math.min(fallen.hunger, 1);
+          fallen.thirst = Math.min(fallen.thirst, 1);
+          fallen.location = reviver.location;
+          fallen.ringCharge = 100;
+          fallen.revivedById = reviver.id;
+          fallen.separatedFromTeam = false;
+          state.deathsThisCycle = state.deathsThisCycle.filter((d) => d.tributeId !== fallen.id);
+          state.deathLog = state.deathLog.filter((d) => d.tributeId !== fallen.id);
+
+          // If the revived tribute was a Black Lantern (active or shattered this phase), purge the Black Ring & restore their original primary ring!
+          let purgedBLNote = '';
+          if (world.blackLanterns) {
+            const bl = world.blackLanterns.find((b) => b.tributeId === fallen.id);
+            if (bl) {
+              bl.alive = false;
+              bl.hp = 0;
+            }
+          }
+          if (wasFormerBL) {
+            recordLanternCorpsLeave(state, fallen, 'Black', `Purified and revived by White Lantern ${reviver.name}`, phaseTag);
+            fallen.blackLanternDestroyedCause = `purified and restored to life by White Lantern ${reviver.name}`;
+            fallen.blackLanternDestroyedWhen = phaseTag;
+            fallen.isBlackLantern = false;
+            fallen.isBlackLanternMinion = false;
+            fallen.hasBlackPowerBattery = false;
+            fallen.blackLanternMasterId = null;
+            fallen.blackLanternMasterName = null;
+            const restoredColor =
+              fallen.preBlackLanternColor && fallen.preBlackLanternColor !== 'Black'
+                ? fallen.preBlackLanternColor
+                : 'Green';
+            fallen.lanternColor = restoredColor;
+            fallen.powerName = fallen.preBlackLanternPowerName ?? `${restoredColor} Lantern Ring (Restored)`;
+            fallen.powerCategory = fallen.preBlackLanternPowerCategory ?? `${restoredColor} Spectrum`;
+            fallen.powerMechanicId = getLanternDefaultMechanicId(restoredColor);
+            fallen.comicAlignment = getLanternDefaultAlignment(restoredColor);
+            fallen.powerDescription =
+              fallen.preBlackLanternPowerDescription ??
+              `Restored ${restoredColor} Lantern ring purified from the grip of the Blackest Night.`;
+            recordLanternCorpsJoin(state, fallen, restoredColor, 'revived', phaseTag);
+            purgedBLNote = `, shattering Death’s hold and restoring ${getPronouns(fallen).poss} original ${restoredColor} Power Ring`;
+          }
+
+          // Cleanly detach from any stale team before allying with reviver
+          if (fallen.teamId && state.teams[fallen.teamId] && fallen.teamId !== reviver.teamId) {
+            state.teams[fallen.teamId].memberIds = state.teams[fallen.teamId].memberIds.filter(
+              (mid) => mid !== fallen.id
+            );
+          }
+
+          // Immediately make the revived tribute allies with the White Lantern reviver!
+          let allyNote = '';
+          if (world.blackestNightActive) {
+            const coal = state.teams.coalition_of_light;
+            if (coal) {
+              if (!coal.memberIds.includes(fallen.id)) coal.memberIds.push(fallen.id);
+              fallen.teamId = 'coalition_of_light';
+            }
+            if (!world.preBlackestNightTeams) world.preBlackestNightTeams = {};
+            if (!world.preBlackestNightTributeTeamIds) world.preBlackestNightTributeTeamIds = {};
+            const savedReviverTeamId = world.preBlackestNightTributeTeamIds[reviver.id];
+            if (savedReviverTeamId && world.preBlackestNightTeams[savedReviverTeamId]) {
+              const savedTm = world.preBlackestNightTeams[savedReviverTeamId];
+              if (!savedTm.memberIds.includes(fallen.id)) savedTm.memberIds.push(fallen.id);
+              world.preBlackestNightTributeTeamIds[fallen.id] = savedReviverTeamId;
+              const histRec = state.teamHistory.find((r) => r.id === savedReviverTeamId);
+              if (histRec) {
+                histRec.events.push({
+                  id: `wljoin_${savedReviverTeamId}_${fallen.id}_${histRec.events.length}`,
+                  phaseLabel: phaseTag,
+                  kind: 'joined',
+                  tributeIds: [fallen.id],
+                  tributeNames: [fallen.name],
+                  reason: `revived by White Lantern ${reviver.name}`,
+                });
+              }
+              allyNote = ` and immediately joining ${reviver.name}’s alliance`;
+            } else {
+              const newSavedTeamId = `wl_ally_${reviver.id}_${fallen.id}`;
+              world.preBlackestNightTeams[newSavedTeamId] = {
+                id: newSavedTeamId,
+                leaderId: reviver.id,
+                memberIds: [reviver.id, fallen.id],
+                location: reviver.location,
+                trap: null,
+              };
+              world.preBlackestNightTributeTeamIds[reviver.id] = newSavedTeamId;
+              world.preBlackestNightTributeTeamIds[fallen.id] = newSavedTeamId;
+              state.teamHistory.push({
+                id: newSavedTeamId,
+                teamNumber: state.teamHistory.length + 1,
+                initialLeaderName: reviver.name,
+                initialMemberIds: [reviver.id, fallen.id],
+                initialMemberNames: [reviver.name, fallen.name],
+                formedPhaseLabel: phaseTag,
+                formedNote: `forged when White Lantern ${reviver.name} revived ${fallen.name}`,
+                endedPhaseLabel: null,
+                endedReason: null,
+                isActiveAtEnd: false,
+                events: [],
+              });
+              allyNote = ` and immediately forging a lasting alliance with ${reviver.name}`;
+            }
+          } else if (reviver.teamId && state.teams[reviver.teamId]) {
+            const tm = state.teams[reviver.teamId];
+            if (!tm.memberIds.includes(fallen.id)) tm.memberIds.push(fallen.id);
+            fallen.teamId = reviver.teamId;
+            const histRec = state.teamHistory.find((r) => r.id === reviver.teamId);
+            if (histRec) {
+              histRec.events.push({
+                id: `wljoin_${reviver.teamId}_${fallen.id}_${histRec.events.length}`,
+                phaseLabel: phaseTag,
+                kind: 'joined',
+                tributeIds: [fallen.id],
+                tributeNames: [fallen.name],
+                reason: `revived by White Lantern ${reviver.name}`,
+              });
+            }
+            allyNote = ` and immediately joining ${reviver.name}’s team`;
+          } else {
+            const newTeamId = `wl_ally_${reviver.id}_${fallen.id}`;
+            state.teams[newTeamId] = {
+              id: newTeamId,
+              leaderId: reviver.id,
+              memberIds: [reviver.id, fallen.id],
+              location: reviver.location,
+              trap: null,
+            };
+            reviver.teamId = newTeamId;
+            fallen.teamId = newTeamId;
+            state.teamHistory.push({
+              id: newTeamId,
+              teamNumber: state.teamHistory.length + 1,
+              initialLeaderName: reviver.name,
+              initialMemberIds: [reviver.id, fallen.id],
+              initialMemberNames: [reviver.name, fallen.name],
+              formedPhaseLabel: phaseTag,
+              formedNote: `forged when White Lantern ${reviver.name} revived ${fallen.name}`,
+              endedPhaseLabel: null,
+              endedReason: null,
+              isActiveAtEnd: false,
+              events: [],
+            });
+            allyNote = ` and immediately forming an alliance with ${reviver.name}`;
+          }
+
+          // Clear any stale hostilities between the revived tribute and reviver's team
+          const alliedIds =
+            reviver.teamId && state.teams[reviver.teamId]
+              ? state.teams[reviver.teamId].memberIds
+              : [reviver.id];
+          clearHostilityBetweenTributeAndTeam(state, fallen, alliedIds);
+
+          world.whiteLanternAllyRevivals[reviver.id] = usedCount + 1;
+          recordGoodDeedPerformed(reviver, `Revived fallen ally ${fallen.name} with the White Light of Life`);
+          reviver.goodDeedsToward[fallen.id] = (reviver.goodDeedsToward[fallen.id] ?? 0) + 2;
+          reviver.permanentGoodDeedsToward[fallen.id] = (reviver.permanentGoodDeedsToward[fallen.id] ?? 0) + 2;
+          fallen.goodDeedsToward[reviver.id] = (fallen.goodDeedsToward[reviver.id] ?? 0) + 2;
+          fallen.permanentGoodDeedsToward[reviver.id] = (fallen.permanentGoodDeedsToward[reviver.id] ?? 0) + 2;
+
+          logs.push({
+            id: makeEntryId(),
+            category: 'revival',
+            locationId: reviver.location,
+            text: `WHITE LIGHT REVIVAL!! Channeling the radiant Entity of Life in ${theme.locationLabels[reviver.location]}, White Lantern ${reviver.name} commands "${fallen.name} of District ${fallen.district}—LIVE!" Blinding white fire restores ${wasFormerBL ? 'former Black Lantern ' : 'fallen '}${fallen.name} to life at ${reviver.name}’s side${purgedBLNote}${allyNote}!`,
+            involvedIds: [reviver.id, fallen.id],
+            revivedIds: [fallen.id, reviver.id],
+          });
+          currentLiving.push(fallen);
+        }
       }
     }
     syncBlackLanternMinionTeams(state);

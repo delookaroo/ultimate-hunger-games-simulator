@@ -52,6 +52,7 @@ import { isCapitolSiegeMode } from './capitolSiegeSystem';
 import { isArchipelagoBreakoutMode } from './archipelagoSystem';
 import {
   handleComicDeathHook,
+  syncBlackLanternMinionTeams,
   tryComicArtifactPreventDeath,
   tryGothamNoKillArkhamCapture,
 } from './comicSystems';
@@ -2523,6 +2524,8 @@ export function killTribute(
     victim.biomeState.haloOffhandWeaponId = null;
   }
 
+  const victimPreDeathTeamId = victim.teamId;
+
   // Deep Biome Death Hooks (One Ring drop, Borg/Flood/Walker conversion, Bounties, Killstreaks, Hades Bargain)
   handleBiomeDeathHook(
     victim,
@@ -2541,6 +2544,10 @@ export function killTribute(
     state,
     logs,
     makeBioLogId
+  );
+
+  const reanimatedAsBlackLanternMinion = Boolean(
+    victim.alive && victim.isBlackLanternMinion && victim.blackLanternMasterId
   );
 
   // Event-driven Superpower Evolution triggers: kills, underdog upsets, and grief over fallen allies
@@ -2611,8 +2618,8 @@ export function killTribute(
     }
   }
   const grievingIds = new Set<string>();
-  if (victim.teamId && state.teams[victim.teamId]) {
-    for (const mid of state.teams[victim.teamId].memberIds) {
+  if (victimPreDeathTeamId && state.teams[victimPreDeathTeamId]) {
+    for (const mid of state.teams[victimPreDeathTeamId].memberIds) {
       if (mid !== victim.id) grievingIds.add(mid);
     }
   }
@@ -2808,7 +2815,7 @@ export function killTribute(
     }
   }
 
-  const victimTeamId = victim.teamId;
+  const victimTeamId = victimPreDeathTeamId;
   const victimAllies = getTeamMembers(state, victimTeamId).filter((a) => a.id !== victim.id);
   if (victimTeamId && state.teams[victimTeamId]) {
     victim.teammateIdsAtDeath = state.teams[victimTeamId].memberIds.filter(
@@ -2902,7 +2909,12 @@ export function killTribute(
   }
 
   // Handle team removal, trap ownership transfer & leadership succession
-  if (victimTeamId && state.teams[victimTeamId]) {
+  // (If victim was immediately reanimated as a Black Lantern Minion onto the SAME team, do NOT remove them from it!)
+  if (
+    victimTeamId &&
+    state.teams[victimTeamId] &&
+    !(reanimatedAsBlackLanternMinion && victimTeamId === victim.teamId)
+  ) {
     const team = state.teams[victimTeamId];
     team.memberIds = team.memberIds.filter((id) => id !== victim.id);
     recordTeamMembershipEvent(
@@ -3018,7 +3030,11 @@ export function killTribute(
         : undefined
     );
   }
-  victim.teamId = null;
+  if (!reanimatedAsBlackLanternMinion) {
+    victim.teamId = null;
+  } else {
+    syncBlackLanternMinionTeams(state);
+  }
 
   // Close any active romance record (official or secret affair) involving victim,
   // and also record victim's death if their partner already died in the same phase!
@@ -3222,6 +3238,9 @@ export function killTribute(
   // Allies of victim sanity check (deferred if ally is currently separated in another subgroup)
   for (const ally of victimAllies) {
     if (!ally.alive || victimLoverIdSet.has(ally.id)) continue;
+    if (reanimatedAsBlackLanternMinion && ally.teamId !== null && ally.teamId === victim.teamId) {
+      continue;
+    }
     const allyWasSeparated =
       Boolean(ally.separatedFromTeam || victim.separatedFromTeam) &&
       !(

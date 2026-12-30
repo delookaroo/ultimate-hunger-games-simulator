@@ -712,7 +712,7 @@ import modernFinZooBreakoutImg from '../../assets/images/modern_fin_zoo_breakout
 import modernFinQuarantineWallImg from '../../assets/images/modern_fin_quarantine_wall_1798647184811.jpg';
 import modernFinFalconSwarmImg from '../../assets/images/modern_fin_falcon_swarm_1798647185848.jpg';
 
-// Giant Mycelium & Toadstool Forest — Locations (4/4), Events (5/6), Finals (0/4) (9/14)
+// Giant Mycelium & Toadstool Forest — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
 import mushroomKingCapImg from '../../assets/images/mushroom_loc_king_cap_1798647186625.jpg';
 import mushroomGillGroveImg from '../../assets/images/mushroom_loc_gill_grove_1798647187307.jpg';
 import mushroomPuffballsImg from '../../assets/images/mushroom_loc_puffballs_1798647187195.jpg';
@@ -722,6 +722,14 @@ import mushroomEvPsychedelicHazeImg from '../../assets/images/mushroom_ev_psyche
 import mushroomEvToadstoolToppleImg from '../../assets/images/mushroom_ev_toadstool_topple_1798649294408.jpg';
 import mushroomEvMyceliumSnareImg from '../../assets/images/mushroom_ev_mycelium_snare_1798649293988.jpg';
 import mushroomEvSlimeMoldTideImg from '../../assets/images/mushroom_ev_slime_mold_tide_1798649295435.jpg';
+import mushroomEvCordycepsBeetlesImg from '../../assets/images/mushroom_ev_cordyceps_beetles_1798652943953.jpg';
+import mushroomFinDeathCapRingImg from '../../assets/images/mushroom_fin_death_cap_ring_1798652943644.jpg';
+import mushroomFinMyconidHordeImg from '../../assets/images/mushroom_fin_myconid_horde_1798652944091.jpg';
+import mushroomFinMothCycloneImg from '../../assets/images/mushroom_fin_moth_cyclone_1798652944582.jpg';
+import mushroomFinAcidNectarFloodImg from '../../assets/images/mushroom_fin_acid_nectar_flood_1798652946578.jpg';
+
+// Arcane Citadel & Wizard Academy — Locations (1/4), Events (0/6), Finals (0/4) (1/14)
+import wizardGreatHallImg from '../../assets/images/wizard_loc_great_hall_1798652946752.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1573,7 +1581,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_modern_city_fin_quarantine_wall: { src: modernFinQuarantineWallImg },
   mb_modern_city_fin_falcon_swarm: { src: modernFinFalconSwarmImg },
 
-  // Giant Mycelium & Toadstool Forest — Locations (4/4), Events (5/6), Finals (0/4) (9/14)
+  // Giant Mycelium & Toadstool Forest — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
   mb_mushroom_forest_king_cap: { src: mushroomKingCapImg, nightVeilClass: 'bg-[#170826]/48' },
   mb_mushroom_forest_gill_grove: { src: mushroomGillGroveImg, nightVeilClass: 'bg-[#170826]/48' },
   mb_mushroom_forest_puffballs: { src: mushroomPuffballsImg, nightVeilClass: 'bg-[#170826]/48' },
@@ -1583,6 +1591,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mushroom_forest_ev_toadstool_topple: { src: mushroomEvToadstoolToppleImg },
   mb_mushroom_forest_ev_mycelium_snare: { src: mushroomEvMyceliumSnareImg },
   mb_mushroom_forest_ev_slime_mold_tide: { src: mushroomEvSlimeMoldTideImg },
+  mb_mushroom_forest_ev_cordyceps_beetles: { src: mushroomEvCordycepsBeetlesImg },
+  mb_mushroom_forest_fin_death_cap_ring: { src: mushroomFinDeathCapRingImg },
+  mb_mushroom_forest_fin_myconid_horde: { src: mushroomFinMyconidHordeImg },
+  mb_mushroom_forest_fin_moth_cyclone: { src: mushroomFinMothCycloneImg },
+  mb_mushroom_forest_fin_acid_nectar_flood: { src: mushroomFinAcidNectarFloodImg },
+
+  // Arcane Citadel & Wizard Academy — Locations (1/4), Events (0/6), Finals (0/4) (1/14)
+  mb_wizard_school_great_hall: { src: wizardGreatHallImg, nightVeilClass: 'bg-[#0B0A24]/48' },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

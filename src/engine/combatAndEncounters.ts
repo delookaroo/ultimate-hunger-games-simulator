@@ -3278,6 +3278,9 @@ export function resolvePendingSpares(
   for (const item of pendingSpares) {
     const loser = item.loser;
     if (!loser.alive || item.alreadyResolved) continue;
+    if (areCombatantsAllied(item.winner, loser, state) && loser.isBlackLanternMinion) {
+      continue;
+    }
 
     let winnerHoldsField = false;
     let decider: TributeState | null = null;
@@ -3292,16 +3295,18 @@ export function resolvePendingSpares(
       const loserIncap = isCriticallyIncapacitated(state, loser);
 
       // If the downed tribute is now on the SAME team as the tributes holding the field
-      // (e.g., after a Bloodbath truce merge), their new allies will never finish them off!
-      if (loser.teamId && allFieldHolders.some((w) => w.teamId === loser.teamId)) {
-        logs.push({
-          id: nextId('log'),
-          category: 'combat',
-          text: loserIncap
-            ? `${loser.name} remains critically incapacitated as ${getPronouns(loser).poss} allies secure the field.`
-            : `${loser.name} survives wounded as ${getPronouns(loser).poss} allies secure the field.`,
-          involvedIds: [loser.id],
-        });
+      // (e.g., after a Bloodbath truce merge or Black Lantern minion binding), their allies never finish them off!
+      if (allFieldHolders.some((w) => areCombatantsAllied(w, loser, state))) {
+        if (!loser.isBlackLanternMinion) {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: loserIncap
+              ? `${loser.name} remains critically incapacitated as ${getPronouns(loser).poss} allies secure the field.`
+              : `${loser.name} survives wounded as ${getPronouns(loser).poss} allies secure the field.`,
+            involvedIds: [loser.id],
+          });
+        }
         continue;
       }
 
@@ -3350,15 +3355,17 @@ export function resolvePendingSpares(
     } else {
       const loserIncap = isCriticallyIncapacitated(state, loser);
       if (item.winner.alive && item.winner.location === loser.location) {
-        if (loser.teamId && item.winner.teamId === loser.teamId) {
-          logs.push({
-            id: nextId('log'),
-            category: 'combat',
-            text: loserIncap
-              ? `${loser.name} remains critically incapacitated alongside ${getPronouns(loser).poss} ally ${item.winner.name}.`
-              : `${loser.name} survives wounded alongside ${getPronouns(loser).poss} ally ${item.winner.name}.`,
-            involvedIds: [loser.id, item.winner.id],
-          });
+        if (areCombatantsAllied(item.winner, loser, state)) {
+          if (!loser.isBlackLanternMinion) {
+            logs.push({
+              id: nextId('log'),
+              category: 'combat',
+              text: loserIncap
+                ? `${loser.name} remains critically incapacitated alongside ${getPronouns(loser).poss} ally ${item.winner.name}.`
+                : `${loser.name} survives wounded alongside ${getPronouns(loser).poss} ally ${item.winner.name}.`,
+              involvedIds: [loser.id, item.winner.id],
+            });
+          }
           continue;
         }
         winnerHoldsField = true;
@@ -3386,15 +3393,17 @@ export function resolvePendingSpares(
           (m) => m.alive && m.location === loser.location
         );
         if (presentMembers.length > 0) {
-          if (loser.teamId && presentMembers.some((m) => m.teamId === loser.teamId)) {
-            logs.push({
-              id: nextId('log'),
-              category: 'combat',
-              text: loserIncap
-                ? `${loser.name} remains critically incapacitated as ${getPronouns(loser).poss} allies secure the field.`
-                : `${loser.name} survives wounded as ${getPronouns(loser).poss} allies secure the field.`,
-              involvedIds: [loser.id],
-            });
+          if (presentMembers.some((m) => areCombatantsAllied(m, loser, state))) {
+            if (!loser.isBlackLanternMinion) {
+              logs.push({
+                id: nextId('log'),
+                category: 'combat',
+                text: loserIncap
+                  ? `${loser.name} remains critically incapacitated as ${getPronouns(loser).poss} allies secure the field.`
+                  : `${loser.name} survives wounded as ${getPronouns(loser).poss} allies secure the field.`,
+                involvedIds: [loser.id],
+              });
+            }
             continue;
           }
           if (!isCornucopiaEvent && !loserIncap && rollChance(0.25)) {
@@ -3422,18 +3431,19 @@ export function resolvePendingSpares(
     if (
       winnerHoldsField &&
       decider &&
-      loser.teamId &&
-      (decider.teamId === loser.teamId ||
-        winningSurvivors.some((w) => w.teamId === loser.teamId))
+      (areCombatantsAllied(decider, loser, state) ||
+        winningSurvivors.some((w) => areCombatantsAllied(w, loser, state)))
     ) {
-      logs.push({
-        id: nextId('log'),
-        category: 'combat',
-        text: loserIsCritIncap
-          ? `${loser.name} remains critically incapacitated as ${getPronouns(loser).poss} allies secure the field.`
-          : `${loser.name} survives wounded as ${getPronouns(loser).poss} allies secure the field.`,
-        involvedIds: [loser.id],
-      });
+      if (!loser.isBlackLanternMinion) {
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: loserIsCritIncap
+            ? `${loser.name} remains critically incapacitated as ${getPronouns(loser).poss} allies secure the field.`
+            : `${loser.name} survives wounded as ${getPronouns(loser).poss} allies secure the field.`,
+          involvedIds: [loser.id],
+        });
+      }
       continue;
     }
 
@@ -4106,11 +4116,33 @@ function tryConsumeCombatEnergyShield(
   return true;
 }
 
-function areCombatantsAllied(a: TributeState, b: TributeState): boolean {
+function areCombatantsAllied(
+  a: TributeState,
+  b: TributeState,
+  state?: EngineState
+): boolean {
   if (a.id === b.id) return true;
   if (a.teamId !== null && b.teamId !== null && a.teamId === b.teamId) return true;
   if (a.isBlackLanternMinion && a.blackLanternMasterId === b.id) return true;
   if (b.isBlackLanternMinion && b.blackLanternMasterId === a.id) return true;
+  if (
+    a.isBlackLanternMinion &&
+    b.isBlackLanternMinion &&
+    a.blackLanternMasterId &&
+    a.blackLanternMasterId === b.blackLanternMasterId
+  ) {
+    return true;
+  }
+  if (state) {
+    if (a.isBlackLanternMinion && a.blackLanternMasterId) {
+      const mTeam = state.tributes[a.blackLanternMasterId]?.teamId;
+      if (mTeam !== null && mTeam !== undefined && mTeam === b.teamId) return true;
+    }
+    if (b.isBlackLanternMinion && b.blackLanternMasterId) {
+      const mTeam = state.tributes[b.blackLanternMasterId]?.teamId;
+      if (mTeam !== null && mTeam !== undefined && mTeam === a.teamId) return true;
+    }
+  }
   return false;
 }
 
@@ -5154,7 +5186,7 @@ export function resolveOneOnOneExchange(
         } else if (state.config.arenaThemeId === 'archipelago') {
           onArchipelagoCombatKill(state, winner, loser, logs, () => nextId('log'));
         }
-      } else if (areCombatantsAllied(winner, loser)) {
+      } else if (areCombatantsAllied(winner, loser, state)) {
         // Loser was killed and immediately reanimated onto winner's side (e.g. Black Lantern Minion) — combat ends!
         return { winner, loser, loserSurvivedWounded: false };
       } else {
@@ -5210,7 +5242,9 @@ export function resolveOneOnOneExchange(
         ? `wounded by ${winner.name} and fell into the mutts`
         : `wounded by ${winner.name} and fell into the flooded water with the fish`;
       killTribute(state, loser, causeOfDeath, phaseLabel, logs, winner.id);
-      deadLosersCollector.push(loser);
+      if (!loser.alive) {
+        deadLosersCollector.push(loser);
+      }
     } else {
       const downedTail = isBloodbath
         ? pickRandom([
@@ -5322,7 +5356,7 @@ export function resolveOneOnOneExchange(
           }
         }
       }
-      if (loser.alive) {
+      if (loser.alive && !areCombatantsAllied(winner, loser, state)) {
         const isUnderdog = (loser.powerLevel ?? 0) <= 3 && (winner.powerLevel ?? 0) >= 6;
         recordPowerEvolutionTrigger(
           state,
@@ -5340,7 +5374,7 @@ export function resolveOneOnOneExchange(
               : [winner.id],
           weaponId: winner.weaponId,
         });
-      } else {
+      } else if (!loser.alive) {
         deadLosersCollector.push(loser);
       }
     }
@@ -6198,7 +6232,9 @@ export function resolveOutnumberedExchange(
           ? `wounded by ${winner.name} and fell into the mutts`
           : `wounded by ${winner.name} and fell into the flooded water with the fish`;
         killTribute(state, loser, causeOfDeath, phaseLabel, logs, winner.id);
-        deadLosersCollector.push(loser);
+        if (!loser.alive) {
+          deadLosersCollector.push(loser);
+        }
       } else {
         const downedMsg = attackerWins
           ? `${defender.name} drops wounded.`
@@ -6265,7 +6301,7 @@ export function resolveOutnumberedExchange(
             });
           }
         }
-        if (loser.alive) {
+        if (loser.alive && !areCombatantsAllied(winner, loser, state)) {
           const isUnderdog = (loser.powerLevel ?? 0) <= 3 && (winner.powerLevel ?? 0) >= 6;
           recordPowerEvolutionTrigger(
             state,
@@ -6283,13 +6319,13 @@ export function resolveOutnumberedExchange(
                 : [winner.id],
             weaponId: winner.weaponId,
           });
-        } else {
+        } else if (!loser.alive) {
           deadLosersCollector.push(loser);
         }
       }
     }
 
-    if (counterWound && counterWound.target.alive) {
+    if (counterWound && counterWound.target.alive && !areCombatantsAllied(loser, counterWound.target, state)) {
       if (loserWeapon.inflictsPoisonOnly) {
         inflictBlowdartPoisonInjury(
           state,
@@ -6487,7 +6523,9 @@ export function resolveOutnumberedExchange(
             logs,
             m.id
           );
-          deadLosersCollector.push(allyVictim);
+          if (!allyVictim.alive) {
+            deadLosersCollector.push(allyVictim);
+          }
           state.achievementFlags.friendlyFireKill = true;
           for (const tm of livingTeammates) {
             if (!tm.alive || tm.id === victimLoverId) continue;
@@ -6504,7 +6542,7 @@ export function resolveOutnumberedExchange(
       }
     }
 
-    if (attackerWins && !savedBySacrifice) {
+    if ((attackerWins && !savedBySacrifice) || remainingMajority.some((m) => areCombatantsAllied(m, defender, state))) {
       break;
     }
 
@@ -6514,13 +6552,19 @@ export function resolveOutnumberedExchange(
         !mem.alive ||
         mem.location !== fightLoc ||
         isCriticallyIncapacitated(state, mem) ||
+        areCombatantsAllied(mem, defender, state) ||
         (!attackerWins && !savedBySacrifice && mem.id === attacker.id)
       ) {
         remainingMajority.splice(k, 1);
       }
     }
   }
-  if (initialMajorityCount >= 3 && defender.alive && remainingMajority.length === 0) {
+  if (
+    initialMajorityCount >= 3 &&
+    defender.alive &&
+    !defender.isBlackLanternMinion &&
+    remainingMajority.length === 0
+  ) {
     defender.stats.wonOutnumbered1v3Plus = true;
     state.achievementFlags.davidVsGoliath = true;
   }
@@ -6609,6 +6653,7 @@ function resolveThreeWayChaoticFight(
     for (let i = 0; i < allFighters.length; i++) {
       for (let j = i + 1; j < allFighters.length; j++) {
         if (allFighters[i].sideId === allFighters[j].sideId) continue;
+        if (areCombatantsAllied(allFighters[i].t, allFighters[j].t, state)) continue;
         const score = Math.max(
           getHatePriority(allFighters[i].t, allFighters[j].t),
           getHatePriority(allFighters[j].t, allFighters[i].t)
@@ -6687,6 +6732,34 @@ function resolveThreeWayChaoticFight(
       }
     }
 
+    const pruneConvertedThreeWaySides = () => {
+      for (const s of sides) {
+        const moved: { member: TributeState; targetSide: (typeof sides)[number] }[] = [];
+        for (const m of s.members) {
+          if (!m.alive || !m.isBlackLanternMinion) continue;
+          const destSide = sides.find(
+            (other) =>
+              other.id !== s.id &&
+              other.members.some((om) => om.alive && areCombatantsAllied(om, m, state))
+          );
+          if (destSide) {
+            moved.push({ member: m, targetSide: destSide });
+          }
+        }
+        for (const item of moved) {
+          s.members = s.members.filter((x) => x.id !== item.member.id);
+          if (!item.targetSide.members.some((x) => x.id === item.member.id)) {
+            item.targetSide.members.push(item.member);
+          }
+        }
+      }
+      for (let i = pendingSpares.length - 1; i >= 0; i--) {
+        if (areCombatantsAllied(pendingSpares[i].winner, pendingSpares[i].loser, state)) {
+          pendingSpares.splice(i, 1);
+        }
+      }
+    };
+
     // Resolve all engagements this round
     for (const p of pairs) {
       const sideALive = p.aGroup.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
@@ -6694,7 +6767,7 @@ function resolveThreeWayChaoticFight(
       if (
         sideALive.length === 0 ||
         sideBLive.length === 0 ||
-        sideALive.some((a) => sideBLive.some((b) => areCombatantsAllied(a, b)))
+        sideALive.some((a) => sideBLive.some((b) => areCombatantsAllied(a, b, state)))
       ) {
         continue;
       }
@@ -6729,8 +6802,10 @@ function resolveThreeWayChaoticFight(
           deadLosers
         );
       }
+      pruneConvertedThreeWaySides();
     }
 
+    pruneConvertedThreeWaySides();
     activeSides = getActiveSides();
     if (activeSides.length < 2) break;
 
@@ -9043,7 +9118,7 @@ export function resolveTeamVsTeamCombat(
         if (
           sideALive.length === 0 ||
           sideBLive.length === 0 ||
-          sideALive.some((a) => sideBLive.some((b) => areCombatantsAllied(a, b)))
+          sideALive.some((a) => sideBLive.some((b) => areCombatantsAllied(a, b, state)))
         ) {
           continue;
         }
@@ -9080,6 +9155,7 @@ export function resolveTeamVsTeamCombat(
             []
           );
         }
+        pruneConvertedCombatants();
       }
     }
 
@@ -9349,6 +9425,7 @@ export function resolveTeamVsTeamCombat(
       if (
         t.alive &&
         isCriticallyIncapacitated(state, t) &&
+        !winningSide.some((w) => areCombatantsAllied(w, t, state)) &&
         !pendingSpares.some((s) => s.loser.id === t.id)
       ) {
         pendingSpares.push({
@@ -9853,6 +9930,11 @@ export function resolveChaoticFight(
           skipEatingUnrecognizedNightlock: skipUnrecognizedBerries,
         });
       }
+      for (let pi = pendingSpares.length - 1; pi >= 0; pi--) {
+        if (areCombatantsAllied(pendingSpares[pi].winner, pendingSpares[pi].loser, state)) {
+          pendingSpares.splice(pi, 1);
+        }
+      }
     }
 
     // After round 1, swipers who survived and aren't wounded-down escape!
@@ -10043,6 +10125,15 @@ function resolveGroupEngagementRound(
 
   if (aliveA.length === aliveB.length) {
     for (let i = 0; i < pairsCount; i++) {
+      if (
+        !aliveA[i].alive ||
+        !aliveB[i].alive ||
+        isWoundedDown(aliveA[i]) ||
+        isWoundedDown(aliveB[i]) ||
+        areCombatantsAllied(aliveA[i], aliveB[i], state)
+      ) {
+        continue;
+      }
       resolveOneOnOneExchange(
         state,
         aliveA[i],

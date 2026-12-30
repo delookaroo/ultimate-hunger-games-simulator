@@ -751,9 +751,38 @@ const POWER_PROFILE_BY_NAME: Record<string, Omit<PowerCombatProfile, 'level'>> =
  * or null if the tribute does not have a superpower/gimmick (e.g. classic arena or Hogwarts House tag).
  */
 export function getPowerCombatProfile(t: TributeState): PowerCombatProfile | null {
-  if (!t.powerName) return null;
+  if (!t.powerName && !t.lanternColor) return null;
   const dragonProfile = getDragonCombatProfile(t);
   if (dragonProfile) return dragonProfile;
+  if (t.lanternColor) {
+    const ringDef = LANTERN_RINGS[t.lanternColor.toLowerCase()];
+    const exactBase = t.powerName ? POWER_PROFILE_BY_NAME[t.powerName] : undefined;
+    if (ringDef) {
+      if (
+        exactBase &&
+        t.lanternColor !== 'Black' &&
+        t.lanternColor !== 'White' &&
+        (exactBase.category === `${ringDef.emotion} Spectrum` ||
+          /gnort|g’nort|training|rookie|flickering/i.test(t.powerName ?? ''))
+      ) {
+        return {
+          ...exactBase,
+          level: t.powerLevel ?? 0,
+        };
+      }
+      return {
+        name: t.powerName || ringDef.corpsName,
+        category: `${ringDef.emotion} Spectrum`,
+        flavorVerb: ringDef.flavorVerb,
+        attackNoun: ringDef.attackNoun,
+        damageKind: ringDef.damageKind,
+        isRanged: true,
+        mechanicId: ringDef.mechanicId,
+        level: t.powerLevel ?? 0,
+      };
+    }
+  }
+  if (!t.powerName) return null;
   const base = POWER_PROFILE_BY_NAME[t.powerName];
   if (!base) return null;
   if (t.secondaryPowerName && (t.powerLevel ?? 0) <= 3) {
