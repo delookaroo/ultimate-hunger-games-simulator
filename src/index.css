@@ -917,6 +917,87 @@ html[data-site-theme="matrix_terminal"] header {
   box-shadow: 0 1px 18px rgba(34, 197, 94, 0.22);
 }
 
+/* USCSS Nostromo (Alien, 1979) — MU/TH/UR 6000 P31 phosphor CRT, cassette-futurist chamfered bulkheads & wide-tracked titles */
+html[data-site-theme="arena_orbital_station"] body {
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(56, 224, 123, 0.07), transparent 58%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(56, 224, 123, 0.026) 0px,
+      rgba(56, 224, 123, 0.026) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  background-attachment: fixed;
+}
+html[data-site-theme="arena_orbital_station"] .rounded-xl,
+html[data-site-theme="arena_orbital_station"] .rounded-lg,
+html[data-site-theme="arena_orbital_station"] .rounded-md {
+  border-radius: 3px !important;
+}
+html[data-site-theme="arena_orbital_station"] header {
+  border-bottom: 1px solid rgba(56, 224, 123, 0.44) !important;
+  box-shadow: 0 1px 22px rgba(56, 224, 123, 0.16), inset 0 -1px 0 rgba(217, 249, 157, 0.12);
+}
+html[data-site-theme="arena_orbital_station"] h1 {
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-shadow: 0 0 12px rgba(56, 224, 123, 0.26);
+}
+html[data-site-theme="arena_orbital_station"] h2,
+html[data-site-theme="arena_orbital_station"] .font-display {
+  letter-spacing: 0.07em;
+}
+html[data-site-theme="arena_orbital_station"] .bg-\[\#181F26\],
+html[data-site-theme="arena_orbital_station"] .bg-\[\#161D24\] {
+  box-shadow: inset 0 1px 0 rgba(56, 224, 123, 0.14), 0 6px 20px rgba(0, 0, 0, 0.48);
+}
+
+/* Val Verde Jungle (Predator, 1987) — Yautja Thermal Infrared HUD & Tactical Jungle Trim */
+html[data-site-theme="arena_predator_jungle"] body {
+  background-image:
+    radial-gradient(ellipse at 18% 0%, rgba(249, 115, 22, 0.09), transparent 52%),
+    radial-gradient(ellipse at 85% 12%, rgba(34, 197, 94, 0.07), transparent 48%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(249, 115, 22, 0.018) 0px,
+      rgba(249, 115, 22, 0.018) 1px,
+      transparent 1px,
+      transparent 5px
+    );
+  background-attachment: fixed;
+}
+html[data-site-theme="arena_predator_jungle"] header {
+  border-bottom: 1px solid rgba(249, 115, 22, 0.42) !important;
+  box-shadow: 0 1px 22px rgba(249, 115, 22, 0.14);
+}
+html[data-site-theme="arena_predator_jungle"] h1 {
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-shadow: 0 0 14px rgba(249, 115, 22, 0.28);
+}
+
+/* Bouvet Island Pyramid (AVP, 2004) — Antarctic Obsidian Bevels & Plasma-Cyan / Acid-Lime Specular */
+html[data-site-theme="arena_avp_pyramid"] body {
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(34, 211, 238, 0.08), transparent 55%),
+    radial-gradient(ellipse at 85% 88%, rgba(163, 230, 53, 0.06), transparent 50%);
+  background-attachment: fixed;
+}
+html[data-site-theme="arena_avp_pyramid"] .rounded-xl,
+html[data-site-theme="arena_avp_pyramid"] .rounded-lg {
+  border-radius: 4px !important;
+}
+html[data-site-theme="arena_avp_pyramid"] header {
+  border-bottom: 1px solid rgba(34, 211, 238, 0.4) !important;
+  box-shadow: 0 1px 20px rgba(34, 211, 238, 0.14), inset 0 -1px 0 rgba(163, 230, 53, 0.15);
+}
+html[data-site-theme="arena_avp_pyramid"] h1 {
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  text-shadow: 0 0 12px rgba(34, 211, 238, 0.26);
+}
+
 /* Architect's Blueprint subtle engineering drafting grid */
 html[data-site-theme="architect_blueprint"] body {
   background-image:

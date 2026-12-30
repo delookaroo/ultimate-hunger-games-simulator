@@ -13,6 +13,7 @@ import { CLASSIC_HUNGER_GAMES_MEGA_BIOMES } from '../hungerGamesClassicBiomes';
 import { WILLY_WONKA_MEGA_BIOME } from '../wonkaSystem';
 import { LABYRINTH_MEGA_BIOME } from '../labyrinthSystem';
 import { HADLEYS_HOPE_MEGA_BIOME } from '../alienBiomesSystem';
+import { PREDATOR_JUNGLE_MEGA_BIOME, AVP_PYRAMID_MEGA_BIOME } from '../predatorBiomesSystem';
 
 export const ALL_MEGA_BIOMES: BuiltMegaBiome[] = [
   ...MEGA_BIOMES_PART_1,
@@ -26,6 +27,8 @@ export const ALL_MEGA_BIOMES: BuiltMegaBiome[] = [
   WILLY_WONKA_MEGA_BIOME,
   LABYRINTH_MEGA_BIOME,
   HADLEYS_HOPE_MEGA_BIOME,
+  PREDATOR_JUNGLE_MEGA_BIOME,
+  AVP_PYRAMID_MEGA_BIOME,
 ];
 
 export const MEGA_ARENA_THEMES: Record<string, ArenaThemeDef> = {};

@@ -1663,6 +1663,187 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     },
   },
 
+  // ---- VAL VERDE JUNGLE (PREDATOR, 1987): YAUTJA JUNGLE HUNTER ----
+  {
+    id: 'pred_jungle_hunter',
+    biomes: ['predator_jungle'],
+    pattern: /\bYautja Jungle Hunter\b|\bJungle Hunter\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /jungle hunter|yautja|plasmacaster|wristblades/i);
+      const kills = Math.max(ks.kills, bs?.predHunterTrophySkulls ?? 0);
+      const killedNames =
+        bs?.predHunterKilledNames && bs.predHunterKilledNames.length > 0
+          ? bs.predHunterKilledNames
+          : ks.killedNames;
+      const alive = bs?.predHunterAlive !== false;
+      const maxHp = bs?.predHunterMaxHp ?? 290;
+      const hp = bs?.predHunterHp ?? (alive ? maxHp : 0);
+      return {
+        id: 'boss_pred_jungle_hunter',
+        name: bs?.predHunterUnmasked ? 'Yautja Jungle Hunter (Unmasked)' : 'Yautja Jungle Hunter',
+        title: 'Val Verde Apex Trophy Stalker · 1987 Hunter',
+        biomeId: getThemeId(state),
+        accentHex: bs?.predHunterUnmasked ? '#EF4444' : '#F97316',
+        iconKind: 'villain',
+        status: !alive ? 'defeated' : bs?.predHunterUnmasked ? 'enraged' : 'active',
+        hp,
+        maxHp,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.predHunterLocation ?? 'forest'),
+        threatLevel: 'APEX YAUTJA HUNTER',
+        traits: [
+          bs?.predHunterUnmasked
+            ? 'Unmasked Honor Duel Mode (Bio-Mask & Plasmacaster Dropped)'
+            : bs?.predHunterCloaked
+            ? 'Active Optical Camouflage + Thermal Infrared Vision'
+            : 'Cloak Disrupted — Bleeding Glowing Fluorescent Green Blood',
+          `Yautja Honor Code: ${bs?.predHunterSparedCount ?? 0} Unarmed/Downed Spared`,
+          `Guerrilla Trap Hits Sustained: ${bs?.predTrapHits ?? 0}`,
+          ...(bs?.predHunterSlayerName
+            ? [`Defeated by ${bs.predHunterSlayerName} (${bs.predHunterKillMethod ?? 'Combat'})`]
+            : []),
+        ],
+        loreNote:
+          '“If it bleeds, we can kill it.” An extraterrestrial big-game hunter stalking the hottest summers of Val Verde for worthy armed skulls.',
+      };
+    },
+  },
+
+  // ---- BOUVET ISLAND PYRAMID (AVP, 2004): SCAR, CELTIC, CHOPPER, GRID, QUEEN & WARRIORS ----
+  ...(['scar', 'celtic', 'chopper'] as const).map((predId) => ({
+    id: `avp_pred_${predId}`,
+    biomes: ['avp_pyramid'] as ArenaThemeId[],
+    pattern: new RegExp(`\\bYoungblood\\s+${predId}\\b|\\b${predId}\\b`, 'i'),
+    build: (state: EngineState): BossEntitySnapshot => {
+      const pr = state.biomeSystemState?.avpPredators?.find((p) => p.id === predId);
+      const displayName = predId === 'scar' ? 'Scar' : predId === 'celtic' ? 'Celtic' : 'Chopper';
+      const alive = pr ? pr.alive : false;
+      const ally = pr?.allyTributeId ? state.tributes[pr.allyTributeId] : null;
+      return {
+        id: `boss_avp_pred_${predId}`,
+        name: `Youngblood ${displayName}${pr?.blooded ? ' (Blooded)' : ''}`,
+        title: 'Bouvet Island Yautja Blooding Initiate · AVP',
+        biomeId: getThemeId(state),
+        accentHex: ally ? '#22D3EE' : '#F97316',
+        iconKind: 'villain',
+        status: !alive ? 'defeated' : pr?.blooded ? 'enraged' : 'active',
+        hp: pr?.hp ?? 0,
+        maxHp: pr?.maxHp ?? 175,
+        kills: (pr?.tributeKills ?? 0) + (pr?.xenoKills ?? 0),
+        killedNames: pr?.killedNames ?? [],
+        locationLabel: safeLocLabel(state, pr?.location ?? 'forest'),
+        threatLevel: pr?.blooded ? 'BLOODED YAUTJA' : 'YOUNGBLOOD PREDATOR',
+        traits: [
+          pr?.hasPlasmacaster ? 'Armed with Shoulder Plasmacaster' : 'Seeking Sarcophagus Plasmacaster',
+          `Kills: ${pr?.tributeKills ?? 0} Tributes · ${pr?.xenoKills ?? 0} Xenomorphs`,
+          ...(ally && ally.alive ? [`Enemy-of-My-Enemy Blood Ally: ${ally.name}`] : []),
+          ...(pr?.slayerName ? [`Slain by ${pr.slayerName}`] : []),
+        ],
+        loreNote:
+          predId === 'scar'
+            ? 'The sharpest and most honorable of the three Bouvet Youngbloods—capable of blood-marking a worthy human warrior against the Hive.'
+            : predId === 'celtic'
+            ? 'The towering brawler of the trio, armed with heavy gauntlet wristblades and a razor Netgun.'
+            : 'The aggressive skull-trophy seeker of the trio, rushing headlong into the Pyramid’s obsidian chambers.',
+      };
+    },
+  })),
+  {
+    id: 'avp_grid',
+    biomes: ['avp_pyramid'],
+    pattern: /\bGrid\b|\bNet-Scarred Alpha\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const alive = bs?.avpGridAlive !== false;
+      return {
+        id: 'boss_avp_grid',
+        name: 'Grid (Net-Scarred Alpha)',
+        title: 'Bouvet Pyramid Alpha Xenomorph · Predator Killer',
+        biomeId: getThemeId(state),
+        accentHex: '#A3E635',
+        iconKind: 'mutt',
+        status: alive ? 'enraged' : 'defeated',
+        hp: bs?.avpGridHp ?? 0,
+        maxHp: bs?.avpGridMaxHp ?? 160,
+        kills: (bs?.avpGridKills ?? 0) + (bs?.avpGridPredatorKills ?? 0),
+        killedNames: bs?.avpGridKilledNames ?? [],
+        locationLabel: safeLocLabel(state, bs?.avpGridLocation ?? 'forest'),
+        threatLevel: 'ALPHA PREDATOR-SLAYER',
+        traits: [
+          'Cross-Hatched Net Scars Across Armored Dome',
+          `Predators Slain: ${bs?.avpGridPredatorKills ?? 0} · Tributes Slain: ${bs?.avpGridKills ?? 0}`,
+          'Actively Stalks Youngblood Predators Through Pyramid Walls',
+          ...(bs?.avpGridSlayerName ? [`Slain by ${bs.avpGridSlayerName}`] : []),
+        ],
+        loreNote:
+          'Branded with a cross-hatched grid after escaping a Yautja razor-net with acid blood, Grid leads the Pyramid brood with ruthless precision.',
+      };
+    },
+  },
+  {
+    id: 'avp_queen',
+    biomes: ['avp_pyramid'],
+    pattern: /\bBouvet Xenomorph Queen\b|\bChained Queen\b|\bUnchained Queen\b|\bXenomorph Queen\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const alive = bs?.avpQueenAlive !== false;
+      return {
+        id: 'boss_avp_queen',
+        name: bs?.avpQueenUnchained ? 'Bouvet Xenomorph Queen (UNCHAINED)' : 'Bouvet Xenomorph Queen (Chained)',
+        title: 'Ancient 16-Foot Enslaved Matriarch · Surface Boss',
+        biomeId: getThemeId(state),
+        accentHex: '#EF4444',
+        iconKind: 'mutt',
+        status: !alive ? 'defeated' : bs?.avpQueenUnchained ? 'enraged' : 'active',
+        hp: bs?.avpQueenHp ?? 0,
+        maxHp: bs?.avpQueenMaxHp ?? 350,
+        kills: bs?.avpQueenKills ?? 0,
+        killedNames: bs?.avpQueenKilledNames ?? [],
+        locationLabel: safeLocLabel(state, bs?.avpQueenLocation ?? 'lake'),
+        threatLevel: 'ANCIENT HIVE MATRIARCH',
+        traits: [
+          bs?.avpQueenUnchained
+            ? 'Shattered Shackles — Rampaging Across the Frozen Surface!'
+            : 'Chained in the Cryo-Vault Producing Ritual Ovomorphs',
+          'Can Be Dragged Under Antarctic Ice or Slain in Human–Yautja Duels',
+          ...(bs?.avpQueenSlayerName ? [`Slain by ${bs.avpQueenSlayerName}`] : []),
+        ],
+        loreNote:
+          'Held in cryogenic bondage for centuries by Yautja hunters to breed worthy prey, this ancient Queen shatters her shackles with acidic fury once the Pyramid awakens.',
+      };
+    },
+  },
+  {
+    id: 'avp_warriors',
+    biomes: ['avp_pyramid'],
+    pattern: /\bPyramid Xenomorph Warriors?\b|\bXenomorph Warriors?\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      return {
+        id: 'boss_avp_warriors',
+        name: `Pyramid Xenomorph Warriors (${bs?.avpWarriorsActive ?? 0} Active)`,
+        title: 'Bouvet Obsidian Brood · 3-Way Hive Pack',
+        biomeId: getThemeId(state),
+        accentHex: '#84CC16',
+        iconKind: 'mutt',
+        status: (bs?.avpWarriorsActive ?? 0) > 0 ? 'active' : 'defeated',
+        kills: bs?.avpWarriorKills ?? 0,
+        killedNames: bs?.avpWarriorKilledNames ?? [],
+        locationLabel: safeLocLabel(state, bs?.avpWarriorLocation ?? 'lake'),
+        threatLevel: 'PYRAMID HIVE BROOD',
+        traits: [
+          `Warriors Slain: ${bs?.avpWarriorsSlain ?? 0}`,
+          `3-Way Predator vs. Xenomorph Clashes: ${bs?.avpThreeWayClashes ?? 0}`,
+          'Ambush Both Armed Humans & Youngblood Predators During Wall Shifts',
+        ],
+        loreNote:
+          'Hatched from ritual Facehugger eggs beneath Bouvet Island, these slick obsidian Warriors hunt anything with a pulse inside the shifting corridors.',
+      };
+    },
+  },
+
   // ---- GREEN LANTERN: OA ----
   {
     id: 'gl_nekron',

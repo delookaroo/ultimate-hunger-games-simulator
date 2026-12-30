@@ -15982,6 +15982,7 @@ export function resolveRandomEncounterForParty(
     'labyrinth_maze',
     'orbital_station',
     'hadleys_hope',
+    'avp_pyramid',
   ]);
   const isUrbanOrSterileSupply = noWildNatureSupplyBiomes.has(state.config.arenaThemeId ?? '');
 

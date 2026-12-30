@@ -744,12 +744,32 @@ import wizardFinStoneKnightsImg from '../../assets/images/wizard_fin_stone_knigh
 import wizardFinDementorFlockImg from '../../assets/images/wizard_fin_dementor_flock_1798656421570.jpg';
 import wizardFinBasiliskSiegeImg from '../../assets/images/wizard_fin_basilisk_siege_1798657944285.jpg';
 
-// Neon Vector Cyber-Grid (Tron) — Locations (4/4), Events (1/6) (5/14)
+// Neon Vector Cyber-Grid (Tron) — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
 import cyberMainframeImg from '../../assets/images/cyber_mainframe_1798657945343.jpg';
 import cyberServerForestImg from '../../assets/images/cyber_server_forest_1798657945792.jpg';
 import cyberVectorGridImg from '../../assets/images/cyber_vector_grid_1798657945366.jpg';
 import cyberSimSeaImg from '../../assets/images/cyber_sim_sea_1798657946758.jpg';
 import cyberEvLightCycleDerbyImg from '../../assets/images/cyber_ev_light_cycle_derby_1798657948686.jpg';
+import cyberEvSectorDeletionImg from '../../assets/images/cyber_ev_sector_deletion_1798660594404.jpg';
+import cyberEvOverclockSurgeImg from '../../assets/images/cyber_ev_overclock_surge_1798660595597.jpg';
+import cyberEvMalwareCorruptImg from '../../assets/images/cyber_ev_malware_corrupt_1798660597370.jpg';
+import cyberEvDataTsunamiImg from '../../assets/images/cyber_ev_data_tsunami_1798660597356.jpg';
+import cyberEvBitSharksImg from '../../assets/images/cyber_ev_bit_sharks_1798660597856.jpg';
+import cyberFinSystemFormatImg from '../../assets/images/cyber_fin_system_format_1798660598941.jpg';
+import cyberFinRecognizerArmadaImg from '../../assets/images/cyber_fin_recognizer_armada_1798662941042.jpg';
+import cyberFinBlackGuardImg from '../../assets/images/cyber_fin_black_guard_1798662943194.jpg';
+import cyberFinCryoFreezeBugImg from '../../assets/images/cyber_fin_cryo_freeze_bug_1798662943592.jpg';
+
+// Fury-Road Chrome Wasteland (Mad Max) — Locations (4/4), Events (5/6) (9/14)
+import madmaxLocWarRigImg from '../../assets/images/madmax_loc_war_rig_1798662943838.jpg';
+import madmaxLocScrapyardImg from '../../assets/images/madmax_loc_scrapyard_1798662944414.jpg';
+import madmaxLocFuryRoadImg from '../../assets/images/madmax_loc_fury_road_1798662944015.jpg';
+import madmaxLocAquiferImg from '../../assets/images/madmax_loc_aquifer_1798665607521.jpg';
+import madmaxEvLightningSandstormImg from '../../assets/images/madmax_ev_lightning_sandstorm_1798665608476.jpg';
+import madmaxEvConvoyStampedeImg from '../../assets/images/madmax_ev_convoy_stampede_1798665610725.jpg';
+import madmaxEvGuzzolineBlowoutImg from '../../assets/images/madmax_ev_guzzoline_blowout_1798665609201.jpg';
+import madmaxEvDerrickToppleImg from '../../assets/images/madmax_ev_derrick_topple_1798665611110.jpg';
+import madmaxEvCrudeGeyserImg from '../../assets/images/madmax_ev_crude_geyser_1798665610333.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1633,12 +1653,32 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_wizard_school_fin_dementor_flock: { src: wizardFinDementorFlockImg },
   mb_wizard_school_fin_basilisk_siege: { src: wizardFinBasiliskSiegeImg },
 
-  // Neon Vector Cyber-Grid (Tron) — Locations (4/4), Events (1/6) (5/14)
+  // Neon Vector Cyber-Grid (Tron) — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_cyber_grid_mainframe: { src: cyberMainframeImg, nightVeilClass: 'bg-[#020616]/48' },
   mb_cyber_grid_server_forest: { src: cyberServerForestImg, nightVeilClass: 'bg-[#020616]/48' },
   mb_cyber_grid_vector_grid: { src: cyberVectorGridImg, nightVeilClass: 'bg-[#020616]/48' },
   mb_cyber_grid_sim_sea: { src: cyberSimSeaImg, nightVeilClass: 'bg-[#020616]/48' },
   mb_cyber_grid_ev_light_cycle_derby: { src: cyberEvLightCycleDerbyImg },
+  mb_cyber_grid_ev_sector_deletion: { src: cyberEvSectorDeletionImg },
+  mb_cyber_grid_ev_overclock_surge: { src: cyberEvOverclockSurgeImg },
+  mb_cyber_grid_ev_malware_corrupt: { src: cyberEvMalwareCorruptImg },
+  mb_cyber_grid_ev_data_tsunami: { src: cyberEvDataTsunamiImg },
+  mb_cyber_grid_ev_bit_sharks: { src: cyberEvBitSharksImg },
+  mb_cyber_grid_fin_system_format: { src: cyberFinSystemFormatImg },
+  mb_cyber_grid_fin_recognizer_armada: { src: cyberFinRecognizerArmadaImg },
+  mb_cyber_grid_fin_black_guard: { src: cyberFinBlackGuardImg },
+  mb_cyber_grid_fin_cryo_freeze_bug: { src: cyberFinCryoFreezeBugImg },
+
+  // Fury-Road Chrome Wasteland (Mad Max) — Locations (4/4), Events (5/6) (9/14)
+  mb_mad_max_war_rig: { src: madmaxLocWarRigImg, nightVeilClass: 'bg-[#180A06]/48' },
+  mb_mad_max_scrapyard: { src: madmaxLocScrapyardImg, nightVeilClass: 'bg-[#180A06]/48' },
+  mb_mad_max_fury_road: { src: madmaxLocFuryRoadImg, nightVeilClass: 'bg-[#180A06]/48' },
+  mb_mad_max_aquifer: { src: madmaxLocAquiferImg, nightVeilClass: 'bg-[#180A06]/48' },
+  mb_mad_max_ev_toxic_lightning_sandstorm: { src: madmaxEvLightningSandstormImg },
+  mb_mad_max_ev_convoy_stampede: { src: madmaxEvConvoyStampedeImg },
+  mb_mad_max_ev_guzzoline_blowout: { src: madmaxEvGuzzolineBlowoutImg },
+  mb_mad_max_ev_derrick_topple: { src: madmaxEvDerrickToppleImg },
+  mb_mad_max_ev_crude_oil_geyser: { src: madmaxEvCrudeGeyserImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

@@ -314,6 +314,30 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Bishop (loyal synthetic) brings Medlab intel and remotely pilots the UD-4L Cheyenne Dropship for extraction escapes, while Weyland-Yutani exec Carter Burke sabotages doors with loose Facehuggers.',
     ],
   },
+  predator_jungle: {
+    systemTitle: 'Cloaked Jungle Hunter, Thermal Vision, Mud Camo, Honor Code & Mini-Nuke',
+    summary:
+      '1987 Val Verde guerrilla hunt: evade a cloaked Yautja apex hunter tracking your Heat Signature through the canopy, coat yourself in cold riverbank mud to vanish from infrared, rig deadfall traps, and sprint to the Extraction Chopper before its wrist-gauntlet mini-nuke detonates.',
+    mechanics: [
+      'The Yautja Jungle Hunter stalks active sectors under Active Optical Camouflage, using Thermal Infrared to lock onto heavily armed or high-kill tributes with soaring Heat Signatures.',
+      'Strict Yautja Honor Code: the Hunter refuses to kill unarmed, injured, or downed tributes—sparing unworthy prey to stalk the deadliest warriors instead.',
+      'Coat yourself in Cold Riverbank Mud at the Waterfall Gorge to become invisible to thermal vision and dodge lethal ambushes—unless monsoon rain washes the clay away.',
+      'Wounding the Hunter leaks glowing fluorescent green blood (exposing its cloak) and lets cunning tributes rig guerrilla log-deadfall & spike traps; below 42% HP it drops its Bio-Mask and Plasmacaster for an honorable unmasked hand-to-hand duel.',
+      'When mortally defeated, the Hunter laughs and arms its Wrist-Gauntlet Mini-Nuke countdown—triggering a frantic scramble out of the blast zone or onto the “Get to the Choppa!” LZ Extraction.',
+    ],
+  },
+  avp_pyramid: {
+    systemTitle: 'Shifting Obsidian Pyramid, 3 Youngblood Predators, Grid, Chained Queen & 3-Way War',
+    summary:
+      '2004 Bouvet Island blooding ritual beneath Antarctic ice: navigate a shifting stone pyramid while three Youngblood Predators (Scar, Celtic, Chopper) race for Plasmacasters, battle the net-scarred alpha Xenomorph Grid and an Unchained Queen, and forge uneasy “Enemy of My Enemy” truces.',
+    mechanics: [
+      'Every 2–3 phases, the Pyramid’s obsidian walls grind and realign—forcing relocations, separating allies, or briefly sealing tributes inside subterranean chambers.',
+      'Youngblood Predators Scar, Celtic, and Chopper race to reclaim their three Plasmacasters from the Sacrificial Chamber Sarcophagus; tributes who steal a Plasmacaster gain devastating firepower but draw relentless Yautja aggro.',
+      'True 3-Way Faction War: scarred alpha Warrior Grid actively hunts Predators alongside Pyramid Warriors while the Predators hunt both Xenomorphs and armed humans—leading to chaotic three-way collisions.',
+      'An honorable survivor who slays a Xenomorph beside a Youngblood can earn the acid-etched Blooded Mark, forging an “Enemy of My Enemy” alliance with Acid-Proof Xenomorph Head-Shields & Tail-Spears (and potential Elder Yautja Honor if the Queen falls).',
+      'Late in the hunt, the Chained Xenomorph Queen tears free and surges up to the Frozen Whaling Station Surface while a Yautja Wrist-Bomb threatens to implode the entire Pyramid.',
+    ],
+  },
   dune_arrakis: {
     systemTitle: 'Spice Melange, Holtzman Shields, The Voice & Shai-Hulud',
     summary:

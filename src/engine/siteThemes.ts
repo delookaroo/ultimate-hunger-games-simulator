@@ -2322,7 +2322,10 @@ export function ensureThemeFontLoaded(theme: SiteThemeDefinition): void {
   loadedFontQueries.add(theme.googleFontsQuery);
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = `https://fonts.googleapis.com/css2?${theme.googleFontsQuery}&display=swap`;
+  const normalizedQuery = theme.googleFontsQuery.startsWith('family=')
+    ? theme.googleFontsQuery
+    : `family=${theme.googleFontsQuery}`;
+  link.href = `https://fonts.googleapis.com/css2?${normalizedQuery}&display=swap`;
   link.dataset.siteThemeFont = theme.id;
   document.head.appendChild(link);
 }

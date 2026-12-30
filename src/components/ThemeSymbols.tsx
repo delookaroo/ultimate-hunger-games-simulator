@@ -1700,11 +1700,130 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     if (cat === 'medical') return <MedkitCrossIcon className={className} />;
     if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#22D3EE" colorB="#F472B6" />;
   }
-  if (
-    themeId === 'arena_orbital_station' ||
-    themeId === 'arena_machine_wasteland' ||
-    themeId === 'arena_mars'
-  ) {
+  if (themeId === 'arena_orbital_station') {
+    if (isVictorAnnouncement) {
+      // Narcissus Escape Shuttle silhouette in MU/TH/UR phosphor green & emergency amber
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M12 3.2L16.2 9.2L19.5 13.4V17.4L15.4 16.2L14 19.6H10L8.6 16.2L4.5 17.4V13.4L7.8 9.2L12 3.2Z"
+            fill="#0F2419"
+            stroke="#38E07B"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <rect x="10.2" y="9" width="3.6" height="3.2" rx="0.6" fill="#D9F99D" />
+          <path d="M10.5 19.6L10 21.8M13.5 19.6L14 21.8M12 19.6V22" stroke="#F59E0B" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+    }
+    if (eventCat === 'arena' || cat === 'wildlife') {
+      // Opening Xenomorph Ovomorph Egg with corrosive acid-lime glow
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M7.2 10.6C6.4 14.8 7.8 20.5 12 20.5C16.2 20.5 17.6 14.8 16.8 10.6C16.4 8.6 15.2 7.5 12 7.5C8.8 7.5 7.6 8.6 7.2 10.6Z"
+            fill="#112218"
+            stroke="#38E07B"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M8.2 9.2L6.6 6.4L9.8 7.4L12 4.2L14.2 7.4L17.4 6.4L15.8 9.2"
+            stroke="#A3E635"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <ellipse cx="12" cy="9.2" rx="3.2" ry="1.3" fill="#D9F99D" fillOpacity="0.85" />
+          <path d="M9.5 14.2C10.8 15.2 13.2 15.2 14.5 14.2" stroke="#22C55E" strokeWidth="1.1" strokeLinecap="round" />
+        </svg>
+      );
+    }
+    if (cat === 'combat') return <FlamethrowerIcon className={className} />;
+    if (cat === 'hazard') return <BiohazardIcon className={className} color="#A3E635" />;
+    if (cat === 'movement') {
+      // 1979 Nostromo Handheld Motion-Tracker CRT Radar
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <rect x="3.5" y="4" width="17" height="16" rx="2" fill="#07130C" stroke="#38E07B" strokeWidth="1.5" />
+          <path d="M12 17V7M6.5 17A5.5 5.5 0 0 1 17.5 17" stroke="#1E4D33" strokeWidth="1.2" />
+          <path d="M8.8 17A3.2 3.2 0 0 1 15.2 17" stroke="#22C55E" strokeWidth="1.2" />
+          <path d="M12 17L15.8 10.6" stroke="#38E07B" strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="15.3" cy="11.2" r="1.5" fill="#D9F99D" />
+        </svg>
+      );
+    }
+    if (cat === 'medical') {
+      // Hypersleep Cryo-Pod / Medbay Biometric Monitor
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <rect x="3" y="6.5" width="18" height="11" rx="3" fill="#091610" stroke="#38E07B" strokeWidth="1.5" />
+          <path
+            d="M5.5 12H8.6L10.2 8.8L12.4 15.2L14.2 11L15.5 12H18.5"
+            stroke="#D9F99D"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    }
+    if (cat === 'gamemaker') {
+      return <CrtMonitorIcon className={className} color={isNegativeSpotlight ? '#F59E0B' : '#38E07B'} />;
+    }
+    if (cat === 'sponsor') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'supply') return <DataCubeIcon className={className} color="#38E07B" />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#38E07B" colorB="#D9F99D" />;
+  }
+  if (themeId === 'arena_hadleys_hope') {
+    if (isVictorAnnouncement) return <StarshipIcon className={className} />;
+    if (cat === 'combat') return <CrossedRiflesIcon className={className} />;
+    if (cat === 'hazard') return <BiohazardIcon className={className} color="#A3E635" />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color={isNegativeSpotlight ? '#F59E0B' : '#38BDF8'} />;
+    if (cat === 'sponsor') return <CrosshairTargetIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#38BDF8'} />;
+    if (cat === 'supply') return <DataCubeIcon className={className} color="#38BDF8" />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#38BDF8" colorB="#F59E0B" />;
+  }
+  if (themeId === 'arena_predator_jungle') {
+    // Iconic Yautja Tri-Dot Laser Sight for combat/arena events
+    if (cat === 'combat' || eventCat === 'arena') {
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <circle cx="12" cy="7" r="2.4" fill="#EF4444" />
+          <circle cx="7.4" cy="15.4" r="2.4" fill="#EF4444" />
+          <circle cx="16.6" cy="15.4" r="2.4" fill="#EF4444" />
+          <path d="M12 7L7.4 15.4H16.6L12 7Z" stroke="#F97316" strokeWidth="1.2" strokeDasharray="2 2" opacity="0.7" />
+        </svg>
+      );
+    }
+    if (isVictorAnnouncement) return <CrosshairTargetIcon className={className} color="#F97316" />;
+    if (cat === 'hazard') return <BiohazardIcon className={className} color="#84CC16" />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'gamemaker') return <CrosshairTargetIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#F97316'} />;
+    if (cat === 'sponsor') return <CrosshairTargetIcon className={className} color="#22C55E" />;
+    if (cat === 'supply') return <CrossedRiflesIcon className={className} />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#F97316" colorB="#22C55E" />;
+  }
+  if (themeId === 'arena_avp_pyramid') {
+    if (eventCat === 'arena' || isVictorAnnouncement) {
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <path d="M12 3L21 19H3L12 3Z" stroke="#22D3EE" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M12 8.5L16.5 16.5H7.5L12 8.5Z" stroke="#A3E635" strokeWidth="1.4" strokeLinejoin="round" />
+          <circle cx="12" cy="14" r="1.4" fill="#EF4444" />
+        </svg>
+      );
+    }
+    if (cat === 'combat') return <PlasmaBlasterIcon className={className} color="#22D3EE" />;
+    if (cat === 'hazard') return <BiohazardIcon className={className} color="#A3E635" />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#22D3EE'} />;
+    if (cat === 'sponsor') return <CrosshairTargetIcon className={className} color="#22D3EE" />;
+    if (cat === 'supply') return <DataCubeIcon className={className} color="#22D3EE" />;
+    if (cat === 'character') return <EvolutionHelixIcon className={className} colorA="#22D3EE" colorB="#A3E635" />;
+  }
+  if (themeId === 'arena_machine_wasteland' || themeId === 'arena_mars') {
     if (isVictorAnnouncement) return <StarshipIcon className={className} />;
     if (cat === 'combat') return <PlasmaBlasterIcon className={className} color="#38BDF8" />;
     if (cat === 'supply') return <DataCubeIcon className={className} color="#38BDF8" />;

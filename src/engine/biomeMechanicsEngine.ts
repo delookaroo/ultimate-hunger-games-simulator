@@ -56,6 +56,16 @@ import {
   tryAlienBiomesFatalSave,
 } from './alienBiomesSystem';
 import {
+  buildPredatorBiomesMapOverlay,
+  getPredatorBiomesCombatBonus,
+  getPredatorBiomesStatusTags,
+  initPredatorBiomesState,
+  isPredatorFranchiseBiome,
+  onPredatorBiomesTributeKilled,
+  runPredatorBiomesPhase,
+  tryPredatorBiomesFatalSave,
+} from './predatorBiomesSystem';
+import {
   getEvolutionLineLabel,
   getMonsterById,
   getMonsterStageName,
@@ -429,6 +439,7 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   tags.push(...getHolidayTributeTags(t));
   tags.push(...getWonderlandStatusTags(t));
   tags.push(...getAlienBiomesStatusTags(t));
+  tags.push(...getPredatorBiomesStatusTags(t));
   if (typeof bs.windUpTension === 'number' && bs.windUpTension <= 35) {
     tags.push(`Wind-Up ${Math.round(bs.windUpTension)}%`);
   }
@@ -643,6 +654,10 @@ export function initBiomeMechanics(
   // 5. USCSS Nostromo (Alien, 1979) & LV-426: Hadley's Hope (Aliens, 1986)
   if (isAlienFranchiseBiome(biomeId)) {
     initAlienBiomesState(state, rng);
+  }
+  // 5b. Val Verde Jungle (Predator, 1987) & Bouvet Island Pyramid (AVP, 2004)
+  if (isPredatorFranchiseBiome(biomeId)) {
+    initPredatorBiomesState(state, rng);
   }
 
   // 6. Middle-Earth (all 12): Spawn The One Ring & Nazgûl + Deep Noise + Kingdoms of Men
@@ -1097,6 +1112,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   bonus += getHolidayCombatBonus(t, isNight);
   bonus += getWonderlandCombatBonus(t);
   bonus += getAlienBiomesCombatBonus(t);
+  bonus += getPredatorBiomesCombatBonus(t);
   if (bs.cyberware && bs.cyberware.length > 0) bonus += Math.min(3.5, bs.cyberware.length * 1.2);
   if (bs.isCyberpsycho) bonus += 2.0;
   if (bs.isTerminator) bonus += 2.5;
@@ -1272,6 +1288,10 @@ export function tryBiomePreventDeath(
     return true;
   }
   if (tryAlienBiomesFatalSave(state, victim, cause, logs, makeEntryId, Math.random)) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+  if (tryPredatorBiomesFatalSave(state, victim, cause, logs, makeEntryId, Math.random)) {
     refreshTributeBiomeTags(victim);
     return true;
   }
@@ -1825,6 +1845,11 @@ export function handleBiomeDeathHook(
   // 3b. USCSS Nostromo & LV-426 Hadley's Hope: drop/transfer Jonesy or Power Loader & clear incubation/cocoon
   if (isAlienFranchiseBiome(biomeId)) {
     onAlienBiomesTributeKilled(state, victim, killer?.id ?? null, '', logs, makeEntryId);
+    if (killer?.alive) refreshTributeBiomeTags(killer);
+  }
+  // 3c. Val Verde Jungle (Predator) & Bouvet Island Pyramid (AVP): heat spikes, Plasmacaster loot & ally release
+  if (isPredatorFranchiseBiome(biomeId)) {
+    onPredatorBiomesTributeKilled(state, victim, killer?.id ?? null, '', logs, makeEntryId);
     if (killer?.alive) refreshTributeBiomeTags(killer);
   }
 
@@ -2481,6 +2506,15 @@ export function processBiomePhaseEffects(
   // --- 12. USCSS NOSTROMO (Alien, 1979) & LV-426: HADLEY'S HOPE (Aliens, 1986) ---
   if (isAlienFranchiseBiome(biomeId)) {
     runAlienBiomesPhase(state, living, isNight, dayNumber, logs, {
+      kill: killTributeCb,
+      makeEntryId,
+      rng,
+    });
+  }
+
+  // --- 12b. VAL VERDE JUNGLE (Predator, 1987) & BOUVET ISLAND PYRAMID (AVP, 2004) ---
+  if (isPredatorFranchiseBiome(biomeId)) {
+    runPredatorBiomesPhase(state, living, isNight, dayNumber, logs, {
       kill: killTributeCb,
       makeEntryId,
       rng,
@@ -11247,6 +11281,11 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
   }
   if (isAlienFranchiseBiome(biomeId)) {
     return buildAlienBiomesMapOverlay(state, (name, loc, fallback) =>
+      buildBossCardForMapEntity(state, name, loc, fallback)
+    );
+  }
+  if (isPredatorFranchiseBiome(biomeId)) {
+    return buildPredatorBiomesMapOverlay(state, (name, loc, fallback) =>
       buildBossCardForMapEntity(state, name, loc, fallback)
     );
   }

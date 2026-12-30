@@ -454,7 +454,13 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
 
   const alienMissionReport = useMemo(() => {
     const themeId = page.arenaThemeId;
-    if (themeId !== 'orbital_station' && themeId !== 'hadleys_hope') return null;
+    if (
+      themeId !== 'orbital_station' &&
+      themeId !== 'hadleys_hope' &&
+      themeId !== 'predator_jungle' &&
+      themeId !== 'avp_pyramid'
+    )
+      return null;
 
     const latestOverlay =
       [...pages]
@@ -525,60 +531,168 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       };
     }
 
-    // LV-426: Hadley's Hope
-    const queenVictims = deaths.filter((d) => /xenomorph queen/i.test(d.causeOfDeath));
-    const warriorVictims = deaths.filter((d) => /xenomorph warriors?|hive swarm/i.test(d.causeOfDeath));
-    const cocoonVictims = deaths.filter((d) => /cocooned in the atmosphere processor|chestburster/i.test(d.causeOfDeath));
-    const meltdownVictims = deaths.filter((d) => /40-megaton|meltdown/i.test(d.causeOfDeath));
+    if (themeId === 'hadleys_hope') {
+      // LV-426: Hadley's Hope
+      const queenVictims = deaths.filter((d) => /xenomorph queen/i.test(d.causeOfDeath));
+      const warriorVictims = deaths.filter((d) => /xenomorph warriors?|hive swarm/i.test(d.causeOfDeath));
+      const cocoonVictims = deaths.filter((d) => /cocooned in the atmosphere processor|chestburster/i.test(d.causeOfDeath));
+      const meltdownVictims = deaths.filter((d) => /40-megaton|meltdown/i.test(d.causeOfDeath));
+      const allLogs = pages.flatMap((p) => (p.locationSections ?? []).flatMap((s) => s.entries.map((e) => e.text)));
+      const rescueCount = allLogs.filter((txt) => txt.startsWith('HIVE RESCUE!')).length;
+      const extractedNames = page.rosterSnapshot
+        .filter((r) => allLogs.some((txt) => (txt.includes('DROPSHIP EXTRACTION!') || txt.includes('LAST-SECOND DROPSHIP LIFT-OFF!')) && txt.includes(r.name)))
+        .map((r) => r.name);
+
+      return {
+        mode: 'hadleys_hope' as const,
+        title: 'LV-426: Hadley’s Hope — USCM After-Action Report',
+        subtitle: 'Colonial Marine combat ledger detailing Xenomorph Queen kills, Warrior swarm losses, Hive cocoonings & rescues, Sentry Gun performance, and Dropship extractions.',
+        summaryMeta: `${queenVictims.length + warriorVictims.length + cocoonVictims.length} Hive Kills · ${rescueCount} Hive Rescue${rescueCount === 1 ? '' : 's'} · ${extractedNames.length} Extracted`,
+        cards: [
+          {
+            key: 'queen',
+            name: 'The Xenomorph Queen',
+            subtitle: '14-Foot Hive Matriarch · Apex Boss',
+            accentHex: '#EF4444',
+            victims: queenVictims,
+            bossCard: findCard('boss_aliens_queen'),
+          },
+          {
+            key: 'warriors',
+            name: 'Xenomorph Warrior Swarm',
+            subtitle: 'Operations, Sub-Level & Ceiling Crawlspace Assaults',
+            accentHex: '#38BDF8',
+            victims: warriorVictims,
+            bossCard: findCard('boss_aliens_warriors'),
+          },
+          {
+            key: 'cocoons',
+            name: 'Atmosphere Processor Hive Cocoons',
+            subtitle: `Unrescued Captives Claimed (${rescueCount} Rescued Alive)`,
+            accentHex: '#A855F7',
+            victims: cocoonVictims,
+            bossCard: null,
+          },
+          {
+            key: 'meltdown',
+            name: '40-Megaton Reactor Meltdown',
+            subtitle: 'Atmosphere Processor Thermonuclear Detonation',
+            accentHex: '#F59E0B',
+            victims: meltdownVictims,
+            bossCard: null,
+          },
+        ],
+        footerHighlights: [
+          extractedNames.length > 0
+            ? `Cheyenne Dropship Extracted: ${extractedNames.join(', ')}`
+            : 'Cheyenne Dropship: No orbit extraction recorded',
+          latestOverlay?.bannerDetail ?? '',
+        ].filter(Boolean),
+      };
+    }
+
+    if (themeId === 'predator_jungle') {
+      const hunterVictims = deaths.filter((d) => /jungle hunter|yautja|plasmacaster|wristblades|combi-stick/i.test(d.causeOfDeath));
+      const nukeVictims = deaths.filter((d) => /wrist-bomb|mini-nuke|self-destruct/i.test(d.causeOfDeath));
+      const trapVictims = deaths.filter((d) => /deadfall|booby|punji|guerrilla trap/i.test(d.causeOfDeath));
+      const allLogs = pages.flatMap((p) => (p.locationSections ?? []).flatMap((s) => s.entries.map((e) => e.text)));
+      const spareCount = allLogs.filter((txt) => txt.includes('YAUTJA HONOR CODE')).length;
+      const mudSaveCount = allLogs.filter((txt) => txt.includes('COLD MUD CAMOUFLAGE')).length;
+      const chopperExtractedNames = page.rosterSnapshot
+        .filter((r) => allLogs.some((txt) => txt.includes('GET TO THE CHOPPA!') && txt.includes(r.name)))
+        .map((r) => r.name);
+
+      return {
+        mode: 'predator_jungle' as const,
+        title: 'Val Verde Jungle — Yautja Hunt & Tactical Dossier',
+        subtitle: 'Declassified 1987 Val Verde after-action report tracking the Yautja Jungle Hunter’s trophy skulls, Honor Code spares, Cold Mud saves, deadfall traps, Mini-Nuke blast, and Chopper LZ extractions.',
+        summaryMeta: `${hunterVictims.length} Trophy Skulls · ${spareCount} Honor Spare${spareCount === 1 ? '' : 's'} · ${chopperExtractedNames.length} Chopper Extracted`,
+        cards: [
+          {
+            key: 'jungle_hunter',
+            name: 'Yautja Jungle Hunter',
+            subtitle: 'Cloaked Apex Stalker · Thermal Infrared & Wristblades',
+            accentHex: '#F97316',
+            victims: hunterVictims,
+            bossCard: findCard('boss_pred_jungle_hunter'),
+          },
+          {
+            key: 'wrist_nuke',
+            name: 'Wrist-Gauntlet Mini-Nuke',
+            subtitle: 'Yautja Self-Destruct Countdown Blast Radius',
+            accentHex: '#EF4444',
+            victims: nukeVictims,
+            bossCard: null,
+          },
+          {
+            key: 'guerrilla_traps',
+            name: 'Guerrilla Deadfalls & Jungle Hazards',
+            subtitle: `Cold Mud Camo Events: ${mudSaveCount}`,
+            accentHex: '#22C55E',
+            victims: trapVictims,
+            bossCard: null,
+          },
+        ],
+        footerHighlights: [
+          chopperExtractedNames.length > 0
+            ? `Chopper LZ Extracted: ${chopperExtractedNames.join(', ')}`
+            : 'Extraction Chopper: No airborne escape recorded',
+          latestOverlay?.bannerDetail ?? '',
+        ].filter(Boolean),
+      };
+    }
+
+    // Bouvet Island Pyramid (AVP, 2004)
+    const predVictims = deaths.filter((d) => /youngblood|scar|celtic|chopper|yautja|plasmacaster|combi-stick|netgun/i.test(d.causeOfDeath));
+    const gridVictims = deaths.filter((d) => /\bgrid\b|net-scarred alpha/i.test(d.causeOfDeath));
+    const queenVictims = deaths.filter((d) => /bouvet xenomorph queen|unchained queen|xenomorph queen/i.test(d.causeOfDeath));
+    const warriorVictims = deaths.filter((d) => /pyramid xenomorph|xenomorph warrior|chestburster|facehugger/i.test(d.causeOfDeath));
+    const implosionVictims = deaths.filter((d) => /pyramid self-destruct|implosion|obsidian wall/i.test(d.causeOfDeath));
     const allLogs = pages.flatMap((p) => (p.locationSections ?? []).flatMap((s) => s.entries.map((e) => e.text)));
-    const rescueCount = allLogs.filter((txt) => txt.startsWith('HIVE RESCUE!')).length;
-    const extractedNames = page.rosterSnapshot
-      .filter((r) => allLogs.some((txt) => (txt.includes('DROPSHIP EXTRACTION!') || txt.includes('LAST-SECOND DROPSHIP LIFT-OFF!')) && txt.includes(r.name)))
-      .map((r) => r.name);
+    const bloodedCount = allLogs.filter((txt) => txt.includes('BLOODED ALLY!') || txt.includes('ENEMY OF MY ENEMY')).length;
+    const elderHonor = allLogs.find((txt) => txt.includes('YAUTJA ELDER HONOR!')) ?? '';
 
     return {
-      mode: 'hadleys_hope' as const,
-      title: 'LV-426: Hadley’s Hope — USCM After-Action Report',
-      subtitle: 'Colonial Marine combat ledger detailing Xenomorph Queen kills, Warrior swarm losses, Hive cocoonings & rescues, Sentry Gun performance, and Dropship extractions.',
-      summaryMeta: `${queenVictims.length + warriorVictims.length + cocoonVictims.length} Hive Kills · ${rescueCount} Hive Rescue${rescueCount === 1 ? '' : 's'} · ${extractedNames.length} Extracted`,
+      mode: 'avp_pyramid' as const,
+      title: 'Bouvet Island Pyramid — 3-Way Ritual War Dossier',
+      subtitle: 'Antarctic ice-core combat ledger tracking Youngblood Predators Scar, Celtic & Chopper, net-scarred alpha Xenomorph Grid, the Unchained Queen, Blooded Human–Yautja truces, and Pyramid Self-Destruct.',
+      summaryMeta: `${predVictims.length} Yautja Kills · ${gridVictims.length + queenVictims.length + warriorVictims.length} Hive Kills · ${bloodedCount} Blooded Truce${bloodedCount === 1 ? '' : 's'}`,
       cards: [
         {
-          key: 'queen',
-          name: 'The Xenomorph Queen',
-          subtitle: '14-Foot Hive Matriarch · Apex Boss',
+          key: 'avp_preds',
+          name: 'Youngblood Predators (Scar, Celtic & Chopper)',
+          subtitle: 'Bouvet Island Blooding Trio · Plasmacasters & Combi-Sticks',
+          accentHex: '#22D3EE',
+          victims: predVictims,
+          bossCard: findCard('boss_avp_pred_scar') ?? findCard('boss_avp_pred_celtic') ?? findCard('boss_avp_pred_chopper'),
+        },
+        {
+          key: 'avp_grid',
+          name: 'Grid (Net-Scarred Alpha)',
+          subtitle: 'Predator-Slaying Alpha Xenomorph Warrior',
+          accentHex: '#A3E635',
+          victims: gridVictims,
+          bossCard: findCard('boss_avp_grid'),
+        },
+        {
+          key: 'avp_queen',
+          name: 'Bouvet Xenomorph Queen',
+          subtitle: '16-Foot Chained → Unchained Surface Matriarch',
           accentHex: '#EF4444',
           victims: queenVictims,
-          bossCard: findCard('boss_aliens_queen'),
+          bossCard: findCard('boss_avp_queen'),
         },
         {
-          key: 'warriors',
-          name: 'Xenomorph Warrior Swarm',
-          subtitle: 'Operations, Sub-Level & Ceiling Crawlspace Assaults',
-          accentHex: '#38BDF8',
-          victims: warriorVictims,
-          bossCard: findCard('boss_aliens_warriors'),
-        },
-        {
-          key: 'cocoons',
-          name: 'Atmosphere Processor Hive Cocoons',
-          subtitle: `Unrescued Captives Claimed (${rescueCount} Rescued Alive)`,
-          accentHex: '#A855F7',
-          victims: cocoonVictims,
-          bossCard: null,
-        },
-        {
-          key: 'meltdown',
-          name: '40-Megaton Reactor Meltdown',
-          subtitle: 'Atmosphere Processor Thermonuclear Detonation',
-          accentHex: '#F59E0B',
-          victims: meltdownVictims,
-          bossCard: null,
+          key: 'avp_warriors',
+          name: 'Pyramid Warriors & Self-Destruct',
+          subtitle: `Obsidian Hive Brood (${warriorVictims.length}) · Implosion/Walls (${implosionVictims.length})`,
+          accentHex: '#84CC16',
+          victims: [...warriorVictims, ...implosionVictims],
+          bossCard: findCard('boss_avp_warriors'),
         },
       ],
       footerHighlights: [
-        extractedNames.length > 0
-          ? `Cheyenne Dropship Extracted: ${extractedNames.join(', ')}`
-          : 'Cheyenne Dropship: No orbit extraction recorded',
+        elderHonor ? elderHonor.slice(0, 180) : '',
         latestOverlay?.bannerDetail ?? '',
       ].filter(Boolean),
     };
@@ -2653,8 +2767,10 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                                   ? 'bg-[#10B981]/15 border-[#10B981]/40 text-[#6EE7B7]'
                                   : lower.includes('thing')
                                   ? 'bg-[#EF4444]/15 border-[#EF4444]/40 text-[#FCA5A5]'
-                                  : lower.includes('xenomorph')
+                                  : lower.includes('xenomorph') || lower.includes('grid')
                                   ? 'bg-[#84CC16]/15 border-[#84CC16]/40 text-[#BEF264]'
+                                  : lower.includes('yautja') || lower.includes('predator') || lower.includes('youngblood')
+                                  ? 'bg-[#F97316]/15 border-[#F97316]/45 text-[#FDBA74]'
                                   : 'bg-[#0F172A] border-[#38BDF8]/30 text-[#7DD3FC]';
                                 return (
                                   <span

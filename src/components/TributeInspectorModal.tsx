@@ -1638,8 +1638,10 @@ export const TributeCardBody: React.FC<{
                               ? 'bg-[#10B981]/15 border-[#10B981]/40 text-[#6EE7B7]'
                               : lower.includes('thing')
                               ? 'bg-[#EF4444]/15 border-[#EF4444]/40 text-[#FCA5A5]'
-                              : lower.includes('xenomorph')
+                              : lower.includes('xenomorph') || lower.includes('grid')
                               ? 'bg-[#84CC16]/15 border-[#84CC16]/40 text-[#BEF264]'
+                              : lower.includes('yautja') || lower.includes('predator') || lower.includes('youngblood')
+                              ? 'bg-[#F97316]/15 border-[#F97316]/45 text-[#FDBA74]'
                               : 'bg-[#161E2B] border-[#2A3441] text-[#CBD5E1]';
                             return (
                               <span

@@ -6,6 +6,7 @@ import { runLabyrinthUniqueHazard } from './labyrinthSystem';
 import { isHolidayBiome, runHolidayBiomeUniqueHazard } from './holidayBiomesSystem';
 import { runWonderlandUniqueHazard } from './wonderlandSystem';
 import { isAlienFranchiseBiome, runAlienBiomesUniqueHazard } from './alienBiomesSystem';
+import { isPredatorFranchiseBiome, runPredatorBiomesUniqueHazard } from './predatorBiomesSystem';
 
 export interface UniqueHazardCallbacks {
   injure: (
@@ -41,6 +42,8 @@ const UNIQUE_HAZARD_BIOMES = new Set<ArenaThemeId>([
   'wonderland',
   'orbital_station',
   'hadleys_hope',
+  'predator_jungle',
+  'avp_pyramid',
 ]);
 
 export function hasUniqueBiomeHazards(biomeId: ArenaThemeId | undefined): boolean {
@@ -132,6 +135,16 @@ export function runUniqueBiomeHazard(
   // 0f. USCSS Nostromo (Alien, 1979) & LV-426: Hadley's Hope (Aliens, 1986)
   if (isAlienFranchiseBiome(biomeId)) {
     return runAlienBiomesUniqueHazard(state, victim, logs, {
+      kill: cb.kill,
+      injure: cb.injure,
+      makeEntryId: cb.makeLogId,
+      rng,
+    });
+  }
+
+  // 0g. Val Verde Jungle (Predator, 1987) & Bouvet Island Pyramid (AVP, 2004)
+  if (isPredatorFranchiseBiome(biomeId)) {
+    return runPredatorBiomesUniqueHazard(state, victim, logs, {
       kill: cb.kill,
       injure: cb.injure,
       makeEntryId: cb.makeLogId,

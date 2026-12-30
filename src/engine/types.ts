@@ -120,7 +120,9 @@ export type ArenaThemeId =
   | 'fiftieth_hunger_games'
   | 'willy_wonka_factory'
   | 'labyrinth_maze'
-  | 'hadleys_hope';
+  | 'hadleys_hope'
+  | 'predator_jungle'
+  | 'avp_pyramid';
 
 export type BiomeCategory =
   | 'original'
@@ -1280,6 +1282,22 @@ export interface BiomeTributeState {
   aliensRescuedCount?: number;
   aliensExtractedDropship?: boolean;
   aliensWarriorKills?: number;
+  // Val Verde Jungle (Predator, 1987 — predator_jungle)
+  predMudCamoPhases?: number; // 0 = exposed, >0 = cold riverbank mud shielding against thermal vision
+  predHeatSignature?: number; // 0..100 threat/heat signature drawing the Jungle Hunter
+  predTrapsRigged?: number; // Guerrilla deadfalls/claymores crafted by this tribute
+  predThermalMaskActive?: boolean; // Salvaged Yautja Bio-Mask thermal vision bonus
+  predChopperExtracted?: boolean; // Extracted via "Get to the Choppa!" Huey LZ
+  predSparedByHonor?: number; // Times spared unarmed/downed by the Yautja Honor Code
+  // Bouvet Island Pyramid (Alien vs. Predator, 2004 — avp_pyramid)
+  avpStolePlasmacaster?: boolean; // Stole a Yautja Plasmacaster from the Sacrificial Chamber
+  avpBloodedByPredator?: string | null; // Name of Youngblood Predator who Blood-Marked this tribute (truce!)
+  avpHasXenoShield?: boolean; // Acid-proof Xenomorph head-shield forged during Human-Yautja truce
+  avpFacehuggerStage?: number; // 0 = clean, 1 = incubating, 2 = burst imminent
+  avpSealedInChamberPhases?: number; // Temporarily trapped by shifting pyramid slabs
+  avpXenoKills?: number;
+  avpPredatorKills?: number;
+  avpElderHonored?: boolean;
   // Grimm Fairytale
   sleepingCurse?: boolean;
   frogCurse?: boolean;
@@ -1969,6 +1987,71 @@ export interface ArenaBiomeSystemState {
   aliensDropshipEscapedIds?: string[];
   aliensHiveRescues?: number;
   aliensHiveCocoonsTotal?: number;
+  // Val Verde Jungle (Predator, 1987 — predator_jungle)
+  predHunterAlive?: boolean;
+  predHunterHp?: number;
+  predHunterMaxHp?: number;
+  predHunterLocation?: LocationId | null;
+  predHunterCloaked?: boolean;
+  predHunterUnmasked?: boolean;
+  predHunterGreenBloodPhases?: number; // Glowing green blood trail revealing the Hunter
+  predHunterTrophySkulls?: number;
+  predHunterKilledNames?: string[];
+  predHunterSlayerName?: string | null;
+  predHunterKillMethod?: string | null;
+  predHunterSparedCount?: number;
+  predJungleTrapSectors?: Partial<Record<LocationId, number>>;
+  predTrapHits?: number;
+  predSelfDestructPhases?: number | null; // Ticking mini-nuke wrist bomb after Hunter is mortally wounded
+  predSelfDestructLocation?: LocationId | null;
+  predSelfDestructVictims?: string[];
+  predChopperReady?: boolean;
+  predChopperExtractedIds?: string[];
+  // Bouvet Island Pyramid (Alien vs. Predator, 2004 — avp_pyramid)
+  avpShiftCountdown?: number; // Phases until pyramid stone slabs grind & shift
+  avpShiftCount?: number;
+  avpSarcophagusCasters?: number; // Remaining unclaimed Yautja Plasmacasters in Sacrificial Chamber
+  avpPredators?: Array<{
+    id: 'scar' | 'celtic' | 'chopper';
+    name: string;
+    alive: boolean;
+    hp: number;
+    maxHp: number;
+    location: LocationId;
+    hasPlasmacaster: boolean;
+    blooded: boolean;
+    tributeKills: number;
+    xenoKills: number;
+    killedNames: string[];
+    allyTributeId: string | null;
+    slayerName: string | null;
+  }>;
+  avpQueenAwakened?: boolean;
+  avpQueenAlive?: boolean;
+  avpQueenUnchained?: boolean; // Breaks chains & climbs to Frozen Whaling Station Surface ('field')
+  avpQueenHp?: number;
+  avpQueenMaxHp?: number;
+  avpQueenLocation?: LocationId | null;
+  avpQueenKills?: number;
+  avpQueenKilledNames?: string[];
+  avpQueenSlayerName?: string | null;
+  avpGridAlive?: boolean; // Scarred Alpha Xenomorph Warrior ("Grid") hunting Predators
+  avpGridHp?: number;
+  avpGridMaxHp?: number;
+  avpGridLocation?: LocationId | null;
+  avpGridKills?: number;
+  avpGridPredatorKills?: number;
+  avpGridKilledNames?: string[];
+  avpGridSlayerName?: string | null;
+  avpWarriorsActive?: number;
+  avpWarriorsSlain?: number;
+  avpWarriorLocation?: LocationId | null;
+  avpWarriorKills?: number;
+  avpWarriorKilledNames?: string[];
+  avpThreeWayClashes?: number;
+  avpHumanYautjaTruces?: number;
+  avpSelfDestructPhases?: number | null; // Subterranean pyramid wrist-bomb forcing escape to surface ('field')
+  avpElderHonorWinnerName?: string | null;
   // Springfield: Sector 7G Meltdown, Sideshow Bob, Unique Relics & Landmarks
   springfieldMeltdownPct?: number; // 0..100 Sector 7G console heat
   springfieldMeltdownSurges?: number;

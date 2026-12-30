@@ -363,6 +363,24 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   aliens_m37a2_shotgun: { id: 'aliens_m37a2_shotgun', name: 'M37A2 Combat Shotgun', tier: 3, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'stagger', traitLabel: 'Close Encounters', traitDescription: 'Corporal Hicks’s trusty 12-gauge pump shotgun—lethal at point-blank inside narrow colony ducts' },
   aliens_vp70_sidearm: { id: 'aliens_vp70_sidearm', name: 'VP70 Tactical Service Pistol', tier: 2, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'ambush', traitLabel: 'Marine Sidearm', traitDescription: 'Standard-issue USCM 9mm sidearm effective in tight ventilation shafts' },
   aliens_welding_lance: { id: 'aliens_welding_lance', name: 'Colony Arc-Welding Torch', tier: 2, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'burn', traitLabel: 'Door Welder', traitDescription: 'Industrial cutter-welder used to seal Hadley’s Hope steel blast doors shut against Warrior swarms' },
+  // Val Verde Jungle (Predator, 1987) Commando & Yautja Salvage Arsenal
+  pred_m134_minigun: { id: 'pred_m134_minigun', name: 'M134 “Ol’ Painless” Minigun', tier: 4, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'sunder', traitLabel: 'Defoliator Salvo', traitDescription: 'Blain’s hand-held 7.62mm rotary minigun capable of mowing down an entire stretch of rainforest canopy' },
+  pred_m16_m203: { id: 'pred_m16_m203', name: 'M16A2 Rifle w/ M203 Launcher', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: '40mm Underslung', traitDescription: 'Dutch’s jungle commando carbine with an underslung 40mm high-explosive grenade launcher' },
+  pred_mp5_smg: { id: 'pred_mp5_smg', name: 'MP5 Jungle Submachine Gun', tier: 2, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'ambush', traitLabel: 'Rapid Burst', traitDescription: 'Compact 9mm special-forces submachine gun built for dense Val Verde undergrowth' },
+  pred_desert_eagle: { id: 'pred_desert_eagle', name: 'Desert Eagle .50 Sidearm', tier: 2, statType: 'either', damageType: 'puncture', style: 'ranged', biomeTrait: 'stagger', traitLabel: 'Heavy Calibre', traitDescription: 'High-impact heavy sidearm carried by veteran jungle rescue operatives' },
+  pred_survival_machete: { id: 'pred_survival_machete', name: 'Jungle Survival Machete', tier: 2, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Stick Around', traitDescription: 'Broad blackened commando blade forged for hacking dense vines and close-quarters jungle ambushes' },
+  pred_explosive_bow: { id: 'pred_explosive_bow', name: 'Mud-Crafted Explosive Bow', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Improvised Warhead', traitDescription: 'Jungle-carved war bow firing explosive-tipped arrows that can shred Yautja optical camouflage' },
+  pred_yautja_wristblades: { id: 'pred_yautja_wristblades', name: 'Salvaged Yautja Wristblades', tier: 4, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Twin Gauntlet Blades', traitDescription: 'Serrated twin alien-alloy wristblades claimed from a fallen Jungle Hunter' },
+  pred_plasmacaster: { id: 'pred_plasmacaster', name: 'Damaged Yautja Plasmacaster', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Tri-Dot Plasma', traitDescription: 'Shoulder-mounted Yautja plasma cannon firing searing blue-white energy bolts' },
+  // Bouvet Island Pyramid (Alien vs. Predator, 2004) Expedition, Yautja & Xenomorph Arsenal
+  avp_combistick: { id: 'avp_combistick', name: 'Yautja Telescoping Combi-Stick', tier: 4, statType: 'either', damageType: 'puncture', style: 'melee', biomeTrait: 'reach', traitLabel: 'Blooding Spear', traitDescription: 'Acid-resistant telescoping Yautja ceremonial war-spear prized by Youngblood Hunters' },
+  avp_shuriken: { id: 'avp_shuriken', name: 'Yautja Razor Shuriken', tier: 4, statType: 'dex', damageType: 'slash', style: 'thrown', biomeTrait: 'bleed', traitLabel: 'Six-Blade Disc', traitDescription: 'Six-pronged retracting Yautja throwing disc capable of slicing straight through Xenomorph carapace' },
+  avp_netgun: { id: 'avp_netgun', name: 'Yautja Razor Net-Gun', tier: 3, statType: 'dex', damageType: 'slash', style: 'ranged', biomeTrait: 'stagger', traitLabel: 'Constricting Wire', traitDescription: 'Fires an auto-tightening razor-wire snare mesh that pins and carves into trapped prey' },
+  avp_plasmacaster: { id: 'avp_plasmacaster', name: 'Sacrificial Chamber Plasmacaster', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Sarcophagus Cannon', traitDescription: 'Pristine Yautja shoulder plasma cannon unlocked from the Pyramid’s Sacrificial Chamber' },
+  avp_xeno_tail_spear: { id: 'avp_xeno_tail_spear', name: 'Xenomorph Acid-Barbed Tail-Spear', tier: 4, statType: 'either', damageType: 'puncture', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Blooded Trophy', traitDescription: 'Barbed Xenomorph tail lashed to an obsidian shaft by a Yautja ally—immune to molecular acid' },
+  avp_thermal_lance: { id: 'avp_thermal_lance', name: 'Ice-Drilling Thermal Lance', tier: 3, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'burn', traitLabel: 'Sub-Glacial Cutter', traitDescription: 'Weyland Industries core-boring plasma lance built to melt through Antarctic ice tunnels' },
+  avp_weyland_shotgun: { id: 'avp_weyland_shotgun', name: 'Weyland Expedition Shotgun', tier: 2, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'stagger', traitLabel: 'Mercenary 12-Gauge', traitDescription: 'Heavy security pump-action shotgun issued to Weyland’s Antarctic pyramid mercenaries' },
+  avp_flare_gun: { id: 'avp_flare_gun', name: 'Antarctic Signal Flare Pistol', tier: 1, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Crimson Flare', traitDescription: 'High-visibility polar rescue flare pistol that illuminates obsidian tunnels and ignites targets' },
 };
 
 export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
@@ -502,4 +520,14 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   aliens_colonial_flak: { id: 'aliens_colonial_flak', name: 'USCM Light Recon Flak Rig', tier: 2 },
   aliens_uscm_armor: { id: 'aliens_uscm_armor', name: 'M3 Personal Colonial Marine Armor', tier: 3 },
   aliens_smartgun_harness_plate: { id: 'aliens_smartgun_harness_plate', name: 'Heavy USCM Smartgun Exo-Plate', tier: 4 },
+  // Val Verde Jungle (Predator, 1987) Armors
+  pred_jungle_fatigues: { id: 'pred_jungle_fatigues', name: 'Val Verde Commando Fatigues', tier: 1 },
+  pred_kevlar_flak: { id: 'pred_kevlar_flak', name: 'Webbing & Kevlar Flak Vest', tier: 2 },
+  pred_mud_camo_rig: { id: 'pred_mud_camo_rig', name: 'Mud-Coated Thermal Camo Rig', tier: 3 },
+  pred_yautja_biomask: { id: 'pred_yautja_biomask', name: 'Salvaged Yautja Thermal Bio-Mask', tier: 4 },
+  // Bouvet Island Pyramid (Alien vs. Predator, 2004) Armors
+  avp_arctic_parka: { id: 'avp_arctic_parka', name: 'Weyland Polar Expedition Parka', tier: 1 },
+  avp_thermal_suit: { id: 'avp_thermal_suit', name: 'Sub-Glacial Thermal Exploration Suit', tier: 2 },
+  avp_xeno_head_shield: { id: 'avp_xeno_head_shield', name: 'Xenomorph Acid-Proof Head-Shield', tier: 3 },
+  avp_yautja_mesh: { id: 'avp_yautja_mesh', name: 'Salvaged Yautja Clan Mesh Armor', tier: 4 },
 };

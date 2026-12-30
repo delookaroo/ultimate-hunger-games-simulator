@@ -2047,7 +2047,7 @@ function ensureVictorAnnouncementLogged(
     return;
   }
 
-  // Alcatraz, Shifting Labyrinth, USCSS Nostromo (Narcissus Shuttle), & LV-426 Hadley's Hope (Cheyenne Dropship): restore any escaped tributes and merge them as additional Victors!
+  // Alcatraz, Shifting Labyrinth, USCSS Nostromo (Narcissus Shuttle), LV-426 Hadley's Hope (Cheyenne Dropship), & Val Verde Jungle (Extraction Chopper): restore any escaped tributes and merge them as additional Victors!
   const alcatrazEscapedIds =
     state.config.arenaThemeId === 'alcatraz_prison'
       ? state.biomeSystemState?.alcatrazEscapedIds ?? []
@@ -2057,10 +2057,13 @@ function ensureVictorAnnouncementLogged(
       ? state.biomeSystemState?.nostromoNarcissusEscapedIds ?? []
       : state.config.arenaThemeId === 'hadleys_hope'
       ? state.biomeSystemState?.aliensDropshipEscapedIds ?? []
+      : state.config.arenaThemeId === 'predator_jungle'
+      ? state.biomeSystemState?.predChopperExtractedIds ?? []
       : [];
   const isLabyrinthEscapeMerge = state.config.arenaThemeId === 'labyrinth_maze';
   const isNostromoEscapeMerge = state.config.arenaThemeId === 'orbital_station';
   const isHadleysEscapeMerge = state.config.arenaThemeId === 'hadleys_hope';
+  const isPredatorChopperMerge = state.config.arenaThemeId === 'predator_jungle';
   let mergedAlcatrazAdditionalVictors = false;
   if (alcatrazEscapedIds.length > 0) {
     const escapedTributes: TributeState[] = [];
@@ -2080,7 +2083,16 @@ function ensureVictorAnnouncementLogged(
         .filter((id) => !alcatrazEscapedIds.includes(id))
         .map((id) => state.tributes[id])
         .filter((t): t is TributeState => Boolean(t));
-      if (isNostromoEscapeMerge) {
+      if (isPredatorChopperMerge) {
+        if (nonEscapedVictors.length === 0) {
+          state.victoryMessage = `“GET TO THE CHOPPA!” EXTRACTION VICTORY! No one else made it out of Val Verde — ${escNames}, who climbed aboard the Extraction Chopper above the canopy, ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        } else {
+          const baseMsg = state.victoryMessage
+            ? state.victoryMessage
+            : `${formatTributeNames(nonEscapedVictors)} survived the Val Verde Jungle Hunt.`;
+          state.victoryMessage = `${baseMsg} Additionally, ${escNames} extracted aboard the Val Verde Chopper and ${escapedTributes.length === 1 ? 'is' : 'are'} also crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        }
+      } else if (isNostromoEscapeMerge) {
         if (nonEscapedVictors.length === 0) {
           state.victoryMessage = `NARCISSUS SHUTTLE ESCAPE! Nobody survived aboard the USCSS Nostromo — ${escNames}, who launched clear aboard the Narcissus escape shuttle, ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
         } else {
@@ -2124,6 +2136,32 @@ function ensureVictorAnnouncementLogged(
 
   if (state.victorIds.length === 0) {
     return;
+  }
+  if (
+    state.config.arenaThemeId === 'avp_pyramid' &&
+    state.biomeSystemState &&
+    !state.biomeSystemState.avpQueenAlive
+  ) {
+    const honoredVictors = state.victorIds
+      .map((id) => state.tributes[id])
+      .filter((t): t is TributeState => Boolean(t?.biomeState?.avpBloodedByPredator));
+    if (honoredVictors.length > 0) {
+      for (const hv of honoredVictors) {
+        if (hv.biomeState) hv.biomeState.avpElderHonored = true;
+      }
+      state.biomeSystemState.avpElderHonorWinnerName = honoredVictors[0].name;
+      const hvNames = formatTributeNames(honoredVictors);
+      const elderText = `YAUTJA ELDER HONOR! As the Antarctic blizzard clears, a colossal Yautja Mothership decloaks above the Frozen Whaling Station—the Elder Predator steps forward, nods at the Blooded glyph on ${hvNames}, and presents a ceremonial Elder Combi-Stick in silent warrior respect!`;
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        text: elderText,
+        involvedIds: honoredVictors.map((v) => v.id),
+      });
+      if (state.victoryMessage && !state.victoryMessage.includes('Elder Predator')) {
+        state.victoryMessage = `${state.victoryMessage} The Yautja Elder Predator honors Blooded warrior ${hvNames} with a ceremonial Combi-Stick before departing into orbit.`;
+      }
+    }
   }
   state.victorAnnouncementLogged = true;
 
@@ -2987,6 +3025,8 @@ function checkSameTeamOrEndgame(
         ? state.biomeSystemState?.nostromoNarcissusEscapedIds ?? []
         : state.config.arenaThemeId === 'hadleys_hope'
         ? state.biomeSystemState?.aliensDropshipEscapedIds ?? []
+        : state.config.arenaThemeId === 'predator_jungle'
+        ? state.biomeSystemState?.predChopperExtractedIds ?? []
         : [];
     if (escapedIds.length > 0) {
       const escapedList = escapedIds
@@ -2995,7 +3035,9 @@ function checkSameTeamOrEndgame(
       for (const et of escapedList) et.alive = true;
       state.victorIds = escapedList.map((et) => et.id);
       state.victoryMessage =
-        state.config.arenaThemeId === 'orbital_station'
+        state.config.arenaThemeId === 'predator_jungle'
+          ? `“GET TO THE CHOPPA!” EXTRACTION VICTORY! No one survived on the jungle floor — ${formatTributeNames(escapedList)}, who extracted aboard the Val Verde Chopper, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
+          : state.config.arenaThemeId === 'orbital_station'
           ? `NARCISSUS SHUTTLE ESCAPE! Nobody survived aboard the USCSS Nostromo — ${formatTributeNames(escapedList)}, who escaped aboard the Narcissus shuttle, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
           : state.config.arenaThemeId === 'hadleys_hope'
           ? `CHEYENNE DROPSHIP EXTRACTION! Hadley’s Hope was wiped off LV-426 — ${formatTributeNames(escapedList)}, who extracted aboard Bishop’s Cheyenne Dropship, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
@@ -8439,6 +8481,12 @@ function handleDayFoodHunting(
               `salvaged Hadley’s Hope commissary tins and cornbread packs (${totalLbsFound} lbs)`,
               `sealed Cheyenne Dropship survival ration packs (${totalLbsFound} lbs)`,
             ]
+          : huntTheme.id === 'avp_pyramid'
+          ? [
+              `Weyland Industries Antarctic expedition high-calorie ration crates (${totalLbsFound} lbs)`,
+              `thermal-sealed whaling-station survey tins and pemmican bars (${totalLbsFound} lbs)`,
+              `ice-drill crew MRE packs salvaged from the tunnel sleds (${totalLbsFound} lbs)`,
+            ]
           : huntTheme.id === 'fnaf_pizzeria'
           ? [
               `sealed pizza-kitchen ingredients and dry pantry boxes (${totalLbsFound} lbs)`,
@@ -8627,6 +8675,7 @@ function handleDayWaterHunting(
         waterTheme.id === 'willy_wonka_factory' ||
         waterTheme.id === 'orbital_station' ||
         waterTheme.id === 'hadleys_hope' ||
+        waterTheme.id === 'avp_pyramid' ||
         hasFilter);
     for (const m of allLiving) {
       addWaterToTribute(m, 2, hasFilter || autoCleanBottle);
