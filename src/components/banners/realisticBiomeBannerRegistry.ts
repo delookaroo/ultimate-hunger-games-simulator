@@ -712,10 +712,16 @@ import modernFinZooBreakoutImg from '../../assets/images/modern_fin_zoo_breakout
 import modernFinQuarantineWallImg from '../../assets/images/modern_fin_quarantine_wall_1798647184811.jpg';
 import modernFinFalconSwarmImg from '../../assets/images/modern_fin_falcon_swarm_1798647185848.jpg';
 
-// Giant Mycelium & Toadstool Forest — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+// Giant Mycelium & Toadstool Forest — Locations (4/4), Events (5/6), Finals (0/4) (9/14)
 import mushroomKingCapImg from '../../assets/images/mushroom_loc_king_cap_1798647186625.jpg';
 import mushroomGillGroveImg from '../../assets/images/mushroom_loc_gill_grove_1798647187307.jpg';
 import mushroomPuffballsImg from '../../assets/images/mushroom_loc_puffballs_1798647187195.jpg';
+import mushroomMyceliumBogImg from '../../assets/images/mushroom_mycelium_bog_1798649291288.jpg';
+import mushroomEvPuffballBlastImg from '../../assets/images/mushroom_ev_puffball_blast_1798649291314.jpg';
+import mushroomEvPsychedelicHazeImg from '../../assets/images/mushroom_ev_psychedelic_haze_1798649290621.jpg';
+import mushroomEvToadstoolToppleImg from '../../assets/images/mushroom_ev_toadstool_topple_1798649294408.jpg';
+import mushroomEvMyceliumSnareImg from '../../assets/images/mushroom_ev_mycelium_snare_1798649293988.jpg';
+import mushroomEvSlimeMoldTideImg from '../../assets/images/mushroom_ev_slime_mold_tide_1798649295435.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1567,10 +1573,16 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_modern_city_fin_quarantine_wall: { src: modernFinQuarantineWallImg },
   mb_modern_city_fin_falcon_swarm: { src: modernFinFalconSwarmImg },
 
-  // Giant Mycelium & Toadstool Forest — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+  // Giant Mycelium & Toadstool Forest — Locations (4/4), Events (5/6), Finals (0/4) (9/14)
   mb_mushroom_forest_king_cap: { src: mushroomKingCapImg, nightVeilClass: 'bg-[#170826]/48' },
   mb_mushroom_forest_gill_grove: { src: mushroomGillGroveImg, nightVeilClass: 'bg-[#170826]/48' },
   mb_mushroom_forest_puffballs: { src: mushroomPuffballsImg, nightVeilClass: 'bg-[#170826]/48' },
+  mb_mushroom_forest_mycelium_bog: { src: mushroomMyceliumBogImg, nightVeilClass: 'bg-[#170826]/48' },
+  mb_mushroom_forest_ev_puffball_chain_blast: { src: mushroomEvPuffballBlastImg },
+  mb_mushroom_forest_ev_psychedelic_haze: { src: mushroomEvPsychedelicHazeImg },
+  mb_mushroom_forest_ev_toadstool_topple: { src: mushroomEvToadstoolToppleImg },
+  mb_mushroom_forest_ev_mycelium_snare: { src: mushroomEvMyceliumSnareImg },
+  mb_mushroom_forest_ev_slime_mold_tide: { src: mushroomEvSlimeMoldTideImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

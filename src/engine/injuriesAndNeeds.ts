@@ -2500,7 +2500,24 @@ export function killTribute(
   // Do NOT retroactively mark human victims killed/torn apart by a Thing as assimilated Things.
   const killerTribute = killerId ? state.tributes[killerId] ?? null : null;
   if (victim.isAssimilatedThing) {
+    if (
+      killerTribute &&
+      killerTribute.id !== victim.id &&
+      !killerTribute.isAssimilatedThing &&
+      victim.thingFinalStatus !== 'slain'
+    ) {
+      killerTribute.arcticThingsKilledCount = (killerTribute.arcticThingsKilledCount ?? 0) + 1;
+      recordRandomEnemyKill(killerTribute, 'The Thing', 1);
+    }
     victim.isInfiltratorThing = false;
+  }
+  if (
+    victim.biomeState?.isBorgAssimilated &&
+    killerTribute &&
+    killerTribute.id !== victim.id &&
+    !killerTribute.biomeState?.isBorgAssimilated
+  ) {
+    recordRandomEnemyKill(killerTribute, 'Borg Drone', 1);
   }
   if (victim.biomeState?.haloOffhandWeaponId) {
     victim.biomeState.haloOffhandWeaponId = null;

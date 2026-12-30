@@ -14,7 +14,7 @@ import {
   WEAPONS,
 } from './types';
 import { getArenaTheme } from './arenaThemes';
-import { isCriticallyIncapacitated } from './injuriesAndNeeds';
+import { isCriticallyIncapacitated, recordRandomEnemyKill } from './injuriesAndNeeds';
 
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
@@ -1069,6 +1069,7 @@ export function processMortalKombatPhaseMechanics(
           for (const p of party) {
             addMkPopularity(p, 4);
             p.donationFund = (p.donationFund ?? 0) + 40;
+            recordRandomEnemyKill(p, `${bossName} (Boss)`, 1);
           }
           const lootTxt =
             trophyWep && trophyArm

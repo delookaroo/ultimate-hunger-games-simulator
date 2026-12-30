@@ -4106,6 +4106,14 @@ function tryConsumeCombatEnergyShield(
   return true;
 }
 
+function areCombatantsAllied(a: TributeState, b: TributeState): boolean {
+  if (a.id === b.id) return true;
+  if (a.teamId !== null && b.teamId !== null && a.teamId === b.teamId) return true;
+  if (a.isBlackLanternMinion && a.blackLanternMasterId === b.id) return true;
+  if (b.isBlackLanternMinion && b.blackLanternMasterId === a.id) return true;
+  return false;
+}
+
 export function resolveOneOnOneExchange(
   state: EngineState,
   tA: TributeState,
@@ -4643,6 +4651,7 @@ export function resolveOneOnOneExchange(
   }
 
   for (let exchangeRound = 0; exchangeRound < 4; exchangeRound++) {
+    if (!tA.alive || !tB.alive || areCombatantsAllied(tA, tB)) break;
     const shrekBountyBonusA =
       state.config.arenaThemeId === 'shreks_swamp' && tB.biomeState?.shrekFarquaadBounty ? 1.5 : 0;
     const shrekBountyBonusB =
@@ -5145,6 +5154,9 @@ export function resolveOneOnOneExchange(
         } else if (state.config.arenaThemeId === 'archipelago') {
           onArchipelagoCombatKill(state, winner, loser, logs, () => nextId('log'));
         }
+      } else if (areCombatantsAllied(winner, loser)) {
+        // Loser was killed and immediately reanimated onto winner's side (e.g. Black Lantern Minion) — combat ends!
+        return { winner, loser, loserSurvivedWounded: false };
       } else {
         loserActuallySurvivedWounded = true;
       }
@@ -5441,46 +5453,49 @@ export function resolveOneOnOneExchange(
   }
 
   // Dynamic drama combat aftermath: disarm/weapon break, surrender/hostage capture, and evolving traits
-  maybeTriggerWeaponDisarmOrBreak(state, winner, loser, loser.alive, logs);
-  if (loser.alive && winner.alive && phaseLabel !== 'The Bloodbath') {
-    const downedIdsInFight = new Set<string>(pendingSpares.map((ps) => ps.loser.id));
-    for (const m of [...(allyPoolA ?? []), ...(allyPoolB ?? [])]) {
-      if (isCriticallyIncapacitated(state, m)) downedIdsInFight.add(m.id);
-    }
-    const surrenderOutcome = maybeTriggerSurrenderOrHostageCapture(
-      state,
-      winner,
-      loser,
-      phaseLabel,
-      logs,
-      downedIdsInFight
-    );
-    // Never execute a tribute who was just spared via surrender or taken as a hostage!
-    // Mark as alreadyResolved (instead of removing) so end-of-fight incapacitated sweepers
-    // do not re-push the spared loser back into pendingSpares.
-    if (surrenderOutcome === 'spared' || surrenderOutcome === 'hostage') {
-      let foundEntry = false;
-      for (const ps of pendingSpares) {
-        if (ps.loser.id === loser.id) {
-          ps.alreadyResolved = true;
-          foundEntry = true;
+  const convertedToAlly = areCombatantsAllied(winner, loser);
+  if (!convertedToAlly) {
+    maybeTriggerWeaponDisarmOrBreak(state, winner, loser, loser.alive, logs);
+    if (loser.alive && winner.alive && phaseLabel !== 'The Bloodbath') {
+      const downedIdsInFight = new Set<string>(pendingSpares.map((ps) => ps.loser.id));
+      for (const m of [...(allyPoolA ?? []), ...(allyPoolB ?? [])]) {
+        if (isCriticallyIncapacitated(state, m)) downedIdsInFight.add(m.id);
+      }
+      const surrenderOutcome = maybeTriggerSurrenderOrHostageCapture(
+        state,
+        winner,
+        loser,
+        phaseLabel,
+        logs,
+        downedIdsInFight
+      );
+      // Never execute a tribute who was just spared via surrender or taken as a hostage!
+      // Mark as alreadyResolved (instead of removing) so end-of-fight incapacitated sweepers
+      // do not re-push the spared loser back into pendingSpares.
+      if (surrenderOutcome === 'spared' || surrenderOutcome === 'hostage') {
+        let foundEntry = false;
+        for (const ps of pendingSpares) {
+          if (ps.loser.id === loser.id) {
+            ps.alreadyResolved = true;
+            foundEntry = true;
+          }
+        }
+        if (!foundEntry) {
+          pendingSpares.push({
+            loser,
+            winner,
+            winnerTeamIdAtFight: winner.teamId,
+            weaponId: winner.weaponId,
+            alreadyResolved: true,
+          });
         }
       }
-      if (!foundEntry) {
-        pendingSpares.push({
-          loser,
-          winner,
-          winnerTeamIdAtFight: winner.teamId,
-          weaponId: winner.weaponId,
-          alreadyResolved: true,
-        });
-      }
     }
+    evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
+    recordComicClashAndNemesis(state, winner, loser, logs, () => nextId('log'));
   }
-  evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
-  recordComicClashAndNemesis(state, winner, loser, logs, () => nextId('log'));
 
-    return { winner, loser, loserSurvivedWounded: loserActuallySurvivedWounded };
+    return { winner, loser, loserSurvivedWounded: convertedToAlly ? false : loserActuallySurvivedWounded };
   }
   return { winner: tA, loser: tB, loserSurvivedWounded: true };
 }
@@ -5651,6 +5666,7 @@ export function resolveOutnumberedExchange(
     defender.alive &&
     defender.location === fightLoc &&
     !isCriticallyIncapacitated(state, defender) &&
+    !remainingMajority.some((m) => areCombatantsAllied(m, defender)) &&
     outnumberedSafety < 60
   ) {
     outnumberedSafety += 1;
@@ -6337,8 +6353,10 @@ export function resolveOutnumberedExchange(
         );
       }
     }
-    recordComicClashAndNemesis(state, winner, loser, logs, () => nextId('log'));
-    evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
+    if (!areCombatantsAllied(winner, loser)) {
+      recordComicClashAndNemesis(state, winner, loser, logs, () => nextId('log'));
+      evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
+    }
 
     // Friendly fire check immediately after the combat exchange message (N vs 1, N >= 2):
     // Base (N - 1)% per tribute on the larger side, doubled for each insanity critical injury.
@@ -6673,7 +6691,13 @@ function resolveThreeWayChaoticFight(
     for (const p of pairs) {
       const sideALive = p.aGroup.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
       const sideBLive = p.bGroup.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
-      if (sideALive.length === 0 || sideBLive.length === 0) continue;
+      if (
+        sideALive.length === 0 ||
+        sideBLive.length === 0 ||
+        sideALive.some((a) => sideBLive.some((b) => areCombatantsAllied(a, b)))
+      ) {
+        continue;
+      }
       if (sideALive.length === 1 && sideBLive.length === 1) {
         resolveOneOnOneExchange(
           state,
@@ -8970,6 +8994,39 @@ export function resolveTeamVsTeamCombat(
     }
   };
 
+  const pruneConvertedCombatants = () => {
+    const liveA = sideAWork.filter((t) => t.alive);
+    const liveB = sideBWork.filter((t) => t.alive);
+    const convertedBToA = sideBWork.filter(
+      (b) => b.alive && liveA.some((a) => areCombatantsAllied(a, b))
+    );
+    if (convertedBToA.length > 0) {
+      const convertedIds = new Set(convertedBToA.map((t) => t.id));
+      sideBWork = sideBWork.filter((t) => !convertedIds.has(t.id));
+      for (const c of convertedBToA) {
+        if (!sideAWork.some((a) => a.id === c.id)) sideAWork.push(c);
+      }
+    }
+    const convertedIdsB = new Set(convertedBToA.map((t) => t.id));
+    const convertedAToB = sideAWork.filter(
+      (a) =>
+        a.alive &&
+        liveB.some((b) => !convertedIdsB.has(b.id) && areCombatantsAllied(a, b))
+    );
+    if (convertedAToB.length > 0) {
+      const convertedIds = new Set(convertedAToB.map((t) => t.id));
+      sideAWork = sideAWork.filter((t) => !convertedIds.has(t.id));
+      for (const c of convertedAToB) {
+        if (!sideBWork.some((b) => b.id === c.id)) sideBWork.push(c);
+      }
+    }
+    for (let i = pendingSpares.length - 1; i >= 0; i--) {
+      if (areCombatantsAllied(pendingSpares[i].winner, pendingSpares[i].loser)) {
+        pendingSpares.splice(i, 1);
+      }
+    }
+  };
+
   let teamCombatSafety = 0;
   while (
     (activeA.length > 0 || getFightingCompanions(sideAWork).length > 0) &&
@@ -8983,7 +9040,13 @@ export function resolveTeamVsTeamCombat(
       for (const m of matchups) {
         const sideALive = m.aGroup.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
         const sideBLive = m.bGroup.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
-        if (sideALive.length === 0 || sideBLive.length === 0) continue;
+        if (
+          sideALive.length === 0 ||
+          sideBLive.length === 0 ||
+          sideALive.some((a) => sideBLive.some((b) => areCombatantsAllied(a, b)))
+        ) {
+          continue;
+        }
         if (sideALive.length === 1 && sideBLive.length === 1) {
           resolveOneOnOneExchange(
             state,
@@ -9020,14 +9083,17 @@ export function resolveTeamVsTeamCombat(
       }
     }
 
+    pruneConvertedCombatants();
     activeA = sideAWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
     activeB = sideBWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
 
     // Animal companions fight as allies (and keep fighting even if their owner falls!)
     runCompanionCombatStep('A', sideAWork, activeA, sideBWork, activeB);
+    pruneConvertedCombatants();
     activeA = sideAWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
     activeB = sideBWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
     runCompanionCombatStep('B', sideBWork, activeB, sideAWork, activeA);
+    pruneConvertedCombatants();
     activeA = sideAWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
     activeB = sideBWork.filter((t) => t.alive && t.location === fightLoc && !isWoundedDown(t));
 
@@ -9743,7 +9809,13 @@ export function resolveChaoticFight(
     for (const f of activeFights) {
       const sideA = f.sideA.filter((t) => t.alive && t.location === chaoticFightLoc && !isWoundedDown(t));
       const sideB = f.sideB.filter((t) => t.alive && t.location === chaoticFightLoc && !isWoundedDown(t));
-      if (sideA.length === 0 || sideB.length === 0) continue;
+      if (
+        sideA.length === 0 ||
+        sideB.length === 0 ||
+        sideA.some((a) => sideB.some((b) => areCombatantsAllied(a, b)))
+      ) {
+        continue;
+      }
       if (sideA.length === 1 && sideB.length === 1) {
         resolveOneOnOneExchange(
           state,
@@ -10001,7 +10073,14 @@ function resolveGroupEngagementRound(
   for (let i = 0; i < pairsCount; i++) {
     const maj = buckets[i].filter((t) => t.alive && !isWoundedDown(t));
     const def = smaller[i];
-    if (maj.length === 0 || !def.alive || isWoundedDown(def)) continue;
+    if (
+      maj.length === 0 ||
+      !def.alive ||
+      isWoundedDown(def) ||
+      maj.some((m) => areCombatantsAllied(m, def))
+    ) {
+      continue;
+    }
     if (maj.length === 1) {
       resolveOneOnOneExchange(
         state,

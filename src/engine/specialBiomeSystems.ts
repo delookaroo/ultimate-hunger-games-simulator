@@ -2840,11 +2840,19 @@ export function resolveExposedThingFight(
       thing.thingFinalStatus = 'slain';
       if (!topContributor.isAssimilatedThing) {
         topContributor.arcticThingsKilledCount = (topContributor.arcticThingsKilledCount ?? 0) + 1;
+        topContributor.randomEnemyKills = (topContributor.randomEnemyKills ?? 0) + 1;
+        if (!topContributor.randomEnemyKillsByType) topContributor.randomEnemyKillsByType = {};
+        topContributor.randomEnemyKillsByType['The Thing'] =
+          (topContributor.randomEnemyKillsByType['The Thing'] ?? 0) + 1;
       }
       if (aliveFighters.length === 2) {
         for (const f of aliveFighters) {
           if (f.id !== topContributor.id && !f.isAssimilatedThing) {
             f.arcticThingsKilledCount = (f.arcticThingsKilledCount ?? 0) + 1;
+            f.randomEnemyKills = (f.randomEnemyKills ?? 0) + 1;
+            if (!f.randomEnemyKillsByType) f.randomEnemyKillsByType = {};
+            f.randomEnemyKillsByType['The Thing'] =
+              (f.randomEnemyKillsByType['The Thing'] ?? 0) + 1;
           }
         }
       }
@@ -3232,6 +3240,10 @@ export function runArcticFinalEventExposedThingCoalition(
         if (origThing) origThing.thingFinalStatus = 'slain';
         if (!topKiller.isAssimilatedThing) {
           topKiller.arcticThingsKilledCount = (topKiller.arcticThingsKilledCount ?? 0) + 1;
+          topKiller.randomEnemyKills = (topKiller.randomEnemyKills ?? 0) + 1;
+          if (!topKiller.randomEnemyKillsByType) topKiller.randomEnemyKillsByType = {};
+          topKiller.randomEnemyKillsByType['The Thing'] =
+            (topKiller.randomEnemyKillsByType['The Thing'] ?? 0) + 1;
         }
         const slayerSummary =
           aliveHumans.length <= 3
@@ -4868,6 +4880,10 @@ export function processArcticThingPhase(
             if (origThing) origThing.thingFinalStatus = 'slain';
             burner.arcticThingsExposedCount = (burner.arcticThingsExposedCount ?? 0) + 1;
             burner.arcticThingsKilledCount = (burner.arcticThingsKilledCount ?? 0) + 1;
+            burner.randomEnemyKills = (burner.randomEnemyKills ?? 0) + 1;
+            if (!burner.randomEnemyKillsByType) burner.randomEnemyKillsByType = {};
+            burner.randomEnemyKillsByType['The Thing'] =
+              (burner.randomEnemyKillsByType['The Thing'] ?? 0) + 1;
             logs.push({
               id: makeEntryId(),
               category: 'combat',
@@ -4920,6 +4936,10 @@ export function processArcticThingPhase(
           clearArcticSuspicionOnExposer(state, target);
           target.arcticThingsExposedCount = (target.arcticThingsExposedCount ?? 0) + 1;
           target.arcticThingsKilledCount = (target.arcticThingsKilledCount ?? 0) + 1;
+          target.randomEnemyKills = (target.randomEnemyKills ?? 0) + 1;
+          if (!target.randomEnemyKillsByType) target.randomEnemyKillsByType = {};
+          target.randomEnemyKillsByType['The Thing'] =
+            (target.randomEnemyKillsByType['The Thing'] ?? 0) + 1;
           logs.push({
             id: makeEntryId(),
             category: 'combat',

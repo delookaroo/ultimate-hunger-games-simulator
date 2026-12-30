@@ -1013,6 +1013,9 @@ function runNostromoPhase(
       if (fightScore >= 9.6 || (hasFlamethrowerNostromo(fighter) && rng() < 0.48)) {
         sys.nostromoAshAlive = false;
         sys.nostromoAshSlayerName = fighter.name;
+        fighter.randomEnemyKills = (fighter.randomEnemyKills ?? 0) + 1;
+        if (!fighter.randomEnemyKillsByType) fighter.randomEnemyKillsByType = {};
+        fighter.randomEnemyKillsByType['Ash (Boss)'] = (fighter.randomEnemyKillsByType['Ash (Boss)'] ?? 0) + 1;
         logs.push({
           id: cb.makeEntryId(),
           category: 'combat',
@@ -1085,7 +1088,9 @@ function runNostromoPhase(
         sys.nostromoBigChapHp = 0;
         sys.nostromoBigChapSlayerName = target.name;
         sys.nostromoBigChapKillMethod = hasHarpoon ? 'Pneumatic Harpoon Airlock Ejection' : 'Airlock Blowout';
-        target.kills += 1;
+        target.randomEnemyKills = (target.randomEnemyKills ?? 0) + 1;
+        if (!target.randomEnemyKillsByType) target.randomEnemyKillsByType = {};
+        target.randomEnemyKillsByType['Big Chap (Boss)'] = (target.randomEnemyKillsByType['Big Chap (Boss)'] ?? 0) + 1;
         logs.push({
           id: cb.makeEntryId(),
           category: 'combat',
@@ -1223,7 +1228,9 @@ function runNostromoPhase(
               sys.nostromoBigChapHp = 0;
               sys.nostromoBigChapSlayerName = runner.name;
               sys.nostromoBigChapKillMethod = 'Narcissus Shuttle Airlock Ejection';
-              runner.kills += 1;
+              runner.randomEnemyKills = (runner.randomEnemyKills ?? 0) + 1;
+              if (!runner.randomEnemyKillsByType) runner.randomEnemyKillsByType = {};
+              runner.randomEnemyKillsByType['Big Chap (Boss)'] = (runner.randomEnemyKillsByType['Big Chap (Boss)'] ?? 0) + 1;
               logs.push({
                 id: cb.makeEntryId(),
                 category: 'combat',
@@ -1658,6 +1665,9 @@ function runHadleysHopePhase(
           sys.aliensWarriorsActive = Math.max(0, (sys.aliensWarriorsActive ?? 1) - 1);
           sys.aliensWarriorsSlain = (sys.aliensWarriorsSlain ?? 0) + 1;
           ensureTributeBiome(defender).aliensWarriorKills = (defender.biomeState?.aliensWarriorKills ?? 0) + 1;
+          defender.randomEnemyKills = (defender.randomEnemyKills ?? 0) + 1;
+          if (!defender.randomEnemyKillsByType) defender.randomEnemyKillsByType = {};
+          defender.randomEnemyKillsByType['Xenomorph Warrior'] = (defender.randomEnemyKillsByType['Xenomorph Warrior'] ?? 0) + 1;
           logs.push({
             id: cb.makeEntryId(),
             category: 'combat',
@@ -1740,7 +1750,9 @@ function runHadleysHopePhase(
           sys.aliensQueenAlive = false;
           sys.aliensQueenSlayerName = loaderPilot.name;
           sys.aliensQueenKillMethod = 'Caterpillar P-5000 Power Loader Duel';
-          loaderPilot.kills += 1;
+          loaderPilot.randomEnemyKills = (loaderPilot.randomEnemyKills ?? 0) + 1;
+          if (!loaderPilot.randomEnemyKillsByType) loaderPilot.randomEnemyKillsByType = {};
+          loaderPilot.randomEnemyKillsByType['Xenomorph Queen (Boss)'] = (loaderPilot.randomEnemyKillsByType['Xenomorph Queen (Boss)'] ?? 0) + 1;
           logs.push({
             id: cb.makeEntryId(),
             category: 'combat',
@@ -1779,7 +1791,9 @@ function runHadleysHopePhase(
           sys.aliensQueenAlive = false;
           sys.aliensQueenSlayerName = fighter.name;
           sys.aliensQueenKillMethod = hasIncineratorHadleys(fighter) ? 'M240 Incinerator Purge' : 'Colonial Marine Concentrated Fire';
-          fighter.kills += 1;
+          fighter.randomEnemyKills = (fighter.randomEnemyKills ?? 0) + 1;
+          if (!fighter.randomEnemyKillsByType) fighter.randomEnemyKillsByType = {};
+          fighter.randomEnemyKillsByType['Xenomorph Queen (Boss)'] = (fighter.randomEnemyKillsByType['Xenomorph Queen (Boss)'] ?? 0) + 1;
           logs.push({
             id: cb.makeEntryId(),
             category: 'combat',

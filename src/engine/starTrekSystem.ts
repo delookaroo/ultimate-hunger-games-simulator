@@ -14,7 +14,7 @@ import {
 } from './types';
 import { getArenaTheme } from './arenaThemes';
 import { getPronouns } from './weaponsAndText';
-import { isCriticallyIncapacitated } from './injuriesAndNeeds';
+import { isCriticallyIncapacitated, recordRandomEnemyKill } from './injuriesAndNeeds';
 import {
   HOLODECK_PROGRAM_BY_ID,
   HolodeckProgramId,
@@ -223,7 +223,9 @@ export function runStarTrekFinalBattleBorgCoalition(
         : anti.usedRemodulator
         ? `cortical node shattered by ${defender.name}’s remodulated fire atop ${locLabel(state, 'cornucopia')}`
         : `shield matrix overloaded by ${defender.name} atop ${locLabel(state, 'cornucopia')}`;
-      if (sys.stLocutusId === drone.id) sys.stLocutusDefeated = true;
+      const wasLocutus = sys.stLocutusId === drone.id;
+      if (wasLocutus) sys.stLocutusDefeated = true;
+      recordRandomEnemyKill(defender, wasLocutus ? 'Locutus of Borg (Boss)' : 'Borg Drone', 1);
       const helperMention =
         helpers.length > 0
           ? ` with covering fire from ${helpers[0].name}${helpers.length > 1 ? ` and ${helpers.length - 1} other${helpers.length - 1 === 1 ? '' : 's'}` : ''}`
@@ -1709,6 +1711,7 @@ export function processStarTrekPhase(
           const locutusWinThresh = totalStart >= 32 ? 15.6 : totalStart >= 17 ? 14.8 : 14.2;
           if (anti.score + squadHelp + rng() * 3.8 >= locutusWinThresh) {
             sys.stLocutusDefeated = true;
+            recordRandomEnemyKill(target, 'Locutus of Borg (Boss)', 1);
             if (locutusDrone) {
               const ldbs = ensureStarTrekTribute(locutusDrone);
               ldbs.stBorgDroneActive = false;
@@ -1833,7 +1836,9 @@ export function processStarTrekPhase(
           : anti.usedRemodulator
           ? `shield shattered and shut down by ${target.name}’s remodulated phaser fire in ${locLabel(state, target.location)}`
           : `destroyed by ${target.name} in ${locLabel(state, target.location)} before shields could adapt`;
-        if (sys.stLocutusId === leadDrone.id) sys.stLocutusDefeated = true;
+        const wasLocutus = sys.stLocutusId === leadDrone.id;
+        if (wasLocutus) sys.stLocutusDefeated = true;
+        recordRandomEnemyKill(target, wasLocutus ? 'Locutus of Borg (Boss)' : 'Borg Drone', 1);
         let dropArm = false;
         if ((sys.stBorgArmDrops ?? 0) < 2 && rng() < 0.08) {
           dropArm = maybeEquipBetterStarTrekWeapon(target, 'st_borg_arm');
@@ -1923,7 +1928,9 @@ export function processStarTrekPhase(
           dabs.stBorgDroneActive = false;
           dabs.borgDestroyedWhen = phaseTag;
           dabs.borgDestroyedCause = `destroyed by ${holdout.name}’s overloaded plasma conduit during a Last Stand in ${locLabel(state, holdout.location)}`;
-          if (sys.stLocutusId === droneAttacker.id) sys.stLocutusDefeated = true;
+          const wasLocutus = sys.stLocutusId === droneAttacker.id;
+          if (wasLocutus) sys.stLocutusDefeated = true;
+          recordRandomEnemyKill(holdout, wasLocutus ? 'Locutus of Borg (Boss)' : 'Borg Drone', 1);
           logs.push({
             id: makeLogId(),
             category: 'combat',

@@ -1611,7 +1611,7 @@ export const TributeCardBody: React.FC<{
                 <div className="pt-2.5 mt-2.5 border-t border-[#2A3441] space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#38BDF8]">
-                      Random Enemies Slain
+                      Special &amp; Boss Kills
                     </span>
                     <span className="text-xs font-mono tabular-nums font-bold text-[#38BDF8]">
                       {tribute.randomEnemyKills}
@@ -1621,15 +1621,34 @@ export const TributeCardBody: React.FC<{
                     Object.keys(tribute.randomEnemyKillsByType).length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
                         {Object.entries(tribute.randomEnemyKillsByType)
-                          .sort((a, b) => b[1] - a[1])
-                          .map(([enemyType, count]) => (
-                            <span
-                              key={enemyType}
-                              className="px-2 py-0.5 rounded bg-[#161E2B] border border-[#2A3441] text-[11px] text-[#CBD5E1]"
-                            >
-                              {enemyType} ×{count}
-                            </span>
-                          ))}
+                          .sort((a, b) => {
+                            const aBoss = a[0].includes('(Boss)') ? 1 : 0;
+                            const bBoss = b[0].includes('(Boss)') ? 1 : 0;
+                            if (bBoss !== aBoss) return bBoss - aBoss;
+                            return b[1] - a[1];
+                          })
+                          .map(([enemyType, count]) => {
+                            const lower = enemyType.toLowerCase();
+                            const badgeTone = lower.includes('(boss)')
+                              ? 'bg-[#D4AF37]/15 border-[#D4AF37]/45 text-[#FDE68A]'
+                              : lower.includes('black lantern')
+                              ? 'bg-[#334155]/50 border-[#94A3B8]/40 text-[#E2E8F0]'
+                              : lower.includes('borg')
+                              ? 'bg-[#10B981]/15 border-[#10B981]/40 text-[#6EE7B7]'
+                              : lower.includes('thing')
+                              ? 'bg-[#EF4444]/15 border-[#EF4444]/40 text-[#FCA5A5]'
+                              : lower.includes('xenomorph')
+                              ? 'bg-[#84CC16]/15 border-[#84CC16]/40 text-[#BEF264]'
+                              : 'bg-[#161E2B] border-[#2A3441] text-[#CBD5E1]';
+                            return (
+                              <span
+                                key={enemyType}
+                                className={`px-2 py-0.5 rounded border text-[11px] font-medium ${badgeTone}`}
+                              >
+                                {enemyType} ×{count}
+                              </span>
+                            );
+                          })}
                       </div>
                     )}
                 </div>

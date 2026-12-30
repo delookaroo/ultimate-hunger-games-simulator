@@ -513,6 +513,12 @@ export function handleMatrixKillRewards(
     if (sys.matrixSmithRealWorldId === victim.id) sys.matrixSmithRealWorldId = null;
     sys.matrixSentinelThreat = Math.max(0, (sys.matrixSentinelThreat ?? 0) - 18);
     sys.matrixSystemThreat = Math.max(0, (sys.matrixSystemThreat ?? 0) - 12);
+    if (killer && killer.id !== victim.id) {
+      killer.randomEnemyKills = (killer.randomEnemyKills ?? 0) + 1;
+      if (!killer.randomEnemyKillsByType) killer.randomEnemyKillsByType = {};
+      killer.randomEnemyKillsByType['Agent Smith (Boss)'] =
+        (killer.randomEnemyKillsByType['Agent Smith (Boss)'] ?? 0) + 1;
+    }
     logs.push({
       id: makeEntryId(),
       category: 'arena',
@@ -522,6 +528,12 @@ export function handleMatrixKillRewards(
   } else if (vbs.possessedByAgent) {
     // Agent Smith killed inside the Matrix
     vbs.possessedByAgent = false;
+    if (killer && killer.id !== victim.id) {
+      killer.randomEnemyKills = (killer.randomEnemyKills ?? 0) + 1;
+      if (!killer.randomEnemyKillsByType) killer.randomEnemyKillsByType = {};
+      killer.randomEnemyKillsByType['Agent Smith'] =
+        (killer.randomEnemyKillsByType['Agent Smith'] ?? 0) + 1;
+    }
     const deletedByTheOne = Boolean(killer && killer.alive && killer.biomeState?.matrixIsTheOne);
     if (deletedByTheOne && killer) {
       sys.matrixSystemThreat = Math.max(0, (sys.matrixSystemThreat ?? 0) - 18);

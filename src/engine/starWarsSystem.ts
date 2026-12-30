@@ -17,7 +17,7 @@ import {
 } from './types';
 import { getArenaTheme } from './arenaThemes';
 import { getPronouns } from './weaponsAndText';
-import { isCriticallyIncapacitated } from './injuriesAndNeeds';
+import { isCriticallyIncapacitated, recordRandomEnemyKill } from './injuriesAndNeeds';
 
 export interface StarWarsVehicleDef {
   id: StarWarsVehicleId;
@@ -2134,6 +2134,9 @@ export function processStarWarsPhase(
             }
             const beskarNote = grantBeskarIngotAndAutoForge(slayer, 1);
             slayer.spotlightPopularityBonus = Math.min(20, (slayer.spotlightPopularityBonus ?? 0) + 3.0);
+            for (const m of squad) {
+              recordRandomEnemyKill(m, 'Imperial Inquisitor (Boss)', 1);
+            }
             logs.push({
               id: makeEntryId(),
               category: 'combat',

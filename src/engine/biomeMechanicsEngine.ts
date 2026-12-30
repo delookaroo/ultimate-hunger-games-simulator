@@ -3158,6 +3158,10 @@ export function processBiomePhaseEffects(
                 sys.awakenedBossName = null;
                 sys.awakenedBossLocation = null;
                 hbs.smaugSlayer = true;
+                arrowHero.randomEnemyKills = (arrowHero.randomEnemyKills ?? 0) + 1;
+                if (!arrowHero.randomEnemyKillsByType) arrowHero.randomEnemyKillsByType = {};
+                arrowHero.randomEnemyKillsByType['Smaug (Boss)'] =
+                  (arrowHero.randomEnemyKillsByType['Smaug (Boss)'] ?? 0) + 1;
                 addPopularity(arrowHero, 3.2);
                 arrowHero.donationFund = (arrowHero.donationFund ?? 0) + 20;
                 logs.push({
@@ -4559,6 +4563,10 @@ export function processBiomePhaseEffects(
             sys.smaugLocation = null;
             sys.smaugFury = 0;
             hbs.smaugSlayer = true;
+            windlanceHero.randomEnemyKills = (windlanceHero.randomEnemyKills ?? 0) + 1;
+            if (!windlanceHero.randomEnemyKillsByType) windlanceHero.randomEnemyKillsByType = {};
+            windlanceHero.randomEnemyKillsByType['Smaug (Boss)'] =
+              (windlanceHero.randomEnemyKillsByType['Smaug (Boss)'] ?? 0) + 1;
             addPopularity(windlanceHero, 3.2);
             windlanceHero.donationFund = (windlanceHero.donationFund ?? 0) + 20;
             logs.push({

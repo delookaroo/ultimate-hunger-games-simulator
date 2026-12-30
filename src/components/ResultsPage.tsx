@@ -2613,16 +2613,45 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         '—'
                       ) : null}
                       {(r.randomEnemyKills ?? 0) > 0 && (
-                        <div className={r.killedNames && r.killedNames.length > 0 ? 'mt-1 text-[11px] text-[#38BDF8]' : 'text-[11px] text-[#38BDF8]'}>
-                          <span className="font-semibold">
-                            Enemies Slain ({r.randomEnemyKills}):
-                          </span>{' '}
-                          {r.randomEnemyKillsByType && Object.keys(r.randomEnemyKillsByType).length > 0
-                            ? Object.entries(r.randomEnemyKillsByType)
-                                .sort((a, b) => b[1] - a[1])
-                                .map(([name, cnt]) => `${name} ×${cnt}`)
-                                .join(', ')
-                            : `${r.randomEnemyKills} hostiles`}
+                        <div className={r.killedNames && r.killedNames.length > 0 ? 'mt-1.5 flex flex-wrap items-center gap-1' : 'flex flex-wrap items-center gap-1'}>
+                          <span className="text-[11px] font-semibold text-[#38BDF8] mr-0.5">
+                            Special Kills ({r.randomEnemyKills}):
+                          </span>
+                          {r.randomEnemyKillsByType && Object.keys(r.randomEnemyKillsByType).length > 0 ? (
+                            Object.entries(r.randomEnemyKillsByType)
+                              .sort((a, b) => {
+                                const aBoss = a[0].includes('(Boss)') ? 1 : 0;
+                                const bBoss = b[0].includes('(Boss)') ? 1 : 0;
+                                if (bBoss !== aBoss) return bBoss - aBoss;
+                                return b[1] - a[1];
+                              })
+                              .map(([name, cnt]) => {
+                                const lower = name.toLowerCase();
+                                const badgeCls = lower.includes('(boss)')
+                                  ? 'bg-[#D4AF37]/15 border-[#D4AF37]/45 text-[#FDE68A]'
+                                  : lower.includes('black lantern')
+                                  ? 'bg-[#334155]/60 border-[#94A3B8]/40 text-[#E2E8F0]'
+                                  : lower.includes('borg')
+                                  ? 'bg-[#10B981]/15 border-[#10B981]/40 text-[#6EE7B7]'
+                                  : lower.includes('thing')
+                                  ? 'bg-[#EF4444]/15 border-[#EF4444]/40 text-[#FCA5A5]'
+                                  : lower.includes('xenomorph')
+                                  ? 'bg-[#84CC16]/15 border-[#84CC16]/40 text-[#BEF264]'
+                                  : 'bg-[#0F172A] border-[#38BDF8]/30 text-[#7DD3FC]';
+                                return (
+                                  <span
+                                    key={name}
+                                    className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-medium ${badgeCls}`}
+                                  >
+                                    {name} ×{cnt}
+                                  </span>
+                                );
+                              })
+                          ) : (
+                            <span className="text-[11px] text-[#38BDF8]">
+                              {r.randomEnemyKills} hostiles
+                            </span>
+                          )}
                         </div>
                       )}
                     </td>
@@ -2631,9 +2660,15 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       {(r.randomEnemyKills ?? 0) > 0 && (
                         <div
                           className="text-[10px] font-normal text-[#38BDF8]"
-                          title="Random enemies killed"
+                          title={
+                            r.randomEnemyKillsByType && Object.keys(r.randomEnemyKillsByType).length > 0
+                              ? Object.entries(r.randomEnemyKillsByType)
+                                  .map(([name, cnt]) => `${name} ×${cnt}`)
+                                  .join(', ')
+                              : `${r.randomEnemyKills} special / boss kills`
+                          }
                         >
-                          +{r.randomEnemyKills} PvE
+                          +{r.randomEnemyKills} Special
                         </div>
                       )}
                     </td>

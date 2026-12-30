@@ -3728,6 +3728,20 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           <div className="flex items-center gap-1 shrink-0">
                             <span className="font-mono tabular-nums text-right mr-0.5">
                               {r.kills} K
+                              {(r.randomEnemyKills ?? 0) > 0 && (
+                                <span
+                                  className="ml-1 text-[10px] text-[#38BDF8]"
+                                  title={
+                                    r.randomEnemyKillsByType && Object.keys(r.randomEnemyKillsByType).length > 0
+                                      ? Object.entries(r.randomEnemyKillsByType)
+                                          .map(([name, cnt]) => `${name} ×${cnt}`)
+                                          .join(', ')
+                                      : `${r.randomEnemyKills} special / boss kills`
+                                  }
+                                >
+                                  +{r.randomEnemyKills}★
+                                </span>
+                              )}
                             </span>
                             <button
                               type="button"
