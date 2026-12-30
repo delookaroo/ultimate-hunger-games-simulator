@@ -373,6 +373,26 @@ function buildBiomeUniqueItems(
   if (bs.wonderlandGrinDazed) {
     items.push({ label: 'Grin-Dazed', detail: '−1.0 Combat', tone: 'rose' });
   }
+  if ((bs.nostromoFacehuggerStage ?? 0) === 1) {
+    items.push({ label: 'Facehugger Latched', detail: 'Incubating · Needs Medbay', tone: 'rose' });
+  } else if ((bs.nostromoFacehuggerStage ?? 0) >= 2) {
+    items.push({ label: 'CHESTBURSTER IMMINENT', detail: '−1.2 Combat · Lethal Next Phase', tone: 'rose' });
+  }
+  if (bs.nostromoHasJonesy) {
+    items.push({ label: 'Jonesy the Cat', detail: '+0.45 Combat · Vent Ambush Save', tone: 'amber' });
+  }
+  if (bs.nostromoAcidBurned) {
+    items.push({ label: 'Acid-Blood Burns', detail: '−0.9 Combat', tone: 'rose' });
+  }
+  if (bs.aliensHasMotionTracker) {
+    items.push({ label: 'M314 Motion Tracker', detail: '+0.85 Combat · Ambush Save', tone: 'sky' });
+  }
+  if (bs.aliensHasPowerLoader) {
+    items.push({ label: 'P-5000 Power Loader', detail: '+2.6 Melee · Queen Duel Counter', tone: 'amber' });
+  }
+  if ((bs.aliensCocoonedPhases ?? 0) > 0) {
+    items.push({ label: 'Cocooned in Hive', detail: 'Awaiting Ally Rescue', tone: 'rose' });
+  }
   if (bs.duneIsLisanAlGaib) items.push({ label: 'Lisan al-Gaib', detail: 'Golden Path Prescience', tone: 'sky' });
   if (bs.duneHasTheVoice && !bs.duneIsLisanAlGaib) items.push({ label: 'The Voice', detail: 'Bene Gesserit Command', tone: 'purple' });
   if (bs.hasStillsuit) items.push({ label: 'Fremen Stillsuit', tone: 'amber' });

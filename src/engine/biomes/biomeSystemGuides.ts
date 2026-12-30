@@ -291,12 +291,27 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   orbital_station: {
-    systemTitle: 'Sector Oxygen Reserves & Hull Decompression',
+    systemTitle: 'Big Chap, Facehuggers, Ash (Order 937) & Auto-Destruct',
     summary:
-      'Each outer station wing tracks independent oxygen levels that drop when hull breaches or sabotage occur.',
+      'Claustrophobic 1979 single-predator horror aboard the USCSS Nostromo: one near-unkillable Xenomorph Drone stalks the vents while synthetic Science Officer Ash enforces Special Order 937.',
     mechanics: [
-      'Live sector oxygen gauges appear directly on the Live Arena Map—low-oxygen zones force tributes to evacuate or suffocate.',
-      'Micro-meteor strikes and airlock vents can decompress outer modules without warning.',
+      'Big Chap (The Drone Xenomorph) stalks the Air-Shaft Ducts and kills isolated tributes. Shooting or stabbing it splashes Molecular Acid Blood that burns attackers and can eat through hull decks (dropping Sector O₂).',
+      'Conventional weapons only stagger Big Chap—Improvised Incinerator Flamethrowers drive it back into the vents, and killing it requires luring it into an Airlock Blowout or the Narcissus ejection finale.',
+      'Facehugger latches in the Cargo Hold or Medbay start a ticking Chestburster countdown—only an INT 3+ Medbay Autodoc surgery saves the host before it bursts.',
+      'Ash (Synthetic Saboteur) enforces Special Order 937 by locking bulkheads and venting decks, until exposed & decapitated at the Command Bridge. INT 2+ tributes can repair breached hull O₂.',
+      'Late game (or via INT 3+ at MU/TH/UR 6000), a 10-Minute Auto-Destruct sequence arms—forcing a desperate race to the Narcissus Escape Shuttle. Jonesy the ship’s cat warns lucky carriers of vent ambushes.',
+    ],
+  },
+  hadleys_hope: {
+    systemTitle: 'Warrior Swarms, Hive Cocooning, Sentry Turrets, Power Loader & Queen Boss',
+    summary:
+      'High-octane 1986 Colonial Marine siege on LV-426: hold welded blast doors with M41A Pulse Rifles and automated UA 571-C Sentry Guns, rescue cocooned allies from the Hive, and survive the Xenomorph Queen before the 40-Megaton Reactor blows.',
+    mechanics: [
+      'Escalating waves of Xenomorph Warriors assault the colony—and often drag downed tributes into the Atmosphere Processor Hive to be cocooned, giving allies a rescue window before a Chestburster spawns another Warrior.',
+      'Deploy UA 571-C Automated Sentry Guns to lock down sectors and mow down Warriors until ammo hits 0%, weld blast doors shut to fortify sectors, and carry Motion Trackers for early ambush saves.',
+      'Firing heavy Pulse Rifles or Smartguns inside the Atmosphere Processor Hive ruptures the cooling core—pushing Core Instability toward a ticking 40-Megaton Reactor Meltdown countdown!',
+      'The Apex Xenomorph Queen guards the Hive before storming Operations and the Landing Pad. Pilot the rare Caterpillar P-5000 Power Loader exo-suit to duel her head-on.',
+      'Bishop (loyal synthetic) brings Medlab intel and remotely pilots the UD-4L Cheyenne Dropship for extraction escapes, while Weyland-Yutani exec Carter Burke sabotages doors with loose Facehuggers.',
     ],
   },
   dune_arrakis: {

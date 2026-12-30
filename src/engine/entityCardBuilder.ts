@@ -1424,6 +1424,244 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     },
   },
 
+  // ---- USCSS NOSTROMO (ALIEN, 1979): BIG CHAP, ASH & JONESY ----
+  {
+    id: 'nostromo_big_chap',
+    biomes: ['orbital_station'],
+    pattern: /\bBig Chap\b|\bXenomorph Drone\b|\bNostromo Xenomorph\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /big chap|nostromo xenomorph/i);
+      const kills = Math.max(ks.kills, bs?.nostromoBigChapKills ?? 0);
+      const killedNames =
+        bs?.nostromoBigChapKilledNames && bs.nostromoBigChapKilledNames.length > 0
+          ? bs.nostromoBigChapKilledNames
+          : ks.killedNames;
+      const alive = bs?.nostromoBigChapAlive !== false;
+      const maxHp = bs?.nostromoBigChapMaxHp ?? 180;
+      const hp = bs?.nostromoBigChapHp ?? (alive ? maxHp : 0);
+      return {
+        id: 'boss_nostromo_big_chap',
+        name: bs?.nostromoBigChapEnraged ? 'Big Chap (Enraged Drone)' : 'Big Chap',
+        title: 'The Perfect Organism · USCSS Nostromo Xenomorph Drone',
+        biomeId: getThemeId(state),
+        accentHex: '#22C55E',
+        iconKind: 'mutt',
+        status: !alive ? 'defeated' : bs?.nostromoBigChapEnraged ? 'enraged' : 'active',
+        hp,
+        maxHp,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.nostromoBigChapLocation ?? 'forest'),
+        threatLevel: 'PERFECT ORGANISM',
+        traits: [
+          'Stalks Air-Shaft Ducts & Hunts Isolated Tributes',
+          'Molecular Acid Blood Burns Attackers & Drops Hull O₂',
+          'Driven Back Safely Only by Incinerator Flamethrowers',
+          'Killed Only via Airlock Blowout or Narcissus Ejection',
+          ...(bs?.nostromoBigChapSlayerName
+            ? [`Ejected by ${bs.nostromoBigChapSlayerName} (${bs.nostromoBigChapKillMethod ?? 'Airlock Blowout'})`]
+            : []),
+        ],
+        loreNote:
+          '“Its structural perfection is matched only by its hostility.” One relentless biomechanical nightmare stalking the creaking industrial vents of the USCSS Nostromo.',
+      };
+    },
+  },
+  {
+    id: 'nostromo_ash',
+    biomes: ['orbital_station'],
+    pattern: /\bAsh\b|\bScience Officer Ash\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const alive = bs?.nostromoAshAlive !== false;
+      const exposed = Boolean(bs?.nostromoAshExposed);
+      return {
+        id: 'boss_nostromo_ash',
+        name: exposed ? 'Ash (Rogue Synthetic)' : 'Science Officer Ash',
+        title: 'Weyland-Yutani Hyperdyne 120-A/2 · Special Order 937',
+        biomeId: getThemeId(state),
+        accentHex: exposed ? '#EF4444' : '#F59E0B',
+        iconKind: 'agent',
+        status: !alive ? 'defeated' : exposed ? 'enraged' : 'active',
+        kills: bs?.nostromoAshKills ?? 0,
+        killedNames: bs?.nostromoAshKilledNames ?? [],
+        locationLabel: safeLocLabel(state, bs?.nostromoAshLocation ?? 'lake'),
+        threatLevel: exposed ? 'HOSTILE SYNTHETIC' : 'COVERT SABOTEUR',
+        traits: [
+          'Priority One: Ensure Return of Organism · Crew Expendable',
+          `Bulkhead Sabotages: ${bs?.nostromoAshSabotages ?? 0}`,
+          'Can Be Exposed via MU/TH/UR 6000 (INT 3+) & Decapitated',
+          ...(bs?.nostromoAshSlayerName ? [`Decapitated by ${bs.nostromoAshSlayerName}`] : []),
+        ],
+        loreNote:
+          'A covert Weyland-Yutani synthetic science officer programmed to sacrifice the entire Nostromo crew to bring the Xenomorph back alive.',
+      };
+    },
+  },
+  {
+    id: 'nostromo_jonesy',
+    biomes: ['orbital_station'],
+    pattern: /\bJonesy\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const carrier = bs?.nostromoJonesyCarrierId ? state.tributes[bs.nostromoJonesyCarrierId] : null;
+      return {
+        id: 'boss_nostromo_jonesy',
+        name: 'Jonesy',
+        title: 'USCSS Nostromo Ship’s Cat',
+        biomeId: getThemeId(state),
+        accentHex: '#FB923C',
+        iconKind: 'mutt',
+        status: 'active',
+        kills: 0,
+        killedNames: [],
+        locationLabel: safeLocLabel(state, bs?.nostromoJonesyLocation ?? 'field'),
+        threatLevel: 'LUCKY COMPANION',
+        traits: [
+          carrier?.alive ? `Currently Carried by ${carrier.name}` : 'Roaming the Nostromo Corridors',
+          'Grants +0.45 Combat Awareness & 1-Time Vent Ambush Fatal Save',
+          'Hisses Fiercely When Big Chap Lurks Overhead',
+        ],
+        loreNote:
+          'The Nostromo’s orange American Shorthair tabby—remarkably good at sensing overhead Xenomorphs and surviving starship disasters.',
+      };
+    },
+  },
+
+  // ---- LV-426: HADLEY'S HOPE (ALIENS, 1986): QUEEN, WARRIORS, BISHOP & BURKE ----
+  {
+    id: 'aliens_queen',
+    biomes: ['hadleys_hope'],
+    pattern: /\bXenomorph Queen\b|\bThe Queen\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /xenomorph queen/i);
+      const kills = Math.max(ks.kills, bs?.aliensQueenKills ?? 0);
+      const killedNames =
+        bs?.aliensQueenKilledNames && bs.aliensQueenKilledNames.length > 0
+          ? bs.aliensQueenKilledNames
+          : ks.killedNames;
+      const alive = bs?.aliensQueenAlive !== false;
+      const maxHp = bs?.aliensQueenMaxHp ?? 260;
+      const hp = bs?.aliensQueenHp ?? (alive ? maxHp : 0);
+      return {
+        id: 'boss_aliens_queen',
+        name: bs?.aliensQueenEnraged ? 'Xenomorph Queen (Unleashed)' : 'The Xenomorph Queen',
+        title: '14-Foot Hive Matriarch · LV-426 Apex Boss',
+        biomeId: getThemeId(state),
+        accentHex: '#EF4444',
+        iconKind: 'mutt',
+        status: !alive ? 'defeated' : bs?.aliensQueenEnraged ? 'enraged' : 'active',
+        hp,
+        maxHp,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.aliensQueenLocation ?? 'forest'),
+        threatLevel: 'APEX HIVE MATRIARCH',
+        traits: [
+          'Guards the Atmosphere Processor Egg Chamber Early',
+          'Detaches to Storm Operations & Landing Pad Late Game',
+          'Vulnerable to Caterpillar P-5000 Power Loader Brawls',
+          ...(bs?.aliensQueenSlayerName
+            ? [`Slain by ${bs.aliensQueenSlayerName} (${bs.aliensQueenKillMethod ?? 'Combat'})`]
+            : []),
+        ],
+        loreNote:
+          'Towering fourteen feet tall with an armored crest and razor barbed tail, the Xenomorph Queen commands the entire LV-426 Hive.',
+      };
+    },
+  },
+  {
+    id: 'aliens_warriors',
+    biomes: ['hadleys_hope'],
+    pattern: /\bXenomorph Warriors?\b|\bHive Swarm\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /xenomorph warriors?|cocooned in the atmosphere processor/i);
+      const kills = Math.max(ks.kills, bs?.aliensWarriorKills ?? 0);
+      return {
+        id: 'boss_aliens_warriors',
+        name: `Xenomorph Warriors (${bs?.aliensWarriorsActive ?? 0} Active)`,
+        title: 'Hadley’s Hope Swarm Brood · Hive Hunters',
+        biomeId: getThemeId(state),
+        accentHex: '#38BDF8',
+        iconKind: 'mutt',
+        status: (bs?.aliensWarriorsActive ?? 0) > 0 ? 'active' : 'defeated',
+        kills,
+        killedNames: bs?.aliensWarriorKilledNames ?? ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.aliensWarriorLocation ?? 'lake'),
+        threatLevel: 'SWARM BROOD',
+        traits: [
+          `Warriors Slain: ${bs?.aliensWarriorsSlain ?? 0} (${bs?.aliensSentryWarriorKills ?? 0} by UA 571-C Sentry Guns)`,
+          'Drag Downed Marines Into the Hive to Be Cocooned',
+          'Bypass Welded Blast Doors Through Ceiling Crawlspaces',
+        ],
+        loreNote:
+          'Relentless biomechanical pack hunters crawling through Hadley’s Hope’s walls and ceiling ducts to drag fresh hosts back to the Egg Chamber.',
+      };
+    },
+  },
+  {
+    id: 'aliens_bishop',
+    biomes: ['hadleys_hope'],
+    pattern: /\bBishop\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      return {
+        id: 'boss_aliens_bishop',
+        name: 'Bishop',
+        title: 'USCM Hyperdyne 341-B Synthetic · Loyal Ally',
+        biomeId: getThemeId(state),
+        accentHex: '#22C55E',
+        iconKind: 'agent',
+        status: bs?.aliensBishopAlive !== false ? 'active' : 'defeated',
+        kills: 0,
+        killedNames: [],
+        locationLabel: safeLocLabel(state, bs?.aliensBishopLocation ?? 'cornucopia'),
+        threatLevel: 'LOYAL SYNTHETIC ALLY',
+        traits: [
+          bs?.aliensBishopDropshipReady
+            ? 'UD-4L Cheyenne Dropship Ready at Storm Landing Pad!'
+            : 'Preparing Remote Dropship Uplink',
+          'Assists Wounded Marines in Operations & Medlab',
+          'Incapable of Harming Humans by Programming',
+        ],
+        loreNote:
+          '“I prefer the term Artificial Person myself.” Unlike Ash aboard the Nostromo, Bishop risks everything to bring the Cheyenne Dropship down for extraction.',
+      };
+    },
+  },
+  {
+    id: 'aliens_burke',
+    biomes: ['hadleys_hope'],
+    pattern: /\bCarter Burke\b|\bBurke\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const alive = bs?.aliensBurkeAlive !== false;
+      return {
+        id: 'boss_aliens_burke',
+        name: bs?.aliensBurkeExposed ? 'Carter Burke (Exposed Traitor)' : 'Carter Burke',
+        title: 'Weyland-Yutani Special Projects Director',
+        biomeId: getThemeId(state),
+        accentHex: '#F59E0B',
+        iconKind: 'agent',
+        status: !alive ? 'defeated' : bs?.aliensBurkeExposed ? 'enraged' : 'active',
+        kills: 0,
+        killedNames: [],
+        locationLabel: safeLocLabel(state, bs?.aliensBurkeLocation ?? 'cornucopia'),
+        threatLevel: 'CORPORATE SABOTEUR',
+        traits: [
+          'Unlocks Welded Doors & Releases Medlab Facehuggers',
+          `Corporate Sabotages: ${bs?.aliensBurkeSabotages ?? 0}`,
+          'Prioritizes Percentage Points Over Human Lives',
+        ],
+        loreNote:
+          'A slick Weyland-Yutani corporate executive trying to smuggle a Xenomorph embryo past quarantine regardless of how many Marines die.',
+      };
+    },
+  },
+
   // ---- GREEN LANTERN: OA ----
   {
     id: 'gl_nekron',

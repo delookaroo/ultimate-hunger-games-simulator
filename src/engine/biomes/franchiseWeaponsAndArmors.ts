@@ -350,6 +350,19 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   march_hare_shears: { id: 'march_hare_shears', name: 'March Hare’s Pastel Spring-Shears', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Spring-Loaded Cleave', traitDescription: 'Twin oversized enameled spring-shears taken from the fallen Armored March Hare' },
   gumdrop_mortar: { id: 'gumdrop_mortar', name: 'Peppermint-Bore Gumdrop Mortar', tier: 4, statType: 'dex', damageType: 'blunt', style: 'ranged', biomeTrait: 'stagger', traitLabel: 'Candy Barrage', traitDescription: 'Striped candy-cane launcher firing rock-hard oversized gumdrops that stagger rivals from afar' },
   licorice_greatsword: { id: 'licorice_greatsword', name: 'Lord Licorice’s Shadow-Bramble Greatsword', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Bramble Cleave', traitDescription: 'Thorny jet-black sugar-iron greatsword claimed from the defeated Lord Licorice' },
+  // USCSS Nostromo (Alien, 1979) Industrial Towing Gear
+  nostromo_incinerator: { id: 'nostromo_incinerator', name: 'Improvised Incinerator Flamethrower', tier: 4, statType: 'either', damageType: 'slash', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Fire Deterrent', traitDescription: 'Industrial gas-canister flamethrower—drives Big Chap back into the air-ducts without splashing acid blood' },
+  nostromo_harpoon_grapple: { id: 'nostromo_harpoon_grapple', name: 'Pneumatic Harpoon Grapple', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Airlock Tether', traitDescription: 'Compressed-air deck harpoon built to pin targets or blast stowaways out the Narcissus airlock' },
+  nostromo_cutting_torch: { id: 'nostromo_cutting_torch', name: 'Industrial Plasma Cutting Torch', tier: 3, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'burn', traitLabel: 'Bulkhead Cutter', traitDescription: 'White-hot welding lance used by Nostromo engineers to seal airlocks or cauterize wounds' },
+  nostromo_cattle_prod: { id: 'nostromo_cattle_prod', name: 'High-Voltage Cattle-Prod Baton', tier: 2, statType: 'dex', damageType: 'blunt', style: 'melee', biomeTrait: 'shock', traitLabel: 'Vent Prod', traitDescription: 'Makeshift high-voltage shock baton jury-rigged by Brett and Parker to flush creatures from ducts' },
+  nostromo_hull_wrench: { id: 'nostromo_hull_wrench', name: 'Heavy Industrial Hull Wrench', tier: 2, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Refinery Steel', traitDescription: 'Massive cast-iron refinery torque wrench from the Nostromo engine room' },
+  // LV-426: Hadley's Hope (Aliens, 1986) USCM Colonial Marine Arsenal
+  aliens_m41a_pulse_rifle: { id: 'aliens_m41a_pulse_rifle', name: 'M41A Pulse Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: '10mm Explosive-Tip', traitDescription: 'Iconic USCM caseless assault rifle with digital ammo counter and under-barrel 30mm grenade launcher' },
+  aliens_m56_smartgun: { id: 'aliens_m56_smartgun', name: 'M56 Smartgun', tier: 4, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'sunder', traitLabel: 'Auto-Tracking Lock', traitDescription: 'Harness-mounted heavy squad automatic weapon with infrared motion-tracking targeting eyepiece' },
+  aliens_m240_incinerator: { id: 'aliens_m240_incinerator', name: 'M240 Incinerator Unit', tier: 4, statType: 'either', damageType: 'slash', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Hive Purger', traitDescription: 'Colonial Marine napalm flamethrower built to torch Xenomorph resin tunnels and eggs safely near reactor cores' },
+  aliens_m37a2_shotgun: { id: 'aliens_m37a2_shotgun', name: 'M37A2 Combat Shotgun', tier: 3, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'stagger', traitLabel: 'Close Encounters', traitDescription: 'Corporal Hicks’s trusty 12-gauge pump shotgun—lethal at point-blank inside narrow colony ducts' },
+  aliens_vp70_sidearm: { id: 'aliens_vp70_sidearm', name: 'VP70 Tactical Service Pistol', tier: 2, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'ambush', traitLabel: 'Marine Sidearm', traitDescription: 'Standard-issue USCM 9mm sidearm effective in tight ventilation shafts' },
+  aliens_welding_lance: { id: 'aliens_welding_lance', name: 'Colony Arc-Welding Torch', tier: 2, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'burn', traitLabel: 'Door Welder', traitDescription: 'Industrial cutter-welder used to seal Hadley’s Hope steel blast doors shut against Warrior swarms' },
 };
 
 export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
@@ -479,4 +492,14 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   lab_leather_greaves: { id: 'lab_leather_greaves', name: 'Cretan Leather Cuirass & Greaves', tier: 2 },
   lab_hoplite_bronze: { id: 'lab_hoplite_bronze', name: 'Hoplite Bronze Breastplate', tier: 3 },
   lab_aegis_plate: { id: 'lab_aegis_plate', name: 'Gilded Daedalus Aegis Plate', tier: 4 },
+  // USCSS Nostromo (Alien, 1979) Suits
+  nostromo_flight_coveralls: { id: 'nostromo_flight_coveralls', name: 'Weyland-Yutani Crew Coveralls', tier: 1 },
+  nostromo_welder_apron: { id: 'nostromo_welder_apron', name: 'Asbestos Refinery Welder Rig', tier: 2 },
+  nostromo_pressure_harness: { id: 'nostromo_pressure_harness', name: 'Bulkhead Pressure Harness', tier: 3 },
+  nostromo_compression_eva: { id: 'nostromo_compression_eva', name: 'Nostromo Compression EVA Suit', tier: 4 },
+  // LV-426: Hadley's Hope (Aliens, 1986) Colonial Marine Armors
+  aliens_colonist_jacket: { id: 'aliens_colonist_jacket', name: 'Hadley’s Hope Thermal Parka', tier: 1 },
+  aliens_colonial_flak: { id: 'aliens_colonial_flak', name: 'USCM Light Recon Flak Rig', tier: 2 },
+  aliens_uscm_armor: { id: 'aliens_uscm_armor', name: 'M3 Personal Colonial Marine Armor', tier: 3 },
+  aliens_smartgun_harness_plate: { id: 'aliens_smartgun_harness_plate', name: 'Heavy USCM Smartgun Exo-Plate', tier: 4 },
 };

@@ -1993,14 +1993,20 @@ function ensureVictorAnnouncementLogged(
     return;
   }
 
-  // Alcatraz Island Penitentiary & The Shifting Labyrinth: restore any escaped tributes and merge them as additional Victors!
+  // Alcatraz, Shifting Labyrinth, USCSS Nostromo (Narcissus Shuttle), & LV-426 Hadley's Hope (Cheyenne Dropship): restore any escaped tributes and merge them as additional Victors!
   const alcatrazEscapedIds =
     state.config.arenaThemeId === 'alcatraz_prison'
       ? state.biomeSystemState?.alcatrazEscapedIds ?? []
       : state.config.arenaThemeId === 'labyrinth_maze'
       ? state.biomeSystemState?.labyrinthEscapedIds ?? []
+      : state.config.arenaThemeId === 'orbital_station'
+      ? state.biomeSystemState?.nostromoNarcissusEscapedIds ?? []
+      : state.config.arenaThemeId === 'hadleys_hope'
+      ? state.biomeSystemState?.aliensDropshipEscapedIds ?? []
       : [];
   const isLabyrinthEscapeMerge = state.config.arenaThemeId === 'labyrinth_maze';
+  const isNostromoEscapeMerge = state.config.arenaThemeId === 'orbital_station';
+  const isHadleysEscapeMerge = state.config.arenaThemeId === 'hadleys_hope';
   let mergedAlcatrazAdditionalVictors = false;
   if (alcatrazEscapedIds.length > 0) {
     const escapedTributes: TributeState[] = [];
@@ -2020,7 +2026,25 @@ function ensureVictorAnnouncementLogged(
         .filter((id) => !alcatrazEscapedIds.includes(id))
         .map((id) => state.tributes[id])
         .filter((t): t is TributeState => Boolean(t));
-      if (isLabyrinthEscapeMerge) {
+      if (isNostromoEscapeMerge) {
+        if (nonEscapedVictors.length === 0) {
+          state.victoryMessage = `NARCISSUS SHUTTLE ESCAPE! Nobody survived aboard the USCSS Nostromo — ${escNames}, who launched clear aboard the Narcissus escape shuttle, ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        } else {
+          const baseMsg = state.victoryMessage
+            ? state.victoryMessage
+            : `${formatTributeNames(nonEscapedVictors)} survived the final crisis aboard the USCSS Nostromo.`;
+          state.victoryMessage = `${baseMsg} Additionally, ${escNames} launched clear aboard the Narcissus escape shuttle and ${escapedTributes.length === 1 ? 'is' : 'are'} also crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        }
+      } else if (isHadleysEscapeMerge) {
+        if (nonEscapedVictors.length === 0) {
+          state.victoryMessage = `CHEYENNE DROPSHIP EXTRACTION! LV-426 was lost to the Hive and Reactor Meltdown — ${escNames}, who extracted aboard Bishop’s UD-4L Cheyenne Dropship, ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        } else {
+          const baseMsg = state.victoryMessage
+            ? state.victoryMessage
+            : `${formatTributeNames(nonEscapedVictors)} held Hadley’s Hope to the bitter end.`;
+          state.victoryMessage = `${baseMsg} Additionally, ${escNames} extracted aboard Bishop’s Cheyenne Dropship and ${escapedTributes.length === 1 ? 'is' : 'are'} also crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        }
+      } else if (isLabyrinthEscapeMerge) {
         if (nonEscapedVictors.length === 0) {
           state.victoryMessage = `LABYRINTH ESCAPE VICTORY! No tribute remained inside the collapsing corridors — ${escNames}, who escaped through the Gate of Dawn earlier, ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
         } else {
@@ -2820,6 +2844,10 @@ function checkSameTeamOrEndgame(
         ? state.biomeSystemState?.alcatrazEscapedIds ?? []
         : state.config.arenaThemeId === 'labyrinth_maze'
         ? state.biomeSystemState?.labyrinthEscapedIds ?? []
+        : state.config.arenaThemeId === 'orbital_station'
+        ? state.biomeSystemState?.nostromoNarcissusEscapedIds ?? []
+        : state.config.arenaThemeId === 'hadleys_hope'
+        ? state.biomeSystemState?.aliensDropshipEscapedIds ?? []
         : [];
     if (escapedIds.length > 0) {
       const escapedList = escapedIds
@@ -2828,7 +2856,11 @@ function checkSameTeamOrEndgame(
       for (const et of escapedList) et.alive = true;
       state.victorIds = escapedList.map((et) => et.id);
       state.victoryMessage =
-        state.config.arenaThemeId === 'labyrinth_maze'
+        state.config.arenaThemeId === 'orbital_station'
+          ? `NARCISSUS SHUTTLE ESCAPE! Nobody survived aboard the USCSS Nostromo — ${formatTributeNames(escapedList)}, who escaped aboard the Narcissus shuttle, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
+          : state.config.arenaThemeId === 'hadleys_hope'
+          ? `CHEYENNE DROPSHIP EXTRACTION! Hadley’s Hope was wiped off LV-426 — ${formatTributeNames(escapedList)}, who extracted aboard Bishop’s Cheyenne Dropship, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
+          : state.config.arenaThemeId === 'labyrinth_maze'
           ? `LABYRINTH ESCAPE VICTORY! No remaining tribute survived inside the maze — ${formatTributeNames(escapedList)}, who escaped through the Gate of Dawn earlier, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
           : `ALCATRAZ BREAKOUT VICTORY! No remaining inmate survived on the island — ${formatTributeNames(escapedList)}, who escaped Alcatraz earlier, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`;
     } else {
@@ -7964,6 +7996,18 @@ function handleDayFoodHunting(
               `foil-wrapped Wonka Whipple-Scrumptious bars and Lickable Wallpaper strips (${totalLbsFound} lbs)`,
               `freshly pressed buttercup nectar cups and warm nougat rations (${totalLbsFound} lbs)`,
             ]
+          : huntTheme.id === 'orbital_station'
+          ? [
+              `vacuum-sealed Weyland-Yutani mess-hall synthetic rations (${totalLbsFound} lbs)`,
+              `unopened Nostromo galley meal trays and coffee canisters (${totalLbsFound} lbs)`,
+              `sealed deep-space emergency crew protein bricks (${totalLbsFound} lbs)`,
+            ]
+          : huntTheme.id === 'hadleys_hope'
+          ? [
+              `USCM Colonial Marine field MRE crates (${totalLbsFound} lbs)`,
+              `salvaged Hadley’s Hope commissary tins and cornbread packs (${totalLbsFound} lbs)`,
+              `sealed Cheyenne Dropship survival ration packs (${totalLbsFound} lbs)`,
+            ]
           : huntTheme.id === 'fnaf_pizzeria'
           ? [
               `sealed pizza-kitchen ingredients and dry pantry boxes (${totalLbsFound} lbs)`,
@@ -8148,7 +8192,11 @@ function handleDayWaterHunting(
   if (foundWater) {
     const autoCleanBottle =
       isScavengeWater &&
-      (waterTheme.id === 'fnaf_pizzeria' || waterTheme.id === 'willy_wonka_factory' || hasFilter);
+      (waterTheme.id === 'fnaf_pizzeria' ||
+        waterTheme.id === 'willy_wonka_factory' ||
+        waterTheme.id === 'orbital_station' ||
+        waterTheme.id === 'hadleys_hope' ||
+        hasFilter);
     for (const m of allLiving) {
       addWaterToTribute(m, 2, hasFilter || autoCleanBottle);
     }
@@ -9228,7 +9276,8 @@ export function advanceSimulation(prevState: EngineState): {
       theme.id === 'matrix_construct' ||
       theme.id === 'green_lantern_oa' ||
       theme.id === 'willy_wonka_factory' ||
-      theme.id === 'labyrinth_maze';
+      theme.id === 'labyrinth_maze' ||
+      theme.id === 'orbital_station';
     const weatherEventBase = isEnclosedNoOutdoorWeather
       ? 0
       : (state.config.weatherEventChance ?? 10) / 100;
@@ -10765,6 +10814,7 @@ export function advanceSimulation(prevState: EngineState): {
             .map((id) => state.tributes[id])
             .filter((t) => t.alive && t.location === loc);
           for (const t of regroupingInLoc) {
+            t.lastHuntingSubgroupId = t.currentSubgroupId ?? null;
             t.separatedFromTeam = false;
             t.currentSubgroupId = undefined;
             t.temporaryLeaderId = undefined;
@@ -11411,7 +11461,8 @@ export function advanceSimulation(prevState: EngineState): {
     nightTheme.id === 'matrix_construct' ||
     nightTheme.id === 'green_lantern_oa' ||
     nightTheme.id === 'willy_wonka_factory' ||
-    nightTheme.id === 'labyrinth_maze';
+    nightTheme.id === 'labyrinth_maze' ||
+    nightTheme.id === 'orbital_station';
   const nightWeatherEventBase = isEnclosedNightNoWeather
     ? 0
     : (state.config.weatherEventChance ?? 10) / 100;
@@ -12229,6 +12280,7 @@ export function advanceSimulation(prevState: EngineState): {
         .map((id) => state.tributes[id])
         .filter((t) => t.alive && t.location === loc && !nightStep3ProcessedIds.has(t.id));
       for (const t of regroupingNightInLoc) {
+        t.lastHuntingSubgroupId = t.currentSubgroupId ?? null;
         t.separatedFromTeam = false;
         t.currentSubgroupId = undefined;
         t.temporaryLeaderId = undefined;

@@ -15713,6 +15713,8 @@ export function resolveRandomEncounterForParty(
     'original_capitol_arena',
     'willy_wonka_factory',
     'labyrinth_maze',
+    'orbital_station',
+    'hadleys_hope',
   ]);
   const isUrbanOrSterileSupply = noWildNatureSupplyBiomes.has(state.config.arenaThemeId ?? '');
 

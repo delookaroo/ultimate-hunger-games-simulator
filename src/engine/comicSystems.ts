@@ -6,7 +6,12 @@ import {
   TributeState,
 } from './types';
 import { getArenaTheme } from './arenaThemes';
-import { getPronouns } from './weaponsAndText';
+import {
+  getCombatScore,
+  getPronouns,
+  getWinProbability,
+  getWoundProbability,
+} from './weaponsAndText';
 import { recordPowerEvolutionTrigger } from './specialBiomeSystems';
 import { recordGoodDeedPerformed } from './trophies';
 
@@ -1823,6 +1828,439 @@ export function getComicMatchupBonus(attacker: TributeState, defender: TributeSt
   }
 
   return bonus;
+}
+
+/**
+ * Green Lantern Multi-Corps Hunting Group Buff:
+ * Tributes with living allies from OTHER Lantern Corps in their hunting group
+ * gain a combat buff even if those other-corps allies aren't engaged in their current fight specifically!
+ */
+export function getLanternHuntingGroupMultiCorpsInfo(
+  state: EngineState | null | undefined,
+  t: TributeState,
+  explicitGroup?: TributeState[]
+): {
+  bonus: number;
+  otherColors: string[];
+  hasWhiteAlly: boolean;
+  hasBlueGreenSynergy: boolean;
+} {
+  if (
+    !state ||
+    state.config.arenaThemeId !== 'green_lantern_oa' ||
+    !t.alive ||
+    t.isBlackLantern ||
+    t.isBlackLanternMinion ||
+    t.lanternColor === 'Black'
+  ) {
+    return { bonus: 0, otherColors: [], hasWhiteAlly: false, hasBlueGreenSynergy: false };
+  }
+
+  let allies: TributeState[] = [];
+  if (explicitGroup && explicitGroup.length > 0) {
+    allies = explicitGroup.filter((m) => m && m.alive && m.id !== t.id);
+  } else {
+    const activeSubId = t.currentSubgroupId ?? t.lastHuntingSubgroupId ?? null;
+    if (activeSubId) {
+      allies = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter(
+          (m) =>
+            m &&
+            m.alive &&
+            m.id !== t.id &&
+            m.location === t.location &&
+            (m.currentSubgroupId === activeSubId || m.lastHuntingSubgroupId === activeSubId)
+        );
+    } else if (
+      t.teamId &&
+      t.teamId !== 'coalition_of_light' &&
+      state.teams[t.teamId] &&
+      !t.separatedFromTeam
+    ) {
+      allies = state.teams[t.teamId].memberIds
+        .map((id) => state.tributes[id])
+        .filter(
+          (m) =>
+            m &&
+            m.alive &&
+            m.id !== t.id &&
+            m.location === t.location &&
+            !m.separatedFromTeam &&
+            !m.currentSubgroupId
+        );
+    }
+  }
+
+  if (allies.length === 0) {
+    return { bonus: 0, otherColors: [], hasWhiteAlly: false, hasBlueGreenSynergy: false };
+  }
+
+  const myColor = t.lanternColor && t.lanternColor !== 'Black' ? t.lanternColor : undefined;
+  const otherColorSet = new Set<string>();
+  let hasWhiteAlly = false;
+  let hasBlueGreenSynergy = false;
+
+  for (const ally of allies) {
+    if (ally.isBlackLantern || ally.isBlackLanternMinion || ally.lanternColor === 'Black') continue;
+    const allyColors: string[] = [];
+    if (ally.lanternColor && ally.lanternColor !== 'Black') allyColors.push(ally.lanternColor);
+    const sec = extractRegularLanternColor(ally.secondaryPowerName ?? ally.secondaryPowerCategory);
+    if (sec) allyColors.push(sec);
+
+    for (const c of allyColors) {
+      if (c === 'White') {
+        hasWhiteAlly = true;
+        if (myColor !== 'White') otherColorSet.add('White');
+      } else if (c !== myColor) {
+        otherColorSet.add(c);
+      }
+      if (
+        (hasLanternColor(t, 'Green') && c === 'Blue') ||
+        (hasLanternColor(t, 'Blue') && c === 'Green')
+      ) {
+        hasBlueGreenSynergy = true;
+      }
+    }
+  }
+
+  const otherColors = Array.from(otherColorSet);
+  if (otherColors.length === 0 && !hasWhiteAlly) {
+    return { bonus: 0, otherColors: [], hasWhiteAlly: false, hasBlueGreenSynergy: false };
+  }
+
+  let bonus = 0;
+  if (hasWhiteAlly) {
+    bonus = 2.15;
+  } else if (otherColors.length >= 2) {
+    bonus = 1.75;
+  } else {
+    bonus = 1.25;
+  }
+  if (hasBlueGreenSynergy) {
+    bonus += 0.35;
+  }
+
+  return { bonus, otherColors, hasWhiteAlly, hasBlueGreenSynergy };
+}
+
+type BlackLanternRecord = NonNullable<
+  NonNullable<EngineState['comicWorldState']>['blackLanterns']
+>[number];
+
+function computeBlackLanternCombatScore(
+  state: EngineState,
+  bl: BlackLanternRecord,
+  opponent: TributeState | null,
+  isNight: boolean
+): number {
+  const blTrib = state.tributes[bl.tributeId];
+  const baseStat = blTrib
+    ? Math.max(blTrib.initialStr ?? blTrib.str ?? 2, blTrib.initialDex ?? blTrib.dex ?? 2)
+    : 2;
+  const relBonus = opponent && bl.targetIds.includes(opponent.id) ? 1.1 : 0;
+  const nightBonus = isNight ? 0.5 : 0;
+  return Math.max(3.8, baseStat + 2.45 + bl.powerLevel * 0.63 + relBonus + nightBonus);
+}
+
+/**
+ * Resolves a real, full regular combat clash between a living Coalition hunting group
+ * and a paired Black Lantern pack (1v1 duels + outnumbered bouts + Wave 2 pile-on).
+ * Black Lanterns are NEVER passively driven away—every pairing resolves through genuine combat exchanges!
+ */
+function resolveBlackLanternRegularFight(params: {
+  state: EngineState;
+  sector: LocationId;
+  livingGroup: TributeState[];
+  fullHuntingGroup: TributeState[];
+  blPack: BlackLanternRecord[];
+  isNight: boolean;
+  phaseTag: string;
+  rng: () => number;
+  makeEntryId: () => string;
+  killFn: (victim: TributeState, cause: string, logs?: LogEntry[]) => void;
+  logs: LogEntry[];
+  contextLabel: 'sector_hunt' | 'nekron_guard';
+}): {
+  survivingLiving: TributeState[];
+  survivingBLs: BlackLanternRecord[];
+  destroyedBLs: BlackLanternRecord[];
+  killedLiving: TributeState[];
+} {
+  const {
+    state,
+    sector,
+    livingGroup,
+    fullHuntingGroup,
+    blPack,
+    isNight,
+    phaseTag,
+    rng,
+    makeEntryId,
+    killFn,
+    logs,
+    contextLabel,
+  } = params;
+  const theme = getArenaTheme(state.config.arenaThemeId);
+  const locLabel = theme.locationLabels[sector];
+  const critLimit = Math.max(1, state.config.criticalInjuryLimit ?? 3);
+
+  const destroyedBLs: BlackLanternRecord[] = [];
+  const killedLiving: TributeState[] = [];
+
+  const getLivingScore = (t: TributeState) => {
+    const autoMC = getLanternHuntingGroupMultiCorpsInfo(state, t).bonus;
+    const groupMC = getLanternHuntingGroupMultiCorpsInfo(state, t, fullHuntingGroup);
+    const mcDelta = Math.max(0, groupMC.bonus - autoMC);
+    const whiteEdge = hasLanternColor(t, 'White') ? 3.5 : 0;
+    return {
+      score: getCombatScore(t) + mcDelta + whiteEdge,
+      groupMC,
+      hasWhite: hasLanternColor(t, 'White'),
+    };
+  };
+
+  const destroyBL = (bl: BlackLanternRecord, slayers: TributeState[], viaMultiCorps: boolean, viaWhite: boolean) => {
+    if (!bl.alive) return;
+    bl.alive = false;
+    bl.hp = 0;
+    destroyedBLs.push(bl);
+    const slayerNames = slayers.map((s) => s.name).join(' and ');
+    const method = viaWhite
+      ? 'blinding White Life-Light'
+      : viaMultiCorps
+      ? 'multi-Corps Spectrum resonance'
+      : `${slayers[0]?.lanternColor ?? 'Lantern'} hard-light fire`;
+    const blTrib = state.tributes[bl.tributeId];
+    if (blTrib) {
+      blTrib.blackLanternDestroyedCause = `shattered in ${locLabel} by ${slayerNames} using ${method}`;
+      blTrib.blackLanternDestroyedWhen = phaseTag;
+      recordLanternCorpsLeave(state, blTrib, 'Black', 'Shattered in combat', phaseTag);
+    }
+    for (const s of slayers) {
+      if (s.alive) s.spotlightPopularityBonus = (s.spotlightPopularityBonus ?? 0) + 1.5;
+    }
+  };
+
+  const applyBLWoundOrKill = (
+    bl: BlackLanternRecord,
+    victim: TributeState,
+    lethal: boolean,
+    outnumberedBLs: BlackLanternRecord[]
+  ) => {
+    if (!victim.alive) return;
+    const blOrig = state.tributes[bl.tributeId];
+    const packHelperText =
+      outnumberedBLs.length > 1
+        ? ` alongside ${outnumberedBLs
+            .filter((o) => o.tributeId !== bl.tributeId)
+            .map((o) => o.name)
+            .join(' and ')}`
+        : '';
+    if (lethal) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: sector,
+        text: `BLACK RING HARVEST! Fighting tooth and nail in ${locLabel}, Black Lantern ${bl.name}${packHelperText} overpowers ${victim.name}, punching straight through ${getPronouns(victim).poss} guard and tearing the light from ${getPronouns(victim).poss} chest!`,
+        involvedIds: [victim.id, ...outnumberedBLs.map((o) => o.tributeId)],
+        blackLanternIds: outnumberedBLs.map((o) => o.tributeId),
+      });
+      killFn(victim, `slain in combat by Black Lantern ${bl.name} during the Blackest Night`);
+      if (!victim.alive) {
+        killedLiving.push(victim);
+        bl.kills += 1;
+        bl.killedNames.push(victim.name);
+        if (blOrig) blOrig.blackLanternKills = (blOrig.blackLanternKills ?? 0) + 1;
+      }
+      return;
+    }
+
+    const bodyParts: Array<'left arm' | 'right arm' | 'left leg' | 'right leg' | 'stomach'> = [
+      'left arm',
+      'right arm',
+      'left leg',
+      'right leg',
+      'stomach',
+    ];
+    const bp = bodyParts[Math.floor(rng() * bodyParts.length)];
+    victim.criticalInjuries.push({
+      id: makeEntryId(),
+      kind: 'wound',
+      bodyPart: bp,
+      woundType: 'necrotic black-ring laceration',
+      isBlunt: false,
+      isBandaged: false,
+      halfDaysUnbandaged: 0,
+      daysRemaining: 2,
+      causedByName: `Black Lantern ${bl.name}`,
+    });
+
+    if (victim.criticalInjuries.length >= critLimit) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: sector,
+        text: `FATAL NECROTIC STRIKE! Black Lantern ${bl.name}${packHelperText} slashes ${victim.name} across the ${bp} in ${locLabel}—the catastrophic wound overwhelms ${victim.name}’s ring shield and claims ${getPronouns(victim).poss} life!`,
+        involvedIds: [victim.id, ...outnumberedBLs.map((o) => o.tributeId)],
+        blackLanternIds: outnumberedBLs.map((o) => o.tributeId),
+      });
+      killFn(victim, `slain in combat by Black Lantern ${bl.name} during the Blackest Night`);
+      if (!victim.alive) {
+        killedLiving.push(victim);
+        bl.kills += 1;
+        bl.killedNames.push(victim.name);
+        if (blOrig) blOrig.blackLanternKills = (blOrig.blackLanternKills ?? 0) + 1;
+      }
+    } else {
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: sector,
+        text: `Black Lantern ${bl.name}${packHelperText} rips a deep necrotic gash across ${victim.name}’s ${bp} in ${locLabel} as the melee rages on!`,
+        involvedIds: [victim.id, ...outnumberedBLs.map((o) => o.tributeId)],
+        blackLanternIds: outnumberedBLs.map((o) => o.tributeId),
+      });
+    }
+  };
+
+  // Opening clash callout
+  const initLivingNames = livingGroup.map((d) => d.name).join(', ');
+  const initBLNames = blPack.map((b) => b.name).join(', ');
+  const distinctGroupColors = new Set<string>();
+  for (const m of fullHuntingGroup) {
+    if (!m.alive || m.isBlackLantern || m.lanternColor === 'Black') continue;
+    if (m.lanternColor) distinctGroupColors.add(m.lanternColor);
+    const sec = extractRegularLanternColor(m.secondaryPowerName ?? m.secondaryPowerCategory);
+    if (sec) distinctGroupColors.add(sec);
+  }
+  const hasGroupMultiCorps = distinctGroupColors.size >= 2 || distinctGroupColors.has('White');
+  if (contextLabel === 'sector_hunt') {
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      locationId: sector,
+      text: `BLACK LANTERN CLASH! In ${locLabel}, ${initLivingNames} collide head-on with Black Lanterns ${initBLNames}${hasGroupMultiCorps ? `—multi-Corps Spectrum resonance (${Array.from(distinctGroupColors).join('/')}) surging through the hunting group!` : '!'}`,
+      involvedIds: [...livingGroup.map((d) => d.id), ...blPack.map((b) => b.tributeId)],
+      blackLanternIds: blPack.map((b) => b.tributeId),
+    });
+  }
+
+  // Run 1 decisive regular-combat wave with up to 2 exchanges per paired bout (no passive retreat/driven away!)
+  for (let wave = 0; wave < 1; wave++) {
+    const activeLiving = livingGroup.filter((t) => t.alive);
+    const activeBLs = blPack.filter((b) => b.alive);
+    if (activeLiving.length === 0 || activeBLs.length === 0) break;
+
+    const shuffledLiving = [...activeLiving].sort(() => rng() - 0.5);
+    const shuffledBLs = [...activeBLs].sort(() => rng() - 0.5);
+
+    // Pair combatants into 1v1 and outnumbered bouts (exact mirror of regular team-vs-team combat!)
+    const bouts: Array<{ living: TributeState[]; bls: BlackLanternRecord[] }> = [];
+    if (shuffledLiving.length >= shuffledBLs.length) {
+      for (let i = 0; i < shuffledBLs.length; i++) {
+        bouts.push({ living: [shuffledLiving[i]], bls: [shuffledBLs[i]] });
+      }
+      for (let i = shuffledBLs.length; i < shuffledLiving.length; i++) {
+        bouts[i % bouts.length].living.push(shuffledLiving[i]);
+      }
+    } else {
+      for (let i = 0; i < shuffledLiving.length; i++) {
+        bouts.push({ living: [shuffledLiving[i]], bls: [shuffledBLs[i]] });
+      }
+      for (let i = shuffledLiving.length; i < shuffledBLs.length; i++) {
+        bouts[i % bouts.length].bls.push(shuffledBLs[i]);
+      }
+    }
+
+    for (const bout of bouts) {
+      // Each paired bout runs up to 2 decisive exchanges until one side in the bout falls!
+      for (let round = 0; round < 2; round++) {
+        const curLiving = bout.living.filter((t) => t.alive);
+        const curBLs = bout.bls.filter((b) => b.alive);
+        if (curLiving.length === 0 || curBLs.length === 0) break;
+
+        const fighterIdx = Math.floor(rng() * curLiving.length);
+        const blIdx = Math.floor(rng() * curBLs.length);
+        const fighter = curLiving[fighterIdx];
+        const bl = curBLs[blIdx];
+
+        const livingInfoList = curLiving.map((m) => getLivingScore(m));
+        const fighterInfo = livingInfoList[fighterIdx];
+        const livingAllyBonus =
+          curLiving.length > 1
+            ? (livingInfoList.reduce((s, x) => s + x.score, 0) - fighterInfo.score) /
+              curLiving.length
+            : 0;
+        const totalLivingScore = fighterInfo.score + livingAllyBonus;
+
+        const blScores = curBLs.map((b) => computeBlackLanternCombatScore(state, b, fighter, isNight));
+        const blAllyBonus =
+          curBLs.length > 1
+            ? (blScores.reduce((s, x) => s + x, 0) - blScores[blIdx]) / curBLs.length
+            : 0;
+        const totalBLScore = blScores[blIdx] + blAllyBonus;
+
+        const diff = totalLivingScore - totalBLScore;
+        const livingWinsRound = rng() < getWinProbability(diff);
+        const winnerDiff = livingWinsRound ? diff : -diff;
+        const woundProb = getWoundProbability(winnerDiff);
+
+        if (livingWinsRound) {
+          const hasMultiCorpsBuff =
+            fighterInfo.groupMC.bonus > 0 || fighterInfo.groupMC.hasWhiteAlly;
+          let dmg = 1;
+          if (fighterInfo.hasWhite || hasMultiCorpsBuff || winnerDiff >= 2.2 || curLiving.length >= 2) {
+            dmg = 2;
+          }
+
+          bl.hp = Math.max(0, bl.hp - dmg);
+          if (bl.hp <= 0) {
+            destroyBL(bl, curLiving, hasMultiCorpsBuff, fighterInfo.hasWhite);
+            const slayerPhrase =
+              curLiving.length > 1 ? curLiving.map((m) => m.name).join(' and ') : fighter.name;
+            const synergyNote = fighterInfo.hasWhite
+              ? ' with blinding White Life-Light'
+              : hasMultiCorpsBuff
+              ? `—empowered by ${fighterInfo.groupMC.otherColors.join('/')} allies in ${getPronouns(fighter).poss} hunting group`
+              : ` with a piercing ${fighter.lanternColor ?? 'Lantern'} ring blast`;
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: sector,
+              text: `BLACK LANTERN SHATTERED! ${slayerPhrase} overwhelm${curLiving.length > 1 ? '' : 's'} Black Lantern ${bl.name} in ${locLabel}${synergyNote}, blasting the undead revenant to ash!`,
+              involvedIds: [...curLiving.map((m) => m.id), bl.tributeId],
+              blackLanternIds: [bl.tributeId],
+            });
+            // On a close victory, the Black Lantern can still land a parting necrotic wound!
+            if (woundProb > 0 && rng() < woundProb * 0.52 && fighter.alive) {
+              applyBLWoundOrKill(bl, fighter, false, [bl]);
+            }
+          } else if (woundProb > 0 && rng() < woundProb * 0.35 && fighter.alive) {
+            // Fierce close exchange: BL survives the hit and slices back before the next round
+            applyBLWoundOrKill(bl, fighter, false, curBLs);
+          }
+        } else {
+          // Black Lantern wins the exchange!
+          const woundSurviveScale =
+            fighter.criticalInjuries.length >= 2 ? 0.30 : fighter.criticalInjuries.length === 1 ? 0.78 : 1.25;
+          const survivesWounded = woundProb > 0 && rng() < Math.min(0.50, woundProb * woundSurviveScale);
+          if (!survivesWounded) {
+            applyBLWoundOrKill(bl, fighter, true, curBLs);
+          } else {
+            applyBLWoundOrKill(bl, fighter, false, curBLs);
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    survivingLiving: livingGroup.filter((t) => t.alive),
+    survivingBLs: blPack.filter((b) => b.alive),
+    destroyedBLs,
+    killedLiving,
+  };
 }
 
 /**
@@ -4843,12 +5281,13 @@ export function processComicUniversePhase(
       }
     }
 
-    // 7E. Persistent Blackest Night Resolution (Black Lantern hunting squads vs Coalition hunting groups; toned-down Nekron; Black Power Battery claim)
+    // 7E. Persistent Blackest Night Resolution (Regular Black Lantern Fights, Multi-Corps Hunting Group Buff, & Nekron Bodyguards at Central Power Battery)
     if (world.blackestNightActive && world.nekronState) {
       const nekron = world.nekronState;
       const blackLanterns = world.blackLanterns ?? [];
       const phaseTag = `${isNight ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
       const allSectors: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
+      const outerSectors: LocationId[] = ['forest', 'field', 'lake'];
 
       // Keep temporary Coalition of Light alliance synced to all currently living tributes
       const liveIds = currentLiving.map((t) => t.id);
@@ -4874,68 +5313,116 @@ export function processComicUniversePhase(
         }
       }
 
-      // Step 1: Group active Black Lanterns into bigger, more aggressive hunting packs (3–5 per pack) that aggressively track living prey
+      // Step 1: Deploy Nekron's Bodyguards at the Central Power Battery ('cornucopia') & send remaining Black Lantern packs to hunt outer sectors
       const activeBLs = blackLanterns.filter((bl) => bl.alive);
       const rosterSizeBN = state.tributeOrder.length;
       if (activeBLs.length > 0) {
-        const blSquadSize =
-          activeBLs.length >= 12 ? 5 : activeBLs.length >= 7 ? 4 : activeBLs.length >= 4 ? 3 : activeBLs.length;
-        const blSquads: typeof activeBLs[] = [];
-        for (let i = 0; i < activeBLs.length; i += blSquadSize) {
-          blSquads.push(activeBLs.slice(i, i + blSquadSize));
-        }
-
         const currentAliveNow = state.tributeOrder
           .map((id) => state.tributes[id])
           .filter((t) => t && t.alive);
 
-        for (const blSquad of blSquads) {
-          if (currentAliveNow.length === 0) break;
-          const leadBL = blSquad[0];
-          // Aggressively track relationship prey (85%) or converge on occupied living sectors (88%)
-          const relTargets = blSquad
-            .flatMap((b) => b.targetIds)
-            .map((tid) => state.tributes[tid])
-            .filter((t): t is TributeState => Boolean(t && t.alive));
-          let destSector: LocationId = leadBL.location;
-          if (relTargets.length > 0 && rng() < 0.85) {
-            const prey = relTargets[Math.floor(rng() * relTargets.length)];
-            destSector = prey.location;
-          } else if (rng() < 0.88) {
-            const occupied = allSectors.filter((s) => currentAliveNow.some((t) => t.location === s));
-            destSector =
-              occupied.length > 0 && rng() < 0.88
-                ? occupied[Math.floor(rng() * occupied.length)]
-                : allSectors[Math.floor(rng() * allSectors.length)];
+        // Station ~30% of active Black Lanterns at the Central Power Battery ('cornucopia') to protect Nekron!
+        const guardCap = rosterSizeBN >= 42 ? 4 : rosterSizeBN >= 28 ? 4 : rosterSizeBN >= 17 ? 3 : 2;
+        const desiredGuards =
+          nekron.alive
+            ? activeBLs.length === 1
+              ? rng() < 0.72
+                ? 1
+                : 0
+              : Math.min(guardCap, Math.max(1, Math.round(activeBLs.length * 0.30)))
+            : 0;
+
+        const rankedForGuard = [...activeBLs].sort((a, b) => {
+          const atPlazaA = a.location === 'cornucopia' ? 10 : 0;
+          const atPlazaB = b.location === 'cornucopia' ? 10 : 0;
+          return atPlazaB + b.powerLevel - (atPlazaA + a.powerLevel);
+        });
+        const nekronGuards = rankedForGuard.slice(0, desiredGuards);
+        const guardIdSet = new Set(nekronGuards.map((g) => g.tributeId));
+        const newlyRalliedGuards: BlackLanternRecord[] = [];
+        for (const g of nekronGuards) {
+          if (g.location !== 'cornucopia') {
+            g.location = 'cornucopia';
+            newlyRalliedGuards.push(g);
           }
-          const moved = blSquad.some((b) => b.location !== destSector);
-          for (const b of blSquad) b.location = destSector;
-          if (moved && blSquad.length >= 2) {
-            logs.push({
-              id: makeEntryId(),
-              category: 'arena',
-              locationId: destSector,
-              text: `BLACK LANTERN HUNTING PACK! Moving in dead silence, Black Lanterns ${blSquad.map((b) => b.name).join(', ')} sweep into ${theme.locationLabels[destSector]} hunting living Lanterns!`,
-              involvedIds: blSquad.map((b) => b.tributeId),
-              blackLanternIds: blSquad.map((b) => b.tributeId),
-            });
-          } else if (moved && relTargets.length > 0) {
-            const prey = relTargets[0];
-            const deadSrc = state.tributes[leadBL.tributeId];
-            logs.push({
-              id: makeEntryId(),
-              category: 'arena',
-              locationId: destSector,
-              text: `BLACK LANTERN HUNT! Chanting “FLESH…”, Black Lantern ${leadBL.name} drifts into ${theme.locationLabels[destSector]}, tracking ${prey.name} (${describeBlackLanternRelationship(deadSrc, prey)})!`,
-              involvedIds: [leadBL.tributeId, prey.id],
-              blackLanternIds: [leadBL.tributeId],
-            });
+        }
+        if (newlyRalliedGuards.length > 0) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: 'cornucopia',
+            text: `NEKRON’S UNDEAD GUARD! Answering the Lord of the Unliving’s call, Black Lanterns ${newlyRalliedGuards.map((b) => b.name).join(', ')} converge on ${theme.locationLabels.cornucopia} to shield Nekron!`,
+            involvedIds: newlyRalliedGuards.map((b) => b.tributeId),
+            blackLanternIds: newlyRalliedGuards.map((b) => b.tributeId),
+          });
+        }
+
+        const roamingBLs = activeBLs.filter((b) => !guardIdSet.has(b.tributeId));
+        if (roamingBLs.length > 0 && currentAliveNow.length > 0) {
+          const blSquadSize =
+            roamingBLs.length >= 12 ? 4 : roamingBLs.length >= 6 ? 3 : roamingBLs.length >= 2 ? 2 : 1;
+          const blSquads: BlackLanternRecord[][] = [];
+          for (let i = 0; i < roamingBLs.length; i += blSquadSize) {
+            blSquads.push(roamingBLs.slice(i, i + blSquadSize));
+          }
+
+          for (const blSquad of blSquads) {
+            const leadBL = blSquad[0];
+            const relTargets = blSquad
+              .flatMap((b) => b.targetIds)
+              .map((tid) => state.tributes[tid])
+              .filter((t): t is TributeState => Boolean(t && t.alive));
+            const outerRelTargets = relTargets.filter((t) => t.location !== 'cornucopia');
+            const occupiedOuter = outerSectors.filter((s) =>
+              currentAliveNow.some((t) => t.location === s)
+            );
+            let destSector: LocationId = leadBL.location;
+            if (outerRelTargets.length > 0 && rng() < 0.86) {
+              const prey = outerRelTargets[Math.floor(rng() * outerRelTargets.length)];
+              destSector = prey.location;
+            } else if (occupiedOuter.length > 0 && rng() < 0.90) {
+              destSector = occupiedOuter[Math.floor(rng() * occupiedOuter.length)];
+            } else if (relTargets.length > 0 && rng() < 0.85) {
+              const prey = relTargets[Math.floor(rng() * relTargets.length)];
+              destSector = prey.location;
+            } else {
+              const occupiedAny = allSectors.filter((s) =>
+                currentAliveNow.some((t) => t.location === s)
+              );
+              destSector =
+                occupiedAny.length > 0
+                  ? occupiedAny[Math.floor(rng() * occupiedAny.length)]
+                  : outerSectors[Math.floor(rng() * outerSectors.length)];
+            }
+            const moved = blSquad.some((b) => b.location !== destSector);
+            for (const b of blSquad) b.location = destSector;
+            if (moved && blSquad.length >= 2) {
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                locationId: destSector,
+                text: `BLACK LANTERN HUNTING PACK! Moving in dead silence, Black Lanterns ${blSquad.map((b) => b.name).join(', ')} sweep into ${theme.locationLabels[destSector]} hunting living Lanterns!`,
+                involvedIds: blSquad.map((b) => b.tributeId),
+                blackLanternIds: blSquad.map((b) => b.tributeId),
+              });
+            } else if (moved && relTargets.length > 0) {
+              const prey = relTargets[0];
+              const deadSrc = state.tributes[leadBL.tributeId];
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                locationId: destSector,
+                text: `BLACK LANTERN HUNT! Chanting “FLESH…”, Black Lantern ${leadBL.name} drifts into ${theme.locationLabels[destSector]}, tracking ${prey.name} (${describeBlackLanternRelationship(deadSrc, prey)})!`,
+                involvedIds: [leadBL.tributeId, prey.id],
+                blackLanternIds: [leadBL.tributeId],
+              });
+            }
           }
         }
       }
 
-      // Step 2: Aggressive Sector Clashes — Bigger Black Lantern hunting packs collide with living Lanterns in the SAME sector
-      for (const sector of allSectors) {
+      // Step 2: Regular Fights in Outer Sectors ('forest', 'field', 'lake') — Black Lanterns pair directly against living hunting groups!
+      for (const sector of outerSectors) {
         const sectorBLs = blackLanterns.filter((bl) => bl.alive && bl.location === sector);
         if (sectorBLs.length === 0) continue;
 
@@ -4944,179 +5431,67 @@ export function processComicUniversePhase(
           .filter((t) => t && t.alive && t.location === sector);
         if (sectorLiving.length === 0) continue;
 
-        // ~90% chance an aggressive Black Lantern hunting pack collides with living Lanterns in the same sector
-        if (rng() > 0.90) continue;
-
-        const blPackCap = rosterSizeBN >= 42 ? 6 : rosterSizeBN >= 28 ? 5 : 4;
-        const livingGroupCap = rosterSizeBN >= 42 ? 6 : rosterSizeBN >= 28 ? 5 : 4;
-        const blPack = sectorBLs.slice(0, blPackCap);
-        const livingGroup = [...sectorLiving]
-          .sort(() => rng() - 0.5)
-          .slice(0, Math.min(livingGroupCap, sectorLiving.length));
-
-        const distinctColors = new Set<string>();
-        for (const d of livingGroup) {
-          if (d.lanternColor && d.lanternColor !== 'Black') distinctColors.add(d.lanternColor);
-          const secC = extractRegularLanternColor(d.secondaryPowerName ?? d.secondaryPowerCategory);
-          if (secC) distinctColors.add(secC);
+        // Reconstruct living hunting groups in this sector (preserving Day/Night subgroup hunting parties!)
+        const subMap = new Map<string, TributeState[]>();
+        const ungrouped: TributeState[] = [];
+        for (const t of sectorLiving) {
+          const sid = t.currentSubgroupId ?? t.lastHuntingSubgroupId ?? null;
+          if (sid) {
+            const arr = subMap.get(sid) ?? [];
+            arr.push(t);
+            subMap.set(sid, arr);
+          } else {
+            ungrouped.push(t);
+          }
         }
-        const hasWhite = livingGroup.some((d) => hasLanternColor(d, 'White'));
-        const isMultiCorpsTeam = distinctColors.size >= 2 || hasWhite;
-        const multiCorpsTier = hasWhite ? 3 : distinctColors.size >= 3 ? 2 : distinctColors.size >= 2 ? 1 : 0;
+        const livingHuntingGroups: TributeState[][] = Array.from(subMap.values());
+        if (ungrouped.length > 0) {
+          const shuffledUngrouped = [...ungrouped].sort(() => rng() - 0.5);
+          const groupSize = shuffledUngrouped.length >= 6 ? 3 : shuffledUngrouped.length >= 4 ? 2 : shuffledUngrouped.length;
+          for (let i = 0; i < shuffledUngrouped.length; i += groupSize) {
+            livingHuntingGroups.push(shuffledUngrouped.slice(i, i + groupSize));
+          }
+        }
 
-        const squadPower = livingGroup.reduce(
-          (sum, d) =>
-            sum +
-            (d.powerLevel ?? 2) +
-            (d.secondaryPowerName ? 1.5 : 0) +
-            (d.comicArtifactId ? 1.5 : 0) +
-            (d.blueHopeOvercharged ? 1.5 : 0),
-          0
+        // Partition the sector's Black Lanterns across the living hunting groups so paired squads actually fight!
+        const shuffledSectorBLs = [...sectorBLs].sort(() => rng() - 0.5);
+        const shuffledGroups = [...livingHuntingGroups].sort(() => rng() - 0.5);
+        const blCursorCap = shuffledSectorBLs.length;
+        let blCursor = 0;
+        const perGroupTargetBL = Math.max(
+          1,
+          Math.ceil(shuffledSectorBLs.length / Math.max(1, shuffledGroups.length))
         );
-        const blPackPower = blPack.reduce((sum, b) => sum + b.powerLevel, 0);
 
-        // Living hunting group strikes the Black Lantern pack — weak to White Lanterns & multi-corps squads!
-        const totalLivingDmg =
-          (hasWhite ? 4 : 0) +
-          (multiCorpsTier >= 2 ? 2 : multiCorpsTier === 1 ? 1 : 0) +
-          (squadPower >= 26 ? 3 : 2);
+        for (const hGroup of shuffledGroups) {
+          if (blCursor >= blCursorCap) break;
+          const liveGroupNow = hGroup.filter((t) => t.alive && t.location === sector);
+          if (liveGroupNow.length === 0) continue;
+          // ~92% clash chance when paired in the same sector
+          if (rng() > 0.92) continue;
 
-        const livingNames = livingGroup.map((d) => d.name).join(', ');
-        const blNames = blPack.map((b) => b.name).join(', ');
-        const shatterMethod = hasWhite
-          ? 'blinding White Life-Light'
-          : isMultiCorpsTeam
-          ? `combined ${distinctColors.size}-Corps Spectrum fire`
-          : 'concentrated hard-light volleys';
+          const blSlice = shuffledSectorBLs.slice(blCursor, blCursor + perGroupTargetBL);
+          blCursor += blSlice.length;
+          if (blSlice.length === 0) continue;
 
-        let dmgPool = totalLivingDmg;
-        const shatteredThisClash: typeof blPack = [];
-        for (const bl of blPack) {
-          if (dmgPool <= 0) break;
-          const hit = Math.min(bl.hp, Math.max(1, Math.ceil(dmgPool / Math.max(1, blPack.length - shatteredThisClash.length))));
-          bl.hp = Math.max(0, bl.hp - hit);
-          dmgPool -= hit;
-          if (bl.hp <= 0) {
-            bl.alive = false;
-            shatteredThisClash.push(bl);
-            const blTrib = state.tributes[bl.tributeId];
-            if (blTrib) {
-              blTrib.blackLanternDestroyedCause = `shattered in ${theme.locationLabels[sector]} by ${livingNames} using ${shatterMethod}`;
-              blTrib.blackLanternDestroyedWhen = phaseTag;
-              recordLanternCorpsLeave(state, blTrib, 'Black', 'Shattered by Coalition of Light', phaseTag);
-            }
-          }
-        }
-
-        if (shatteredThisClash.length > 0) {
-          for (const d of livingGroup) {
-            d.spotlightPopularityBonus = (d.spotlightPopularityBonus ?? 0) + 1.5;
-          }
-          logs.push({
-            id: makeEntryId(),
-            category: 'combat',
-            locationId: sector,
-            text: `BLACK LANTERNS SHATTERED! In ${theme.locationLabels[sector]}, ${livingNames} unite ${hasWhite ? 'blinding White Life-Light' : isMultiCorpsTeam ? `combined ${distinctColors.size}-Corps Spectrum fire` : 'desperate hard-light volleys'} against ${blNames}—destroying ${shatteredThisClash.map((b) => b.name).join(', ')}!`,
-            involvedIds: [...livingGroup.map((d) => d.id), ...blPack.map((b) => b.tributeId)],
-            blackLanternIds: blPack.map((b) => b.tributeId),
+          resolveBlackLanternRegularFight({
+            state,
+            sector,
+            livingGroup: liveGroupNow,
+            fullHuntingGroup: liveGroupNow,
+            blPack: blSlice,
+            isNight,
+            phaseTag,
+            rng,
+            makeEntryId,
+            killFn,
+            logs,
+            contextLabel: 'sector_hunt',
           });
-        } else {
-          logs.push({
-            id: makeEntryId(),
-            category: 'combat',
-            locationId: sector,
-            text: `HUNTING SQUAD CLASH! Living Lanterns ${livingNames} lock beams with Black Lantern hunting pack ${blNames} across ${theme.locationLabels[sector]}!`,
-            involvedIds: [...livingGroup.map((d) => d.id), ...blPack.map((b) => b.tributeId)],
-            blackLanternIds: blPack.map((b) => b.tributeId),
-          });
-        }
-
-        // Surviving Black Lanterns counter-attack with roster-calibrated lethality (strictly <40% BL win rate at ALL sizes!)
-        const survivingBLs = blPack.filter((b) => b.alive);
-        if (survivingBLs.length > 0) {
-          const rosterSize = state.tributeOrder.length;
-          const maxStrikesCap =
-            rosterSize >= 43 ? 4 : rosterSize >= 29 ? 4 : rosterSize >= 17 ? 3 : 2;
-          const strikes = Math.min(livingGroup.length, Math.min(maxStrikesCap, survivingBLs.length));
-          for (let s = 0; s < strikes; s++) {
-            const attackerBL = survivingBLs[s % survivingBLs.length];
-            const aliveTargets = livingGroup.filter((d) => d.alive);
-            if (aliveTargets.length === 0) break;
-            const targetDef =
-              aliveTargets.find((d) => attackerBL.targetIds.includes(d.id)) ??
-              [...aliveTargets].sort((a, b) => (a.powerLevel ?? 0) - (b.powerLevel ?? 0))[0];
-            if (!targetDef) break;
-
-            const ratioEdge = Math.max(0.86, Math.min(1.42, blPackPower / Math.max(8.5, squadPower)));
-            const baseKill =
-              rosterSize <= 16
-                ? livingGroup.length === 1
-                  ? 0.45
-                  : livingGroup.length === 2
-                  ? 0.37
-                  : 0.30
-                : rosterSize <= 28
-                ? livingGroup.length === 1
-                  ? 0.50
-                  : livingGroup.length === 2
-                  ? 0.42
-                  : 0.35
-                : rosterSize <= 42
-                ? livingGroup.length === 1
-                  ? 0.46
-                  : livingGroup.length === 2
-                  ? 0.39
-                  : 0.32
-                : livingGroup.length === 1
-                ? 0.46
-                : livingGroup.length === 2
-                ? 0.39
-                : 0.32;
-            const multiCorpsShield = hasWhite ? 0.47 : multiCorpsTier >= 2 ? 0.69 : multiCorpsTier === 1 ? 0.85 : 1.0;
-            const killChance = Math.max(0.18, Math.min(0.82, baseKill * ratioEdge * multiCorpsShield));
-
-            if (rng() < killChance) {
-              logs.push({
-                id: makeEntryId(),
-                category: 'combat',
-                locationId: sector,
-                text: `BLACK RING HARVEST! Leading the undead pack in ${theme.locationLabels[sector]}, Black Lantern ${attackerBL.name} rips straight through ${targetDef.name}’s shield and tears the light from ${getPronouns(targetDef).poss} chest!`,
-                involvedIds: [attackerBL.tributeId, targetDef.id],
-                blackLanternIds: [attackerBL.tributeId],
-              });
-              killFn(targetDef, `slain by Black Lantern ${attackerBL.name} during the Blackest Night`);
-              if (!targetDef.alive) {
-                attackerBL.kills += 1;
-                attackerBL.killedNames.push(targetDef.name);
-                const blOrig = state.tributes[attackerBL.tributeId];
-                if (blOrig) blOrig.blackLanternKills = (blOrig.blackLanternKills ?? 0) + 1;
-              }
-            } else if (rng() < 0.48) {
-              targetDef.criticalInjuries.push({
-                id: makeEntryId(),
-                kind: 'wound',
-                bodyPart: 'stomach',
-                woundType: 'necrotic claw gash',
-                isBlunt: false,
-                isBandaged: false,
-                halfDaysUnbandaged: 0,
-                daysRemaining: 2,
-                causedByName: `Black Lantern ${attackerBL.name}`,
-              });
-              logs.push({
-                id: makeEntryId(),
-                category: 'medical',
-                locationId: sector,
-                text: `Black Lantern ${attackerBL.name} rakes necrotic claws across ${targetDef.name} in ${theme.locationLabels[sector]} before the living Lanterns force the pack back!`,
-                involvedIds: [targetDef.id, attackerBL.tributeId],
-                blackLanternIds: [attackerBL.tributeId],
-              });
-            }
-          }
         }
       }
 
-      // Step 3: Coalition of Light Assault on Nekron at the Central Power Battery Plaza ('cornucopia')
+      // Step 3: Central Power Battery Plaza ('cornucopia') — Black Lantern Bodyguards Intercept FIRST Before Any Attack on Nekron!
       const remainingAlive = state.tributeOrder
         .map((id) => state.tributes[id])
         .filter((t) => t && t.alive);
@@ -5127,7 +5502,7 @@ export function processComicUniversePhase(
         const rallyTarget =
           remainingBLCount === 0
             ? Math.min(5, remainingAlive.length)
-            : Math.min(3, remainingAlive.length);
+            : Math.min(rosterSizeBN >= 28 ? 4 : 3, remainingAlive.length);
         if (alreadyAtPlaza.length < rallyTarget) {
           const reinforcements = remainingAlive
             .filter((t) => t.location !== 'cornucopia')
@@ -5140,11 +5515,89 @@ export function processComicUniversePhase(
         }
 
         const strikeTeamCap = rosterSizeBN >= 42 ? 7 : rosterSizeBN >= 29 ? 6 : 5;
-        const strikeTeam = alreadyAtPlaza.slice(0, strikeTeamCap);
-        if (strikeTeam.length > 0) {
+        let strikeTeam = alreadyAtPlaza.slice(0, strikeTeamCap);
+        const fullStrikeHuntingGroup = [...strikeTeam];
+
+        // Check if Black Lanterns at the Central Power Battery intercept to protect Nekron!
+        const plazaBLs = blackLanterns.filter((bl) => bl.alive && bl.location === 'cornucopia');
+        let nekronProtectedByGuards = false;
+        let brokeThroughGuards = false;
+
+        if (strikeTeam.length > 0 && plazaBLs.length > 0) {
+          const interceptChance =
+            plazaBLs.length >= 3 ? 0.90 : plazaBLs.length === 2 ? 0.84 : 0.76;
+          if (rng() < interceptChance) {
+            const guardCapHere = rosterSizeBN >= 42 ? 4 : rosterSizeBN >= 28 ? 4 : 3;
+            const interceptors = plazaBLs.slice(0, guardCapHere);
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: 'cornucopia',
+              text: `NEKRON’S BODYGUARDS INTERCEPT! Guarding ${theme.locationLabels.cornucopia}, Black Lanterns ${interceptors.map((b) => b.name).join(', ')} surge in front of Nekron—forcing ${strikeTeam.map((t) => t.name).join(', ')} to fight through the undead wall first!`,
+              involvedIds: [...strikeTeam.map((t) => t.id), ...interceptors.map((b) => b.tributeId)],
+              blackLanternIds: interceptors.map((b) => b.tributeId),
+            });
+
+            const guardFight = resolveBlackLanternRegularFight({
+              state,
+              sector: 'cornucopia',
+              livingGroup: strikeTeam,
+              fullHuntingGroup: fullStrikeHuntingGroup,
+              blPack: interceptors,
+              isNight,
+              phaseTag,
+              rng,
+              makeEntryId,
+              killFn,
+              logs,
+              contextLabel: 'nekron_guard',
+            });
+
+            strikeTeam = guardFight.survivingLiving;
+            if (strikeTeam.length === 0) {
+              nekronProtectedByGuards = true;
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                locationId: 'cornucopia',
+                text: `UNTOUCHED LORD OF DEATH! Nekron’s Black Lantern bodyguards wipe out the entire Coalition strike team at ${theme.locationLabels.cornucopia} before anyone can even touch Nekron (${nekron.hp}/${nekron.maxHp} HP)!`,
+                involvedIds: interceptors.map((b) => b.tributeId),
+                blackLanternIds: interceptors.map((b) => b.tributeId),
+              });
+            } else if (guardFight.survivingBLs.length > 0) {
+              nekronProtectedByGuards = true;
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                locationId: 'cornucopia',
+                text: `THE UNDEAD WALL HOLDS! Surviving Black Lanterns ${guardFight.survivingBLs.map((b) => b.name).join(', ')} lock down ${strikeTeam.map((t) => t.name).join(', ')} at ${theme.locationLabels.cornucopia}, shielding Nekron (${nekron.hp}/${nekron.maxHp} HP) from any direct strike!`,
+                involvedIds: [
+                  ...strikeTeam.map((t) => t.id),
+                  ...guardFight.survivingBLs.map((b) => b.tributeId),
+                ],
+                blackLanternIds: guardFight.survivingBLs.map((b) => b.tributeId),
+              });
+            } else {
+              brokeThroughGuards = true;
+            }
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: 'cornucopia',
+              text: `FLANKING THE UNDEAD GUARD! ${strikeTeam.map((t) => t.name).join(', ')} slip past ${plazaBLs.map((b) => b.name).join(', ')} at ${theme.locationLabels.cornucopia} to strike directly at Nekron!`,
+              involvedIds: [...strikeTeam.map((t) => t.id), ...plazaBLs.map((b) => b.tributeId)],
+              blackLanternIds: plazaBLs.map((b) => b.tributeId),
+            });
+          }
+        }
+
+        if (!nekronProtectedByGuards && strikeTeam.length > 0) {
           const strikeColors = new Set<string>();
-          for (const d of strikeTeam) {
-            if (d.lanternColor && d.lanternColor !== 'Black') strikeColors.add(d.lanternColor);
+          for (const d of fullStrikeHuntingGroup) {
+            if (d.alive && d.lanternColor && d.lanternColor !== 'Black') strikeColors.add(d.lanternColor);
+            const sec = extractRegularLanternColor(d.secondaryPowerName ?? d.secondaryPowerCategory);
+            if (d.alive && sec) strikeColors.add(sec);
           }
           const hasWhite = strikeTeam.some((d) => hasLanternColor(d, 'White'));
           const hasMultiCorps = strikeColors.size >= 2 || hasWhite;
@@ -5155,24 +5608,23 @@ export function processComicUniversePhase(
               (d.powerLevel ?? 2) +
               (d.secondaryPowerName ? 1.5 : 0) +
               (d.comicArtifactId ? 1.5 : 0) +
-              (d.emotionalEntityName ? 3 : 0),
+              (d.emotionalEntityName ? 3 : 0) +
+              getLanternHuntingGroupMultiCorpsInfo(state, d, fullStrikeHuntingGroup).bonus * 0.8,
             0
           );
 
-          // Active Black Lanterns shield Nekron while packs remain upright
+          const remainingBLsNow = blackLanterns.filter((bl) => bl.alive).length;
           let dmgToNekron =
             (teamPower >= 38 ? 4 : teamPower >= 24 ? 3 : teamPower >= 12 ? 2 : teamPower >= 5 || rng() < 0.80 ? 1 : 0) +
             (hasWhite ? 3 : 0) +
             (strikeColors.size >= 3 ? 2 : strikeColors.size >= 2 ? 1 : 0) +
             (hasEntity ? 1 : 0);
-          const heavyShield = rosterSizeBN >= 29 ? 0.68 : 0.58;
-          const midShield = rosterSizeBN >= 29 ? 0.78 : 0.68;
-          if (remainingBLCount >= 6 && dmgToNekron > 1) {
+          const heavyShield = rosterSizeBN >= 29 ? 0.72 : 0.65;
+          const midShield = rosterSizeBN >= 29 ? 0.82 : 0.75;
+          if (remainingBLsNow >= 6 && dmgToNekron > 1) {
             dmgToNekron = Math.max(1, Math.floor(dmgToNekron * heavyShield));
-          } else if (remainingBLCount >= 3 && dmgToNekron > 1) {
+          } else if (remainingBLsNow >= 3 && dmgToNekron > 1) {
             dmgToNekron = Math.max(1, Math.floor(dmgToNekron * midShield));
-          } else if (remainingBLCount >= 1 && dmgToNekron > 1) {
-            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.86));
           }
 
           nekron.hp = Math.max(0, nekron.hp - dmgToNekron);
@@ -5208,7 +5660,7 @@ export function processComicUniversePhase(
               id: makeEntryId(),
               category: 'arena',
               locationId: 'cornucopia',
-              text: `BRIGHTEST DAY!! Combining every hue of the Emotional Spectrum at ${theme.locationLabels.cornucopia}, ${teamNames} unleash a blinding White-Light surge that SHATTERS NEKRON! Every Black Lantern crumbles to dust, the Blackest Night ends, and the temporary Coalition of Light dissolves—the Games resume!`,
+              text: `BRIGHTEST DAY!! ${brokeThroughGuards ? 'Cutting through Nekron’s Black Lantern bodyguards and combining' : 'Combining'} every hue of the Emotional Spectrum at ${theme.locationLabels.cornucopia}, ${teamNames} unleash a blinding White-Light surge that SHATTERS NEKRON! Every Black Lantern crumbles to dust, the Blackest Night ends, and the temporary Coalition of Light dissolves—the Games resume!`,
               involvedIds: strikeTeam.map((d) => d.id),
             });
 
@@ -5242,7 +5694,6 @@ export function processComicUniversePhase(
               batteryCandidate.secondaryPowerMechanicId = undefined;
               batteryCandidate.powerLevel = Math.min(11, Math.max((batteryCandidate.powerLevel ?? 6) + 2, 9));
               batteryCandidate.ringCharge = 150;
-              // Necrotic regeneration clears prior Blackest Night wounds so the new Black Lantern master is a true threat
               batteryCandidate.criticalInjuries = [];
               batteryCandidate.pendingCriticalDeath = false;
               recordLanternCorpsJoin(state, batteryCandidate, 'Black', 'black_revenant', phaseTag);
@@ -5261,19 +5712,17 @@ export function processComicUniversePhase(
               id: makeEntryId(),
               category: 'arena',
               locationId: 'cornucopia',
-              text: `COALITION OF LIGHT ASSAULT! ${teamNames} converge on ${theme.locationLabels.cornucopia}, searing Nekron with ${hasWhite ? 'White Life-Light' : hasMultiCorps ? 'united multi-Corps Spectrum fire' : 'desperate ring blasts'}${remainingBLCount >= 2 ? ' (partially dampened by active Black Lanterns)' : ''} (${nekron.hp}/${nekron.maxHp} HP left)!`,
+              text: `COALITION OF LIGHT ASSAULT! ${brokeThroughGuards ? `Breaking past Nekron’s fallen bodyguards, ${teamNames} surge forward and sear` : `${teamNames} converge on ${theme.locationLabels.cornucopia}, searing`} Nekron with ${hasWhite ? 'White Life-Light' : hasMultiCorps ? 'united multi-Corps Spectrum fire' : 'desperate ring blasts'}${remainingBLsNow >= 3 ? ' (partially dampened by active Black Lanterns)' : ''} (${nekron.hp}/${nekron.maxHp} HP left)!`,
               involvedIds: strikeTeam.map((d) => d.id),
             });
 
-            // Roster-scaled Nekron Death Scythe reaping (more lethal at higher tribute counts, strictly <40% BL win rate at all sizes)
+            // Roster-scaled Nekron Death Scythe reaping
             const sortedStrike = [...strikeTeam].sort(
               (a, b) => (a.powerLevel ?? 0) + a.dex - ((b.powerLevel ?? 0) + b.dex)
             );
             const rosterSize = state.tributeOrder.length;
             const scytheTargets =
-              rosterSize >= 43
-                ? Math.min(3, sortedStrike.length)
-                : rosterSize >= 29
+              rosterSize >= 29
                 ? Math.min(3, sortedStrike.length)
                 : rosterSize >= 17
                 ? Math.min(2, sortedStrike.length)
@@ -5281,28 +5730,22 @@ export function processComicUniversePhase(
             const baseNekronKill =
               rosterSize <= 16
                 ? strikeTeam.length <= 1
-                  ? 0.46
+                  ? 0.48
                   : strikeTeam.length === 2
-                  ? 0.38
-                  : 0.31
+                  ? 0.40
+                  : 0.33
                 : rosterSize <= 28
                 ? strikeTeam.length <= 1
                   ? 0.52
                   : strikeTeam.length === 2
                   ? 0.44
                   : 0.36
-                : rosterSize <= 42
-                ? strikeTeam.length <= 1
-                  ? 0.53
-                  : strikeTeam.length === 2
-                  ? 0.45
-                  : 0.37
                 : strikeTeam.length <= 1
-                ? 0.50
+                ? 0.54
                 : strikeTeam.length === 2
-                ? 0.42
-                : 0.35;
-            const protectionMult = hasWhite ? 0.49 : hasMultiCorps ? 0.79 : 1.0;
+                ? 0.46
+                : 0.38;
+            const protectionMult = hasWhite ? 0.50 : hasMultiCorps ? 0.80 : 1.0;
 
             for (let sc = 0; sc < scytheTargets; sc++) {
               const victimCandidate = sortedStrike[sc];
@@ -5313,8 +5756,8 @@ export function processComicUniversePhase(
                   : sc === 1
                   ? rosterSize >= 29
                     ? 0.76
-                    : 0.60
-                  : 0.56;
+                    : 0.62
+                  : 0.58;
               const swingChance = Math.min(0.78, baseNekronKill * protectionMult * swingDecay);
               if (rng() < swingChance) {
                 logs.push({
@@ -6267,8 +6710,8 @@ function createBlackLanternFromDead(
   state: EngineState,
   dead: TributeState
 ): NonNullable<NonNullable<EngineState['comicWorldState']>['blackLanterns']>[number] {
-  const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
-  const blHp = livingCount >= 16 ? 5 : livingCount >= 10 ? 4 : 3;
+  const blPower = Math.max(5, Math.min(11, (dead.powerLevel ?? 4) + 2));
+  const blHp = blPower >= 8 ? 2 : 1;
   return {
     tributeId: dead.id,
     name: dead.name,
@@ -6278,7 +6721,7 @@ function createBlackLanternFromDead(
     hp: blHp,
     maxHp: blHp,
     alive: true,
-    powerLevel: Math.max(5, Math.min(11, (dead.powerLevel ?? 4) + 2)),
+    powerLevel: blPower,
     kills: 0,
     killedNames: [],
     targetIds: collectBlackLanternTargetIds(state, dead),
@@ -6399,15 +6842,15 @@ export function startBlackestNightEvent(
     involvedIds: [],
   });
 
-  // Spawn larger scaled Black Lantern hunting packs from fallen tributes in the EXACT locations where they died
+  // Spawn balanced Black Lantern hunting packs from fallen tributes in the EXACT locations where they died
   const desiredCount =
     state.tributeOrder.length <= 16
-      ? Math.min(dead.length, Math.max(4, Math.min(7, Math.round(living.length * 0.72))))
+      ? Math.min(dead.length, Math.max(4, Math.min(6, Math.round(living.length * 0.60))))
       : state.tributeOrder.length <= 28
-      ? Math.min(dead.length, Math.max(7, Math.min(13, Math.ceil(living.length * 0.78))))
+      ? Math.min(dead.length, Math.max(5, Math.min(9, Math.round(living.length * 0.55))))
       : state.tributeOrder.length <= 42
-      ? Math.min(dead.length, Math.max(9, Math.min(17, Math.ceil(living.length * 0.78))))
-      : Math.min(dead.length, Math.max(12, Math.min(20, Math.ceil(living.length * 0.78))));
+      ? Math.min(dead.length, Math.max(7, Math.min(12, Math.round(living.length * 0.54))))
+      : Math.min(dead.length, Math.max(9, Math.min(14, Math.round(living.length * 0.52))));
   const rankedDead = [...dead].sort((a, b) => {
     const scoreA = collectBlackLanternTargetIds(state, a).length * 3 + (a.powerLevel ?? 0);
     const scoreB = collectBlackLanternTargetIds(state, b).length * 3 + (b.powerLevel ?? 0);

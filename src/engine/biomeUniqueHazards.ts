@@ -5,6 +5,7 @@ import { runWonkaUniqueHazard } from './wonkaSystem';
 import { runLabyrinthUniqueHazard } from './labyrinthSystem';
 import { isHolidayBiome, runHolidayBiomeUniqueHazard } from './holidayBiomesSystem';
 import { runWonderlandUniqueHazard } from './wonderlandSystem';
+import { isAlienFranchiseBiome, runAlienBiomesUniqueHazard } from './alienBiomesSystem';
 
 export interface UniqueHazardCallbacks {
   injure: (
@@ -38,6 +39,8 @@ const UNIQUE_HAZARD_BIOMES = new Set<ArenaThemeId>([
   'candy_wonderland',
   'candyland',
   'wonderland',
+  'orbital_station',
+  'hadleys_hope',
 ]);
 
 export function hasUniqueBiomeHazards(biomeId: ArenaThemeId | undefined): boolean {
@@ -119,6 +122,16 @@ export function runUniqueBiomeHazard(
   // 0e. Wonderland
   if (biomeId === 'wonderland') {
     return runWonderlandUniqueHazard(state, victim, logs, {
+      kill: cb.kill,
+      injure: cb.injure,
+      makeEntryId: cb.makeLogId,
+      rng,
+    });
+  }
+
+  // 0f. USCSS Nostromo (Alien, 1979) & LV-426: Hadley's Hope (Aliens, 1986)
+  if (isAlienFranchiseBiome(biomeId)) {
+    return runAlienBiomesUniqueHazard(state, victim, logs, {
       kill: cb.kill,
       injure: cb.injure,
       makeEntryId: cb.makeLogId,

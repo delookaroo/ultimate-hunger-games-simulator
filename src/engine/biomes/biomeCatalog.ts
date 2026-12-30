@@ -90,7 +90,8 @@ export const BIOME_CATALOG_META: Record<ArenaThemeId, BiomeCatalogMeta> = {
   // Sci-Fi & Apocalyptic
   cyberpunk_city: { category: 'scifi_apocalyptic', defaultBiomeWeaponsOnly: true },
   machine_wasteland: { category: 'scifi_apocalyptic', defaultBiomeWeaponsOnly: true },
-  orbital_station: { category: 'scifi_apocalyptic', defaultBiomeWeaponsOnly: true },
+  orbital_station: { category: 'scifi_apocalyptic', defaultBiomeWeaponsOnly: true, specialTag: 'Alien (1979) · Nostromo' },
+  hadleys_hope: { category: 'scifi_apocalyptic', defaultBiomeWeaponsOnly: true, specialTag: 'Aliens (1986) · Hive Siege' },
   sky_armada: { category: 'scifi_apocalyptic', defaultBiomeWeaponsOnly: true },
   warzone: { category: 'scifi_apocalyptic', defaultBiomeWeaponsOnly: true, specialTag: 'Modern Firearms' },
   mars: { category: 'scifi_apocalyptic', defaultBiomeWeaponsOnly: true },

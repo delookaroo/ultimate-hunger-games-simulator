@@ -121,6 +121,7 @@ type ResultsSectionKey =
   | 'events'
   | 'crisisBosses'
   | 'fnafAnimatronics'
+  | 'alienReport'
   | 'monsterRosters';
 
 interface CollapsibleSectionProps {
@@ -211,6 +212,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     kaijuKills: false,
     crisisBosses: false,
     fnafAnimatronics: false,
+    alienReport: false,
     monsterRosters: false,
     standings: false,
     trophies: false,
@@ -262,6 +264,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       kaijuKills: collapsed,
       crisisBosses: collapsed,
       fnafAnimatronics: collapsed,
+      alienReport: collapsed,
       monsterRosters: collapsed,
       standings: collapsed,
       trophies: collapsed,
@@ -448,6 +451,138 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     const totalKills = rows.reduce((sum, r) => sum + r.kills, 0);
     return { rows, totalKills };
   }, [page.arenaThemeId, deaths, pages]);
+
+  const alienMissionReport = useMemo(() => {
+    const themeId = page.arenaThemeId;
+    if (themeId !== 'orbital_station' && themeId !== 'hadleys_hope') return null;
+
+    const latestOverlay =
+      [...pages]
+        .reverse()
+        .find((p) => Boolean(p?.biomeMapOverlay))?.biomeMapOverlay ?? null;
+
+    const findCard = (id: string) =>
+      latestOverlay?.entities?.find((e) => e.bossCard?.id === id)?.bossCard ?? null;
+
+    if (themeId === 'orbital_station') {
+      const bigChapVictims = deaths.filter((d) => /big chap|nostromo xenomorph/i.test(d.causeOfDeath));
+      const chestbursterVictims = deaths.filter((d) => /chestburster/i.test(d.causeOfDeath));
+      const ashVictims = deaths.filter((d) => /rogue synthetic ash|special order 937/i.test(d.causeOfDeath));
+      const hullDestructVictims = deaths.filter((d) => /auto-destruct|depressurization|airlock/i.test(d.causeOfDeath));
+      const escapedNames = page.rosterSnapshot
+        .filter((r) => /narcissus/i.test(r.causeOfDeath ?? '') || page.victors?.ids.includes(r.id))
+        .filter((r) => {
+          const allText = pages.flatMap((p) => (p.locationSections ?? []).flatMap((s) => s.entries.map((e) => e.text)));
+          return allText.some((txt) => txt.includes('NARCISSUS') && txt.includes(r.name));
+        })
+        .map((r) => r.name);
+
+      return {
+        mode: 'nostromo' as const,
+        title: 'USCSS Nostromo — Incident & Organism Ledger',
+        subtitle: 'Complete Weyland-Yutani black-box report tracking Big Chap kills, Chestburster eruptions, Ash (Special Order 937), hull breaches, and Narcissus escapees.',
+        summaryMeta: `${bigChapVictims.length + chestbursterVictims.length + ashVictims.length} Organism/Synthetic Kills · ${escapedNames.length} Narcissus Escape${escapedNames.length === 1 ? '' : 's'}`,
+        cards: [
+          {
+            key: 'big_chap',
+            name: 'Big Chap (Xenomorph Drone)',
+            subtitle: 'Air-Shaft Stalker · Molecular Acid Blood',
+            accentHex: '#22C55E',
+            victims: bigChapVictims,
+            bossCard: findCard('boss_nostromo_big_chap'),
+          },
+          {
+            key: 'chestbursters',
+            name: 'Facehuggers & Chestbursters',
+            subtitle: 'Medbay & Cargo Hold Incubation Eruptions',
+            accentHex: '#84CC16',
+            victims: chestbursterVictims,
+            bossCard: null,
+          },
+          {
+            key: 'ash',
+            name: 'Ash (Special Order 937)',
+            subtitle: 'Covert Weyland-Yutani Synthetic Officer',
+            accentHex: '#F59E0B',
+            victims: ashVictims,
+            bossCard: findCard('boss_nostromo_ash'),
+          },
+          {
+            key: 'destruct',
+            name: 'Auto-Destruct & Hull Venting',
+            subtitle: 'MU/TH/UR 6000 Self-Destruct & Depressurization',
+            accentHex: '#EF4444',
+            victims: hullDestructVictims,
+            bossCard: null,
+          },
+        ],
+        footerHighlights: [
+          escapedNames.length > 0
+            ? `Narcissus Shuttle Escapees: ${escapedNames.join(', ')}`
+            : 'Narcissus Shuttle: No launch recorded',
+          latestOverlay?.bannerDetail ?? '',
+        ].filter(Boolean),
+      };
+    }
+
+    // LV-426: Hadley's Hope
+    const queenVictims = deaths.filter((d) => /xenomorph queen/i.test(d.causeOfDeath));
+    const warriorVictims = deaths.filter((d) => /xenomorph warriors?|hive swarm/i.test(d.causeOfDeath));
+    const cocoonVictims = deaths.filter((d) => /cocooned in the atmosphere processor|chestburster/i.test(d.causeOfDeath));
+    const meltdownVictims = deaths.filter((d) => /40-megaton|meltdown/i.test(d.causeOfDeath));
+    const allLogs = pages.flatMap((p) => (p.locationSections ?? []).flatMap((s) => s.entries.map((e) => e.text)));
+    const rescueCount = allLogs.filter((txt) => txt.startsWith('HIVE RESCUE!')).length;
+    const extractedNames = page.rosterSnapshot
+      .filter((r) => allLogs.some((txt) => (txt.includes('DROPSHIP EXTRACTION!') || txt.includes('LAST-SECOND DROPSHIP LIFT-OFF!')) && txt.includes(r.name)))
+      .map((r) => r.name);
+
+    return {
+      mode: 'hadleys_hope' as const,
+      title: 'LV-426: Hadley’s Hope — USCM After-Action Report',
+      subtitle: 'Colonial Marine combat ledger detailing Xenomorph Queen kills, Warrior swarm losses, Hive cocoonings & rescues, Sentry Gun performance, and Dropship extractions.',
+      summaryMeta: `${queenVictims.length + warriorVictims.length + cocoonVictims.length} Hive Kills · ${rescueCount} Hive Rescue${rescueCount === 1 ? '' : 's'} · ${extractedNames.length} Extracted`,
+      cards: [
+        {
+          key: 'queen',
+          name: 'The Xenomorph Queen',
+          subtitle: '14-Foot Hive Matriarch · Apex Boss',
+          accentHex: '#EF4444',
+          victims: queenVictims,
+          bossCard: findCard('boss_aliens_queen'),
+        },
+        {
+          key: 'warriors',
+          name: 'Xenomorph Warrior Swarm',
+          subtitle: 'Operations, Sub-Level & Ceiling Crawlspace Assaults',
+          accentHex: '#38BDF8',
+          victims: warriorVictims,
+          bossCard: findCard('boss_aliens_warriors'),
+        },
+        {
+          key: 'cocoons',
+          name: 'Atmosphere Processor Hive Cocoons',
+          subtitle: `Unrescued Captives Claimed (${rescueCount} Rescued Alive)`,
+          accentHex: '#A855F7',
+          victims: cocoonVictims,
+          bossCard: null,
+        },
+        {
+          key: 'meltdown',
+          name: '40-Megaton Reactor Meltdown',
+          subtitle: 'Atmosphere Processor Thermonuclear Detonation',
+          accentHex: '#F59E0B',
+          victims: meltdownVictims,
+          bossCard: null,
+        },
+      ],
+      footerHighlights: [
+        extractedNames.length > 0
+          ? `Cheyenne Dropship Extracted: ${extractedNames.join(', ')}`
+          : 'Cheyenne Dropship: No orbit extraction recorded',
+        latestOverlay?.bannerDetail ?? '',
+      ].filter(Boolean),
+    };
+  }, [page.arenaThemeId, page.rosterSnapshot, page.victors, deaths, pages]);
 
   const arcticOutcome =
     page.arcticStationOutcome ??
@@ -1713,6 +1848,123 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                   );
                 }
               )}
+            </div>
+          </div>
+        </CollapsibleSection>
+      )}
+
+      {/* USCSS Nostromo & LV-426 Hadley's Hope: Weyland-Yutani / USCM After-Action Breakdown */}
+      {(resultsTab === 'overview' || resultsTab === 'events' || resultsTab === 'all') &&
+        alienMissionReport && (
+        <CollapsibleSection
+          title={
+            <>
+              <Skull className="w-5 h-5 text-[#22C55E]" />
+              <span>{alienMissionReport.title}</span>
+            </>
+          }
+          meta={alienMissionReport.summaryMeta}
+          isCollapsed={collapsedSections.alienReport}
+          onToggle={() => toggleSection('alienReport')}
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-[#94A3B8]">
+              {alienMissionReport.subtitle}
+            </p>
+            {alienMissionReport.footerHighlights.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {alienMissionReport.footerHighlights.map((line, i) => (
+                  <span
+                    key={i}
+                    className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-[#0F1822] border border-white/10 text-[#E2E8F0]"
+                  >
+                    {line}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {alienMissionReport.cards.map((card) => {
+                const hasKills = card.victims.length > 0;
+                return (
+                  <div
+                    key={card.key}
+                    className={`rounded-xl border p-4 space-y-3 ${
+                      hasKills
+                        ? 'border-white/15 bg-[#12161D]'
+                        : 'border-[#2A3441] bg-[#10151C]/70'
+                    }`}
+                    style={hasKills ? { borderColor: `${card.accentHex}55` } : undefined}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: card.accentHex }}
+                          />
+                          {card.bossCard ? (
+                            <button
+                              type="button"
+                              onClick={() => setInspectedBoss(card.bossCard)}
+                              className="text-base font-bold text-[#F8FAFC] hover:text-[#D4AF37] transition-colors truncate text-left cursor-pointer"
+                            >
+                              {card.name}
+                            </button>
+                          ) : (
+                            <h3 className="text-base font-bold text-[#F8FAFC] truncate">
+                              {card.name}
+                            </h3>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#94A3B8] mt-0.5">{card.subtitle}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div
+                          className="text-xl font-bold font-mono tabular-nums leading-none"
+                          style={{ color: hasKills ? card.accentHex : '#64748B' }}
+                        >
+                          {card.victims.length}
+                        </div>
+                        <div className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8] mt-1">
+                          {card.victims.length === 1 ? 'Kill' : 'Kills'}
+                        </div>
+                      </div>
+                    </div>
+                    {hasKills ? (
+                      <ul className="space-y-2 border-t border-white/10 pt-2.5">
+                        {card.victims.map((v) => (
+                          <li
+                            key={`${card.key}_${v.tributeId}_${v.order}`}
+                            className="rounded-lg bg-[#161D26] border border-white/5 px-3 py-2 text-xs space-y-0.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setTimelineTributeId(v.tributeId)}
+                                className="font-semibold text-[#F8FAFC] hover:text-[#D4AF37] transition-colors text-left cursor-pointer"
+                              >
+                                {v.name}
+                                <span className="ml-1.5 text-[11px] font-mono font-normal text-[#94A3B8]">
+                                  (District {v.district})
+                                </span>
+                              </button>
+                              <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[#CBD5E1] shrink-0">
+                                {v.phaseLabel}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#94A3B8] leading-snug">{v.causeOfDeath}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-[#64748B] italic border-t border-white/5 pt-2">
+                        No casualties recorded under this hazard.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </CollapsibleSection>

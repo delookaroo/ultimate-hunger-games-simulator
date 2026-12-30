@@ -119,7 +119,8 @@ export type ArenaThemeId =
   | 'tenth_hunger_games'
   | 'fiftieth_hunger_games'
   | 'willy_wonka_factory'
-  | 'labyrinth_maze';
+  | 'labyrinth_maze'
+  | 'hadleys_hope';
 
 export type BiomeCategory =
   | 'original'
@@ -583,6 +584,7 @@ export interface TributeState {
   wanderedOffThisPhase?: boolean;
   separatedFromTeam?: boolean;
   currentSubgroupId?: string | null;
+  lastHuntingSubgroupId?: string | null;
   temporaryLeaderId?: string | null;
   pendingPsychDeaths?: {
     allyId: string;
@@ -1266,6 +1268,18 @@ export interface BiomeTributeState {
   wonderlandCheshireVanish?: boolean;
   wonderlandGrinDazed?: boolean;
   wonderlandMadnessSurge?: number;
+  // USCSS Nostromo (Alien, 1979 — orbital_station)
+  nostromoFacehuggerStage?: number; // 0 = clean, 1 = facehugger latched/incubating, 2 = chestburster imminent
+  nostromoHasJonesy?: boolean;
+  nostromoAcidBurned?: boolean;
+  nostromoEscapedNarcissus?: boolean;
+  // LV-426: Hadley's Hope (Aliens, 1986 — hadleys_hope)
+  aliensHasMotionTracker?: boolean;
+  aliensHasPowerLoader?: boolean;
+  aliensCocoonedPhases?: number; // 0 = free, >0 = cocooned in Atmosphere Processor Hive awaiting rescue
+  aliensRescuedCount?: number;
+  aliensExtractedDropship?: boolean;
+  aliensWarriorKills?: number;
   // Grimm Fairytale
   sleepingCurse?: boolean;
   frogCurse?: boolean;
@@ -1898,6 +1912,63 @@ export interface ArenaBiomeSystemState {
   cheshireRiddlesSolved?: number;
   madHatterTeaShifts?: number;
   cardSoldiersLocation?: LocationId | null;
+  // USCSS Nostromo (Alien, 1979 — orbital_station)
+  nostromoBigChapAlive?: boolean;
+  nostromoBigChapHp?: number;
+  nostromoBigChapMaxHp?: number;
+  nostromoBigChapLocation?: LocationId | null;
+  nostromoBigChapEnraged?: boolean;
+  nostromoBigChapKills?: number;
+  nostromoBigChapKilledNames?: string[];
+  nostromoBigChapSlayerName?: string | null;
+  nostromoBigChapKillMethod?: string | null;
+  nostromoChestburstersSpawned?: number;
+  nostromoAshAlive?: boolean;
+  nostromoAshExposed?: boolean;
+  nostromoAshLocation?: LocationId | null;
+  nostromoAshSabotages?: number;
+  nostromoAshKills?: number;
+  nostromoAshKilledNames?: string[];
+  nostromoAshSlayerName?: string | null;
+  nostromoJonesyLocation?: LocationId | null;
+  nostromoJonesyCarrierId?: string | null;
+  nostromoSelfDestructPhases?: number | null;
+  nostromoSelfDestructArmedBy?: string | null;
+  nostromoNarcissusEscapedIds?: string[];
+  nostromoHullRepairs?: number;
+  // LV-426: Hadley's Hope (Aliens, 1986 — hadleys_hope)
+  aliensQueenAlive?: boolean;
+  aliensQueenHp?: number;
+  aliensQueenMaxHp?: number;
+  aliensQueenLocation?: LocationId | null;
+  aliensQueenEnraged?: boolean;
+  aliensQueenKills?: number;
+  aliensQueenKilledNames?: string[];
+  aliensQueenSlayerName?: string | null;
+  aliensQueenKillMethod?: string | null;
+  aliensWarriorsActive?: number;
+  aliensWarriorsSlain?: number;
+  aliensWarriorLocation?: LocationId | null;
+  aliensWarriorKills?: number;
+  aliensWarriorKilledNames?: string[];
+  aliensSentryLocations?: Partial<Record<LocationId, number>>;
+  aliensSentryWarriorKills?: number;
+  aliensSentryTributeKills?: number;
+  aliensWeldedSectors?: LocationId[];
+  aliensBishopAlive?: boolean;
+  aliensBishopLocation?: LocationId | null;
+  aliensBishopDropshipReady?: boolean;
+  aliensBurkeAlive?: boolean;
+  aliensBurkeExposed?: boolean;
+  aliensBurkeLocation?: LocationId | null;
+  aliensBurkeSabotages?: number;
+  aliensPowerLoaderHolderId?: string | null;
+  aliensPowerLoaderSpawned?: boolean;
+  aliensCoreInstability?: number;
+  aliensMeltdownPhases?: number | null;
+  aliensDropshipEscapedIds?: string[];
+  aliensHiveRescues?: number;
+  aliensHiveCocoonsTotal?: number;
   // Springfield: Sector 7G Meltdown, Sideshow Bob, Unique Relics & Landmarks
   springfieldMeltdownPct?: number; // 0..100 Sector 7G console heat
   springfieldMeltdownSurges?: number;

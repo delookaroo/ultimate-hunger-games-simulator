@@ -28,6 +28,7 @@ import {
   getComicArtifactCombatBonus,
   getComicMatchupBonus,
   getComicTributeCombatBonus,
+  getLanternHuntingGroupMultiCorpsInfo,
 } from './comicSystems';
 import {
   DragonCombatEnvContext,
@@ -349,6 +350,14 @@ export function getCombatScore(t: TributeState): number {
     activeCombatNightPhase,
     activeCombatThemeId === 'batman_gotham'
   );
+  const lanternMultiCorpsBonus =
+    activeCombatStateRef?.config.arenaThemeId === 'green_lantern_oa' &&
+    t.alive &&
+    !t.isBlackLantern &&
+    !t.isBlackLanternMinion &&
+    t.lanternColor !== 'Black'
+      ? getLanternHuntingGroupMultiCorpsInfo(activeCombatStateRef, t).bonus
+      : 0;
   const biomeSystemBonus = getBiomeCombatBonus(t);
   const monsterRatingBonus = getMonsterCombatRating(t);
   let evolvingTraitsBonus = 0;
@@ -468,6 +477,7 @@ export function getCombatScore(t: TributeState): number {
       superpowerBonus +
       comicArtifactBonus +
       comicTributeBonus +
+      lanternMultiCorpsBonus +
       biomeSystemBonus +
       swPartnerSynergy +
       madMaxDustModifier +

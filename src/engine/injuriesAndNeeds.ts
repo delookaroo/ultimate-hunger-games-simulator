@@ -1010,6 +1010,35 @@ export function isAntibioticTreatableInjury(c: CriticalInjury): boolean {
   return false;
 }
 
+export function getAllyDeathInsanityChance(state: EngineState, ally: TributeState): number {
+  const eff = getEffectiveMorality(ally);
+  const baseChance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
+  const squadSize =
+    ally.teamId && state.teams[ally.teamId]
+      ? Math.max(1, state.teams[ally.teamId].memberIds.length)
+      : 1;
+
+  if (isCapitolSiegeMode(state)) {
+    return baseChance * 0.14 * Math.min(1, 5 / Math.max(5, squadSize));
+  }
+
+  // The bigger the team a tribute is on, the less likely they are to gain insanity from an ally dying.
+  // Size 1–2: 1.0x | Size 3: ~0.73x | Size 4: ~0.58x | Size 6: ~0.42x | Size 10: ~0.29x | Size 20: ~0.17x
+  const teamSizeScale =
+    squadSize <= 2 ? 1 : Math.max(0.12, Math.min(1, Math.pow(2 / squadSize, 0.78)));
+  let chance = baseChance * teamSizeScale;
+
+  // Green Lantern Blackest Night: significantly reduce insanity odds from Coalition ally deaths
+  if (
+    state.config.arenaThemeId === 'green_lantern_oa' &&
+    state.comicWorldState?.blackestNightActive
+  ) {
+    chance *= 0.16;
+  }
+
+  return chance;
+}
+
 export function flushDeferredRegroupPsych(
   state: EngineState,
   tributes: TributeState[],
@@ -1055,13 +1084,7 @@ export function flushDeferredRegroupPsych(
           phaseLabel
         );
       } else {
-        const eff = getEffectiveMorality(t);
-        const baseChance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
-        const squadSize =
-          t.teamId && state.teams[t.teamId] ? state.teams[t.teamId].memberIds.length : 1;
-        const chance = isCapitolSiegeMode(state)
-          ? baseChance * 0.14 * Math.min(1, 5 / Math.max(5, squadSize))
-          : baseChance;
+        const chance = getAllyDeathInsanityChance(state, t);
         if (rollChance(chance)) {
           addInsanityPoints(
             state,
@@ -3200,13 +3223,7 @@ export function killTribute(
       });
       continue;
     }
-    const eff = getEffectiveMorality(ally);
-    const baseChance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
-    const squadSize =
-      ally.teamId && state.teams[ally.teamId] ? state.teams[ally.teamId].memberIds.length : 1;
-    const chance = isCapitolSiegeMode(state)
-      ? baseChance * 0.14 * Math.min(1, 5 / Math.max(5, squadSize))
-      : baseChance;
+    const chance = getAllyDeathInsanityChance(state, ally);
     if (rollChance(chance)) {
       addInsanityPoints(
         state,

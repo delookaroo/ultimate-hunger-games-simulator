@@ -45,6 +45,16 @@ import {
   tryWonderlandFatalSave,
 } from './wonderlandSystem';
 import {
+  buildAlienBiomesMapOverlay,
+  getAlienBiomesCombatBonus,
+  getAlienBiomesStatusTags,
+  initAlienBiomesState,
+  isAlienFranchiseBiome,
+  onAlienBiomesTributeKilled,
+  runAlienBiomesPhase,
+  tryAlienBiomesFatalSave,
+} from './alienBiomesSystem';
+import {
   getEvolutionLineLabel,
   getMonsterById,
   getMonsterStageName,
@@ -416,6 +426,7 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.iceMammothIvoryUpgrade && t.alive) tags.push('Mammoth Ivory');
   tags.push(...getHolidayTributeTags(t));
   tags.push(...getWonderlandStatusTags(t));
+  tags.push(...getAlienBiomesStatusTags(t));
   if (typeof bs.windUpTension === 'number' && bs.windUpTension <= 35) {
     tags.push(`Wind-Up ${Math.round(bs.windUpTension)}%`);
   }
@@ -627,14 +638,9 @@ export function initBiomeMechanics(
     }
   }
 
-  // 5. Orbital Station: Live Sector Oxygen (100% start)
-  if (biomeId === 'orbital_station') {
-    sys.sectorOxygen = {
-      cornucopia: 100,
-      forest: 100,
-      field: 100,
-      lake: 100,
-    };
+  // 5. USCSS Nostromo (Alien, 1979) & LV-426: Hadley's Hope (Aliens, 1986)
+  if (isAlienFranchiseBiome(biomeId)) {
+    initAlienBiomesState(state, rng);
   }
 
   // 6. Middle-Earth (all 12): Spawn The One Ring & Nazgûl + Deep Noise + Kingdoms of Men
@@ -1088,6 +1094,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   bonus += getWonkaCombatModifier(t);
   bonus += getHolidayCombatBonus(t, isNight);
   bonus += getWonderlandCombatBonus(t);
+  bonus += getAlienBiomesCombatBonus(t);
   if (bs.cyberware && bs.cyberware.length > 0) bonus += Math.min(3.5, bs.cyberware.length * 1.2);
   if (bs.isCyberpsycho) bonus += 2.0;
   if (bs.isTerminator) bonus += 2.5;
@@ -1259,6 +1266,10 @@ export function tryBiomePreventDeath(
     return true;
   }
   if (tryWonderlandFatalSave(state, victim, cause, logs, makeEntryId)) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+  if (tryAlienBiomesFatalSave(state, victim, cause, logs, makeEntryId, Math.random)) {
     refreshTributeBiomeTags(victim);
     return true;
   }
@@ -1808,6 +1819,11 @@ export function handleBiomeDeathHook(
       addPopularity,
       refreshTributeBiomeTags
     );
+  }
+  // 3b. USCSS Nostromo & LV-426 Hadley's Hope: drop/transfer Jonesy or Power Loader & clear incubation/cocoon
+  if (isAlienFranchiseBiome(biomeId)) {
+    onAlienBiomesTributeKilled(state, victim, killer?.id ?? null, '', logs, makeEntryId);
+    if (killer?.alive) refreshTributeBiomeTags(killer);
   }
 
   // 4. Warzone: Killstreaks on 2+ kills
@@ -2447,53 +2463,13 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 12. DERELICT ORBITAL SPACE STATION: Hull Breaches & Oxygen Gauge ---
-  if (biomeId === 'orbital_station' && sys.sectorOxygen) {
-    // Scavenge EVA suit
-    const noEva = living.filter((t) => !t.biomeState?.hasEvaSuit);
-    if (noEva.length > 0 && rng() < 0.4) {
-      const finder = pick(noEva, rng);
-      ensureTributeBiome(finder).hasEvaSuit = true;
-      logs.push({
-        id: makeEntryId(),
-        category: 'supply',
-        text: `${finder.name} seals into a pressurized EVA spacesuit from an airlock locker, protecting against hull depressurization.`,
-        involvedIds: [finder.id],
-      });
-    }
-    // Depressurize a random outer sector
-    const breachLoc = pick(OUTER_LOCATIONS, rng);
-    const prevO2 = sys.sectorOxygen[breachLoc] ?? 100;
-    const nextO2 = Math.max(0, prevO2 - (25 + Math.floor(rng() * 30)));
-    sys.sectorOxygen[breachLoc] = nextO2;
-    if (nextO2 <= 30) {
-      const trapped = living.filter((t) => t.location === breachLoc && !t.biomeState?.hasEvaSuit);
-      logs.push({
-        id: makeEntryId(),
-        category: 'hazard',
-        text: `HULL BREACH ALERT: Oxygen in ${locLabel(state, breachLoc)} plummets to ${nextO2}%! Airlock klaxons blare across the deck.`,
-        involvedIds: trapped.map((t) => t.id),
-      });
-      for (const t of trapped) {
-        if (t.dex >= 3 || rng() < 0.65) {
-          t.location = 'cornucopia';
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            text: `${t.name} sprints through slamming blast doors into ${locLabel(state, 'cornucopia')} before ${locLabel(state, breachLoc)} vents to vacuum!`,
-            involvedIds: [t.id],
-          });
-        } else {
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            text: `Without an EVA suit, ${t.name} is caught in the depressurization of ${locLabel(state, breachLoc)} and suffocates in the vacuum!`,
-            involvedIds: [t.id],
-          });
-          killTributeCb(t, 'orbital hull depressurization', null, logs);
-        }
-      }
-    }
+  // --- 12. USCSS NOSTROMO (Alien, 1979) & LV-426: HADLEY'S HOPE (Aliens, 1986) ---
+  if (isAlienFranchiseBiome(biomeId)) {
+    runAlienBiomesPhase(state, living, isNight, dayNumber, logs, {
+      kill: killTributeCb,
+      makeEntryId,
+      rng,
+    });
   }
 
   // --- 13. MIDDLE-EARTH (ALL 12 BIOMES): The One Ring, Nazgûl, Noise/Balrog/Smaug, Palantír & Elven Gifts ---
@@ -11243,6 +11219,11 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
       buildBossCardForMapEntity(state, name, loc, fallback)
     );
   }
+  if (isAlienFranchiseBiome(biomeId)) {
+    return buildAlienBiomesMapOverlay(state, (name, loc, fallback) =>
+      buildBossCardForMapEntity(state, name, loc, fallback)
+    );
+  }
   if (!sys && !isComicBiome && !isGodzillaBiome && !isArcticBiome && !isOriginalFour) return undefined;
 
   const entities: BiomeMapEntity[] = [];
@@ -11517,15 +11498,7 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
     bannerDetail = archOverlay.bannerDetail;
   }
 
-  // Orbital Station Oxygen
-  if (biomeId === 'orbital_station' && sys.sectorOxygen) {
-    bannerTitle = 'Life-Support & Hull Pressure';
-    bannerDetail = 'Depressurized sectors force non-EVA tributes to flee to airlocks.';
-    for (const loc of ALL_LOCATIONS) {
-      const o2 = sys.sectorOxygen[loc] ?? 100;
-      pushSectorBadge(loc, `O₂ ${o2}%`, o2 <= 30 ? 'danger' : o2 <= 65 ? 'warn' : 'info');
-    }
-  }
+  // (USCSS Nostromo & LV-426 Hadley's Hope map overlays are returned early via buildAlienBiomesMapOverlay above)
 
   // Middle-Earth One Ring, Nazgûl, Deep Noise & Kingdoms of Men
   if (isMiddleEarth(biomeId)) {

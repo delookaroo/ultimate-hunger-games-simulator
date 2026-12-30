@@ -696,7 +696,7 @@ import roaringFeGrandFinaleFireworksImg from '../../assets/images/roaring_fe_gra
 import roaringFeSyndicateEnforcersImg from '../../assets/images/roaring_fe_syndicate_enforcers_1798573309458.jpg';
 import roaringFeBrassHawksImg from '../../assets/images/roaring_fe_brass_hawks_1798573506365.jpg';
 
-// Overgrown Modern Metropolis — Locations (4/4), Events (6/6), Finals (1/4) (11/14)
+// Overgrown Modern Metropolis — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
 import modernCivicPlazaImg from '../../assets/images/modern_loc_civic_plaza_1798573506611.jpg';
 import modernCentralParkImg from '../../assets/images/modern_loc_central_park_1798573507520.jpg';
 import modernExpresswayImg from '../../assets/images/modern_loc_expressway_1798573508988.jpg';
@@ -708,6 +708,14 @@ import modernEvFeralPackHuntImg from '../../assets/images/modern_ev_feral_pack_h
 import modernEvSubwayFlashFloodImg from '../../assets/images/modern_ev_subway_flash_flood_1798577998962.jpg';
 import modernEvMethaneTunnelImg from '../../assets/images/modern_ev_methane_tunnel_1798578000699.jpg';
 import modernFinSkylineDemolitionImg from '../../assets/images/modern_fe_skyline_demolition_1798577999522.jpg';
+import modernFinZooBreakoutImg from '../../assets/images/modern_fin_zoo_breakout_1798647183952.jpg';
+import modernFinQuarantineWallImg from '../../assets/images/modern_fin_quarantine_wall_1798647184811.jpg';
+import modernFinFalconSwarmImg from '../../assets/images/modern_fin_falcon_swarm_1798647185848.jpg';
+
+// Giant Mycelium & Toadstool Forest — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+import mushroomKingCapImg from '../../assets/images/mushroom_loc_king_cap_1798647186625.jpg';
+import mushroomGillGroveImg from '../../assets/images/mushroom_loc_gill_grove_1798647187307.jpg';
+import mushroomPuffballsImg from '../../assets/images/mushroom_loc_puffballs_1798647187195.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1543,7 +1551,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_roaring_twenties_fin_syndicate_enforcers: { src: roaringFeSyndicateEnforcersImg },
   mb_roaring_twenties_fin_brass_hawks: { src: roaringFeBrassHawksImg },
 
-  // Overgrown Modern Metropolis — Locations (4/4), Events (6/6), Finals (1/4) (11/14)
+  // Overgrown Modern Metropolis — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
   mb_modern_city_civic_plaza: { src: modernCivicPlazaImg, nightVeilClass: 'bg-[#0A1216]/50' },
   mb_modern_city_central_park: { src: modernCentralParkImg, nightVeilClass: 'bg-[#0A1216]/50' },
   mb_modern_city_expressway: { src: modernExpresswayImg, nightVeilClass: 'bg-[#0A1216]/50' },
@@ -1555,6 +1563,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_modern_city_ev_subway_flash_flood: { src: modernEvSubwayFlashFloodImg },
   mb_modern_city_ev_methane_tunnel: { src: modernEvMethaneTunnelImg },
   mb_modern_city_fin_skyline_demolition: { src: modernFinSkylineDemolitionImg },
+  mb_modern_city_fin_zoo_breakout: { src: modernFinZooBreakoutImg },
+  mb_modern_city_fin_quarantine_wall: { src: modernFinQuarantineWallImg },
+  mb_modern_city_fin_falcon_swarm: { src: modernFinFalconSwarmImg },
+
+  // Giant Mycelium & Toadstool Forest — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+  mb_mushroom_forest_king_cap: { src: mushroomKingCapImg, nightVeilClass: 'bg-[#170826]/48' },
+  mb_mushroom_forest_gill_grove: { src: mushroomGillGroveImg, nightVeilClass: 'bg-[#170826]/48' },
+  mb_mushroom_forest_puffballs: { src: mushroomPuffballsImg, nightVeilClass: 'bg-[#170826]/48' },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },
