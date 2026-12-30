@@ -7,6 +7,7 @@ import { isHolidayBiome, runHolidayBiomeUniqueHazard } from './holidayBiomesSyst
 import { runWonderlandUniqueHazard } from './wonderlandSystem';
 import { isAlienFranchiseBiome, runAlienBiomesUniqueHazard } from './alienBiomesSystem';
 import { isPredatorFranchiseBiome, runPredatorBiomesUniqueHazard } from './predatorBiomesSystem';
+import { isNutcrackerBiome, runNutcrackerUniqueHazard } from './nutcrackerSystem';
 
 export interface UniqueHazardCallbacks {
   injure: (
@@ -44,6 +45,7 @@ const UNIQUE_HAZARD_BIOMES = new Set<ArenaThemeId>([
   'hadleys_hope',
   'predator_jungle',
   'avp_pyramid',
+  'nutcracker_kingdom',
 ]);
 
 export function hasUniqueBiomeHazards(biomeId: ArenaThemeId | undefined): boolean {
@@ -145,6 +147,16 @@ export function runUniqueBiomeHazard(
   // 0g. Val Verde Jungle (Predator, 1987) & Bouvet Island Pyramid (AVP, 2004)
   if (isPredatorFranchiseBiome(biomeId)) {
     return runPredatorBiomesUniqueHazard(state, victim, logs, {
+      kill: cb.kill,
+      injure: cb.injure,
+      makeEntryId: cb.makeLogId,
+      rng,
+    });
+  }
+
+  // 0h. The Nutcracker's Toy Kingdom
+  if (isNutcrackerBiome(biomeId)) {
+    return runNutcrackerUniqueHazard(state, victim, logs, {
       kill: cb.kill,
       injure: cb.injure,
       makeEntryId: cb.makeLogId,

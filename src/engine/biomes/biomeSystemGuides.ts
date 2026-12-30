@@ -543,11 +543,14 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   nutcracker_kingdom: {
-    systemTitle: 'Clockwork Wind-Up Tension',
+    systemTitle: 'Strike of Midnight, Seven-Headed Mouse King, Clockwork Mainsprings & Land of Sweets',
     summary:
-      'Tributes inside the enchanted toy kingdom must keep their clockwork tension wound or slow to a crawl.',
+      'Shrunk inside an enchanted Christmas snowglobe parlor, tributes manage narrated Clockwork Mainsprings, awaken the Nutcracker Prince to fight beside Tin-Soldier Regiments at Midnight, seek Herr Drosselmeyer’s gear and the Sugar Plum Fairy’s Frost Ward, and hunt the slayable Seven-Headed Mouse King.',
     mechanics: [
-      'Dropping to low Wind-Up Tension inflicts a −2.0 combat penalty until rewound at camp.',
+      'Clickable Seven-Headed Mouse King Boss (190–320 HP, 7 Heads): Prowls sectors and leads Midnight assaults. Each battle can sever up to two crowned heads until he enrages at ≤3 heads; slaying him grants the Seven-Headed Mouse Crown (+1.8 combat), his Tier-4 Seven-Crowned Rapier, and a tracked Boss Kill!',
+      'Tactile Clockwork Mainsprings & Overwound Surge: Tension ticks down each phase—dropping ≤25% stalls combat (−1.5) until rewound, while allies wind each other at camp and Drosselmeyer’s Brass Wind-Up Keys grant Overwound bursts (+1.5 combat, with a small spring-snap risk).',
+      'Nutcracker Prince, Drosselmeyer & Sugar Plum Fairy: Awaken the Nutcracker Prince (+1.6 combat ally who charges the Mouse King at Midnight), visit Drosselmeyer’s Workshop for brass keys and clockwork upgrades, and receive the Sugar Plum Fairy’s Frost-Sugar Ward (+1.0 combat, heals frostbite & insanity) at the Sugar Plum Citadel.',
+      'Clara’s Slipper-Throw Save & Snowglobe Climate: Rare satin-slipper distractions can save a tribute from a lethal Mouse King blow; heatwaves and rainstorms are disabled in favor of enchanted snowglobe flurries, Land of Sweets scavenging, and bespoke toy-parlor hazards.',
     ],
   },
   north_pole: {

@@ -80,6 +80,9 @@ import {
   buildBlackestNightSummary,
   buildComicCrisisBossReport,
   buildLanternCorpsDirectory,
+  getEffectiveLanternCorps,
+  getLanternCorpsDisplayMeta,
+  isGreenLanternCorpsTeamsMode,
   processComicUniversePhase,
   startBlackestNightEvent,
   syncBatmanGothamPhaseState,
@@ -1169,10 +1172,14 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     for (const tm of teamList) {
       const leader = state.tributes[tm.leaderId];
       const members = tm.memberIds.map((id) => state.tributes[id].name);
+      const corpsSuffix = tm.id.startsWith('gl_corps_') ? tm.id.slice('gl_corps_'.length) : null;
+      const corpsMeta = corpsSuffix ? getLanternCorpsDisplayMeta(corpsSuffix) : null;
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `Before the gong sounds, an alliance forms led by ${leader.name} (${formatNameList(members)}).`,
+        text: corpsMeta
+          ? `LANTERN CORPS ALLIANCE — The ${corpsMeta.corpsName} unites before the gong under ${leader.name} (${formatNameList(members)})!`
+          : `Before the gong sounds, an alliance forms led by ${leader.name} (${formatNameList(members)}).`,
         involvedIds: tm.memberIds,
       });
     }
@@ -2241,7 +2248,8 @@ function ensureVictorAnnouncementLogged(
   const isMultiSurvivorCustomOutcome =
     isCapitolSiegeMode(state) ||
     (isArchipelagoBreakoutMode(state) && Boolean(state.biomeSystemState?.archBreakoutSucceeded)) ||
-    alcatrazEscapedIds.length > 0;
+    alcatrazEscapedIds.length > 0 ||
+    (isGreenLanternCorpsTeamsMode(state) && victors.length >= 2);
 
   const text =
     isMultiSurvivorCustomOutcome && state.victoryMessage
@@ -3094,6 +3102,19 @@ function checkSameTeamOrEndgame(
           : `BLACK POWER BATTERY DOMINION! ${batteryBearer.name} of District ${batteryBearer.district} claims Victory over Oa with the Black Lantern Power Battery!`;
       return true;
     }
+
+    // Green Lantern Corps Teams modifier: if all remaining living tributes belong to the same Lantern Corps, they automatically win together!
+    if (isGreenLanternCorpsTeamsMode(state) && living.length >= 2) {
+      const firstCorps = getEffectiveLanternCorps(living[0]);
+      if (firstCorps && living.every((t) => getEffectiveLanternCorps(t) === firstCorps)) {
+        syncGreenLanternPhaseState(state);
+        const meta = getLanternCorpsDisplayMeta(firstCorps);
+        state.gameOver = true;
+        state.victorIds = living.map((t) => t.id);
+        state.victoryMessage = `${meta.corpsName.toUpperCase()} VICTORY! All ${living.length} remaining Lanterns on Oa (${formatTributeNames(living)}) wield the light of ${meta.emotion} and claim automatic shared Victory for the ${meta.corpsName}!`;
+        return true;
+      }
+    }
   }
 
   if (living.length === 2) {
@@ -3285,6 +3306,18 @@ function checkSameTeamOrEndgame(
             ? `BLACK POWER BATTERY DOMINION! ${remBearer.name} of District ${remBearer.district} claims sole Victory over Oa, commanding ${survivingMinions.length} surviving Black Lantern Minion${survivingMinions.length === 1 ? '' : 's'} (${formatTributeNames(survivingMinions)}) without needing to destroy them!`
             : `BLACK POWER BATTERY DOMINION! ${remBearer.name} of District ${remBearer.district} claims Victory over Oa with the Black Lantern Power Battery!`;
         return true;
+      }
+
+      if (isGreenLanternCorpsTeamsMode(state) && remaining.length >= 2) {
+        const firstRemCorps = getEffectiveLanternCorps(remaining[0]);
+        if (firstRemCorps && remaining.every((t) => getEffectiveLanternCorps(t) === firstRemCorps)) {
+          syncGreenLanternPhaseState(state);
+          const meta = getLanternCorpsDisplayMeta(firstRemCorps);
+          state.gameOver = true;
+          state.victorIds = remaining.map((t) => t.id);
+          state.victoryMessage = `${meta.corpsName.toUpperCase()} VICTORY! All ${remaining.length} remaining Lanterns on Oa (${formatTributeNames(remaining)}) wield the light of ${meta.emotion} and claim automatic shared Victory for the ${meta.corpsName}!`;
+          return true;
+        }
       }
     }
 
@@ -5993,6 +6026,18 @@ function runFinalEventAndBattle(
     blockBlackestNightFinal && biomeFinalTypes.length > 1
       ? biomeFinalTypes.filter((ft) => !ft.bannerKey.includes('blackest_night'))
       : biomeFinalTypes;
+  if (
+    state.config.arenaThemeId === 'nutcracker_kingdom' &&
+    state.biomeSystemState?.mouseKingAlive === false &&
+    eligibleBiomeFinals.length > 1
+  ) {
+    const withoutSlainMouseKing = eligibleBiomeFinals.filter(
+      (ft) => !ft.bannerKey.includes('mouse_king_siege')
+    );
+    if (withoutSlainMouseKing.length > 0) {
+      eligibleBiomeFinals = withoutSlainMouseKing;
+    }
+  }
 
   // Godzilla Biome: Burning Godzilla Final Event ONLY occurs if Godzilla reached Meltdown (100% nuclear charge)!
   // Otherwise, only Destoroyah, SpaceGodzilla, or Oxygen Destroyer may occur.
@@ -8468,6 +8513,12 @@ function handleDayFoodHunting(
               `edible peppermint meadow tufts, gummy blossoms, and Snozzberry Rations (${totalLbsFound} lbs)`,
               `foil-wrapped Wonka Whipple-Scrumptious bars and Lickable Wallpaper strips (${totalLbsFound} lbs)`,
               `freshly pressed buttercup nectar cups and warm nougat rations (${totalLbsFound} lbs)`,
+            ]
+          : huntTheme.id === 'nutcracker_kingdom'
+          ? [
+              `tin-packed gingerbread rations, sugared plums, and frosted marzipan loaves (${totalLbsFound} lbs)`,
+              `roasted candied chestnuts, shortbread tins, and Land of Sweets pantry cakes (${totalLbsFound} lbs)`,
+              `wrapped yuletide spice-cakes, almond nougat bars, and peppermint wafer rations (${totalLbsFound} lbs)`,
             ]
           : huntTheme.id === 'orbital_station'
           ? [

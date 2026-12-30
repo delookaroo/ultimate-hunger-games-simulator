@@ -1605,13 +1605,66 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
   }
 
   // ===== 5. EXTENDED BIOME & FRANCHISE THEMES (ZERO DUPLICATES PER THEME) =====
-  if (themeId === 'arena_north_pole' || themeId === 'arena_nutcracker_kingdom') {
+  if (themeId === 'arena_north_pole') {
     if (isVictorAnnouncement) return <ChristmasStarIcon className={className} />;
     if (cat === 'supply') return <ChristmasPresentIcon className={className} />;
     if (cat === 'combat') return <CrossedCandyCanesIcon className={className} />;
     if (cat === 'sponsor') return <ChristmasOrnamentIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'weather') return <SnowflakeIcon className={className} />;
     if (cat === 'medical') return <PeppermintIcon className={className} />;
+  }
+  if (themeId === 'arena_nutcracker_kingdom') {
+    // Dedicated Nutcracker Toy Kingdom chronicle icons: Seven-Crowned Mouse/Royal Crown, Brass Wind-Up Key, Grandfather Clock, Toy Sabers & Sugar Plum Star
+    if (isVictorAnnouncement) {
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <path d="M3 17L5 8L9.5 12L12 5L14.5 12L19 8L21 17H3Z" stroke="#FBBF24" strokeWidth="1.7" strokeLinejoin="round" fill="#E11D48" fillOpacity="0.28" />
+          <path d="M4 20H20" stroke="#FBBF24" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="12" cy="4" r="1.3" fill="#FDE68A" />
+        </svg>
+      );
+    }
+    if (cat === 'supply') {
+      // Brass Clockwork Wind-Up Key
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <circle cx="8.5" cy="9" r="3.2" stroke="#FBBF24" strokeWidth="1.6" />
+          <circle cx="15.5" cy="9" r="3.2" stroke="#FBBF24" strokeWidth="1.6" />
+          <path d="M12 11.5V20M9.5 17.5H14.5" stroke="#FBBF24" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
+    }
+    if (cat === 'combat') {
+      // Crossed Toy-Soldier Cavalry Sabers
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <path d="M4 4L18 18M20 4L6 18" stroke="#E11D48" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M5 14L10 19M19 14L14 19" stroke="#FBBF24" strokeWidth="1.7" strokeLinecap="round" />
+          <circle cx="4.5" cy="19.5" r="1.3" fill="#FBBF24" />
+          <circle cx="19.5" cy="19.5" r="1.3" fill="#FBBF24" />
+        </svg>
+      );
+    }
+    if (eventCat === 'arena' || cat === 'gamemaker') {
+      // Grandfather Clock Striking Midnight (XII)
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" stroke="#FBBF24" strokeWidth="1.6" fill="#0F172A" fillOpacity="0.45" />
+          <path d="M12 6.2V12L15 10" stroke="#E11D48" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="12" cy="12" r="1.2" fill="#FDE68A" />
+        </svg>
+      );
+    }
+    if (cat === 'medical') {
+      // Sugar Plum Fairy Shimmering Star
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <path d="M12 3L14.2 9.4L21 12L14.2 14.6L12 21L9.8 14.6L3 12L9.8 9.4L12 3Z" stroke="#F472B6" strokeWidth="1.6" strokeLinejoin="round" fill="#F472B6" fillOpacity="0.22" />
+        </svg>
+      );
+    }
+    if (cat === 'weather') return <SnowflakeIcon className={className} />;
+    if (cat === 'sponsor') return <ChristmasOrnamentIcon className={className} negative={isNegativeSpotlight} />;
   }
   if (themeId === 'arena_cursed_fairground' || themeId === 'arena_haunted_castle') {
     if (isVictorAnnouncement) return <WitchHatIcon className={className} />;

@@ -679,6 +679,15 @@ export interface TributeState {
   dragonClass?: string;
   dragonStrengths?: string;
   dragonWeaknesses?: string;
+  assignedGimmickIds?: CrossBiomeGimmickId[];
+  assignedGimmickLabel?: string;
+  assignedGimmickSummary?: string;
+  assignedGimmickBadgeColor?: string;
+  // Cross-biome starting gimmick assignment metadata
+  assignedGimmickIds?: CrossBiomeGimmickId[];
+  assignedGimmickLabel?: string;
+  assignedGimmickSummary?: string;
+  assignedGimmickBadgeColor?: string;
   // Marvel, DC, X-Men & Spider-Man Comic Universe Systems (Alignment, Iconic Relics, Arch-Nemeses, Secret Weaknesses)
   comicAlignment?: 'hero' | 'antihero' | 'villain';
   comicAlignmentShifts?: number;
@@ -1367,6 +1376,13 @@ export interface BiomeTributeState {
   candylandShortcutsDrawn?: number;
   // Nutcracker Toy Kingdom
   windUpTension?: number; // 0..100
+  nutOverwoundTurns?: number;
+  nutHasWindUpKey?: boolean;
+  nutHasMouseCrown?: boolean;
+  nutSugarPlumWardTurns?: number;
+  nutNutcrackerAlly?: boolean;
+  nutSlipperSaveUsed?: boolean;
+  nutTinRegimentJoined?: boolean;
   // Dune: Arrakis
   spiceLevel?: number; // 0..100 (blue-within-blue prescience)
   hasStillsuit?: boolean;
@@ -1709,6 +1725,31 @@ export interface BiomeMapOverlayState {
 
 export interface ArenaBiomeSystemState {
   initialized?: boolean;
+  /** Cross-biome active state for foreign threats/bosses/env rules enabled via Game Variables */
+  crossBiomeBosses?: Record<
+    string,
+    {
+      id: string;
+      name: string;
+      title: string;
+      location: LocationId;
+      hp: number;
+      maxHp: number;
+      alive: boolean;
+      kills: number;
+      killedNames: string[];
+      slayerName?: string | null;
+      accentHex: string;
+    }
+  >;
+  crossBiomeEscapedIds?: string[];
+  crossBiomeBreakoutStage?: number;
+  crossBiomeBreakoutSucceeded?: boolean;
+  crossBiomeSmithClones?: string[];
+  crossBiomeZombieCount?: number;
+  crossBiomeXenoStage?: number;
+  crossBiomeRingBearerId?: string | null;
+  crossBiomeWonkaTickets?: Record<string, number>;
   // Capitol (Mockingjay) Holo Pods & Co-Op Rebellion Siege
   capitolPods?: Record<LocationId, { hidden: string[]; triggered: string[] }>;
   capitolSiegeStage?: 1 | 2 | 3 | 4 | 5;
@@ -1930,6 +1971,30 @@ export interface ArenaBiomeSystemState {
   cheshireRiddlesSolved?: number;
   madHatterTeaShifts?: number;
   cardSoldiersLocation?: LocationId | null;
+  // Nutcracker Toy Kingdom (Seven-Headed Mouse King, Nutcracker Prince, Drosselmeyer & Sugar Plum Fairy)
+  nutClockChimePhase?: 'Daylight Parlor' | 'Twilight Chime' | 'Strike of Midnight';
+  mouseKingAlive?: boolean;
+  mouseKingHp?: number;
+  mouseKingMaxHp?: number;
+  mouseKingHeadsRemaining?: number;
+  mouseKingEnraged?: boolean;
+  mouseKingKills?: number;
+  mouseKingKilledNames?: string[];
+  mouseKingSlayerName?: string | null;
+  mouseKingCrownHolderId?: string | null;
+  nutPrinceAlive?: boolean;
+  nutPrinceRepaired?: boolean;
+  nutPrinceLocation?: LocationId | null;
+  nutPrinceAllyId?: string | null;
+  nutPrinceMouseKills?: number;
+  drosselmeyerLocation?: LocationId | null;
+  drosselmeyerVisits?: number;
+  sugarPlumLocation?: LocationId | null;
+  sugarPlumBlessings?: number;
+  claraSlipperSaves?: number;
+  midnightSkirmishesCount?: number;
+  tinSoldiersVictoryCount?: number;
+  mouseArmyVictoryCount?: number;
   // USCSS Nostromo (Alien, 1979 — orbital_station)
   nostromoBigChapAlive?: boolean;
   nostromoBigChapHp?: number;
@@ -2722,8 +2787,83 @@ export interface SimulationConfig {
   alcatrazBreakoutMode?: 'off' | 'activated' | 'first_ends_game'; // Alcatraz Island Penitentiary: No Breakouts | Breakouts Activated (additional victors) | First Breakout Ends Game
   starTrekBorgEnabled?: boolean; // Star Trek Enterprise: toggle Borg Collective outbreak on/off (default true)
   greenLanternBlackestNightEnabled?: boolean; // Green Lantern (Oa): toggle Blackest Night & Black Lanterns on/off (default true)
+  greenLanternCorpsTeamsEnabled?: boolean; // Green Lantern (Oa): auto-pair same-Corps tributes onto teams & auto-win if all remaining tributes share one Corps (default false)
   labyrinthEscapeMode?: 'off' | 'activated' | 'first_ends_game'; // The Shifting Labyrinth: No Escapes | Escapes Active (Game Continues) | First Escape Ends Game
+
+  // Cross-Biome Mechanics (Toggleable in ANY Biome)
+  crossBiomeGimmicks?: CrossBiomeGimmickId[];
+  crossBiomeGimmickDistribution?: 'random_one' | 'stack_all' | 'include_normals';
+  crossBiomePowerBalance?: 'balanced' | 'lore_chaos';
+  crossBiomeThreats?: CrossBiomeThreatId[];
+  crossBiomeEnvRules?: CrossBiomeEnvRuleId[];
+  crossBiomeWeaponPools?: ArenaThemeId[];
+
+  // Expanded Base-Game Variables
+  combatLethality?: 'low' | 'normal' | 'brutal';
+  spareRate?: 'off' | 'low' | 'normal' | 'high';
+  feastFrequency?: 'off' | 'normal' | 'frequent';
+  trapsAndAmbushes?: 'off' | 'normal' | 'high';
+  podiumMinesEnabled?: boolean;
+  treeStandoffsAndRaidsEnabled?: boolean;
+  infectionBleedingSeverity?: 'off' | 'mild' | 'normal' | 'lethal';
+  insanityRate?: 'off' | 'low' | 'normal' | 'high';
+  moralityShiftsEnabled?: boolean;
+  dynamicDramaRate?: 'off' | 'normal' | 'high';
+  vengeanceAndOathsRate?: 'off' | 'normal' | 'high';
+  secretAffairsAndPolyculesEnabled?: boolean;
+  lifeDebtsAndSacrificesEnabled?: boolean;
+  teamMutiniesEnabled?: boolean;
+  autoDistrictTeamsMode?: 'off' | 'start_paired' | 'permanent';
+  sameDistrictFinalTwoRule?: 'standard' | 'always_honored' | 'never_allowed';
+  allSameTeamAutoWin?: boolean;
 }
+
+export type CrossBiomeGimmickId =
+  | 'marvel_powers'
+  | 'dc_powers'
+  | 'xmen_mutants'
+  | 'spiderverse_powers'
+  | 'batman_tech'
+  | 'mortal_kombat'
+  | 'lantern_rings'
+  | 'monster_tamer'
+  | 'dragon_rider'
+  | 'elemental_bending'
+  | 'wizard_spells'
+  | 'star_wars_force'
+  | 'matrix_red_pill'
+  | 'starfleet_divisions'
+  | 'hyrule_hero'
+  | 'halo_spartan'
+  | 'fallout_vault';
+
+export type CrossBiomeThreatId =
+  | 'the_thing'
+  | 'borg_collective'
+  | 'blackest_night'
+  | 'agent_smith_virus'
+  | 'xenomorph_hive'
+  | 'zombie_horde'
+  | 'godzilla_kaiju'
+  | 'predator_hunter'
+  | 'mouse_king'
+  | 'one_ring_sauron'
+  | 'sandworms'
+  | 'fnaf_animatronics'
+  | 'minotaur_hunter'
+  | 'wonderland_bosses'
+  | 'candyland_bosses'
+  | 'wonka_golden_tickets';
+
+export type CrossBiomeEnvRuleId =
+  | 'fallout_radiation'
+  | 'dune_spice_water'
+  | 'clockwork_mainsprings'
+  | 'candyland_shortcuts'
+  | 'wonderland_potions'
+  | 'capitol_pods'
+  | 'escape_gate'
+  | 'rebel_breakout';
 
 export interface BiomeModeDefaultVars {
   finalEventWindowStart: number;
@@ -2858,6 +2998,31 @@ export function getDefaultSimulationConfig(
     archipelagoMode: 'breakout',
     capitolMode: 'siege',
     alcatrazBreakoutMode: 'activated',
+    greenLanternBlackestNightEnabled: true,
+    greenLanternCorpsTeamsEnabled: false,
+    crossBiomeGimmicks: [],
+    crossBiomeGimmickDistribution: 'random_one',
+    crossBiomePowerBalance: 'balanced',
+    crossBiomeThreats: [],
+    crossBiomeEnvRules: [],
+    crossBiomeWeaponPools: [],
+    combatLethality: 'normal',
+    spareRate: 'normal',
+    feastFrequency: 'normal',
+    trapsAndAmbushes: 'normal',
+    podiumMinesEnabled: true,
+    treeStandoffsAndRaidsEnabled: true,
+    infectionBleedingSeverity: 'normal',
+    insanityRate: 'normal',
+    moralityShiftsEnabled: true,
+    dynamicDramaRate: 'normal',
+    vengeanceAndOathsRate: 'normal',
+    secretAffairsAndPolyculesEnabled: true,
+    lifeDebtsAndSacrificesEnabled: true,
+    teamMutiniesEnabled: true,
+    autoDistrictTeamsMode: 'off',
+    sameDistrictFinalTwoRule: 'standard',
+    allSameTeamAutoWin: false,
   };
 }
 
@@ -3538,6 +3703,8 @@ export interface SimulationPage {
   isFullVictorQuell?: boolean;
   isOriginStoriesPage?: boolean;
   isMonsterStarterPage?: boolean;
+  isMixedGimmicksPage?: boolean;
+  gimmickRosterSummary?: { id: string; label: string; count: number; accentHex: string }[];
   kaijuMapState?: {
     godzillaLocation: LocationId | null;
     godzillaAlive: boolean;
@@ -3922,6 +4089,7 @@ export interface EngineState {
     preBlackestNightTributeTeamIds?: Record<string, string | null>;
     whiteLanternAllyRevivals?: Record<string, number>;
     whiteLanternsFormed?: number;
+    corpsTeamsInitialized?: boolean;
     lanternCorpsHistory?: LanternCorpsHistoryEntry[];
     centralBatterySabotagedTurns?: number;
     centralBatterySabotageCount?: number;

@@ -1222,6 +1222,33 @@ export function assignSuperpowersAndBuildPage(
     }
   }
 
+  if (mode === 'green_lantern' && state.config.greenLanternCorpsTeamsEnabled && state.tributeOrder.length >= 2) {
+    const distinctColors = new Set(
+      state.tributeOrder
+        .map((id) => state.tributes[id]?.lanternColor)
+        .filter((c): c is string => Boolean(c))
+    );
+    if (distinctColors.size <= 1) {
+      const flipId = state.tributeOrder[state.tributeOrder.length - 1];
+      const flipT = state.tributes[flipId];
+      if (flipT) {
+        const altRing = flipT.lanternColor === 'Green' ? LANTERN_RINGS.yellow : LANTERN_RINGS.green;
+        const altLv = Math.min(altRing.maxLevel, Math.max(altRing.minLevel, flipT.powerLevel ?? 4));
+        flipT.powerName = altRing.corpsName;
+        flipT.powerCategory = `${altRing.emotion} Spectrum`;
+        flipT.powerDescription = altRing.description;
+        flipT.powerLevel = altLv;
+        flipT.powerMechanicId = altRing.mechanicId;
+        flipT.lanternColor = altRing.color;
+        flipT.masteredLanternColors = [altRing.color];
+        const mechTag = altRing.mechanicId ? ` · ${POWER_MECHANIC_META[altRing.mechanicId].label}` : '';
+        const idx = entries.findIndex((e) => e.involvedIds?.includes(flipT.id));
+        const updatedText = `A blazing ${altRing.color} ring streaks across Oa and locks onto ${flipT.name}'s hand: "${flipT.name} of District ${flipT.district}—you have the capacity for great ${altRing.emotion.toLowerCase()}." (${altRing.corpsName} · Power Lv ${altLv}/12${mechTag} — ${altRing.description})`;
+        if (idx >= 0) entries[idx].text = updatedText;
+      }
+    }
+  }
+
   if (isComicUniverseMode) {
     initComicUniverseState(state);
   }

@@ -149,7 +149,7 @@ export const BIOME_CATALOG_META: Record<ArenaThemeId, BiomeCatalogMeta> = {
   candy_wonderland: { category: 'holiday_whimsical' },
   candyland: { category: 'holiday_whimsical' },
   wonderland: { category: 'holiday_whimsical' },
-  nutcracker_kingdom: { category: 'holiday_whimsical' },
+  nutcracker_kingdom: { category: 'holiday_whimsical', defaultBiomeWeaponsOnly: true, specialTag: 'Midnight Toy War & Mouse King' },
   giant_house: { category: 'holiday_whimsical', defaultBiomeWeaponsOnly: true, specialTag: 'Shrunken Scale' },
   willy_wonka_factory: { category: 'franchise_worlds', defaultBiomeWeaponsOnly: true, specialTag: 'Golden Ticket & Wonka Heir' },
 };

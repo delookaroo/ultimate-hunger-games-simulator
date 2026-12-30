@@ -2184,45 +2184,88 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                         )}
 
                         {!isRandomSelected && activeBiomeId === 'green_lantern_oa' && (
-                          <div className="pt-1.5 space-y-1.5">
-                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                              Blackest Night &amp; Black Lanterns
+                          <div className="pt-1.5 space-y-3">
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                                Blackest Night &amp; Black Lanterns
+                              </div>
+                              <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onChangeSimConfig({ ...simConfig, greenLanternBlackestNightEnabled: true })
+                                  }
+                                  aria-pressed={simConfig.greenLanternBlackestNightEnabled !== false}
+                                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                    simConfig.greenLanternBlackestNightEnabled !== false
+                                      ? 'bg-[#27272A] text-[#FAFAFA] border border-[#52525B]'
+                                      : 'text-[#CBD5E1] hover:text-white'
+                                  }`}
+                                >
+                                  Blackest Night Active (Default)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onChangeSimConfig({ ...simConfig, greenLanternBlackestNightEnabled: false })
+                                  }
+                                  aria-pressed={simConfig.greenLanternBlackestNightEnabled === false}
+                                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                    simConfig.greenLanternBlackestNightEnabled === false
+                                      ? 'bg-[#16A34A] text-white'
+                                      : 'text-[#CBD5E1] hover:text-white'
+                                  }`}
+                                >
+                                  Off — Emotional Spectrum War Only
+                                </button>
+                              </div>
+                              <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                                {simConfig.greenLanternBlackestNightEnabled !== false
+                                  ? 'Fallen tributes charge the Blackest Night meter until Nekron rises with Black Lantern revenants and the Black Lantern Power Battery.'
+                                  : 'Blackest Night, Nekron, Black Lantern rings, and the Black Power Battery are disabled — tributes battle purely across the seven living Emotional Spectrum Corps (plus White Lantern ascension).'}
+                              </p>
                             </div>
-                            <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onChangeSimConfig({ ...simConfig, greenLanternBlackestNightEnabled: true })
-                                }
-                                aria-pressed={simConfig.greenLanternBlackestNightEnabled !== false}
-                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                                  simConfig.greenLanternBlackestNightEnabled !== false
-                                    ? 'bg-[#27272A] text-[#FAFAFA] border border-[#52525B]'
-                                    : 'text-[#CBD5E1] hover:text-white'
-                                }`}
-                              >
-                                Blackest Night Active (Default)
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onChangeSimConfig({ ...simConfig, greenLanternBlackestNightEnabled: false })
-                                }
-                                aria-pressed={simConfig.greenLanternBlackestNightEnabled === false}
-                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                                  simConfig.greenLanternBlackestNightEnabled === false
-                                    ? 'bg-[#16A34A] text-white'
-                                    : 'text-[#CBD5E1] hover:text-white'
-                                }`}
-                              >
-                                Off — Emotional Spectrum War Only
-                              </button>
+
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86EFAC]">
+                                Lantern Corps Teams &amp; Shared Victory
+                              </div>
+                              <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onChangeSimConfig({ ...simConfig, greenLanternCorpsTeamsEnabled: false })
+                                  }
+                                  aria-pressed={!simConfig.greenLanternCorpsTeamsEnabled}
+                                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                    !simConfig.greenLanternCorpsTeamsEnabled
+                                      ? 'bg-[#334155] text-white'
+                                      : 'text-[#CBD5E1] hover:text-white'
+                                  }`}
+                                >
+                                  Off — Standard Alliances (Default)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onChangeSimConfig({ ...simConfig, greenLanternCorpsTeamsEnabled: true })
+                                  }
+                                  aria-pressed={Boolean(simConfig.greenLanternCorpsTeamsEnabled)}
+                                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                    simConfig.greenLanternCorpsTeamsEnabled
+                                      ? 'bg-[#16A34A] text-white'
+                                      : 'text-[#CBD5E1] hover:text-white'
+                                  }`}
+                                >
+                                  Same-Corps Teams &amp; Auto-Victory
+                                </button>
+                              </div>
+                              <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                                {simConfig.greenLanternCorpsTeamsEnabled
+                                  ? 'All tributes of the same Lantern Corps are automatically paired onto unified Corps teams (and stay synced if rings shift). If every remaining living tribute shares the same Lantern Corps at any point, they automatically win together!'
+                                  : 'Standard Hunger Games alliance rules apply — Lanterns may ally across Corps and must fight down to the final victor(s).'}
+                              </p>
                             </div>
-                            <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
-                              {simConfig.greenLanternBlackestNightEnabled !== false
-                                ? 'Fallen tributes charge the Blackest Night meter until Nekron rises with Black Lantern revenants and the Black Lantern Power Battery.'
-                                : 'Blackest Night, Nekron, Black Lantern rings, and the Black Power Battery are disabled — tributes battle purely across the seven living Emotional Spectrum Corps (plus White Lantern ascension).'}
-                            </p>
                           </div>
                         )}
 

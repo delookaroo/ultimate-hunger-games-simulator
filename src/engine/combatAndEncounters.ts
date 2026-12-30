@@ -15197,6 +15197,25 @@ function resolveWildlifeCombat(
               : `They split all ${animalMeatLbs} lbs of fresh meat among the group.`;
         }
       }
+      if (animalMeatLbs === 0 && theme.id === 'nutcracker_kingdom') {
+        const enemyTag =
+          animalKind === 'dire_wolf'
+            ? 'Mouse King Vanguard'
+            : animalKind === 'boar'
+            ? 'Mouse King Grenadier'
+            : 'Clockwork Toy Bear';
+        for (const m of remaining) {
+          m.randomEnemyKills = (m.randomEnemyKills ?? 0) + 1;
+          if (!m.randomEnemyKillsByType) m.randomEnemyKillsByType = {};
+          m.randomEnemyKillsByType[enemyTag] = (m.randomEnemyKillsByType[enemyTag] ?? 0) + 1;
+          if (m.biomeState) {
+            m.biomeState.windUpTension = Math.min(100, (m.biomeState.windUpTension ?? 75) + 25);
+          }
+        }
+        meatSentence = `From the shattered brass gears and fallen pack, ${
+          remaining.length === 1 ? remaining[0].name : 'the group'
+        } salvages spare clockwork springs (+25% Wind-Up Tension).`;
+      }
       logs.push({
         id: nextId('log'),
         category: 'wildlife',

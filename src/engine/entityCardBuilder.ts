@@ -1425,6 +1425,148 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     },
   },
 
+  // ---- NUTCRACKER TOY KINGDOM: SEVEN-HEADED MOUSE KING (BOSS) ----
+  {
+    id: 'nutcracker_mouse_king',
+    biomes: ['nutcracker_kingdom'],
+    pattern: /\bSeven-Headed Mouse King\b|\bMouse King\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /mouse king/i);
+      const kills = Math.max(ks.kills, bs?.mouseKingKills ?? 0);
+      const killedNames =
+        bs?.mouseKingKilledNames && bs.mouseKingKilledNames.length > 0
+          ? bs.mouseKingKilledNames
+          : ks.killedNames;
+      const alive = bs?.mouseKingAlive !== false;
+      const enraged = Boolean(bs?.mouseKingEnraged);
+      const rosterN = Object.keys(state.tributes).length;
+      const maxHp = bs?.mouseKingMaxHp ?? (rosterN >= 32 ? 320 : rosterN >= 18 ? 250 : 190);
+      const hp = bs?.mouseKingHp ?? (alive ? maxHp : 0);
+      const heads = bs?.mouseKingHeadsRemaining ?? (alive ? Math.max(1, Math.min(7, Math.ceil((hp / Math.max(1, maxHp)) * 7))) : 0);
+      return {
+        id: 'boss_nutcracker_mouse_king',
+        name: enraged ? 'Enraged Mouse King' : 'Seven-Headed Mouse King',
+        title: `Rodent Monarch of the Midnight Parlor · ${heads}/7 Heads`,
+        biomeId: getThemeId(state),
+        accentHex: enraged ? '#EF4444' : '#C084FC',
+        iconKind: 'villain',
+        status: !alive ? 'defeated' : enraged ? 'enraged' : 'active',
+        hp,
+        maxHp,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.mouseKingLocation),
+        threatLevel: enraged ? 'ENRAGED MIDNIGHT BOSS' : 'SEVEN-HEADED BOSS',
+        traits: [
+          `${heads} of 7 Crowned Heads Remaining (Enrages at ≤3 Heads)`,
+          'Leads Midnight Rodent Regiments Against Tin Soldiers',
+          'Drops Seven-Headed Mouse Crown (+1.8 Combat) & Tier-4 Rapier on Death',
+          ...(bs?.mouseKingSlayerName ? [`Slain by ${bs.mouseKingSlayerName}`] : []),
+        ],
+        loreNote:
+          'When the grandfather clock strikes twelve, the towering Seven-Headed Mouse King marches from beneath the parlor floorboards—only sustained steel, Overwound mainsprings, and the Nutcracker Prince can sever all seven crowns.',
+      };
+    },
+  },
+
+  // ---- NUTCRACKER TOY KINGDOM: THE NUTCRACKER PRINCE ----
+  {
+    id: 'nutcracker_prince',
+    biomes: ['nutcracker_kingdom'],
+    pattern: /\bNutcracker Prince\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ally = bs?.nutPrinceAllyId ? state.tributes[bs.nutPrinceAllyId] : null;
+      return {
+        id: 'boss_nutcracker_prince',
+        name: 'The Nutcracker Prince',
+        title: 'Enchanted Wooden Commander of the Tin-Soldier Regiment',
+        biomeId: getThemeId(state),
+        accentHex: '#E11D48',
+        iconKind: 'agent',
+        status: bs?.nutPrinceRepaired ? 'active' : 'dormant',
+        kills: bs?.nutPrinceMouseKills ?? 0,
+        killedNames: [],
+        locationLabel: safeLocLabel(state, bs?.nutPrinceLocation ?? 'cornucopia'),
+        threatLevel: 'CHAMPION ALLY',
+        traits: [
+          ally?.alive
+            ? `Bonded Champion: ${ally.name} (+1.6 Combat)`
+            : bs?.nutPrinceRepaired
+            ? 'Awakened & Searching for a Champion'
+            : 'Cracked & Unwound Beneath the Grand Yuletide Tree',
+          'Charges the Seven-Headed Mouse King During Midnight Battles',
+          'Rallies Crimson Tin-Soldier Regiments',
+        ],
+        loreNote:
+          'Carved by Herr Drosselmeyer and cursed into varnished walnut, the Nutcracker Prince awakens at midnight to lead the Tin Soldiers against the Mouse King.',
+      };
+    },
+  },
+
+  // ---- NUTCRACKER TOY KINGDOM: HERR DROSSELMEYER ----
+  {
+    id: 'nutcracker_drosselmeyer',
+    biomes: ['nutcracker_kingdom'],
+    pattern: /\bHerr Drosselmeyer\b|\bDrosselmeyer\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const visits = bs?.drosselmeyerVisits ?? 0;
+      return {
+        id: 'boss_nutcracker_drosselmeyer',
+        name: 'Herr Drosselmeyer',
+        title: 'Master Clockmaker & Enigmatic Toymaker',
+        biomeId: getThemeId(state),
+        accentHex: '#FBBF24',
+        iconKind: 'agent',
+        status: 'active',
+        kills: 0,
+        killedNames: [],
+        locationLabel: safeLocLabel(state, bs?.drosselmeyerLocation ?? 'cornucopia'),
+        threatLevel: 'CLOCKWORK ARTIFICER',
+        traits: [
+          'Gifts Brass Wind-Up Keys (Self-Rewind + Overwound +1.5 Combat)',
+          'Forges Tier-4 Clockwork Weapons & Brass Plate Armor',
+          `${visits} Workshop Visit${visits === 1 ? '' : 's'} Recorded`,
+        ],
+        loreNote:
+          'Cloaked in velvet with a brass monocle and ticking pockets, Drosselmeyer appears beside chiming pendulum clocks to wind up favored tributes.',
+      };
+    },
+  },
+
+  // ---- NUTCRACKER TOY KINGDOM: SUGAR PLUM FAIRY ----
+  {
+    id: 'nutcracker_sugar_plum',
+    biomes: ['nutcracker_kingdom'],
+    pattern: /\bSugar Plum Fairy\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const blessings = bs?.sugarPlumBlessings ?? 0;
+      return {
+        id: 'boss_nutcracker_sugar_plum',
+        name: 'Sugar Plum Fairy',
+        title: 'Sovereign of the Sugar Plum Citadel & Land of Sweets',
+        biomeId: getThemeId(state),
+        accentHex: '#F472B6',
+        iconKind: 'agent',
+        status: 'active',
+        kills: 0,
+        killedNames: [],
+        locationLabel: safeLocLabel(state, bs?.sugarPlumLocation ?? 'field'),
+        threatLevel: 'LAND OF SWEETS SOVEREIGN',
+        traits: [
+          'Bestows Frost-Sugar Ward (+1.0 Combat & Thaws Frostbite for 3 Phases)',
+          'Calms Insanity & Gifts Packaged Land of Sweets Rations',
+          `${blessings} Court Blessing${blessings === 1 ? '' : 's'} Bestowed`,
+        ],
+        loreNote:
+          'Heralded by shimmering celesta chimes inside the spun-sugar turrets, the Sugar Plum Fairy shields weary tributes from the snowglobe’s midnight frost.',
+      };
+    },
+  },
+
   // ---- USCSS NOSTROMO (ALIEN, 1979): BIG CHAP, ASH & JONESY ----
   {
     id: 'nostromo_big_chap',

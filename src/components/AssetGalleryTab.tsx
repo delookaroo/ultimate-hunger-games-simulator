@@ -393,6 +393,7 @@ const SYMBOL_THEME_ROWS: SymbolThemeRow[] = [
   { themeId: 'arena_celestial_heavens', name: 'Celestial Heavens', group: 'arena_season', note: 'Golden sunbursts, rose windows, winged blades & tarot cards' },
   { themeId: 'arena_hades_underworld', name: "Hades' Underworld", group: 'arena_season', note: 'Stygian bident spears, infernal iron crowns, volcanic rifts & dark elixirs' },
   { themeId: 'arena_wonderland', name: 'Wonderland', group: 'arena_season', note: 'Crossed rapiers, playing cards, teacups, pocket watches, rabbits & tiaras' },
+  { themeId: 'arena_nutcracker_kingdom', name: "Nutcracker's Toy Kingdom", group: 'arena_season', note: 'Royal crowns, brass wind-up keys, crossed toy sabers, midnight clocks & sugar-plum stars' },
   { themeId: 'arena_wizard_school', name: 'Wizard School', group: 'arena_season', note: 'Arcane wands, witch hats, tarot cards, potions & crystal balls' },
   { themeId: 'win95_desktop', name: 'Windows 95 Desktop', group: 'style', note: 'Floppy disks, minesweeper bombs, retro cursors, hourglasses & CRT monitors' },
   { themeId: 'stained_glass_cathedral', name: 'Stained Glass Cathedral', group: 'style', note: 'Cathedral rose windows, votive candles, chalices, wax seals & scrolls' },

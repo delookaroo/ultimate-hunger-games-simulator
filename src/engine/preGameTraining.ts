@@ -20,6 +20,7 @@ import {
   hasHate,
 } from './teamsAndSocial';
 import { addVengefulTarget } from './dynamicDramaEngine';
+import { isGreenLanternCorpsTeamsMode } from './comicSystems';
 import {
   formatNameList,
   getPronouns,
@@ -58,7 +59,7 @@ function linkTrainingTeam(
   formedNote: string
 ): void {
   const teamCap = state.config.teamSizeCap;
-  if (teamCap <= 1 || state.config.customStartingTeamsEnabled) return;
+  if (teamCap <= 1 || state.config.customStartingTeamsEnabled || isGreenLanternCorpsTeamsMode(state)) return;
   const teamA = a.teamId ? state.teams[a.teamId] : null;
   const teamB = b.teamId ? state.teams[b.teamId] : null;
   if (teamA && teamB) {

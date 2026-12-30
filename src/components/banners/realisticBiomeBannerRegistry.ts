@@ -760,7 +760,7 @@ import cyberFinRecognizerArmadaImg from '../../assets/images/cyber_fin_recognize
 import cyberFinBlackGuardImg from '../../assets/images/cyber_fin_black_guard_1798662943194.jpg';
 import cyberFinCryoFreezeBugImg from '../../assets/images/cyber_fin_cryo_freeze_bug_1798662943592.jpg';
 
-// Fury-Road Chrome Wasteland (Mad Max) — Locations (4/4), Events (5/6) (9/14)
+// Fury-Road Chrome Wasteland (Mad Max) — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
 import madmaxLocWarRigImg from '../../assets/images/madmax_loc_war_rig_1798662943838.jpg';
 import madmaxLocScrapyardImg from '../../assets/images/madmax_loc_scrapyard_1798662944414.jpg';
 import madmaxLocFuryRoadImg from '../../assets/images/madmax_loc_fury_road_1798662944015.jpg';
@@ -770,6 +770,26 @@ import madmaxEvConvoyStampedeImg from '../../assets/images/madmax_ev_convoy_stam
 import madmaxEvGuzzolineBlowoutImg from '../../assets/images/madmax_ev_guzzoline_blowout_1798665609201.jpg';
 import madmaxEvDerrickToppleImg from '../../assets/images/madmax_ev_derrick_topple_1798665611110.jpg';
 import madmaxEvCrudeGeyserImg from '../../assets/images/madmax_ev_crude_geyser_1798665610333.jpg';
+import madmaxEvAquiferCollapseImg from '../../assets/images/madmax_ev_aquifer_collapse_1798665859976.jpg';
+import madmaxFinNitroFireRingImg from '../../assets/images/madmax_fin_nitro_fire_ring_1798665858958.jpg';
+import madmaxFinBuzzardArmadaImg from '../../assets/images/madmax_fin_buzzard_armada_1798665859928.jpg';
+import madmaxFinGyroChoppersImg from '../../assets/images/madmax_fin_gyro_choppers_1798665861557.jpg';
+import madmaxFinChokingRedHaboobImg from '../../assets/images/madmax_fin_choking_red_haboob_1798665863085.jpg';
+
+// Sugar-Spire Candyland Kingdom — Locations (4/4), Events (6/6), Finals (3/4) (13/14)
+import candylandLocCandyCastleImg from '../../assets/images/candyland_loc_candy_castle_1798665862976.jpg';
+import candylandLocPeppermintForestImg from '../../assets/images/candyland_loc_peppermint_forest_1798669547811.jpg';
+import candylandLocGumdropMountainImg from '../../assets/images/candyland_loc_gumdrop_mountain_1798669549076.jpg';
+import candylandLocMolassesSwampImg from '../../assets/images/candyland_loc_molasses_swamp_1798669551361.jpg';
+import candylandEvPeppermintShatterImg from '../../assets/images/candyland_ev_peppermint_shatter_1798669551826.jpg';
+import candylandEvLicoriceBramblesImg from '../../assets/images/candyland_ev_licorice_brambles_1798669552530.jpg';
+import candylandEvJawbreakerAvalancheImg from '../../assets/images/candyland_ev_jawbreaker_avalanche_1798669553374.jpg';
+import candylandEvSherbetFreezeImg from '../../assets/images/candyland_ev_sherbet_freeze_1798670359976.jpg';
+import candylandEvMolassesQuicksandImg from '../../assets/images/candyland_ev_molasses_quicksand_1798670360181.jpg';
+import candylandEvFudgeGeyserImg from '../../assets/images/candyland_ev_fudge_geyser_1798670360333.jpg';
+import candylandFinBoilingSyrupTideImg from '../../assets/images/candyland_fin_boiling_syrup_tide_1798670361795.jpg';
+import candylandFinGingerbreadArmyImg from '../../assets/images/candyland_fin_gingerbread_army_1798670363027.jpg';
+import candylandFinRainbowSugarDomeImg from '../../assets/images/candyland_fin_rainbow_sugar_dome_1798670363805.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1669,7 +1689,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_cyber_grid_fin_black_guard: { src: cyberFinBlackGuardImg },
   mb_cyber_grid_fin_cryo_freeze_bug: { src: cyberFinCryoFreezeBugImg },
 
-  // Fury-Road Chrome Wasteland (Mad Max) — Locations (4/4), Events (5/6) (9/14)
+  // Fury-Road Chrome Wasteland (Mad Max) — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_mad_max_war_rig: { src: madmaxLocWarRigImg, nightVeilClass: 'bg-[#180A06]/48' },
   mb_mad_max_scrapyard: { src: madmaxLocScrapyardImg, nightVeilClass: 'bg-[#180A06]/48' },
   mb_mad_max_fury_road: { src: madmaxLocFuryRoadImg, nightVeilClass: 'bg-[#180A06]/48' },
@@ -1679,6 +1699,26 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mad_max_ev_guzzoline_blowout: { src: madmaxEvGuzzolineBlowoutImg },
   mb_mad_max_ev_derrick_topple: { src: madmaxEvDerrickToppleImg },
   mb_mad_max_ev_crude_oil_geyser: { src: madmaxEvCrudeGeyserImg },
+  mb_mad_max_ev_aquifer_collapse: { src: madmaxEvAquiferCollapseImg },
+  mb_mad_max_fin_nitro_fire_ring: { src: madmaxFinNitroFireRingImg },
+  mb_mad_max_fin_buzzard_armada: { src: madmaxFinBuzzardArmadaImg },
+  mb_mad_max_fin_gyro_choppers: { src: madmaxFinGyroChoppersImg },
+  mb_mad_max_fin_choking_red_haboob: { src: madmaxFinChokingRedHaboobImg },
+
+  // Sugar-Spire Candyland Kingdom — Locations (4/4), Events (6/6), Finals (3/4) (13/14)
+  mb_candyland_candy_castle: { src: candylandLocCandyCastleImg, nightVeilClass: 'bg-[#260C30]/45' },
+  mb_candyland_peppermint_forest: { src: candylandLocPeppermintForestImg, nightVeilClass: 'bg-[#260C30]/45' },
+  mb_candyland_gumdrop_mountain: { src: candylandLocGumdropMountainImg, nightVeilClass: 'bg-[#260C30]/45' },
+  mb_candyland_molasses_swamp: { src: candylandLocMolassesSwampImg, nightVeilClass: 'bg-[#260C30]/45' },
+  mb_candyland_ev_peppermint_shatter: { src: candylandEvPeppermintShatterImg },
+  mb_candyland_ev_licorice_brambles: { src: candylandEvLicoriceBramblesImg },
+  mb_candyland_ev_jawbreaker_avalanche: { src: candylandEvJawbreakerAvalancheImg },
+  mb_candyland_ev_sherbet_freeze: { src: candylandEvSherbetFreezeImg },
+  mb_candyland_ev_molasses_quicksand: { src: candylandEvMolassesQuicksandImg },
+  mb_candyland_ev_fudge_geyser: { src: candylandEvFudgeGeyserImg },
+  mb_candyland_fin_boiling_syrup_tide: { src: candylandFinBoilingSyrupTideImg },
+  mb_candyland_fin_gingerbread_army: { src: candylandFinGingerbreadArmyImg },
+  mb_candyland_fin_rainbow_sugar_dome: { src: candylandFinRainbowSugarDomeImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

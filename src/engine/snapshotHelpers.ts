@@ -1037,6 +1037,10 @@ export function buildSingleTributeSnapshot(
     dragonClass: t.dragonClass,
     dragonStrengths: t.dragonStrengths,
     dragonWeaknesses: t.dragonWeaknesses,
+    assignedGimmickIds: t.assignedGimmickIds ? [...t.assignedGimmickIds] : undefined,
+    assignedGimmickLabel: t.assignedGimmickLabel,
+    assignedGimmickSummary: t.assignedGimmickSummary,
+    assignedGimmickBadgeColor: t.assignedGimmickBadgeColor,
     ...(() => {
       const party = t.biomeState?.monsterParty;
       const lead = party && party.length > 0 ? (party.find((m) => m.alive) ?? party[0]) : null;

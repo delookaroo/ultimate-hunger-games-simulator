@@ -37,7 +37,13 @@ import {
   isArcticClearedHuman,
   isUnexposedThing,
 } from './specialBiomeSystems';
-import { getTruthDetectionRelic } from './comicSystems';
+import {
+  ensureComicWorldState,
+  getEffectiveLanternCorps,
+  getLanternCorpsDisplayMeta,
+  getTruthDetectionRelic,
+  isGreenLanternCorpsTeamsMode,
+} from './comicSystems';
 import {
   addFoodToTribute,
   addWaterToTribute,
@@ -1397,6 +1403,46 @@ export function formInitialTeams(state: EngineState): void {
     return;
   }
 
+  // Green Lantern (Oa): automatic same-Corps team pairing modifier
+  if (isGreenLanternCorpsTeamsMode(state)) {
+    const byCorps = new Map<string, TributeState[]>();
+    for (const id of state.tributeOrder) {
+      const t = state.tributes[id];
+      if (!t || !t.alive) continue;
+      const corps = getEffectiveLanternCorps(t);
+      if (!corps) continue;
+      const list = byCorps.get(corps) ?? [];
+      list.push(t);
+      byCorps.set(corps, list);
+    }
+    for (const [corps, members] of byCorps.entries()) {
+      if (members.length < 2) continue;
+      const raffle: string[] = [];
+      for (const m of members) {
+        const entries = Math.max(1, m.initialCha + 1);
+        for (let i = 0; i < entries; i++) raffle.push(m.id);
+      }
+      const leaderId = pickRandom(raffle);
+      const teamId = `gl_corps_${corps.toLowerCase()}`;
+      const memberIds = members.map((m) => m.id);
+      const team: TeamState = {
+        id: teamId,
+        leaderId,
+        memberIds,
+        location: 'cornucopia',
+        trap: null,
+      };
+      state.teams[teamId] = team;
+      for (const m of members) {
+        m.teamId = teamId;
+      }
+      const meta = getLanternCorpsDisplayMeta(corps);
+      recordTeamFormed(state, team, 'Before the Games', `${meta.corpsName} alliance`);
+    }
+    ensureComicWorldState(state).corpsTeamsInitialized = true;
+    return;
+  }
+
   const teamMult = state.config.teamOddsMultiplier;
   const teamCap = getEffectiveTeamSizeCap(state);
   if (teamMult <= 0 || teamCap <= 1) return;
@@ -2277,6 +2323,17 @@ export function canFormAlliance(
   const fullA = expandFullTeamIfMember(partyA, false);
   const fullB = expandFullTeamIfMember(partyB, Boolean(options?.detachSingleB));
 
+  // Green Lantern Corps Teams mode: only same-Corps tributes may ally, and same-Corps merges ignore normal team caps
+  if (isGreenLanternCorpsTeamsMode(state)) {
+    const combined = [...fullA, ...fullB].filter((m) => m.alive);
+    if (combined.length < 2) return false;
+    const firstCorps = getEffectiveLanternCorps(combined[0]);
+    if (!firstCorps || !combined.every((m) => getEffectiveLanternCorps(m) === firstCorps)) {
+      return false;
+    }
+    return true;
+  }
+
   if (fullA.length + fullB.length > effectiveCap) return false;
 
   const combinedLivingIds = new Set<string>();
@@ -2749,7 +2806,8 @@ function triggerAffairCombatIfRolled(
     state.comicWorldState?.blackestNightActive ||
     team.id === 'coalition_of_light' ||
     team.id === 'star_squad_rebellion' ||
-    isCapitolSiegeMode(state)
+    isCapitolSiegeMode(state) ||
+    (isGreenLanternCorpsTeamsMode(state) && team.id.startsWith('gl_corps_'))
   ) {
     return false;
   }
@@ -5401,7 +5459,8 @@ export function processNightEvilAffairLiesForTeam(
     state.comicWorldState?.blackestNightActive ||
     team.id === 'coalition_of_light' ||
     team.id === 'star_squad_rebellion' ||
-    isCapitolSiegeMode(state)
+    isCapitolSiegeMode(state) ||
+    (isGreenLanternCorpsTeamsMode(state) && team.id.startsWith('gl_corps_'))
   ) {
     return;
   }
@@ -8418,7 +8477,8 @@ export function processNightBetrayalForTeam(
     state.comicWorldState?.blackestNightActive ||
     team.id === 'coalition_of_light' ||
     team.id === 'star_squad_rebellion' ||
-    isCapitolSiegeMode(state)
+    isCapitolSiegeMode(state) ||
+    (isGreenLanternCorpsTeamsMode(state) && team.id.startsWith('gl_corps_'))
   ) return;
   const betrayalMult =
     state.config.betrayalRateMultiplier * (state.isBloodMoon ? 2 : 1);
@@ -12379,7 +12439,8 @@ export function attemptDayCampSupplyTheftBetrayal(
     state.comicWorldState?.blackestNightActive ||
     team.id === 'coalition_of_light' ||
     team.id === 'star_squad_rebellion' ||
-    isCapitolSiegeMode(state)
+    isCapitolSiegeMode(state) ||
+    (isGreenLanternCorpsTeamsMode(state) && team.id.startsWith('gl_corps_'))
   ) {
     return { betrayed: false, thiefIds: [] };
   }

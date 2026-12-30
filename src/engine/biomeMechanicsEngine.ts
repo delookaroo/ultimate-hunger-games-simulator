@@ -66,6 +66,16 @@ import {
   tryPredatorBiomesFatalSave,
 } from './predatorBiomesSystem';
 import {
+  buildNutcrackerMapOverlay,
+  getNutcrackerCombatBonus,
+  getNutcrackerStatusTags,
+  initNutcrackerState,
+  isNutcrackerBiome,
+  onNutcrackerTributeKilled,
+  runNutcrackerPhaseTick,
+  tryNutcrackerFatalSave,
+} from './nutcrackerSystem';
+import {
   getEvolutionLineLabel,
   getMonsterById,
   getMonsterStageName,
@@ -440,9 +450,7 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   tags.push(...getWonderlandStatusTags(t));
   tags.push(...getAlienBiomesStatusTags(t));
   tags.push(...getPredatorBiomesStatusTags(t));
-  if (typeof bs.windUpTension === 'number' && bs.windUpTension <= 35) {
-    tags.push(`Wind-Up ${Math.round(bs.windUpTension)}%`);
-  }
+  tags.push(...getNutcrackerStatusTags(t));
   // Wave 2 Biome Tags
   tags.push(...getDuneTributeTags(t));
   tags.push(...getFalloutTributeTags(t));
@@ -784,12 +792,9 @@ export function initBiomeMechanics(
     initWonderlandState(state);
   }
 
-  // 12. Nutcracker Toy Kingdom: Wind-up tension starts at 100%
-  if (biomeId === 'nutcracker_kingdom') {
-    for (const t of living) {
-      ensureTributeBiome(t).windUpTension = 100;
-    }
-    sys.mouseKingLocation = pick(OUTER_LOCATIONS, rng);
+  // 12. Nutcracker Toy Kingdom: Seven-Headed Mouse King, Nutcracker Prince, Drosselmeyer, Sugar Plum & Mainsprings
+  if (isNutcrackerBiome(biomeId)) {
+    initNutcrackerState(state, living, rng);
   }
 
   // 13. Lovecraft: Start with 0 portals
@@ -1172,7 +1177,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (bs.cursedAztecGold && isNight) bonus += 2.5;
   if (bs.uavActive) bonus += 1.5;
   if (bs.shellshocked) bonus -= 1.5;
-  if (typeof bs.windUpTension === 'number' && bs.windUpTension <= 25) bonus -= 2.0;
+  bonus += getNutcrackerCombatBonus(t);
 
   // Wave 2 Biome Combat Modifiers
   bonus += getDuneCombatBonus(t);
@@ -1292,6 +1297,10 @@ export function tryBiomePreventDeath(
     return true;
   }
   if (tryPredatorBiomesFatalSave(state, victim, cause, logs, makeEntryId, Math.random)) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+  if (tryNutcrackerFatalSave(state, victim, cause, logs, makeEntryId, rng)) {
     refreshTributeBiomeTags(victim);
     return true;
   }
@@ -1850,6 +1859,11 @@ export function handleBiomeDeathHook(
   // 3c. Val Verde Jungle (Predator) & Bouvet Island Pyramid (AVP): heat spikes, Plasmacaster loot & ally release
   if (isPredatorFranchiseBiome(biomeId)) {
     onPredatorBiomesTributeKilled(state, victim, killer?.id ?? null, '', logs, makeEntryId);
+    if (killer?.alive) refreshTributeBiomeTags(killer);
+  }
+  // 3d. Nutcracker Toy Kingdom: Mouse Crown transfer & Nutcracker Prince bond refresh
+  if (isNutcrackerBiome(biomeId)) {
+    onNutcrackerTributeKilled(state, victim, killer, logs, makeEntryId);
     if (killer?.alive) refreshTributeBiomeTags(killer);
   }
 
@@ -6503,40 +6517,16 @@ export function processBiomePhaseEffects(
     });
   }
 
-  // --- 31. NUTCRACKER TOY KINGDOM: Wind-Up Stamina & Midnight Mouse King's Army ---
-  if (biomeId === 'nutcracker_kingdom') {
-    for (const t of living) {
-      const bs = ensureTributeBiome(t);
-      const cur = bs.windUpTension ?? 100;
-      if (isNight && rng() < 0.5) {
-        bs.windUpTension = 100;
-      } else {
-        bs.windUpTension = Math.max(10, cur - 25);
-      }
-    }
-    if (isNight) {
-      sys.mouseKingLocation = pick(ALL_LOCATIONS, rng);
-      const inPath = living.filter((t) => t.location === sys.mouseKingLocation);
-      if (inPath.length > 0 && rng() < 0.55) {
-        const target = pick(inPath, rng);
-        if (target.str + target.dex >= 5) {
-          logs.push({
-            id: makeEntryId(),
-            category: 'wildlife',
-            text: `AT MIDNIGHT: The seven-headed Mouse King’s toy-soldier army marches through ${locLabel(state, sys.mouseKingLocation)}, but ${target.name} breaks their clockwork line!`,
-            involvedIds: [target.id],
-          });
-        } else {
-          logs.push({
-            id: makeEntryId(),
-            category: 'wildlife',
-            text: `AT MIDNIGHT: The Mouse King’s armored regiment surrounds ${target.name} in ${locLabel(state, sys.mouseKingLocation)} and cuts ${target.name} down!`,
-            involvedIds: [target.id],
-          });
-          killTributeCb(target, 'the Mouse King’s Midnight Army', null, logs);
-        }
-      }
-    }
+  // --- 31. NUTCRACKER TOY KINGDOM: Seven-Headed Mouse King, Nutcracker Prince, Drosselmeyer, Sugar Plum & Mainsprings ---
+  if (isNutcrackerBiome(biomeId)) {
+    runNutcrackerPhaseTick(state, living, isNight, dayNumber, logs, {
+      kill: killTributeCb,
+      injureSimple: injureSimpleCb,
+      addPopularity,
+      refreshTags: refreshTributeBiomeTags,
+      makeEntryId,
+      rng,
+    });
   }
 
   // --- 32. DUNE: ARRAKIS — Spice Melange, Stillsuits, Holtzman Shields, Water of Life, The Voice & Shai-Hulud ---
@@ -11279,6 +11269,11 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
       buildBossCardForMapEntity(state, name, loc, fallback)
     );
   }
+  if (isNutcrackerBiome(biomeId)) {
+    return buildNutcrackerMapOverlay(state, (name, loc, fallback) =>
+      buildBossCardForMapEntity(state, name, loc, fallback)
+    );
+  }
   if (isAlienFranchiseBiome(biomeId)) {
     return buildAlienBiomesMapOverlay(state, (name, loc, fallback) =>
       buildBossCardForMapEntity(state, name, loc, fallback)
@@ -11855,16 +11850,7 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
       detail: 'Hunting Naughty List',
     });
   }
-  if (sys.mouseKingLocation) {
-    entities.push({
-      id: 'mouse_king',
-      name: 'Mouse King’s Army',
-      location: sys.mouseKingLocation,
-      colorHex: '#C084FC',
-      icon: 'army',
-      detail: 'Midnight March',
-    });
-  }
+  // (Nutcracker Toy Kingdom map overlay is returned early via buildNutcrackerMapOverlay above)
 
   // Mirror Citadel Gravity + Clones
   if (biomeId === 'mirror_citadel') {

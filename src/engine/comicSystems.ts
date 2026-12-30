@@ -1437,6 +1437,204 @@ export function syncGreenLanternPhaseState(state: EngineState): void {
     }
   }
   syncBlackLanternMinionTeams(state);
+  syncGreenLanternCorpsTeams(state);
+}
+
+export function isGreenLanternCorpsTeamsMode(state: EngineState): boolean {
+  return (
+    state.config.arenaThemeId === 'green_lantern_oa' &&
+    Boolean(state.config.greenLanternCorpsTeamsEnabled)
+  );
+}
+
+export function getEffectiveLanternCorps(t: TributeState): string | null {
+  if (isBlackLanternTribute(t)) return 'Black';
+  const color = (t.lanternColor ?? '').trim();
+  return color || null;
+}
+
+export function getLanternCorpsDisplayMeta(color: string): {
+  corpsName: string;
+  emotion: string;
+} {
+  switch (color.toLowerCase()) {
+    case 'green':
+      return { corpsName: 'Green Lantern Corps', emotion: 'Willpower' };
+    case 'yellow':
+      return { corpsName: 'Sinestro Corps', emotion: 'Fear' };
+    case 'red':
+      return { corpsName: 'Red Lantern Corps', emotion: 'Rage' };
+    case 'blue':
+      return { corpsName: 'Blue Lantern Corps', emotion: 'Hope' };
+    case 'indigo':
+      return { corpsName: 'Indigo Tribe', emotion: 'Compassion' };
+    case 'violet':
+      return { corpsName: 'Star Sapphires', emotion: 'Love' };
+    case 'orange':
+      return { corpsName: 'Orange Lantern Corps', emotion: 'Avarice' };
+    case 'white':
+      return { corpsName: 'White Lantern Corps', emotion: 'Life' };
+    case 'black':
+      return { corpsName: 'Black Lantern Corps', emotion: 'Death' };
+    default:
+      return { corpsName: `${color} Lantern Corps`, emotion: 'Emotional Spectrum' };
+  }
+}
+
+/**
+ * Keeps living tributes grouped onto their Lantern Corps team when greenLanternCorpsTeamsEnabled is active
+ * (e.g., after Ring Succession, White Lantern ascension, or the end of Blackest Night).
+ */
+export function syncGreenLanternCorpsTeams(state: EngineState): void {
+  if (!isGreenLanternCorpsTeamsMode(state)) return;
+  const world = ensureComicWorldState(state);
+  if (world.blackestNightActive) return;
+  if (!world.corpsTeamsInitialized) return;
+
+  const currentPhaseTag = `${state.isNightPhase ? 'Night' : 'Day'} ${Math.max(1, state.dayNumber)}`;
+
+  // Group living tributes by effective Corps (excluding Black Power Battery masters/minions managed by syncBlackLanternMinionTeams)
+  const byCorps = new Map<string, TributeState[]>();
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (!t || !t.alive) continue;
+    if (t.hasBlackPowerBattery || t.isBlackLanternMinion) continue;
+    const corps = getEffectiveLanternCorps(t);
+    if (!corps) continue;
+    const list = byCorps.get(corps) ?? [];
+    list.push(t);
+    byCorps.set(corps, list);
+  }
+
+  const detachFromOldTeam = (t: TributeState, targetTeamId: string | null) => {
+    const oldTid = t.teamId;
+    if (!oldTid || oldTid === targetTeamId) return;
+    const oldTeam = state.teams[oldTid];
+    if (oldTeam) {
+      oldTeam.memberIds = oldTeam.memberIds.filter((mid) => mid !== t.id);
+      const aliveRem = oldTeam.memberIds.filter((mid) => state.tributes[mid]?.alive);
+      if (aliveRem.length <= 1) {
+        for (const remId of aliveRem) {
+          if (state.tributes[remId]) state.tributes[remId].teamId = null;
+        }
+        delete state.teams[oldTid];
+        const oldHist = state.teamHistory.find((r) => r.id === oldTid && !r.endedPhaseLabel);
+        if (oldHist) {
+          oldHist.endedPhaseLabel = currentPhaseTag;
+          oldHist.endedReason = 'dissolved as Corps membership shifted';
+        }
+      } else if (oldTeam.leaderId === t.id) {
+        oldTeam.leaderId = aliveRem[0];
+      }
+    }
+    t.teamId = null;
+  };
+
+  const activeCorpsTeamIds = new Set<string>();
+
+  for (const [corps, members] of byCorps.entries()) {
+    const corpsTeamId = `gl_corps_${corps.toLowerCase()}`;
+    if (members.length < 2) {
+      const sole = members[0];
+      if (sole && sole.teamId && sole.teamId.startsWith('gl_corps_')) {
+        detachFromOldTeam(sole, null);
+      }
+      continue;
+    }
+
+    activeCorpsTeamIds.add(corpsTeamId);
+    let team = state.teams[corpsTeamId];
+    let created = false;
+    if (!team) {
+      const sorted = [...members].sort((a, b) => b.initialCha - a.initialCha);
+      const leader = sorted[0];
+      team = {
+        id: corpsTeamId,
+        leaderId: leader.id,
+        memberIds: members.map((m) => m.id),
+        location: leader.location,
+        trap: null,
+      };
+      state.teams[corpsTeamId] = team;
+      created = true;
+    }
+
+    // Prune dead or switched-Corps members from existing Corps team
+    const memberIdSet = new Set(members.map((m) => m.id));
+    team.memberIds = team.memberIds.filter((mid) => memberIdSet.has(mid));
+    if (!memberIdSet.has(team.leaderId)) {
+      const sorted = [...members].sort((a, b) => b.initialCha - a.initialCha);
+      team.leaderId = sorted[0].id;
+    }
+    const leaderLoc = state.tributes[team.leaderId]?.location ?? team.location;
+    team.location = leaderLoc;
+
+    const meta = getLanternCorpsDisplayMeta(corps);
+    let histRec = state.teamHistory.find((r) => r.id === corpsTeamId);
+    if (created && !histRec) {
+      histRec = {
+        id: corpsTeamId,
+        teamNumber: state.teamHistory.length + 1,
+        initialLeaderName: state.tributes[team.leaderId]?.name ?? 'Unknown',
+        initialMemberIds: [...team.memberIds],
+        initialMemberNames: team.memberIds.map((mid) => state.tributes[mid]?.name ?? 'Unknown'),
+        formedPhaseLabel: currentPhaseTag,
+        formedNote: `${meta.corpsName} alliance`,
+        endedPhaseLabel: null,
+        endedReason: null,
+        isActiveAtEnd: false,
+        events: [],
+      };
+      state.teamHistory.push(histRec);
+    }
+
+    for (const m of members) {
+      const wasAlreadyIn = m.teamId === corpsTeamId && team.memberIds.includes(m.id);
+      if (m.teamId && m.teamId !== corpsTeamId) {
+        detachFromOldTeam(m, corpsTeamId);
+      }
+      if (!team.memberIds.includes(m.id)) {
+        team.memberIds.push(m.id);
+      }
+      m.teamId = corpsTeamId;
+      if (!wasAlreadyIn) {
+        m.separatedFromTeam = false;
+        m.location = team.location;
+        if (histRec && !created) {
+          histRec.endedPhaseLabel = null;
+          histRec.endedReason = null;
+          histRec.events.push({
+            id: `glcorps_${corpsTeamId}_${m.id}_${histRec.events.length}`,
+            phaseLabel: currentPhaseTag,
+            kind: 'joined',
+            tributeIds: [m.id],
+            tributeNames: [m.name],
+            reason: `united with the ${meta.corpsName}`,
+          });
+        }
+        clearHostilityBetweenTributeAndTeam(state, m, team.memberIds);
+      }
+    }
+  }
+
+  // Clean up any stale gl_corps_* teams that no longer have 2+ living members
+  for (const tid of Object.keys(state.teams)) {
+    if (!tid.startsWith('gl_corps_')) continue;
+    if (!activeCorpsTeamIds.has(tid)) {
+      const tm = state.teams[tid];
+      for (const mid of tm.memberIds) {
+        if (state.tributes[mid]?.teamId === tid) {
+          state.tributes[mid].teamId = null;
+        }
+      }
+      delete state.teams[tid];
+      const oldHist = state.teamHistory.find((r) => r.id === tid && !r.endedPhaseLabel);
+      if (oldHist) {
+        oldHist.endedPhaseLabel = currentPhaseTag;
+        oldHist.endedReason = 'dissolved as Corps dwindled below 2 members';
+      }
+    }
+  }
 }
 
 function matchesCurrentPhaseLabel(
@@ -7433,6 +7631,11 @@ export function endBlackestNightAndRestoreAlliances(state: EngineState): void {
 
   world.preBlackestNightTeams = undefined;
   world.preBlackestNightTributeTeamIds = undefined;
+
+  if (isGreenLanternCorpsTeamsMode(state)) {
+    world.corpsTeamsInitialized = true;
+    syncGreenLanternCorpsTeams(state);
+  }
 }
 
 /**

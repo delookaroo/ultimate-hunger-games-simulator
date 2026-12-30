@@ -458,7 +458,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       themeId !== 'orbital_station' &&
       themeId !== 'hadleys_hope' &&
       themeId !== 'predator_jungle' &&
-      themeId !== 'avp_pyramid'
+      themeId !== 'avp_pyramid' &&
+      themeId !== 'nutcracker_kingdom'
     )
       return null;
 
@@ -637,6 +638,68 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           chopperExtractedNames.length > 0
             ? `Chopper LZ Extracted: ${chopperExtractedNames.join(', ')}`
             : 'Extraction Chopper: No airborne escape recorded',
+          latestOverlay?.bannerDetail ?? '',
+        ].filter(Boolean),
+      };
+    }
+
+    if (themeId === 'nutcracker_kingdom') {
+      const mouseKingVictims = deaths.filter((d) => /mouse king|mouse army/i.test(d.causeOfDeath));
+      const toyHazardVictims = deaths.filter((d) =>
+        /mousetrap|ornament|caramel|snowflake|cocoa|peppermint|clockwork|angels|tin-soldier/i.test(d.causeOfDeath)
+      );
+      const allLogs = pages.flatMap((p) => (p.locationSections ?? []).flatMap((s) => s.entries.map((e) => e.text)));
+      const slipperSaves = allLogs.filter((txt) => txt.includes('CLARA’S SLIPPER-THROW SAVE!')).length;
+      const drosselmeyerVisits = allLogs.filter((txt) => txt.includes('DROSSELMEYER’S') || txt.includes('HERR DROSSELMEYER’S')).length;
+      const sugarPlumBlessings = allLogs.filter((txt) => txt.includes('DANCE OF THE SUGAR PLUM FAIRY!')).length;
+      const midnightBattles = allLogs.filter((txt) => txt.includes('MIDNIGHT TOY WAR')).length;
+      const overwoundSurges = allLogs.filter((txt) => txt.includes('OVERWOUND SURGE!')).length;
+      const mouseKingSlainLog = allLogs.find((txt) => txt.includes('SEVEN-HEADED MOUSE KING SLAIN!')) ?? '';
+
+      return {
+        mode: 'nutcracker_kingdom' as const,
+        title: 'The Nutcracker’s Toy Kingdom — Midnight Ballet & Toy War Ledger',
+        subtitle:
+          'Complete parlor chronicle tracking the Seven-Headed Mouse King, the Nutcracker Prince & Tin-Soldier Regiments, Herr Drosselmeyer’s Workshop, the Sugar Plum Fairy’s Frost Ward, and Clara’s Slipper-Throw saves.',
+        summaryMeta: `${mouseKingVictims.length} Mouse King Casualt${mouseKingVictims.length === 1 ? 'y' : 'ies'} · ${midnightBattles} Midnight War Skirmish${midnightBattles === 1 ? '' : 'es'} · ${slipperSaves} Slipper Save${slipperSaves === 1 ? '' : 's'}`,
+        cards: [
+          {
+            key: 'nut_mouse_king',
+            name: 'Seven-Headed Mouse King',
+            subtitle: mouseKingSlainLog ? 'Slain in Combat · Crown & Rapier Claimed' : 'Roaming Midnight Boss · 7 Crowned Heads',
+            accentHex: '#C084FC',
+            victims: mouseKingVictims,
+            bossCard: findCard('boss_nutcracker_mouse_king'),
+          },
+          {
+            key: 'nut_prince',
+            name: 'The Nutcracker Prince & Tin Regiment',
+            subtitle: `${midnightBattles} Midnight Toy War Clash${midnightBattles === 1 ? '' : 'es'} · ${slipperSaves} Clara Slipper Save${slipperSaves === 1 ? '' : 's'}`,
+            accentHex: '#E11D48',
+            victims: [],
+            bossCard: findCard('boss_nutcracker_prince'),
+          },
+          {
+            key: 'nut_drosselmeyer',
+            name: 'Herr Drosselmeyer’s Workshop',
+            subtitle: `${drosselmeyerVisits} Workshop Visit${drosselmeyerVisits === 1 ? '' : 's'} · ${overwoundSurges} Overwound Surge${overwoundSurges === 1 ? '' : 's'}`,
+            accentHex: '#FBBF24',
+            victims: [],
+            bossCard: findCard('boss_nutcracker_drosselmeyer'),
+          },
+          {
+            key: 'nut_sugar_plum',
+            name: 'Sugar Plum Fairy & Parlor Hazards',
+            subtitle: `${sugarPlumBlessings} Frost-Sugar Ward${sugarPlumBlessings === 1 ? '' : 's'} · ${toyHazardVictims.length} Hazard Loss${toyHazardVictims.length === 1 ? '' : 'es'}`,
+            accentHex: '#F472B6',
+            victims: toyHazardVictims,
+            bossCard: findCard('boss_nutcracker_sugar_plum'),
+          },
+        ],
+        footerHighlights: [
+          mouseKingSlainLog
+            ? 'Seven-Headed Mouse King Defeated'
+            : 'Seven-Headed Mouse King Survived the Parlor',
           latestOverlay?.bannerDetail ?? '',
         ].filter(Boolean),
       };
@@ -1973,7 +2036,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         <CollapsibleSection
           title={
             <>
-              <Skull className="w-5 h-5 text-[#22C55E]" />
+              <Skull
+                className={`w-5 h-5 ${
+                  alienMissionReport.mode === 'nutcracker_kingdom' ? 'text-[#E11D48]' : 'text-[#22C55E]'
+                }`}
+              />
               <span>{alienMissionReport.title}</span>
             </>
           }
