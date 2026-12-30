@@ -728,8 +728,14 @@ import mushroomFinMyconidHordeImg from '../../assets/images/mushroom_fin_myconid
 import mushroomFinMothCycloneImg from '../../assets/images/mushroom_fin_moth_cyclone_1798652944582.jpg';
 import mushroomFinAcidNectarFloodImg from '../../assets/images/mushroom_fin_acid_nectar_flood_1798652946578.jpg';
 
-// Arcane Citadel & Wizard Academy — Locations (1/4), Events (0/6), Finals (0/4) (1/14)
+// Arcane Citadel & Wizard Academy — Locations (4/4), Events (3/6), Finals (0/4) (7/14)
 import wizardGreatHallImg from '../../assets/images/wizard_loc_great_hall_1798652946752.jpg';
+import wizardForbiddenWoodImg from '../../assets/images/wizard_loc_forbidden_wood_1798653671427.jpg';
+import wizardDuelingPitchImg from '../../assets/images/wizard_loc_dueling_pitch_1798653670076.jpg';
+import wizardBlackLakeImg from '../../assets/images/wizard_loc_black_lake_1798653669966.jpg';
+import wizardEvAcromantulaSwarmImg from '../../assets/images/wizard_ev_acromantula_swarm_1798653673950.jpg';
+import wizardEvWhompingWillowImg from '../../assets/images/wizard_ev_whomping_willow_1798653672573.jpg';
+import wizardEvBludgerStormImg from '../../assets/images/wizard_ev_bludger_storm_1798653671419.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1597,8 +1603,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mushroom_forest_fin_moth_cyclone: { src: mushroomFinMothCycloneImg },
   mb_mushroom_forest_fin_acid_nectar_flood: { src: mushroomFinAcidNectarFloodImg },
 
-  // Arcane Citadel & Wizard Academy — Locations (1/4), Events (0/6), Finals (0/4) (1/14)
+  // Arcane Citadel & Wizard Academy — Locations (4/4), Events (3/6), Finals (0/4) (7/14)
   mb_wizard_school_great_hall: { src: wizardGreatHallImg, nightVeilClass: 'bg-[#0B0A24]/48' },
+  mb_wizard_school_forbidden_wood: { src: wizardForbiddenWoodImg, nightVeilClass: 'bg-[#0B0A24]/48' },
+  mb_wizard_school_dueling_pitch: { src: wizardDuelingPitchImg, nightVeilClass: 'bg-[#0B0A24]/48' },
+  mb_wizard_school_black_lake: { src: wizardBlackLakeImg, nightVeilClass: 'bg-[#0B0A24]/48' },
+  mb_wizard_school_ev_acromantula_swarm: { src: wizardEvAcromantulaSwarmImg },
+  mb_wizard_school_ev_whomping_willow: { src: wizardEvWhompingWillowImg },
+  mb_wizard_school_ev_bludger_storm: { src: wizardEvBludgerStormImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

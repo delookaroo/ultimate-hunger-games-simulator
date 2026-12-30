@@ -2270,6 +2270,78 @@ function buildArcticThingCallbacks(state: EngineState): ArcticThingPhaseCallback
   };
 }
 
+function tryArcticThingsFinishAllDownedHumans(
+  state: EngineState,
+  logs: LogEntry[],
+  phaseLabel: string
+): boolean {
+  if (state.config.arenaThemeId !== 'arctic_station') return false;
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+  const livingHumans = living.filter((t) => !t.isAssimilatedThing);
+  const activeThings = living.filter(
+    (t) => t.isAssimilatedThing && !isCriticallyIncapacitated(state, t)
+  );
+  if (activeThings.length === 0 || livingHumans.length === 0) return false;
+  if (!livingHumans.every((h) => isCriticallyIncapacitated(state, h))) return false;
+
+  for (const th of activeThings) {
+    th.thingRevealed = true;
+    th.teamId = null;
+  }
+
+  const thingNames = formatTributeNames(activeThings);
+  const humanNames = formatTributeNames(livingHumans);
+  logs.push({
+    id: nextId('log'),
+    category: 'arena',
+    text: `NO HUMAN LEFT STANDING! With ${humanNames} critically downed and helpless in the snow, ${thingNames} drop all human pretense—their bodies splitting into writhing tendrils as ${activeThings.length === 1 ? 'the Thing closes in' : 'the Things converge'} to finish off the last survivors of Outpost 31!`,
+    involvedIds: [...activeThings.map((t) => t.id), ...livingHumans.map((h) => h.id)],
+  });
+
+  for (const human of livingHumans) {
+    if (!human.alive) continue;
+    const killer =
+      activeThings.find((t) => t.location === human.location) ?? pickRandom(activeThings);
+    if (human.teamId && state.teams[human.teamId]) {
+      human.teamId = null;
+    }
+    killTribute(
+      state,
+      human,
+      `finished off while downed by the Thing (${killer.name})`,
+      phaseLabel,
+      logs,
+      killer.id
+    );
+  }
+
+  const survivingThings = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive && t.isAssimilatedThing));
+  const remainingHumans = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive && !t.isAssimilatedThing));
+
+  if (remainingHumans.length === 0 && survivingThings.length > 0) {
+    state.gameOver = true;
+    state.victorIds = [];
+    state.arcticStationOutcome = 'thing_victory';
+    const finalThingNames = formatTributeNames(survivingThings);
+    state.victoryMessage = `THE THING WINS! Every human at Outpost 31 was downed and finished off — only assimilated organism${survivingThings.length === 1 ? '' : 's'} (${finalThingNames}) remain.`;
+    logs.push({
+      id: nextId('log'),
+      category: 'arena',
+      text: `TOTAL ASSIMILATION — No human tributes remain alive at Outpost 31! Only ${finalThingNames} walk the ice in stolen flesh. THE THING WINS!`,
+      involvedIds: survivingThings.map((t) => t.id),
+    });
+    return true;
+  }
+
+  return false;
+}
+
 function resolveArcticFinalTwo(
   state: EngineState,
   tA: TributeState,
@@ -2277,6 +2349,9 @@ function resolveArcticFinalTwo(
   logs: LogEntry[],
   phaseLabel: string
 ): boolean {
+  if (tryArcticThingsFinishAllDownedHumans(state, logs, phaseLabel)) {
+    return true;
+  }
   const aIsThing = Boolean(tA.isAssimilatedThing);
   const bIsThing = Boolean(tB.isAssimilatedThing);
 
@@ -2595,6 +2670,10 @@ function checkSameTeamOrEndgame(
       return true;
     }
 
+    if (tryArcticThingsFinishAllDownedHumans(state, logs, phaseLabel)) {
+      return true;
+    }
+
     // If ONLY Things remain alive (1 or more), the Thing wins immediately!
     if (living.every((t) => t.isAssimilatedThing)) {
       state.gameOver = true;
@@ -2743,6 +2822,9 @@ function checkSameTeamOrEndgame(
         buildArcticThingCallbacks(state)
       );
       remaining = remaining.filter((t) => t.alive);
+      if (tryArcticThingsFinishAllDownedHumans(state, logs, phaseLabel)) {
+        return true;
+      }
       if (remaining.length < 3 || remaining.every((t) => t.isAssimilatedThing)) break;
 
       const activeRemaining = remaining.filter((t) => !isCriticallyIncapacitated(state, t));
@@ -2750,6 +2832,9 @@ function checkSameTeamOrEndgame(
       if (activeFactions.length < 2) {
         finalizePendingCriticalDeaths(state, logs, phaseLabel);
         remaining = remaining.filter((t) => t.alive);
+        if (tryArcticThingsFinishAllDownedHumans(state, logs, phaseLabel)) {
+          return true;
+        }
         if (remaining.length >= 3 && remaining.every((t) => isCriticallyIncapacitated(state, t))) {
           break;
         }
@@ -5972,6 +6057,13 @@ function runFinalEventAndBattle(
       const living = state.tributeOrder
         .map((id) => state.tributes[id])
         .filter((t) => t.alive);
+
+      if (
+        state.config.arenaThemeId === 'arctic_station' &&
+        tryArcticThingsFinishAllDownedHumans(state, logs, 'The Final Battle')
+      ) {
+        break;
+      }
 
       if (
         living.length === 0 ||

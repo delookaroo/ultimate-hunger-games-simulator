@@ -4162,12 +4162,18 @@ export function resolveOneOnOneExchange(
     tA.isAssimilatedThing &&
     tB.isAssimilatedThing
   ) {
-    logs.push({
-      id: nextId('log'),
-      category: 'combat',
-      text: `${tA.name} and ${tB.name} lock eyes in the freezing gloom—an unnatural instant of recognition passes between the two Things, and they quietly break away without harming one another.`,
-      involvedIds: [tA.id, tB.id],
+    const anyStandingHuman = state.tributeOrder.some((id) => {
+      const t = state.tributes[id];
+      return Boolean(t && t.alive && !t.isAssimilatedThing && !isCriticallyIncapacitated(state, t));
     });
+    if (anyStandingHuman) {
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: `${tA.name} and ${tB.name} lock eyes in the freezing gloom—an unnatural instant of recognition passes between the two Things, and they quietly break away without harming one another.`,
+        involvedIds: [tA.id, tB.id],
+      });
+    }
     return { winner: tA, loser: tB, loserSurvivedWounded: true };
   }
   if (!state.inFinalePhase) {
@@ -9746,6 +9752,15 @@ export function resolveChaoticFight(
   }
 
   while (hasMultipleParties(roundParticipants) && roundNum <= 60) {
+    // In Arctic Outpost 31, if only Things remain standing in this chaotic fight, never pit Things against each other—
+    // exit immediately so they finish off any downed humans instead of endlessly acknowledging one another!
+    if (
+      state.config.arenaThemeId === 'arctic_station' &&
+      roundParticipants.length > 0 &&
+      roundParticipants.every((t) => t.isAssimilatedThing)
+    ) {
+      break;
+    }
     const remaining = shuffle(collapsePartyVehicleUnits(state, roundParticipants));
     const pairedIds = new Set<string>();
     const activeFights: {
@@ -9971,6 +9986,15 @@ export function resolveChaoticFight(
     }
   }
 
+  const arcticThingsSweepingDownedHumans =
+    state.config.arenaThemeId === 'arctic_station' &&
+    roundParticipants.length > 0 &&
+    roundParticipants.every((t) => t.isAssimilatedThing) &&
+    state.tributeOrder.every((id) => {
+      const t = state.tributes[id];
+      return !t || !t.alive || t.isAssimilatedThing || isWoundedDown(t);
+    });
+
   const winningSet = new Set(roundParticipants.map((t) => t.id));
   if (roundParticipants.length > 0) {
     const winnerGroupKeys = new Set(roundParticipants.map(getGroupKey));
@@ -9979,7 +10003,8 @@ export function resolveChaoticFight(
       if (
         f.alive &&
         isCriticallyIncapacitated(state, f) &&
-        !winnerGroupKeys.has(getGroupKey(f)) &&
+        (!winnerGroupKeys.has(getGroupKey(f)) ||
+          (arcticThingsSweepingDownedHumans && !f.isAssimilatedThing)) &&
         !pendingSpares.some((ps) => ps.loser.id === f.id)
       ) {
         pendingSpares.push({
@@ -9992,10 +10017,10 @@ export function resolveChaoticFight(
     }
   }
   const chaoticLootOpts =
-    skipUnrecognizedBerries || options.disableSpares
+    skipUnrecognizedBerries || options.disableSpares || arcticThingsSweepingDownedHumans
       ? {
           ...(skipUnrecognizedBerries ? { skipEatingUnrecognizedNightlock: true } : {}),
-          ...(options.disableSpares ? { disableSpares: true } : {}),
+          ...(options.disableSpares || arcticThingsSweepingDownedHumans ? { disableSpares: true } : {}),
         }
       : undefined;
   resolvePendingSpares(
