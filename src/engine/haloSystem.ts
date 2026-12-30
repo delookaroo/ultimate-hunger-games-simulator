@@ -10,6 +10,7 @@ import {
   TributeState,
   WEAPONS,
 } from './types';
+import { enforceAllCriticalInjuryIncapacitations } from './injuriesAndNeeds';
 import {
   canDualWieldPair,
   getDualWieldCombinedTier,
@@ -1426,6 +1427,7 @@ export function applyHaloVehicleDamage(
           daysRemaining: 2,
           causedByName: `exploding ${def?.name ?? 'vehicle'}`,
         });
+        enforceAllCriticalInjuryIncapacitations(state, logs, `Day ${state.dayNumber}`, [pw.m.id]);
       }
     }
     for (const pk of pendingKills) {

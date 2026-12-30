@@ -20,6 +20,7 @@ import { getSuperpowerModeForBiome } from './biomes/biomeCatalog';
 import { getArenaTheme } from './arenaThemes';
 import { getPronouns } from './weaponsAndText';
 import { formatComicAlignmentLabel, initComicUniverseState } from './comicSystems';
+import { enforceAllCriticalInjuryIncapacitations } from './injuriesAndNeeds';
 import {
   assignDragonsAndBuildTamingPage,
   DRAGON_MECHANIC_META,
@@ -3151,20 +3152,24 @@ export function runArcticFinalEventExposedThingCoalition(
     return;
   }
 
-  logs.push({
-    id: makeEntryId(),
-    category: 'combat',
-    locationId: 'cornucopia',
-    text: `EXPOSED THINGS CONVERGE ON ${locLabel.toUpperCase()}! Forced out of the freezing outer vents by the final event, ${totalExposedNames.join(', ')} ${totalExposedNames.length === 1 ? 'charges' : 'charge'} onto ${locLabel}! Before any other fighting occurs, all ${initialHumans.length} living human survivor${initialHumans.length === 1 ? '' : 's'} band together to kill the exposed monster${totalExposedNames.length === 1 ? '' : 's'} first!`,
-    involvedIds: [
-      ...livingExposedTributes.map((t) => t.id),
-      ...initialHumans.map((h) => h.id),
-    ],
-    assimilatedIds: [
-      ...livingExposedTributes.map((t) => t.id),
-      ...escapedQueue.map((e) => e.id),
-    ],
-  });
+  const sysAny = systems as unknown as Record<string, unknown>;
+  if (!sysAny.finalConvergenceBannerLogged) {
+    sysAny.finalConvergenceBannerLogged = true;
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      locationId: 'cornucopia',
+      text: `EXPOSED THINGS CONVERGE ON ${locLabel.toUpperCase()}! Forced out of the freezing outer vents by the final event, ${totalExposedNames.join(', ')} ${totalExposedNames.length === 1 ? 'charges' : 'charge'} onto ${locLabel}! Before any other fighting occurs, all ${initialHumans.length} living human survivor${initialHumans.length === 1 ? '' : 's'} band together to kill the exposed monster${totalExposedNames.length === 1 ? '' : 's'} first!`,
+      involvedIds: [
+        ...livingExposedTributes.map((t) => t.id),
+        ...initialHumans.map((h) => h.id),
+      ],
+      assimilatedIds: [
+        ...livingExposedTributes.map((t) => t.id),
+        ...escapedQueue.map((e) => e.id),
+      ],
+    });
+  }
 
   // Unexposed Things refusing to join the united fight against the converging exposed Things draw heavy suspicion!
   const unexposedBystanders = state.tributeOrder
@@ -3291,7 +3296,19 @@ export function runArcticFinalEventExposedThingCoalition(
         break;
       }
 
-      // Exposed Thing counter-strike (disadvantaged against living humans)
+      // Exposed Thing counter-strike — uncapped swarm bonus when exposed Things vastly outnumber the remaining humans!
+      const totalActiveThingsNow =
+        1 +
+        queue.length +
+        state.tributeOrder.filter((id) => {
+          const tt = state.tributes[id];
+          return Boolean(tt && tt.alive && isExposedThing(tt));
+        }).length;
+      const thingOutnumberDelta = Math.max(0, totalActiveThingsNow - aliveHumans.length);
+      const thingSwarmBonus =
+        thingOutnumberDelta > 0
+          ? thingOutnumberDelta * 1.35 + Math.max(0, thingOutnumberDelta - 2) * 0.45
+          : 0;
       const target = aliveHumans[Math.floor(rng() * aliveHumans.length)];
       const dodgeScore =
         target.dex * 1.1 +
@@ -3300,7 +3317,7 @@ export function runArcticFinalEventExposedThingCoalition(
         (hasFireWeapon(target) ? 3.2 : 0) +
         getArcticVeteranCombatBonus(target).vsThings * 0.65 +
         rng() * 6.4;
-      const monsterPower = 5.6 + rng() * 3.9;
+      const monsterPower = 5.6 + thingSwarmBonus + rng() * 3.9;
       if (monsterPower > dodgeScore) {
         const tp = getPronouns(target);
         const phrase =
@@ -5159,6 +5176,12 @@ export function processArcticThingPhase(
             text: `KENNEL DOG-THING AMBUSH! In the dark of ${locLabels[owner.location]}, ${owner.name}’s trusted ${comp.species} ${comp.name} peels open into a screeching Dog-Thing, slashing ${owner.name} badly before fleeing into the blizzard!`,
             involvedIds: [owner.id],
           });
+          enforceAllCriticalInjuryIncapacitations(
+            state,
+            logs,
+            `${isNight ? 'Night' : 'Day'} ${state.dayNumber}`,
+            [owner.id]
+          );
         }
         break;
       }

@@ -2412,6 +2412,7 @@ export function killTribute(
                   involvedIds: [oathPartner.id, killerObj.id, victim.id],
                   orangeEventIds: [oathPartner.id],
                 });
+                enforceAllCriticalInjuryIncapacitations(state, logs, phaseLabel, [killerObj.id]);
               } else {
                 logs.push({
                   id: nextId('log'),
@@ -3904,6 +3905,95 @@ export function syncPendingCriticalDeath(state: EngineState, t: TributeState): v
   t.pendingCriticalDeath = true;
   const lastInj = t.criticalInjuries[t.criticalInjuries.length - 1];
   t.pendingCriticalDeathIsSuicide = isInjuryDeathSuicide(lastInj);
+}
+
+/**
+ * Universal safeguard: ensures ANY tribute whose criticalInjuries reached or exceeded
+ * the configured criticalInjuryLimit (including via direct biome-specific critical injuries)
+ * is immediately critically incapacitated (or killed if pushed past the limit on a 4th+ injury).
+ */
+export function enforceAllCriticalInjuryIncapacitations(
+  state: EngineState,
+  logs: LogEntry[],
+  phaseLabel: string,
+  onlyIds?: string[]
+): void {
+  const injLimit = state.config.criticalInjuryLimit;
+  if (injLimit === null) return;
+  const ids = onlyIds ?? state.tributeOrder;
+  for (const id of ids) {
+    const t = state.tributes[id];
+    if (!t || !t.alive) continue;
+    if (t.criticalInjuries.length < injLimit) continue;
+
+    // 4th+ critical injury (already past the limit while incapacitated): instant death!
+    if (t.criticalInjuries.length > injLimit) {
+      const lastInj = t.criticalInjuries[t.criticalInjuries.length - 1];
+      const resolved = resolveLastInjuryDeath(state, t, lastInj);
+      if (resolved.returnLocation) {
+        t.location = resolved.returnLocation;
+      }
+      logs.push({
+        id: nextId('log'),
+        category: 'medical',
+        text:
+          lastInj?.kind === 'insanity' && resolved.returnedToArenaEvent
+            ? cap(resolved.fullLogSentence)
+            : `Already critically incapacitated, ${t.name} cannot survive another blow—${resolved.fullLogSentence}`,
+        involvedIds: [t.id],
+      });
+      killTribute(
+        state,
+        t,
+        resolved.causeOfDeath,
+        phaseLabel,
+        logs,
+        resolved.killerId,
+        resolved.skipKillerInsanity
+      );
+      if (resolved.isFriendlyFire && resolved.killerId) {
+        applyFriendlyFireDeathGrudges(state, t, resolved.killerId);
+      }
+      continue;
+    }
+
+    // Reached exact limit (e.g. 3rd critical injury): immediately critically incapacitate!
+    const wasPending = Boolean(t.pendingCriticalDeath);
+    recalculateStats(state, t);
+    syncPendingCriticalDeath(state, t);
+    if (!wasPending && t.pendingCriticalDeath) {
+      const limitLabel =
+        injLimit === 1
+          ? 'a fatal critical injury'
+          : injLimit === 3
+          ? 'a third critical injury'
+          : `critical injury #${injLimit}`;
+      if (t.pendingCriticalDeathIsSuicide) {
+        const vp = getPronouns(t);
+        logs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: pickRandom([
+            `Overwhelmed by ${limitLabel}, ${t.name} suffers a complete mental break, curling into a ball on the ground and shutting down completely, unable to fight any further.`,
+            `Pushed past ${vp.poss} breaking point by ${limitLabel}, ${t.name} has a total mental breakdown, dropping to the dirt in a tight ball and refusing to participate in the fight any longer.`,
+            `Shattered by ${limitLabel}, ${t.name} breaks down completely, curling up on the ground in despair and shutting out everything around ${vp.obj}.`,
+          ]),
+          involvedIds: [t.id],
+        });
+      } else {
+        const baseCollapseText = `Stricken with ${limitLabel}, ${t.name} collapses, critically incapacitated and clinging to life.`;
+        const alreadyCollapsed = logs.some((l) => l.text === baseCollapseText);
+        logs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: alreadyCollapsed
+            ? `Stricken again with ${limitLabel}, ${t.name} collapses once more, critically incapacitated and clinging to life.`
+            : baseCollapseText,
+          involvedIds: [t.id],
+        });
+      }
+    }
+  }
 }
 
 export function tryTreatInsanityWithAntipsychotics(
@@ -6507,17 +6597,19 @@ export function eatAndDrinkForTribute(
   t: TributeState,
   logs: LogEntry[],
   phaseLabel: string,
-  _isHeatwave = false
+  _isHeatwave = false,
+  isStandoff = false
 ): void {
   if (!t.alive) return;
   // Unexposed Things mimic humans when teamed, and never starve or dehydrate when solo (since solo Things skip food/water hunting)
-  if (t.isAssimilatedThing && t.isInfiltratorThing) {
+  if (!isStandoff && t.isAssimilatedThing && t.isInfiltratorThing) {
     t.hunger = 0;
     t.thirst = 0;
     return;
   }
-  // Biomes with abundant automated sustenance (Enterprise replicators, Xavier Mansion, Avengers Tower, Oa Power Rings, Hall of Justice) keep tributes fed & hydrated automatically
-  if (getArenaTheme(state.config.arenaThemeId).scarcity.needsMode === 'abundant_automated') {
+  // Biomes with abundant automated sustenance (Enterprise replicators, Xavier Mansion, Avengers Tower, Oa Power Rings, Hall of Justice) keep tributes fed & hydrated automatically during normal phases,
+  // EXCEPT during a Final Two starvation/dehydration standoff where automated sustenance is cut off so tributes exhaust their carried food & water!
+  if (!isStandoff && getArenaTheme(state.config.arenaThemeId).scarcity.needsMode === 'abundant_automated') {
     t.hunger = 0;
     t.thirst = 0;
     return;
@@ -6541,7 +6633,7 @@ export function eatAndDrinkForTribute(
   let ateRawRegular = 0;
   let ateRawGroosling = 0;
   let totalEaten = 0;
-  if (t.biomeState?.wonkaHasGobstopper) {
+  if (!isStandoff && t.biomeState?.wonkaHasGobstopper) {
     t.hunger = 0;
     totalEaten = 3;
   } else {
@@ -6609,7 +6701,7 @@ export function eatAndDrinkForTribute(
   }
 
   // Check starvation death
-  if (state.config.starvationDeathEnabled && t.hunger >= t.hungerThreshold) {
+  if ((isStandoff || state.config.starvationDeathEnabled) && t.hunger >= t.hungerThreshold) {
     logs.push({
       id: nextId('log'),
       category: 'medical',
@@ -6625,7 +6717,7 @@ export function eatAndDrinkForTribute(
   }
 
   // Check dehydration death
-  if (state.config.dehydrationDeathEnabled && t.thirst >= t.thirstThreshold) {
+  if ((isStandoff || state.config.dehydrationDeathEnabled) && t.thirst >= t.thirstThreshold) {
     logs.push({
       id: nextId('log'),
       category: 'medical',

@@ -89,6 +89,62 @@ export function progressToLabyrinthRing(progress: number, escaped?: boolean): nu
   return 0;
 }
 
+/**
+ * Canonical 1-to-1 mapping from a Labyrinth Ring (0..5) to the engine LocationId.
+ * - Ring 0 (Entry Courtyard) & Ring 1 (Outer Hedges) -> 'forest'
+ * - Ring 2 (Torchlit Catacombs)                      -> 'lake'
+ * - Ring 3 (Hall of Mirrors)                         -> 'field'
+ * - Ring 4 (Inner Sanctum) & Ring 5 (Gate of Dawn)   -> 'cornucopia'
+ */
+export function labyrinthRingToLocation(ring: number): LocationId {
+  if (ring >= 4) return 'cornucopia';
+  if (ring === 3) return 'field';
+  if (ring === 2) return 'lake';
+  return 'forest';
+}
+
+export function syncLabyrinthTributeLocation(_state: EngineState, t: TributeState): LocationId {
+  const bs = ensureLabTribute(t);
+  const ring = bs.labyrinthEscaped
+    ? 5
+    : Math.max(
+        0,
+        Math.min(
+          4,
+          typeof bs.labyrinthRing === 'number'
+            ? bs.labyrinthRing
+            : progressToLabyrinthRing(bs.labyrinthProgress ?? 0, false)
+        )
+      );
+  bs.labyrinthRing = ring;
+  const loc = labyrinthRingToLocation(ring);
+  t.location = loc;
+  return loc;
+}
+
+export function syncAllLabyrinthLocations(state: EngineState): void {
+  if (state.config.arenaThemeId !== 'labyrinth_maze') return;
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (!t || !t.alive) continue;
+    syncLabyrinthTributeLocation(state, t);
+  }
+  for (const tm of Object.values(state.teams)) {
+    const leader = state.tributes[tm.leaderId];
+    if (leader && leader.alive) {
+      tm.location = leader.location;
+    } else {
+      const firstAlive = tm.memberIds.map((mid) => state.tributes[mid]).find((m) => m?.alive);
+      if (firstAlive) tm.location = firstAlive.location;
+    }
+  }
+  const sys = state.biomeSystemState;
+  if (sys && typeof sys.labyrinthMinotaurRing === 'number') {
+    sys.labyrinthMinotaurRing = Math.max(1, Math.min(4, sys.labyrinthMinotaurRing));
+    sys.labyrinthMinotaurLocation = labyrinthRingToLocation(sys.labyrinthMinotaurRing);
+  }
+}
+
 function pick<T>(arr: readonly T[], rng: () => number): T {
   return arr[Math.floor(rng() * arr.length)];
 }
@@ -115,13 +171,13 @@ function makeLabyrinthPalette(): SiteThemePalette {
 function locLabel(loc: LocationId): string {
   switch (loc) {
     case 'cornucopia':
-      return 'the Central Brazen Sanctum';
+      return 'the Inner Sanctum (Ring 4)';
     case 'forest':
-      return 'the Overgrown Hedge & Ivy Wing';
+      return 'the Entry Courtyard & Outer Hedges';
     case 'field':
-      return 'the Hall of Mirrors & Shifting Stones';
+      return 'the Hall of Mirrors (Ring 3)';
     case 'lake':
-      return 'the Torchlit Catacombs & Sunken Cisterns';
+      return 'the Torchlit Catacombs (Ring 2)';
   }
 }
 
@@ -176,30 +232,30 @@ export const LABYRINTH_MEGA_BIOME: BuiltMegaBiome = buildMegaBiome({
   nightOverlayTint: 'rgba(11,14,19,0.34)',
   locations: {
     cornucopia: {
-      label: 'Central Brazen Sanctum',
-      narrative: 'the Central Brazen Sanctum',
-      desc: 'Torchlit bronze plinths at the maze core — contested ground for mythic arms and the final showdown',
+      label: 'Inner Sanctum (Ring 4)',
+      narrative: 'the Inner Sanctum (Ring 4)',
+      desc: 'Torchlit brazen labyrinth core (Ring 4) — required final showdown location holding mythic relics, the Sunstone Exit Key, and the Gate of Dawn',
       icon: 'compass',
       slug: 'brazen_sanctum',
     },
     forest: {
-      label: 'Overgrown Hedge & Ivy Wing',
-      narrative: 'the Overgrown Hedge & Ivy Wing',
-      desc: 'Towering thorn-laced hedges, mossy arches, false doors, and whispering dead-end alleys',
+      label: 'Entry Courtyard & Outer Hedges (Rings 0–1)',
+      narrative: 'the Entry Courtyard & Outer Hedges',
+      desc: 'Sun-cracked Cretan entry plaza (Ring 0) and towering thorn-laced ivy corridors, false doors, and dead-end alleys (Ring 1)',
       icon: 'trees',
       slug: 'hedge_wing',
     },
     field: {
-      label: 'Hall of Mirrors & Shifting Stones',
-      narrative: 'the Hall of Mirrors & Shifting Stones',
-      desc: 'Grinding rotary walls, burnished bronze mirrors, and Sphinx riddle chambers',
+      label: 'Hall of Mirrors (Ring 3)',
+      narrative: 'the Hall of Mirrors (Ring 3)',
+      desc: 'Grinding rotary limestone walls, burnished bronze mirrors, and Sphinx riddle chambers (Ring 3)',
       icon: 'sparkles',
       slug: 'hall_of_mirrors',
     },
     lake: {
-      label: 'Torchlit Catacombs & Sunken Cisterns',
-      narrative: 'the Torchlit Catacombs & Sunken Cisterns',
-      desc: 'Subterranean aqueduct basins, pressure-plate dart halls, and ancient skeletal alcoves',
+      label: 'Torchlit Catacombs (Ring 2)',
+      narrative: 'the Torchlit Catacombs (Ring 2)',
+      desc: 'Subterranean aqueduct basins, pressure-plate dart halls, and ancient skeletal alcoves (Ring 2)',
       icon: 'droplets',
       slug: 'catacomb_cisterns',
     },
@@ -257,10 +313,10 @@ export const LABYRINTH_MEGA_BIOME: BuiltMegaBiome = buildMegaBiome({
       attackVerb: 'drops from a vaulted archway with grinding limestone talons',
     },
     bloodMoonApex: {
-      singular: 'The Blood-Horned Minotaur',
-      plural: 'Minotaur Bull-Spawn',
+      singular: 'The Brazen Bull-Golem',
+      plural: 'Brazen Bull-Golems',
       baseCombatScore: 11,
-      attackVerb: 'charges down the echoing corridor with lowered brazen horns',
+      attackVerb: 'charges down the echoing corridor with lowered bronze horns',
       meatLbs: 8,
     },
   },
@@ -363,12 +419,12 @@ export const LABYRINTH_MEGA_BIOME: BuiltMegaBiome = buildMegaBiome({
       title: 'The Collapsing Labyrinth',
       motif: 'closing_dome',
       intro:
-        'THE LABYRINTH COLLAPSES INWARD! Titanic limestone walls begin grinding relentlessly toward the core, crushing the Outer Hedges, Catacombs, and Hall of Mirrors into rubble and herding every remaining survivor into the Central Brazen Sanctum!',
+        'THE LABYRINTH COLLAPSES INWARD! Titanic limestone walls grind relentlessly toward the core, crushing Rings 0–3 (Entry Courtyard, Outer Hedges, Catacombs, and Hall of Mirrors) into rubble — only tributes who reached the Inner Sanctum (Ring 4) survive into the final showdown!',
       failText: 'is crushed beneath the collapsing outer stone rings as the Labyrinth folds inward',
       cause: 'the Collapsing Labyrinth',
       useStr: false,
       edgeHazard: {
-        noun: 'the grinding outer limestone walls closing tight around the Central Brazen Sanctum',
+        noun: 'the grinding outer limestone walls closing tight around the Inner Sanctum',
         causeNoun: 'the Collapsing Labyrinth',
         slipVerb: 'a shifting stone monolith slams {obj} against the collapsing outer wall',
       },
@@ -379,7 +435,7 @@ export const LABYRINTH_MEGA_BIOME: BuiltMegaBiome = buildMegaBiome({
       title: 'The Minotaur’s Blood-Frenzy Rampage',
       motif: 'apex_pack',
       intro:
-        'THE BULL OF KNOSSOS UNLEASHED! Deafening bellows shake loose dust from the arches as the enraged Minotaur and its bronze-clad Labyrinth Hounds sweep every outer corridor, driving all remaining tributes into the Central Brazen Sanctum!',
+        'THE BULL OF KNOSSOS UNLEASHED! Deafening bellows shake loose dust from the arches as the enraged Minotaur and bronze-clad Labyrinth Hounds seal and purge Rings 0–3 — leaving only tributes already inside the Inner Sanctum (Ring 4) alive for the final clash!',
       failText: 'is gored and trampled in the outer corridors by the charging Minotaur’s Blood-Frenzy',
       cause: 'the Minotaur’s Blood-Frenzy',
       useStr: true,
@@ -390,12 +446,12 @@ export const LABYRINTH_MEGA_BIOME: BuiltMegaBiome = buildMegaBiome({
       title: 'The Sunken Cistern Deluge',
       motif: 'flood_wave',
       intro:
-        'ANCIENT AQUEDUCTS SHATTER! Roaring black floodwater bursts through the catacomb sluice gates, submerging the outer maze wings and forcing every survivor up the stone steps into the elevated Central Brazen Sanctum!',
-      failText: 'is swept beneath the churning black aqueduct floodwaters filling the outer corridors',
+        'ANCIENT AQUEDUCTS SHATTER! Roaring black floodwater bursts through the catacomb sluice gates, drowning Rings 0–3 completely — only tributes standing atop the elevated Inner Sanctum (Ring 4) escape the deluge!',
+      failText: 'is swept beneath the churning black aqueduct floodwaters drowning the outer rings',
       cause: 'the Sunken Cistern Deluge',
       useStr: false,
       edgeHazard: {
-        noun: 'the swirling black aqueduct torrent roaring around the Brazen Sanctum steps',
+        noun: 'the swirling black aqueduct torrent roaring around the Inner Sanctum steps',
         causeNoun: 'the Sunken Cistern Deluge',
         slipVerb: 'the slick wet flagstones send {obj} plunging into the flooded catacomb trench',
       },
@@ -406,8 +462,8 @@ export const LABYRINTH_MEGA_BIOME: BuiltMegaBiome = buildMegaBiome({
       title: 'The Hall of Mirrors Shatterstorm',
       motif: 'magic_vortex',
       intro:
-        'A THOUSAND BRONZE MIRRORS SHATTER! A howling subterranean cyclone rips through the galleries, hurling razor-sharp mirrored shards and blinding reflections through every outer passage toward the Central Brazen Sanctum!',
-      failText: 'is shredded by whirling mirrored shards inside the outer galleries',
+        'A THOUSAND BRONZE MIRRORS SHATTER! A howling subterranean cyclone rips through Rings 0–3, shredding every outer corridor in razor-sharp mirrored glass — only tributes safely inside the Inner Sanctum (Ring 4) survive!',
+      failText: 'is shredded by whirling mirrored shards sweeping the outer rings',
       cause: 'the Hall of Mirrors Shatterstorm',
       useStr: false,
     },
@@ -487,14 +543,17 @@ function bestArmorUpgrade(t: TributeState, armorId: string): boolean {
 
 export function ensureLabyrinthInitialized(state: EngineState, rng: () => number): void {
   const sys = state.biomeSystemState ?? (state.biomeSystemState = {});
-  if (typeof sys.labyrinthWallShiftIndex === 'number') return;
+  if (typeof sys.labyrinthWallShiftIndex === 'number') {
+    syncAllLabyrinthLocations(state);
+    return;
+  }
 
   sys.labyrinthWallShiftIndex = Math.floor(rng() * 8);
   sys.labyrinthAnomaly = 'none';
   sys.labyrinthMinotaurAlive = true;
   sys.labyrinthMinotaurHp = 150;
   sys.labyrinthMinotaurRing = 3;
-  sys.labyrinthMinotaurLocation = pick(OUTER_LOCATIONS, rng);
+  sys.labyrinthMinotaurLocation = labyrinthRingToLocation(3);
   sys.labyrinthMinotaurKills = 0;
   sys.labyrinthMinotaurKilledNames = [];
   sys.labyrinthMinotaurEnraged = false;
@@ -541,19 +600,12 @@ export function runLabyrinthPhaseTick(
   if (state.finalEventOccurred || state.inFinalePhase) {
     sys.labyrinthCollapsedOuterRings = 4;
     sys.labyrinthAnomaly = 'ceiling_tremor';
-    for (const t of living) {
-      const bs = ensureLabTribute(t);
-      if ((bs.labyrinthRing ?? 0) < 4) {
-        bs.labyrinthRing = 4;
-        bs.labyrinthProgress = Math.max(bs.labyrinthProgress ?? 0, 82);
-      }
-      t.location = 'cornucopia';
-    }
     if (sys.labyrinthMinotaurAlive) {
       sys.labyrinthMinotaurRing = 4;
-      sys.labyrinthMinotaurLocation = 'cornucopia';
+      sys.labyrinthMinotaurLocation = labyrinthRingToLocation(4);
       sys.labyrinthMinotaurEnraged = true;
     }
+    syncAllLabyrinthLocations(state);
   } else {
     const anomalyRoll = rng();
     let newAnomaly: LabyrinthAnomalyKind = 'none';
@@ -585,10 +637,12 @@ export function runLabyrinthPhaseTick(
         const separated = pick(aliveMems, rng);
         const sbs = ensureLabTribute(separated);
         sbs.labyrinthSectorSlot = ((sbs.labyrinthSectorSlot ?? 0) + 3) % 8;
-        separated.location = pick(
-          ALL_LOCATIONS.filter((l) => l !== separated.location),
-          rng
-        );
+        // Shifting walls shove the isolated tribute backward through the corridors instead of teleporting to an unrelated ring
+        if ((sbs.labyrinthProgress ?? 0) >= 20) {
+          sbs.labyrinthProgress = Math.max(0, (sbs.labyrinthProgress ?? 0) - (10 + Math.floor(rng() * 7)));
+          sbs.labyrinthRing = progressToLabyrinthRing(sbs.labyrinthProgress, false);
+        }
+        syncLabyrinthTributeLocation(state, separated);
         const teamLeaderName = state.tributes[tm.leaderId]?.name;
         const teamLabel = teamLeaderName ? `${teamLeaderName}’s team` : 'their allies';
         logs.push({
@@ -596,7 +650,7 @@ export function runLabyrinthPhaseTick(
           category: 'arena',
           locationId: separated.location,
           involvedIds: aliveMems.map((m) => m.id),
-          text: `SHIFTING STONE WALLS! Massive limestone blocks grind across the corridors, slamming shut between ${separated.name} and the rest of ${teamLabel} — cutting ${separated.name} off in ${locLabel(separated.location)}! (Carrying Ariadne’s Golden Thread prevents team splits.)`,
+          text: `SHIFTING STONE WALLS! Massive limestone blocks grind across the corridors, slamming shut between ${separated.name} and the rest of ${teamLabel} — cutting ${separated.name} off inside ${getLabyrinthRingLabel(sbs.labyrinthRing ?? 0)}! (Carrying Ariadne’s Golden Thread prevents team splits.)`,
         });
       } else {
         const affected = unthreaded.slice(0, 3);
@@ -605,6 +659,7 @@ export function runLabyrinthPhaseTick(
           if ((tbs.labyrinthProgress ?? 0) > 12 && rng() < 0.52) {
             tbs.labyrinthProgress = Math.max(0, (tbs.labyrinthProgress ?? 0) - 8);
             tbs.labyrinthRing = progressToLabyrinthRing(tbs.labyrinthProgress, false);
+            syncLabyrinthTributeLocation(state, t);
           }
         }
         logs.push({
@@ -659,6 +714,7 @@ export function runLabyrinthPhaseTick(
         const tbs = ensureLabTribute(target);
         tbs.labyrinthProgress = Math.min(100, (tbs.labyrinthProgress ?? 0) + 8);
         tbs.labyrinthRing = progressToLabyrinthRing(tbs.labyrinthProgress, false);
+        syncLabyrinthTributeLocation(state, target);
         logs.push({
           id: cb.makeEntryId(),
           category: 'arena',
@@ -673,7 +729,7 @@ export function runLabyrinthPhaseTick(
           category: 'hazard',
           locationId: target.location,
           involvedIds: [target.id],
-          text: `CEILING TREMOR! Crumbling limestone chunks rain down in ${locLabel(target.location)}, bruising ${target.name} as ${p.subj} ${p.subj === 'they' ? 'scramble' : 'scrambles'} under a bronze archway!`,
+          text: `CEILING TREMOR! Crumbling limestone chunks rain down in ${getLabyrinthRingShortLabel(target.biomeState?.labyrinthRing ?? 0)}, bruising ${target.name} as ${p.subj} ${p.subj === 'they' ? 'scramble' : 'scrambles'} under a bronze archway!`,
         });
       }
     }
@@ -683,77 +739,77 @@ export function runLabyrinthPhaseTick(
   const isFog = sys.labyrinthAnomaly === 'catacomb_fog';
   const breakthroughs: Array<{ tribute: TributeState; oldRing: number; newRing: number }> = [];
 
-  for (const t of living) {
-    const bs = ensureLabTribute(t);
-    const oldRing = bs.labyrinthRing ?? 0;
-    const hasLight = Boolean(bs.labyrinthHasTorch || bs.labyrinthHasSunstoneLantern);
-    const hasThread = Boolean(bs.labyrinthHasThread);
+  if (!state.finalEventOccurred && !state.inFinalePhase) {
+    for (const t of living) {
+      const bs = ensureLabTribute(t);
+      const oldRing = bs.labyrinthRing ?? 0;
+      const hasLight = Boolean(bs.labyrinthHasTorch || bs.labyrinthHasSunstoneLantern);
+      const hasThread = Boolean(bs.labyrinthHasThread);
 
-    let gain = 3 + Math.floor(rng() * 4); // 3..6 base per phase (slower than 3..7, earned progression)
-    if (t.int >= 4) gain += 2;
-    else if (t.int >= 3) gain += 1;
-    else if (t.int <= 1) gain -= 1;
-    if (hasLight) gain += 1;
-    if (bs.labyrinthHasSunstoneLantern) gain += 1;
-    if (hasThread) gain += 1;
-    if (isBlackout && !hasLight) gain -= 3;
-    if (isFog && !hasLight && !hasThread) gain -= 2;
+      // Paced so strong navigators reach the Inner Sanctum (Ring 4, 80%+) by Day 4-6 before a Final Event,
+      // while unlit/trapped/slow tributes remain in outer rings and risk collapse!
+      let gain = 5 + Math.floor(rng() * 5); // 5..9 base per phase
+      if (t.int >= 4) gain += 2;
+      else if (t.int >= 3) gain += 1;
+      else if (t.int <= 1) gain -= 1;
+      if (hasLight) gain += 1;
+      if (bs.labyrinthHasSunstoneLantern) gain += 1;
+      if (hasThread) gain += 1;
+      if (isBlackout && !hasLight) gain -= 3;
+      if (isFog && !hasLight && !hasThread) gain -= 2;
 
-    if (!hasThread && !hasLight && t.int <= 2 && rng() < 0.24 && (bs.labyrinthProgress ?? 0) > 12) {
-      gain = -Math.min(6, 3 + Math.floor(rng() * 4));
-    }
-
-    const cap = escapeMode === 'off' ? 99 : 100;
-    const nextProg = Math.max(0, Math.min(cap, (bs.labyrinthProgress ?? 0) + gain));
-    bs.labyrinthProgress = nextProg;
-    const newRing = progressToLabyrinthRing(nextProg, false);
-    bs.labyrinthRing = newRing;
-
-    if (gain > 0) {
-      bs.labyrinthSectorSlot = ((bs.labyrinthSectorSlot ?? 0) + (rng() < 0.5 ? 1 : 0)) % 8;
-    }
-
-    if (!state.finalEventOccurred && !state.inFinalePhase && newRing > oldRing) {
-      if (newRing === 1) t.location = 'forest';
-      else if (newRing === 2) t.location = 'lake';
-      else if (newRing === 3) t.location = 'field';
-      else if (newRing >= 4) t.location = 'cornucopia';
-      if (t.teamId && state.teams[t.teamId]) {
-        state.teams[t.teamId].location = t.location;
+      if (!hasThread && !hasLight && t.int <= 2 && rng() < 0.2 && (bs.labyrinthProgress ?? 0) > 12) {
+        gain = -Math.min(6, 3 + Math.floor(rng() * 4));
       }
-      breakthroughs.push({ tribute: t, oldRing, newRing });
-    }
-  }
 
-  for (const tm of Object.values(state.teams)) {
-    const aliveMems = tm.memberIds
-      .map((id) => state.tributes[id])
-      .filter((m): m is TributeState => Boolean(m && m.alive && !m.biomeState?.labyrinthEscaped));
-    if (aliveMems.length < 2) continue;
-    const threadGuide = aliveMems
-      .filter((m) => m.biomeState?.labyrinthHasThread)
-      .sort((a, b) => (b.biomeState?.labyrinthProgress ?? 0) - (a.biomeState?.labyrinthProgress ?? 0))[0];
-    if (!threadGuide) continue;
-    const guideProg = threadGuide.biomeState?.labyrinthProgress ?? 0;
-    const pulled: TributeState[] = [];
-    for (const m of aliveMems) {
-      if (m.id === threadGuide.id) continue;
-      const mbs = ensureLabTribute(m);
-      if ((mbs.labyrinthProgress ?? 0) + 8 < guideProg) {
-        mbs.labyrinthProgress = Math.max(mbs.labyrinthProgress ?? 0, guideProg - 3);
-        mbs.labyrinthRing = progressToLabyrinthRing(mbs.labyrinthProgress, false);
-        m.location = threadGuide.location;
-        pulled.push(m);
+      const cap = escapeMode === 'off' ? 99 : 100;
+      const nextProg = Math.max(0, Math.min(cap, (bs.labyrinthProgress ?? 0) + gain));
+      bs.labyrinthProgress = nextProg;
+      const newRing = progressToLabyrinthRing(nextProg, false);
+      bs.labyrinthRing = newRing;
+      syncLabyrinthTributeLocation(state, t);
+
+      if (gain > 0) {
+        bs.labyrinthSectorSlot = ((bs.labyrinthSectorSlot ?? 0) + (rng() < 0.5 ? 1 : 0)) % 8;
+      }
+
+      if (newRing > oldRing) {
+        breakthroughs.push({ tribute: t, oldRing, newRing });
       }
     }
-    if (pulled.length > 0 && rng() < 0.65) {
-      logs.push({
-        id: cb.makeEntryId(),
-        category: 'movement',
-        locationId: threadGuide.location,
-        involvedIds: [threadGuide.id, ...pulled.map((m) => m.id)],
-        text: `ARIADNE’S GOLDEN THREAD: ${formatPartyNames(pulled)} ${pulled.length === 1 ? 'follows' : 'follow'} ${threadGuide.name}’s shimmering golden thread straight through the twisting passages to ${getLabyrinthRingShortLabel(threadGuide.biomeState?.labyrinthRing ?? 0)} (${threadGuide.biomeState?.labyrinthProgress ?? 0}%)!`,
-      });
+
+    for (const tm of Object.values(state.teams)) {
+      const aliveMems = tm.memberIds
+        .map((id) => state.tributes[id])
+        .filter((m): m is TributeState => Boolean(m && m.alive && !m.biomeState?.labyrinthEscaped));
+      if (aliveMems.length < 2) continue;
+      const threadGuide = aliveMems
+        .filter((m) => m.biomeState?.labyrinthHasThread)
+        .sort((a, b) => (b.biomeState?.labyrinthProgress ?? 0) - (a.biomeState?.labyrinthProgress ?? 0))[0];
+      if (!threadGuide) continue;
+      const guideProg = threadGuide.biomeState?.labyrinthProgress ?? 0;
+      const guideRing = threadGuide.biomeState?.labyrinthRing ?? 0;
+      const guideRingFloor = LABYRINTH_RING_META[guideRing]?.minProgress ?? 0;
+      const pulled: TributeState[] = [];
+      for (const m of aliveMems) {
+        if (m.id === threadGuide.id) continue;
+        const mbs = ensureLabTribute(m);
+        if ((mbs.labyrinthProgress ?? 0) + 8 < guideProg) {
+          mbs.labyrinthProgress = Math.max(mbs.labyrinthProgress ?? 0, guideProg - 3, guideRingFloor);
+          mbs.labyrinthRing = progressToLabyrinthRing(mbs.labyrinthProgress, false);
+          syncLabyrinthTributeLocation(state, m);
+          pulled.push(m);
+        }
+      }
+      if (pulled.length > 0 && rng() < 0.65) {
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'movement',
+          locationId: threadGuide.location,
+          involvedIds: [threadGuide.id, ...pulled.map((m) => m.id)],
+          text: `ARIADNE’S GOLDEN THREAD: ${formatPartyNames(pulled)} ${pulled.length === 1 ? 'follows' : 'follow'} ${threadGuide.name}’s shimmering golden thread straight through the twisting passages to ${getLabyrinthRingShortLabel(guideRing)} (${guideProg}%)!`,
+        });
+      }
     }
   }
 
@@ -808,31 +864,39 @@ export function runLabyrinthPhaseTick(
   }
 
   const threadBearers = living.filter((t) => t.biomeState?.labyrinthHasThread);
-  if (threadBearers.length > 0 && living.length >= 4 && rng() < 0.16) {
+  if (threadBearers.length > 0 && living.length >= 4 && rng() < 0.16 && !state.finalEventOccurred) {
     const victim = pick(threadBearers, rng);
+    const victimRing = victim.biomeState?.labyrinthRing ?? 0;
+    // STRICT SAME-RING RULE: Only a rival in the exact same ring can stumble across & cut their thread!
     const rivals = living.filter(
-      (r) => r.id !== victim.id && (!victim.teamId || r.teamId !== victim.teamId)
+      (r) =>
+        r.id !== victim.id &&
+        (!victim.teamId || r.teamId !== victim.teamId) &&
+        (r.biomeState?.labyrinthRing ?? 0) === victimRing
     );
     if (rivals.length > 0) {
       const cutter = pick(rivals, rng);
+      const cutLoc = cutter.location;
       const vbs = ensureLabTribute(victim);
       vbs.labyrinthHasThread = false;
       vbs.labyrinthProgress = Math.max(0, (vbs.labyrinthProgress ?? 0) - 8);
       vbs.labyrinthRing = progressToLabyrinthRing(vbs.labyrinthProgress, false);
+      syncLabyrinthTributeLocation(state, victim);
       logs.push({
         id: cb.makeEntryId(),
         category: 'arena',
-        locationId: cutter.location,
+        locationId: cutLoc,
         involvedIds: [cutter.id, victim.id],
-        text: `GOLDEN THREAD SEVERED! ${cutter.name} stumbles across ${victim.name}’s gleaming trail of Ariadne’s Thread stretched across a corridor and slices it clean through — leaving ${victim.name} unmoored in ${getLabyrinthRingShortLabel(vbs.labyrinthRing)} (${vbs.labyrinthProgress}%)!`,
+        text: `GOLDEN THREAD SEVERED! Crossing paths in ${getLabyrinthRingShortLabel(victimRing)}, ${cutter.name} finds ${victim.name}’s gleaming trail of Ariadne’s Thread and slices it clean through — leaving ${victim.name} unmoored in ${getLabyrinthRingShortLabel(vbs.labyrinthRing)} (${vbs.labyrinthProgress}%)!`,
       });
     }
   }
 
   const riddleCandidates = living.filter((t) => (t.biomeState?.labyrinthRing ?? 0) >= 1);
-  if (riddleCandidates.length > 0 && rng() < 0.42) {
+  if (riddleCandidates.length > 0 && rng() < 0.42 && !state.finalEventOccurred) {
     const solver = pick(riddleCandidates, rng);
     const sbs = ensureLabTribute(solver);
+    const preRingName = getLabyrinthRingShortLabel(sbs.labyrinthRing ?? 1);
     const p = getPronouns(solver);
     const solveChance = Math.min(0.85, 0.34 + solver.int * 0.12 + (sbs.labyrinthHasTorch ? 0.08 : 0));
     if (rng() < solveChance) {
@@ -840,6 +904,7 @@ export function runLabyrinthPhaseTick(
       const cap = escapeMode === 'off' ? 99 : 100;
       sbs.labyrinthProgress = Math.min(cap, (sbs.labyrinthProgress ?? 0) + 9);
       sbs.labyrinthRing = progressToLabyrinthRing(sbs.labyrinthProgress, false);
+      syncLabyrinthTributeLocation(state, solver);
       cb.addPopularity(solver, 1.2);
 
       const needsKey =
@@ -879,15 +944,17 @@ export function runLabyrinthPhaseTick(
         });
       }
     } else {
+      const preLoc = solver.location;
       sbs.labyrinthProgress = Math.max(0, (sbs.labyrinthProgress ?? 0) - 10);
       sbs.labyrinthRing = progressToLabyrinthRing(sbs.labyrinthProgress, false);
+      syncLabyrinthTributeLocation(state, solver);
       cb.injureSimple(solver, 'pierce');
       logs.push({
         id: cb.makeEntryId(),
         category: 'hazard',
-        locationId: solver.location,
+        locationId: preLoc,
         involvedIds: [solver.id],
-        text: `RIDDLE DOOR TRAP! ${solver.name} turns the wrong bronze glyph in ${locLabel(solver.location)} — spring-loaded darts graze ${p.obj} as a rotating false wall shoves ${p.obj} back into ${getLabyrinthRingShortLabel(sbs.labyrinthRing)} (${sbs.labyrinthProgress}%)!`,
+        text: `RIDDLE DOOR TRAP! ${solver.name} turns the wrong bronze glyph in ${preRingName} — spring-loaded darts graze ${p.obj} as a rotating false wall shoves ${p.obj} back into ${getLabyrinthRingShortLabel(sbs.labyrinthRing)} (${sbs.labyrinthProgress}%)!`,
       });
     }
   }
@@ -904,27 +971,24 @@ export function runLabyrinthPhaseTick(
       if (wounded.length > 0 && rng() < 0.65) {
         const quarry = pick(wounded, rng);
         sys.labyrinthMinotaurRing = Math.max(1, Math.min(4, quarry.biomeState?.labyrinthRing ?? 2));
-        sys.labyrinthMinotaurLocation = quarry.location;
       } else if (deepRunners.length > 0 && rng() < 0.48) {
         // Actively stalks tributes pushing deep toward the Inner Sanctum & Gate of Dawn!
         const runner = [...deepRunners].sort(
           (a, b) => (b.biomeState?.labyrinthProgress ?? 0) - (a.biomeState?.labyrinthProgress ?? 0)
         )[0];
         sys.labyrinthMinotaurRing = Math.max(1, Math.min(4, runner.biomeState?.labyrinthRing ?? 3));
-        sys.labyrinthMinotaurLocation = runner.location;
       } else {
         const populated = aliveNow.filter((t) => (t.biomeState?.labyrinthRing ?? 0) >= 1);
         if (populated.length > 0 && rng() < 0.55) {
           const stalked = pick(populated, rng);
           sys.labyrinthMinotaurRing = Math.max(1, Math.min(4, stalked.biomeState?.labyrinthRing ?? 2));
-          sys.labyrinthMinotaurLocation = stalked.location;
         } else {
           const curRing = sys.labyrinthMinotaurRing ?? 3;
           const step = rng() < 0.5 ? -1 : 1;
           sys.labyrinthMinotaurRing = Math.max(1, Math.min(4, curRing + step));
-          sys.labyrinthMinotaurLocation = pick(ALL_LOCATIONS, rng);
         }
       }
+      sys.labyrinthMinotaurLocation = labyrinthRingToLocation(sys.labyrinthMinotaurRing ?? 3);
     }
 
     const mRing = sys.labyrinthMinotaurRing ?? 3;
@@ -1001,15 +1065,22 @@ export function runLabyrinthPhaseTick(
           });
         } else {
           cb.injureSimple(target, 'blunt');
+          const preLoc = target.location;
           const tbs = ensureLabTribute(target);
-          tbs.labyrinthProgress = Math.max(0, (tbs.labyrinthProgress ?? 0) - 10);
-          tbs.labyrinthRing = progressToLabyrinthRing(tbs.labyrinthProgress, false);
+          if (!state.finalEventOccurred && !state.inFinalePhase) {
+            tbs.labyrinthProgress = Math.max(0, (tbs.labyrinthProgress ?? 0) - 10);
+            tbs.labyrinthRing = progressToLabyrinthRing(tbs.labyrinthProgress, false);
+            syncLabyrinthTributeLocation(state, target);
+          }
           logs.push({
             id: cb.makeEntryId(),
             category: 'hazard',
-            locationId: target.location,
+            locationId: preLoc,
             involvedIds: [target.id],
-            text: `MINOTAUR CHARGE! The towering beast blindsides ${target.name} in ${getLabyrinthRingShortLabel(mRing)}, hurling ${p.obj} battered against a limestone pillar and forcing ${p.obj} back toward ${getLabyrinthRingShortLabel(tbs.labyrinthRing)}!`,
+            text:
+              state.finalEventOccurred || state.inFinalePhase
+                ? `MINOTAUR CHARGE! The towering beast blindsides ${target.name} inside ${getLabyrinthRingShortLabel(mRing)}, slamming ${p.obj} battered against a brazen pillar!`
+                : `MINOTAUR CHARGE! The towering beast blindsides ${target.name} in ${getLabyrinthRingShortLabel(mRing)}, hurling ${p.obj} battered against a limestone pillar and forcing ${p.obj} back toward ${getLabyrinthRingShortLabel(tbs.labyrinthRing ?? 0)}!`,
           });
         }
       } else {
@@ -1159,6 +1230,8 @@ export function runLabyrinthPhaseTick(
       }
     }
   }
+
+  syncAllLabyrinthLocations(state);
 }
 
 export function runLabyrinthUniqueHazard(
@@ -1213,8 +1286,11 @@ export function runLabyrinthUniqueHazard(
         text: `COLLAPSING CATACOMB GRATE: Rusted iron bars give way beneath ${victim.name} in ${ringName}, but ${p.subj} ${p.subj === 'they' ? 'catch' : 'catches'} the stone lip and hauls ${p.refl} back up!`,
       });
     } else {
-      bs.labyrinthProgress = Math.max(0, (bs.labyrinthProgress ?? 0) - 8);
-      bs.labyrinthRing = progressToLabyrinthRing(bs.labyrinthProgress, false);
+      if (!state.finalEventOccurred && !state.inFinalePhase) {
+        bs.labyrinthProgress = Math.max(0, (bs.labyrinthProgress ?? 0) - 8);
+        bs.labyrinthRing = progressToLabyrinthRing(bs.labyrinthProgress, false);
+        syncLabyrinthTributeLocation(state, victim);
+      }
       cb.injure(
         victim,
         'blunt',
@@ -1274,8 +1350,8 @@ export function buildLabyrinthMapOverlay(
       : 'sealed';
 
   const minoAlive = sys.labyrinthMinotaurAlive !== false;
-  const minoRing = sys.labyrinthMinotaurRing ?? 3;
-  const minoLoc: LocationId = sys.labyrinthMinotaurLocation ?? 'field';
+  const minoRing = Math.max(1, Math.min(4, sys.labyrinthMinotaurRing ?? 3));
+  const minoLoc: LocationId = labyrinthRingToLocation(minoRing);
   const minoHp = sys.labyrinthMinotaurHp ?? 150;
   const minoKills = sys.labyrinthMinotaurKills ?? 0;
   const minoEnraged = Boolean(sys.labyrinthMinotaurEnraged);

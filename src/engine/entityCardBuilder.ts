@@ -9,6 +9,7 @@ import {
 } from './types';
 import { getThemeLocationLabel } from './arenaThemes';
 import { classifyFnafAnimatronicCause, FnafBotKillKey } from './fnafSystem';
+import { getLabyrinthRingLabel } from './labyrinthSystem';
 
 function getThemeId(state: EngineState): ArenaThemeId {
   return state.config.arenaThemeId ?? 'classic';
@@ -992,7 +993,7 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         maxHp: 150,
         kills,
         killedNames,
-        locationLabel: `Ring ${ring} · ${safeLocLabel(state, bs?.labyrinthMinotaurLocation ?? 'field')}`,
+        locationLabel: getLabyrinthRingLabel(ring),
         threatLevel: enraged ? 'ENRAGED APEX BOSS' : 'APEX LABYRINTH BOSS',
         traits: [
           'Scent-Tracks Wounded Tributes',

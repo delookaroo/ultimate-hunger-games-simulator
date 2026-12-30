@@ -680,27 +680,60 @@ export function resolveStandoffByStarvation(
   logs: LogEntry[],
   phaseLabel: string
 ): boolean {
+  const isAutomatedBiome =
+    getArenaTheme(state.config.arenaThemeId).scarcity.needsMode === 'abundant_automated';
   logs.push({
     id: nextId('log'),
     category: 'social',
-    text: `${tA.name} and ${tB.name} refuse to fight each other and sit together at ${locText(state, 'cornucopia')}, waiting for hunger, thirst, and natural causes to decide the victor.`,
+    text: isAutomatedBiome
+      ? `${tA.name} and ${tB.name} refuse to fight each other and sit together at ${locText(state, 'cornucopia')}. The Gamemakers cut off automated food and water systems—leaving only their carried rations, hunger, and thirst to decide the victor.`
+      : `${tA.name} and ${tB.name} refuse to fight each other and sit together at ${locText(state, 'cornucopia')}, waiting for hunger, thirst, and natural causes to decide the victor.`,
     involvedIds: [tA.id, tB.id],
   });
 
-  // Simulate nights sitting at the hub (NO unlimited water during the final event/battle!)
+  // Simulate days & nights sitting at the hub: tributes ALWAYS consume all carried food & water,
+  // then starve & dehydrate until one dies or both are about to perish on the same night!
   let safety = 0;
   let calledOffForDualDeath = false;
   let backfiredDualDeath = false;
   let staleRounds = 0;
+  let quietDays = 0;
+  let quietHadSupplies = false;
+
+  const flushQuietDays = (curAName: string, curBName: string) => {
+    if (quietDays <= 0) return;
+    const dayWord = quietDays === 1 ? 'day and night pass' : `${quietDays} days and nights pass`;
+    logs.push({
+      id: nextId('log'),
+      category: 'system',
+      text: quietHadSupplies
+        ? `${quietDays === 1 ? 'A quiet ' : ''}${dayWord} at the standoff as ${curAName} and ${curBName} ration and consume their remaining food and water.`
+        : `${quietDays === 1 ? 'Another ' : ''}${dayWord} at the standoff as hunger and thirst steadily wear down ${curAName} and ${curBName}.`,
+      involvedIds: [tA.id, tB.id],
+    });
+    quietDays = 0;
+    quietHadSupplies = false;
+  };
 
   while (
     state.tributes[tA.id].alive &&
     state.tributes[tB.id].alive &&
-    safety < 200
+    safety < 120
   ) {
     safety += 1;
-    const prevInjA = state.tributes[tA.id].criticalInjuries.length;
-    const prevInjB = state.tributes[tB.id].criticalInjuries.length;
+    const preA = state.tributes[tA.id];
+    const preB = state.tributes[tB.id];
+    const prevInjA = preA.criticalInjuries.length;
+    const prevInjB = preB.criticalInjuries.length;
+    const prevHungerA = preA.hunger;
+    const prevHungerB = preB.hunger;
+    const prevThirstA = preA.thirst;
+    const prevThirstB = preB.thirst;
+    const hadSuppliesBefore =
+      getTotalFood(preA) > 0 ||
+      getTotalFood(preB) > 0 ||
+      getTotalWater(preA) > 0 ||
+      getTotalWater(preB) > 0;
 
     const preview = cloneEngineState(state);
     const pA = preview.tributes[tA.id];
@@ -708,28 +741,13 @@ export function resolveStandoffByStarvation(
     const stepLogs: LogEntry[] = [];
     const standoffLabel = `${phaseLabel} (Standoff)`;
 
-    if (safety === 1) {
-      stepLogs.push({
-        id: nextId('log'),
-        category: 'system',
-        text: `Nightfall settles over the standoff at ${locText(state, 'cornucopia')}.`,
-        involvedIds: [tA.id, tB.id],
-      });
-    } else {
-      stepLogs.push({
-        id: nextId('log'),
-        category: 'system',
-        text: `Another day and night pass at the standoff.`,
-        involvedIds: [tA.id, tB.id],
-      });
-    }
-
-    eatAndDrinkForTribute(preview, pA, stepLogs, standoffLabel);
-    eatAndDrinkForTribute(preview, pB, stepLogs, standoffLabel);
+    eatAndDrinkForTribute(preview, pA, stepLogs, standoffLabel, false, true);
+    eatAndDrinkForTribute(preview, pB, stepLogs, standoffLabel, false, true);
     processHealingHalfDay(preview, stepLogs, standoffLabel);
     finalizePendingCriticalDeaths(preview, stepLogs, standoffLabel);
 
     if (!pA.alive && !pB.alive) {
+      flushQuietDays(pA.name, pB.name);
       if (rollChance(0.25)) {
         Object.assign(state, preview);
         logs.push(...stepLogs);
@@ -753,35 +771,60 @@ export function resolveStandoffByStarvation(
     }
 
     Object.assign(state, preview);
-    logs.push(...stepLogs);
 
     const curAState = state.tributes[tA.id];
     const curBState = state.tributes[tB.id];
+    const suppliesExhaustedNow =
+      hadSuppliesBefore &&
+      getTotalFood(curAState) <= 0 &&
+      getTotalFood(curBState) <= 0 &&
+      getTotalWater(curAState) <= 0 &&
+      getTotalWater(curBState) <= 0;
+
+    if (stepLogs.length > 0 || !curAState.alive || !curBState.alive) {
+      flushQuietDays(curAState.name, curBState.name);
+      if (safety === 1) {
+        logs.push({
+          id: nextId('log'),
+          category: 'system',
+          text: `Nightfall settles over the standoff at ${locText(state, 'cornucopia')}.`,
+          involvedIds: [tA.id, tB.id],
+        });
+      }
+      logs.push(...stepLogs);
+    } else {
+      quietDays += 1;
+      if (hadSuppliesBefore) quietHadSupplies = true;
+      if (suppliesExhaustedNow) {
+        flushQuietDays(curAState.name, curBState.name);
+      }
+    }
+
     const curInjA = curAState.criticalInjuries.length;
     const curInjB = curBState.criticalInjuries.length;
-    if (
+    const noProgress =
       getTotalFood(curAState) <= 0 &&
       getTotalFood(curBState) <= 0 &&
       getTotalWater(curAState) <= 0 &&
       getTotalWater(curBState) <= 0 &&
       curInjA === prevInjA &&
-      curInjB === prevInjB
-    ) {
+      curInjB === prevInjB &&
+      curAState.hunger === prevHungerA &&
+      curBState.hunger === prevHungerB &&
+      curAState.thirst === prevThirstA &&
+      curBState.thirst === prevThirstB;
+    if (noProgress) {
       staleRounds += 1;
     } else {
       staleRounds = 0;
     }
 
-    if (
-      curAState.alive &&
-      curBState.alive &&
-      ((!state.config.starvationDeathEnabled && !state.config.dehydrationDeathEnabled) ||
-        state.config.criticalInjuryLimit === null) &&
-      staleRounds >= 8
-    ) {
+    if (curAState.alive && curBState.alive && staleRounds >= 8) {
+      flushQuietDays(curAState.name, curBState.name);
       break;
     }
   }
+  flushQuietDays(state.tributes[tA.id].name, state.tributes[tB.id].name);
 
   const curA = state.tributes[tA.id];
   const curB = state.tributes[tB.id];
@@ -1026,6 +1069,21 @@ export function resolveNightlockOrStandoff(
   phaseLabel: string,
   flavor: 'romance' | 'allies' = 'allies'
 ): boolean {
+  // Never allow a Final Two standoff/suicide pact while active Borg drones or Blackest Night threats remain!
+  const hasActiveBorg =
+    state.config.arenaThemeId === 'star_trek_enterprise' &&
+    state.tributeOrder.some((id) => {
+      const tr = state.tributes[id];
+      return Boolean(
+        tr &&
+          !tr.alive &&
+          tr.biomeState?.isBorgAssimilated &&
+          tr.biomeState?.stBorgDroneActive !== false
+      );
+    });
+  if (hasActiveBorg || state.comicWorldState?.blackestNightActive) {
+    return false;
+  }
   recordGoodDeed(tA, tB, state, 'proposing a two-victor pact');
   recordGoodDeed(tB, tA, state, 'proposing a two-victor pact');
   const hasNightlock = tA.nightlockBerries > 0 || tB.nightlockBerries > 0;
@@ -1042,6 +1100,20 @@ export function tryFinalTwoSpottedEncounter(
   logs: LogEntry[],
   phaseLabel: string
 ): boolean {
+  const hasActiveBorg =
+    state.config.arenaThemeId === 'star_trek_enterprise' &&
+    state.tributeOrder.some((id) => {
+      const tr = state.tributes[id];
+      return Boolean(
+        tr &&
+          !tr.alive &&
+          tr.biomeState?.isBorgAssimilated &&
+          tr.biomeState?.stBorgDroneActive !== false
+      );
+    });
+  if (hasActiveBorg || state.comicWorldState?.blackestNightActive) {
+    return false;
+  }
   const revokedMultiplier = state.sameDistrictRuleRevoked ? 2 : 1;
   const hasLifeDebt =
     findLifeDebtBetweenParties([tA], [tB]) !== null ||
@@ -9307,7 +9379,7 @@ export function resolveTeamVsTeamCombat(
       };
 
       const relocatePartyOffCornucopia = (group: TributeState[]): LocationId | null => {
-        if (isOriginalCapitolArena(state)) return null;
+        if (isOriginalCapitolArena(state) || state.config.arenaThemeId === 'labyrinth_maze') return null;
         const aliveGrp = group.filter((m) => m.alive);
         if (state.finalEventOccurred || aliveGrp.length === 0) return null;
         if (aliveGrp[0].location !== 'cornucopia') return null;
@@ -12652,7 +12724,7 @@ export function resolveChaseWithOptionalTrapLure(
   }
 
   const relocateIfFleeingCornucopia = (group: TributeState[]): LocationId | null => {
-    if (isOriginalCapitolArena(state)) return null;
+    if (isOriginalCapitolArena(state) || state.config.arenaThemeId === 'labyrinth_maze') return null;
     const aliveGroup = group.filter((m) => m.alive);
     if (state.finalEventOccurred || aliveGroup.length === 0) return null;
     if (aliveGroup[0].location !== 'cornucopia') return null;
@@ -17982,7 +18054,7 @@ export function resolveTributeEncounterForParty(
     const activeFoundParty = targetParty;
 
     const relocatePartyOffCornucopia = (group: TributeState[]): LocationId | null => {
-      if (isOriginalCapitolArena(state)) return null;
+      if (isOriginalCapitolArena(state) || state.config.arenaThemeId === 'labyrinth_maze') return null;
       const aliveGrp = group.filter((m) => m.alive);
       if (state.finalEventOccurred || aliveGrp.length === 0) return null;
       if (aliveGrp[0].location !== 'cornucopia') return null;

@@ -13,8 +13,17 @@ import {
   WEAPONS,
 } from './types';
 import { getArenaTheme } from './arenaThemes';
-import { getPronouns } from './weaponsAndText';
-import { isCriticallyIncapacitated, recordRandomEnemyKill } from './injuriesAndNeeds';
+import {
+  getCombatScore,
+  getPronouns,
+  getWinProbability,
+  getWoundProbability,
+} from './weaponsAndText';
+import {
+  enforceAllCriticalInjuryIncapacitations,
+  isCriticallyIncapacitated,
+  recordRandomEnemyKill,
+} from './injuriesAndNeeds';
 import {
   HOLODECK_PROGRAM_BY_ID,
   HolodeckProgramId,
@@ -280,9 +289,332 @@ function organizeBorgHuntingUnits(
 }
 
 /**
- * Living crew prioritize fighting active Borg drones in the Final Battle ('cornucopia') before turning on each other.
- * Borg drones now coordinate in hive-mind hunting formations (up to max hunting group size) on the Bridge!
- * Returns true if any Borg clash occurred.
+ * Computes an individual Borg drone's real combat score from the assimilated tribute's base stats,
+ * cybernetic plating, adaptive shielding, and Locutus command status.
+ */
+function computeBorgDroneCombatScore(
+  drone: TributeState,
+  isLocutus: boolean,
+  borgAdapted: boolean
+): number {
+  const baseStat = Math.max(
+    drone.initialStr ?? drone.str ?? 2,
+    drone.initialDex ?? drone.dex ?? 2
+  );
+  return Math.max(
+    4.2,
+    baseStat + 4.1 + (borgAdapted ? 0.65 : 0) + (isLocutus ? 1.8 : 0)
+  );
+}
+
+/**
+ * Resolves a genuine multi-combatant team fight between living Starfleet survivors and a Borg unit,
+ * pairing combatants into 1v1 and outnumbered bouts just like normal team-vs-team combat.
+ * When either side vastly outnumbers the other (e.g. 15 Borg vs 1 survivor in the Final Battle),
+ * NO artificial cap limits the swarm — giving the larger force an overwhelming numerical advantage!
+ */
+export function resolveBorgRegularTeamFight(params: {
+  state: EngineState;
+  deck: LocationId;
+  livingParty: TributeState[];
+  borgSquad: TributeState[];
+  phaseLabel: string;
+  rng: () => number;
+  makeLogId: () => string;
+  killTributeCb: (
+    victim: TributeState,
+    cause: string,
+    killerId: string | null,
+    logs: LogEntry[]
+  ) => void;
+  applyWoundCb: (victim: TributeState, desc: string) => void;
+  logs: LogEntry[];
+  isFinalBattle?: boolean;
+  maxExchangesPerBout?: number;
+}): {
+  survivingLiving: TributeState[];
+  survivingBorg: TributeState[];
+  destroyedBorg: TributeState[];
+  assimilatedLiving: TributeState[];
+} {
+  const {
+    state,
+    deck,
+    livingParty,
+    borgSquad,
+    phaseLabel,
+    rng,
+    makeLogId,
+    killTributeCb,
+    applyWoundCb,
+    logs,
+    isFinalBattle = false,
+    maxExchangesPerBout = isFinalBattle ? 3 : 2,
+  } = params;
+  const sys = ensureStarTrekSys(state);
+  const deckName = locLabel(state, deck);
+  const destroyedBorg: TributeState[] = [];
+  const assimilatedLiving: TributeState[] = [];
+
+  const isDroneActive = (d: TributeState) =>
+    !d.alive &&
+    Boolean(d.biomeState?.isBorgAssimilated) &&
+    d.biomeState?.stBorgDroneActive !== false;
+
+  const isFighterReady = (t: TributeState) =>
+    t.alive && !isCriticallyIncapacitated(state, t);
+
+  const getLivingAntiBorgCombatScore = (t: TributeState) => {
+    const adapted = Boolean(sys.stBorgAdaptedToPhasers);
+    const anti = computeAntiBorgScore(t, adapted);
+    // Blend standard getCombatScore with anti-Borg specialization (melee bypass, remodulator, adaptation penalty)
+    const baseCombat = getCombatScore(t);
+    const adaptedAdj = anti.usedUnadaptedEnergy
+      ? -2.0
+      : anti.usedRemodulator
+      ? 1.8
+      : anti.usedMeleeBypass
+      ? 1.5
+      : 0;
+    const sciEdge = t.biomeState?.stDivision === 'sciences' ? 0.65 : 0;
+    return {
+      score: Math.max(1.0, baseCombat + adaptedAdj + sciEdge),
+      anti,
+    };
+  };
+
+  const activeLivingStart = livingParty.filter(isFighterReady);
+  const activeBorgStart = borgSquad.filter(isDroneActive);
+  if (activeLivingStart.length === 0 || activeBorgStart.length === 0) {
+    return {
+      survivingLiving: livingParty.filter((t) => t.alive),
+      survivingBorg: borgSquad.filter(isDroneActive),
+      destroyedBorg,
+      assimilatedLiving,
+    };
+  }
+
+  // Opening clash banner (for normal deck encounters — Final Battle has its own once-per-battle banner)
+  if (!isFinalBattle) {
+    const liveLabel =
+      activeLivingStart.length <= 4
+        ? formatBorgUnitNames(activeLivingStart)
+        : `${activeLivingStart.slice(0, 3).map((t) => t.name).join(', ')} and ${activeLivingStart.length - 3} others`;
+    const borgLabel =
+      activeBorgStart.length <= 4
+        ? formatBorgUnitNames(activeBorgStart)
+        : `${activeBorgStart.slice(0, 3).map((d) => d.name).join(', ')} and ${activeBorgStart.length - 3} more drones`;
+    logs.push({
+      id: makeLogId(),
+      category: 'combat',
+      locationId: deck,
+      text: `BORG TEAM CLASH (${activeLivingStart.length}v${activeBorgStart.length})! In ${deckName}, ${liveLabel} collide head-on with Borg ${activeBorgStart.length === 1 ? `drone ${borgLabel}` : `unit ${borgLabel}`}!`,
+      involvedIds: [
+        ...activeLivingStart.map((t) => t.id),
+        ...activeBorgStart.map((d) => d.id),
+      ],
+      borgAssimilatedIds: activeBorgStart.map((d) => d.id),
+    });
+  }
+
+  const shuffledLiving = [...activeLivingStart].sort(() => rng() - 0.5);
+  const shuffledBorg = [...activeBorgStart].sort(() => rng() - 0.5);
+
+  // Pair into 1v1 and outnumbered bouts (exact mirror of normal team-vs-team combat!)
+  const bouts: Array<{ living: TributeState[]; borg: TributeState[] }> = [];
+  if (shuffledLiving.length >= shuffledBorg.length) {
+    for (let i = 0; i < shuffledBorg.length; i++) {
+      bouts.push({ living: [shuffledLiving[i]], borg: [shuffledBorg[i]] });
+    }
+    for (let i = shuffledBorg.length; i < shuffledLiving.length; i++) {
+      bouts[i % bouts.length].living.push(shuffledLiving[i]);
+    }
+  } else {
+    for (let i = 0; i < shuffledLiving.length; i++) {
+      bouts.push({ living: [shuffledLiving[i]], borg: [shuffledBorg[i]] });
+    }
+    for (let i = shuffledLiving.length; i < shuffledBorg.length; i++) {
+      bouts[i % bouts.length].borg.push(shuffledBorg[i]);
+    }
+  }
+
+  for (const bout of bouts) {
+    for (let ex = 0; ex < maxExchangesPerBout; ex++) {
+      const curLiving = bout.living.filter(isFighterReady);
+      const curBorg = bout.borg.filter(isDroneActive);
+      if (curLiving.length === 0 || curBorg.length === 0) break;
+
+      const fIdx = Math.floor(rng() * curLiving.length);
+      const bIdx = Math.floor(rng() * curBorg.length);
+      const fighter = curLiving[fIdx];
+      const leadDrone = curBorg[bIdx];
+
+      recordBorgEngagementAndMaybeAdapt(
+        sys,
+        fighter,
+        [...curBorg.map((d) => d.id), fighter.id],
+        logs,
+        makeLogId
+      );
+
+      const adapted = Boolean(sys.stBorgAdaptedToPhasers);
+      const livingInfos = curLiving.map((m) => getLivingAntiBorgCombatScore(m));
+      const fighterInfo = livingInfos[fIdx];
+      const livingAllyBonus =
+        curLiving.length > 1
+          ? (livingInfos.reduce((s, x) => s + x.score, 0) - fighterInfo.score) /
+              curLiving.length +
+            Math.max(0, curLiving.length - 2) * 0.65
+          : 0;
+      const totalLivingScore = fighterInfo.score + livingAllyBonus;
+
+      const borgScores = curBorg.map((d) =>
+        computeBorgDroneCombatScore(d, sys.stLocutusId === d.id, adapted)
+      );
+      // Uncapped numerical advantage: outnumbering 2v1, 5v1, or 15v1 gives the Borg a massive, decisive edge!
+      const extraBorg = Math.max(0, curBorg.length - 1);
+      const borgAllyAvg =
+        extraBorg > 0
+          ? (borgScores.reduce((s, x) => s + x, 0) - borgScores[bIdx]) / curBorg.length
+          : 0;
+      const borgSwarmBonus =
+        extraBorg > 0
+          ? borgAllyAvg * 0.55 +
+            Math.min(3, extraBorg) * 0.95 +
+            Math.max(0, extraBorg - 3) * 0.85
+          : 0;
+      const totalBorgScore = borgScores[bIdx] + borgSwarmBonus;
+
+      const diff = totalLivingScore - totalBorgScore;
+      const livingWinsRound = rng() < getWinProbability(diff);
+      const winnerDiff = livingWinsRound ? diff : -diff;
+      const woundProb = getWoundProbability(winnerDiff);
+      const borgUnitIds = curBorg.map((d) => d.id);
+      const outnumLabel =
+        curBorg.length > curLiving.length
+          ? ` (${curBorg.length}v${curLiving.length})`
+          : curLiving.length > curBorg.length
+          ? ` (${curLiving.length}v${curBorg.length})`
+          : '';
+
+      if (livingWinsRound) {
+        const dbs = ensureStarTrekTribute(leadDrone);
+        dbs.stBorgDroneActive = false;
+        dbs.borgDestroyedWhen = phaseLabel;
+        dbs.borgDestroyedCause = fighterInfo.anti.usedMeleeBypass
+          ? `cleaved through adaptive shielding in melee by ${fighter.name} in ${deckName}`
+          : fighterInfo.anti.usedRemodulator
+          ? `cortical node shattered by ${fighter.name}’s remodulated fire in ${deckName}`
+          : `shield matrix overloaded by ${fighter.name} in ${deckName}`;
+        const wasLocutus = sys.stLocutusId === leadDrone.id;
+        if (wasLocutus) sys.stLocutusDefeated = true;
+        destroyedBorg.push(leadDrone);
+        recordRandomEnemyKill(
+          fighter,
+          wasLocutus ? 'Locutus of Borg (Boss)' : 'Borg Drone',
+          1
+        );
+        let dropArm = false;
+        if ((sys.stBorgArmDrops ?? 0) < 2 && rng() < (wasLocutus ? 0.55 : 0.08)) {
+          dropArm = maybeEquipBetterStarTrekWeapon(fighter, 'st_borg_arm');
+          if (dropArm) sys.stBorgArmDrops = (sys.stBorgArmDrops ?? 0) + 1;
+        }
+        const helperText =
+          curLiving.length > 1
+            ? ` alongside ${curLiving
+                .filter((m) => m.id !== fighter.id)
+                .map((m) => m.name)
+                .join(' and ')}`
+            : '';
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          locationId: deck,
+          text: `BORG DRONE DESTROYED${outnumLabel}! ${fighter.name}${helperText} breaks through ${
+            curBorg.length > 1 ? `the ${curBorg.length}-drone Borg formation and ` : ''
+          }${
+            fighterInfo.anti.usedMeleeBypass
+              ? `cleaves through Borg drone ${leadDrone.name}’s adaptive shielding with ${WEAPONS[fighter.weaponId]?.name ?? 'melee steel'}`
+              : fighterInfo.anti.usedRemodulator
+              ? `cycles remodulated frequencies to shatter Borg drone ${leadDrone.name}’s cortical node`
+              : `overloads Borg drone ${leadDrone.name}’s shield matrix with concentrated fire`
+          }, permanently shutting ${leadDrone.name} down${dropArm ? ' and salvaging a Tier 5 Borg Assimilation Arm' : ''}!`,
+          involvedIds: [...curLiving.map((m) => m.id), ...borgUnitIds],
+          borgAssimilatedIds: borgUnitIds,
+        });
+        // Close-fought bout: falling drone or its packmates can still land a parting critical wound
+        if (woundProb > 0 && rng() < woundProb * 0.45 && fighter.alive) {
+          applyWoundCb(fighter, `Borg drone ${leadDrone.name}`);
+          enforceAllCriticalInjuryIncapacitations(state, logs, phaseLabel, [fighter.id]);
+        }
+      } else {
+        // Borg win the exchange! Overwhelming outnumbering makes survival far rarer.
+        const overwhelmRatio = curBorg.length / Math.max(1, curLiving.length);
+        const woundChance =
+          overwhelmRatio >= 4
+            ? 0.06
+            : overwhelmRatio >= 2.5
+            ? Math.min(0.22, woundProb * 0.45)
+            : Math.min(0.46, woundProb * (fighter.criticalInjuries.length >= 2 ? 0.35 : 0.95));
+
+        if (rng() < woundChance) {
+          logs.push({
+            id: makeLogId(),
+            category: 'combat',
+            locationId: deck,
+            text: fighterInfo.anti.usedUnadaptedEnergy
+              ? `ADAPTED SHIELDS${outnumLabel}! ${fighter.name}’s un-remodulated shots fizzle off ${
+                  curBorg.length > 1
+                    ? `${curBorg.length} advancing Borg drones`
+                    : `Borg drone ${leadDrone.name}’s emerald shields`
+                } in ${deckName}, and ${leadDrone.name} slashes ${fighter.name} with a cybernetic plasma claw!`
+              : `BORG CLASH${outnumLabel}! ${
+                  curBorg.length > 1
+                    ? `Closing in as a ${curBorg.length}-drone pack, Borg drone ${leadDrone.name}`
+                    : `Borg drone ${leadDrone.name}`
+                } batters ${fighter.name} across ${deckName}, dealing a severe critical injury!`,
+            involvedIds: [...borgUnitIds, fighter.id],
+            borgAssimilatedIds: borgUnitIds,
+          });
+          applyWoundCb(fighter, `Borg drone ${leadDrone.name}`);
+          enforceAllCriticalInjuryIncapacitations(state, logs, phaseLabel, [fighter.id]);
+        } else {
+          const swarmDesc =
+            curBorg.length >= 5
+              ? `Swarmed on every side by ${curBorg.length} Borg drones led by ${leadDrone.name}`
+              : curBorg.length > 1
+              ? `Overpowered ${curBorg.length}v${curLiving.length} by Borg unit ${formatBorgUnitNames(curBorg)}`
+              : `Pinned in ${deckName} by Borg drone ${leadDrone.name}`;
+          logs.push({
+            id: makeLogId(),
+            category: 'combat',
+            locationId: deck,
+            text: `ASSIMILATION${outnumLabel}! ${swarmDesc}, ${fighter.name} cannot hold them off as ${leadDrone.name} plunges assimilation tubules into ${fighter.name}’s neck—adding ${fighter.name} to the Collective!`,
+            involvedIds: [...borgUnitIds, fighter.id],
+            borgAssimilatedIds: [...borgUnitIds, fighter.id],
+          });
+          killTributeCb(fighter, `Borg assimilation by ${leadDrone.name}`, leadDrone.id, logs);
+          if (!fighter.alive) {
+            assimilatedLiving.push(fighter);
+            ensureStarTrekTribute(fighter).stBorgAssimilationDay = state.dayNumber;
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    survivingLiving: livingParty.filter((t) => t.alive),
+    survivingBorg: borgSquad.filter(isDroneActive),
+    destroyedBorg,
+    assimilatedLiving,
+  };
+}
+
+/**
+ * Living crew MUST fight ALL active Borg drones in the Final Battle ('cornucopia') before turning on each other.
+ * There is NO 5-drone cap in the Final Battle — all remaining Borg drones swarm the Bridge together in
+ * paired team-vs-team bouts, giving vastly outnumbering Borg swarms a huge, decisive numerical advantage!
  */
 export function runStarTrekFinalBattleBorgCoalition(
   state: EngineState,
@@ -303,108 +635,71 @@ export function runStarTrekFinalBattleBorgCoalition(
   if (activeDrones.length === 0 || living.length === 0) return false;
 
   const sys = ensureStarTrekSys(state);
-  const maxGroupSize = getBorgMaxHuntingGroupSize(state.tributeOrder.length);
   for (const d of activeDrones) {
     d.location = 'cornucopia';
   }
 
-  // Living enemies hold fire on each other and coordinate against the Borg Collective first!
-  if (living.length >= 2) {
+  // Emit the Bridge Priority Directive banner ONCE per Final Battle (no repeated spam across rounds!)
+  if (!(sys as Record<string, unknown>).stBorgFinalDirectiveLogged) {
+    (sys as Record<string, unknown>).stBorgFinalDirectiveLogged = true;
+    const droneCount = activeDrones.length;
     logs.push({
       id: makeLogId(),
       category: 'combat',
       locationId: 'cornucopia',
-      text: `PRIORITY DIRECTIVE — BORG ON THE BRIDGE! Setting aside rival grudges for the moment, the ${living.length} living survivors converge on the ${activeDrones.length} remaining Borg drone${activeDrones.length === 1 ? '' : 's'} advancing in synchronized formation atop ${locLabel(state, 'cornucopia')}!`,
+      text:
+        living.length >= 2
+          ? `PRIORITY DIRECTIVE — BORG ON THE BRIDGE! Setting aside all rival grudges, the ${living.length} living survivors unite against ALL ${droneCount} active Borg drone${droneCount === 1 ? '' : 's'} swarming ${locLabel(state, 'cornucopia')}—no human-vs-human battle can resume while a single Borg remains!`
+          : `FINAL STAND AGAINST THE COLLECTIVE! Alone atop ${locLabel(state, 'cornucopia')}, ${living[0].name} faces ALL ${droneCount} advancing Borg drone${droneCount === 1 ? '' : 's'} at once (${droneCount}v1)!`,
       involvedIds: [...living.map((t) => t.id), ...activeDrones.map((d) => d.id)],
       borgAssimilatedIds: activeDrones.map((d) => d.id),
     });
   }
 
-  const rounds = Math.min(activeDrones.length + 5, 24);
-  for (let r = 0; r < rounds; r++) {
+  // Fight ALL living humans against ALL active Borg drones (NO 5-drone cap!) until one side is completely eliminated!
+  let waveSafety = 0;
+  while (waveSafety < 30) {
+    waveSafety += 1;
     const liveNow = getLiving(state);
     const dronesNow = getActiveStarTrekBorgDrones(state);
     if (liveNow.length === 0 || dronesNow.length === 0) break;
 
-    // Form a coordinated Borg assault squad on the Bridge (capped at maxGroupSize)
-    const squadSize = Math.min(maxGroupSize, dronesNow.length);
-    const shuffledDrones = [...dronesNow].sort(() => rng() - 0.5);
-    const borgUnit = shuffledDrones.slice(0, squadSize);
-    const leadDrone = borgUnit[0];
-    const unitHasLocutus = borgUnit.some((d) => sys.stLocutusId === d.id);
-    const defender = pick(liveNow, rng);
-    const helpers = liveNow.filter((t) => t.id !== defender.id);
-    const squadBonus = Math.min(3.1, helpers.length * 0.78);
-    const borgPackBonus = Math.min(2.5, (borgUnit.length - 1) * 0.78) + (unitHasLocutus ? 0.65 : 0);
-
-    recordBorgEngagementAndMaybeAdapt(
-      sys,
-      defender,
-      [...borgUnit.map((d) => d.id), defender.id],
-      logs,
-      makeLogId
-    );
-    const anti = computeAntiBorgScore(defender, Boolean(sys.stBorgAdaptedToPhasers));
-    const totalScore = anti.score + squadBonus + rng() * 4.0;
-    const totalStartBridge = state.tributeOrder.length;
-    const bridgeBaseThresh = totalStartBridge <= 28 ? 14.0 : totalStartBridge <= 60 ? 13.75 : 13.85;
-    const bridgeWinThresh = bridgeBaseThresh + borgPackBonus;
-    const bridgeWoundThresh = bridgeWinThresh - 2.4;
-
-    if (totalScore >= bridgeWinThresh) {
-      const dbs = ensureStarTrekTribute(leadDrone);
-      dbs.stBorgDroneActive = false;
-      dbs.borgDestroyedWhen = phaseLabel;
-      dbs.borgDestroyedCause = anti.usedMeleeBypass
-        ? `cleaved through adaptive shielding in melee by ${defender.name} atop ${locLabel(state, 'cornucopia')}`
-        : anti.usedRemodulator
-        ? `cortical node shattered by ${defender.name}’s remodulated fire atop ${locLabel(state, 'cornucopia')}`
-        : `shield matrix overloaded by ${defender.name} atop ${locLabel(state, 'cornucopia')}`;
-      const wasLocutus = sys.stLocutusId === leadDrone.id;
-      if (wasLocutus) sys.stLocutusDefeated = true;
-      recordRandomEnemyKill(defender, wasLocutus ? 'Locutus of Borg (Boss)' : 'Borg Drone', 1);
-      const helperMention =
-        helpers.length > 0
-          ? ` with covering fire from ${helpers[0].name}${helpers.length > 1 ? ` and ${helpers.length - 1} other${helpers.length - 1 === 1 ? '' : 's'}` : ''}`
-          : '';
-      logs.push({
-        id: makeLogId(),
-        category: 'combat',
-        locationId: 'cornucopia',
-        text: `BORG DRONE DESTROYED! ${defender.name}${helperMention} breaks through ${borgUnit.length > 1 ? `a ${borgUnit.length}-drone Borg formation and ` : ''}${
-          anti.usedMeleeBypass
-            ? `cleaves through Borg drone ${leadDrone.name}’s adaptive shielding in brutal melee`
-            : anti.usedRemodulator
-            ? `cycles remodulated frequencies to shatter Borg drone ${leadDrone.name}’s cortical node`
-            : `overloads Borg drone ${leadDrone.name}’s shield matrix with concentrated fire`
-        }, permanently shutting ${leadDrone.name} down in ${phaseLabel}!`,
-        involvedIds: [defender.id, ...borgUnit.map((d) => d.id)],
-        borgAssimilatedIds: borgUnit.map((d) => d.id),
-      });
-    } else if (totalScore >= bridgeWoundThresh) {
-      applyWoundCb(defender, `Borg drone ${leadDrone.name}`);
-      logs.push({
-        id: makeLogId(),
-        category: 'combat',
-        locationId: 'cornucopia',
-        text: `BORG BRIDGE CLASH! ${borgUnit.length > 1 ? `Advancing in lockstep (${formatBorgUnitNames(borgUnit)}), Borg drone ${leadDrone.name}` : `Borg drone ${leadDrone.name}`} absorbs ${defender.name}’s volley behind flashing emerald shields and slashes ${defender.name} across the deck!`,
-        involvedIds: [...borgUnit.map((d) => d.id), defender.id],
-        borgAssimilatedIds: borgUnit.map((d) => d.id),
-      });
-    } else {
-      logs.push({
-        id: makeLogId(),
-        category: 'combat',
-        locationId: 'cornucopia',
-        text: `BRIDGE ASSIMILATION! ${borgUnit.length > 1 ? `Closing in as a ${borgUnit.length}-drone Collective squad (${formatBorgUnitNames(borgUnit)}), ` : ''}Borg drone ${leadDrone.name} pins ${defender.name} atop ${locLabel(state, 'cornucopia')} and plunges assimilation tubules into ${defender.name}’s neck!`,
-        involvedIds: [...borgUnit.map((d) => d.id), defender.id],
-        borgAssimilatedIds: [...borgUnit.map((d) => d.id), defender.id],
-      });
-      killTributeCb(defender, `Borg assimilation by ${leadDrone.name}`, leadDrone.id, logs);
-      if (!defender.alive) {
-        ensureStarTrekTribute(defender).stBorgAssimilationDay = state.dayNumber;
+    const readyHumans = liveNow.filter((t) => !isCriticallyIncapacitated(state, t));
+    if (readyHumans.length === 0) {
+      // All remaining living survivors are critically incapacitated — the Borg finish assimilating them immediately!
+      for (const downed of liveNow) {
+        if (!downed.alive) continue;
+        const lead = pick(dronesNow, rng);
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          locationId: 'cornucopia',
+          text: `HELPLESS ASSIMILATION! Critically incapacitated on ${locLabel(state, 'cornucopia')}, ${downed.name} cannot resist as Borg drone ${lead.name} and the Collective close in and inject assimilation tubules!`,
+          involvedIds: [lead.id, downed.id],
+          borgAssimilatedIds: [lead.id, downed.id],
+        });
+        killTributeCb(downed, `Borg assimilation by ${lead.name} while critically incapacitated`, lead.id, logs);
+        if (!downed.alive) {
+          ensureStarTrekTribute(downed).stBorgAssimilationDay = state.dayNumber;
+        }
       }
+      break;
     }
+
+    resolveBorgRegularTeamFight({
+      state,
+      deck: 'cornucopia',
+      livingParty: readyHumans,
+      borgSquad: dronesNow,
+      phaseLabel,
+      rng,
+      makeLogId,
+      killTributeCb,
+      applyWoundCb,
+      logs,
+      isFinalBattle: true,
+      maxExchangesPerBout: 3,
+    });
   }
 
   if (getLiving(state).length === 0 && getActiveStarTrekBorgDrones(state).length > 0) {
@@ -415,6 +710,19 @@ export function runStarTrekFinalBattleBorgCoalition(
       locationId: 'cornucopia',
       text: `BORG COLLECTIVE VICTORY — RESISTANCE WAS FUTILE! Every last survivor aboard ${locLabel(state, 'cornucopia')} has been assimilated into the hive-mind!`,
       involvedIds: [],
+    });
+  } else if (getLiving(state).length > 0 && getActiveStarTrekBorgDrones(state).length === 0) {
+    const survivors = getLiving(state);
+    logs.push({
+      id: makeLogId(),
+      category: 'combat',
+      locationId: 'cornucopia',
+      text: `THE COLLECTIVE IS BROKEN! Every last Borg drone atop ${locLabel(state, 'cornucopia')} lies shut down—${
+        survivors.length === 1
+          ? `${survivors[0].name} stands victorious over the fallen drones!`
+          : `leaving the ${survivors.length} surviving crew members to settle the Final Battle!`
+      }`,
+      involvedIds: survivors.map((t) => t.id),
     });
   }
   return true;
@@ -1949,7 +2257,7 @@ export function processStarTrekPhase(
       }
     }
 
-    // 9c. Coordinated Borg Hunting Units — drones stay together (up to hunting group size limit) and sweep decks as hive-mind squads!
+    // 9c. Coordinated Borg Hunting Units — engage living teams & solo tributes in REAL paired team fights!
     const updatedLiving = getLiving(state);
     const activeDrones = getActiveStarTrekBorgDrones(state);
     const borgUnits = organizeBorgHuntingUnits(
@@ -1963,18 +2271,18 @@ export function processStarTrekPhase(
     );
 
     const maxUnitEngagements = Math.min(
-      6,
+      5,
       Math.max(
         updatedLiving.length === 1 && activeDrones.length > 0 ? Math.min(2, activeDrones.length) : 1,
-        borgUnits.length + (activeDrones.length >= borgMaxGroupSize * 2 ? 1 : 0)
+        borgUnits.length
       )
     );
     const skirmishChance =
       updatedLiving.length === 1 && activeDrones.length > 0
         ? 0.94
         : Math.min(
-            0.94,
-            0.72 + activeDrones.length * 0.025 + (sys.stBorgCubeArrived && !sys.stLocutusDefeated ? 0.06 : 0)
+            0.90,
+            0.68 + activeDrones.length * 0.02 + (sys.stBorgCubeArrived && !sys.stLocutusDefeated ? 0.05 : 0)
           );
 
     for (let b = 0; b < maxUnitEngagements; b++) {
@@ -1990,7 +2298,6 @@ export function processStarTrekPhase(
         );
       }
       if (activeUnit.length === 0) {
-        // Fallback: pick a same-deck drone cluster up to borgMaxGroupSize
         const deckDrones = dronesNow.filter((d) => liveNow.some((t) => t.location === d.location));
         const seedDrone = deckDrones.length > 0 ? pick(deckDrones, rng) : pick(dronesNow, rng);
         activeUnit = dronesNow
@@ -1999,109 +2306,54 @@ export function processStarTrekPhase(
       }
       if (activeUnit.length === 0) continue;
 
-      // Keep the entire hunting unit moving/fighting together!
+      // Keep the entire hunting unit moving together and pair against a real living party (team or solo)!
       const unitDeck = activeUnit[0].location;
-      let target: TributeState | null = null;
-      const deckTargets = liveNow.filter((t) => t.location === unitDeck);
-      if (deckTargets.length > 0) {
-        target = pickStarTrekHazardTarget(deckTargets, rng, 1.8, dayNumber);
-      } else {
-        target = pickStarTrekHazardTarget(liveNow, rng, 1.9, dayNumber);
-        for (const d of activeUnit) {
-          d.location = target.location;
-        }
+      const deckTargets = liveNow.filter((t) => t.location === unitDeck && !isCriticallyIncapacitated(state, t));
+      const allReady = liveNow.filter((t) => !isCriticallyIncapacitated(state, t));
+      const anchorTarget =
+        deckTargets.length > 0
+          ? pickStarTrekHazardTarget(deckTargets, rng, 1.8, dayNumber)
+          : allReady.length > 0
+          ? pickStarTrekHazardTarget(allReady, rng, 1.9, dayNumber)
+          : null;
+      if (!anchorTarget || !anchorTarget.alive) continue;
+
+      const fightDeck = anchorTarget.location;
+      for (const d of activeUnit) {
+        d.location = fightDeck;
       }
-      if (!target || !target.alive) continue;
 
-      const leadDrone = pick(activeUnit, rng);
-      const unitSize = activeUnit.length;
-      const unitHasLocutus = activeUnit.some((d) => sys.stLocutusId === d.id);
-      const sameDeckAllies = liveNow.filter(
-        (t) => t.id !== target!.id && t.location === target!.location
-      );
-      const squadBonus = Math.min(2.7, sameDeckAllies.length * 0.66);
-      const borgPackBonus = Math.min(2.6, (unitSize - 1) * 0.8) + (unitHasLocutus ? 0.65 : 0);
+      // Assemble the target's actual same-deck party (teammates on the same deck fight together like normal team combat!)
+      const livingParty = anchorTarget.teamId
+        ? liveNow.filter(
+            (t) =>
+              t.alive &&
+              t.location === fightDeck &&
+              t.teamId === anchorTarget.teamId &&
+              !isCriticallyIncapacitated(state, t)
+          )
+        : [anchorTarget];
+      if (livingParty.length === 0) continue;
 
-      const unitIds = activeUnit.map((d) => d.id);
-      recordBorgEngagementAndMaybeAdapt(sys, target, [...unitIds, target.id], logs, makeLogId);
+      const res = resolveBorgRegularTeamFight({
+        state,
+        deck: fightDeck,
+        livingParty,
+        borgSquad: activeUnit,
+        phaseLabel: phaseTag,
+        rng,
+        makeLogId,
+        killTributeCb,
+        applyWoundCb,
+        logs,
+        isFinalBattle: false,
+        maxExchangesPerBout: 2,
+      });
 
-      const adapted = Boolean(sys.stBorgAdaptedToPhasers);
-      const anti = computeAntiBorgScore(target, adapted);
-
-      const rollVal = anti.score + squadBonus + rng() * 4.0;
-      const baseWinThresh =
-        totalStart <= 16 ? 13.1 : totalStart <= 28 ? 13.78 : totalStart <= 60 ? 13.45 : 13.55;
-      const winThresh = baseWinThresh + borgPackBonus;
-      const woundThresh = winThresh - 2.3;
-
-      if (rollVal >= winThresh) {
-        const ldbs = ensureStarTrekTribute(leadDrone);
-        ldbs.stBorgDroneActive = false;
-        ldbs.borgDestroyedWhen = phaseTag;
-        ldbs.borgDestroyedCause = anti.usedMeleeBypass
-          ? `destroyed by ${target.name} cleaving through adaptive shielding with ${WEAPONS[target.weaponId]?.name ?? 'melee steel'} in ${locLabel(state, target.location)}`
-          : anti.usedRemodulator
-          ? `shield shattered and shut down by ${target.name}’s remodulated phaser fire in ${locLabel(state, target.location)}`
-          : `destroyed by ${target.name} in ${locLabel(state, target.location)} before shields could adapt`;
-        const wasLocutus = sys.stLocutusId === leadDrone.id;
-        if (wasLocutus) sys.stLocutusDefeated = true;
-        recordRandomEnemyKill(target, wasLocutus ? 'Locutus of Borg (Boss)' : 'Borg Drone', 1);
-        let dropArm = false;
-        if ((sys.stBorgArmDrops ?? 0) < 2 && rng() < 0.08) {
-          dropArm = maybeEquipBetterStarTrekWeapon(target, 'st_borg_arm');
-          if (dropArm) {
-            sys.stBorgArmDrops = (sys.stBorgArmDrops ?? 0) + 1;
-          }
-        }
-        const reasonText = anti.usedMeleeBypass
-          ? `cleaving straight through the drone’s adaptive shielding with ${WEAPONS[target.weaponId]?.name ?? 'melee steel'}`
-          : anti.usedRemodulator
-          ? `remodulating phaser frequencies to shatter the drone’s personal shield`
-          : `destroying the advancing drone before its shields can adapt`;
-        const allyText =
-          sameDeckAllies.length > 0
-            ? ` (with nearby crew member ${sameDeckAllies[0].name} holding fire on rivals to help eliminate the Borg threat)`
-            : '';
-        logs.push({
-          id: makeLogId(),
-          category: 'combat',
-          locationId: target.location,
-          text: `BORG DRONE DESTROYED! ${unitSize > 1 ? `A ${unitSize}-drone Borg hunting unit (${formatBorgUnitNames(activeUnit)}) corners ${target.name}` : `Borg drone ${leadDrone.name} corners ${target.name}`} in ${locLabel(state, target.location)}, but ${target.name} fights back${allyText}—${reasonText}, shutting ${leadDrone.name} down for good${
-            dropArm ? ` and wrenching off a Tier 5 Borg Assimilation Arm` : ''
-          }!`,
-          involvedIds: [...unitIds, target.id],
-          borgAssimilatedIds: unitIds,
-        });
-      } else if (rollVal >= woundThresh) {
-        applyWoundCb(target, `Borg drone ${leadDrone.name}`);
-        logs.push({
-          id: makeLogId(),
-          category: 'combat',
-          locationId: target.location,
-          text: anti.usedUnadaptedEnergy
-            ? `ADAPTED SHIELDS! ${target.name}’s energy shots bounce harmlessly off ${unitSize > 1 ? `the ${unitSize}-drone Borg squad’s (${formatBorgUnitNames(activeUnit)})` : `Borg drone ${leadDrone.name}’s`} emerald shields in ${locLabel(state, target.location)}—${target.name} takes a brutal cybernetic blow while retreating!`
-            : `BORG SKIRMISH: ${unitSize > 1 ? `Advancing in lockstep (${formatBorgUnitNames(activeUnit)}), Borg drone ${leadDrone.name}` : `Borg drone ${leadDrone.name}`} wounds ${target.name} in a desperate corridor clash in ${locLabel(state, target.location)} before ${target.name} escapes through a bulkhead!`,
-          involvedIds: [...unitIds, target.id],
-          borgAssimilatedIds: unitIds,
-        });
-      } else {
-        logs.push({
-          id: makeLogId(),
-          category: 'combat',
-          locationId: target.location,
-          text: anti.usedUnadaptedEnergy
-            ? `ADAPTED SHIELDS! ${target.name}’s un-remodulated shots fizzle against ${unitSize > 1 ? `the synchronized ${unitSize}-drone Borg hunting unit (${formatBorgUnitNames(activeUnit)})` : `Borg drone ${leadDrone.name}’s shields`} in ${locLabel(state, target.location)}—${leadDrone.name} drives assimilation tubules into ${target.name}’s neck, adding ${target.name} to the Collective!`
-            : `${unitSize > 1 ? `BORG HUNTING UNIT (${unitSize} drones: ${formatBorgUnitNames(activeUnit)})! Moving in lockstep, ` : ''}Borg drone ${leadDrone.name} pins ${target.name} in ${locLabel(state, target.location)} and injects assimilation tubules—adding ${target.name} to the Collective!`,
-          involvedIds: [...unitIds, target.id],
-          borgAssimilatedIds: [...unitIds, target.id],
-        });
-        killTributeCb(target, `Borg assimilation by ${leadDrone.name}`, leadDrone.id, logs);
-        if (!target.alive) {
-          ensureStarTrekTribute(target).stBorgAssimilationDay = dayNumber;
-          // Newly assimilated drone joins this hunting unit if under cap!
-          if (unitSize < borgMaxGroupSize && b < borgUnits.length) {
-            borgUnits[b].push(target);
-          }
+      // Newly assimilated drones join this hunting unit if under cap!
+      for (const newlyAssimilated of res.assimilatedLiving) {
+        if (b < borgUnits.length && borgUnits[b].length < borgMaxGroupSize) {
+          borgUnits[b].push(newlyAssimilated);
         }
       }
     }
@@ -2247,19 +2499,59 @@ export function processStarTrekPhase(
     }
   }
 
-  // 10b. Klingon Boarding Party / Honor Duel (significantly escalated when Borg Collective is disabled!)
+  // 10b. Klingon Boarding Party / Honor Duel (clashes with Borg drones too when Borg are aboard!)
   const maxKlingon = !borgEnabled
     ? totalStart >= 80 ? 12 : totalStart >= 48 ? 8 : 6
-    : totalStart >= 80 ? 5 : totalStart >= 48 ? 3 : 2;
+    : totalStart >= 80 ? 6 : totalStart >= 48 ? 4 : 3;
   const klingonChance = !borgEnabled
     ? totalStart >= 80 ? 0.56 : 0.44
-    : totalStart >= 80 ? 0.24 : 0.17;
+    : totalStart >= 80 ? 0.28 : 0.22;
   const klingonStrikes = !borgEnabled && totalStart >= 48 ? 2 : 1;
   for (let ks = 0; ks < klingonStrikes; ks++) {
     const aliveK = getLiving(state);
     if (aliveK.length <= 2) break;
     if ((sys.stKlingonBoardingCount ?? 0) < maxKlingon && rng() < klingonChance) {
       sys.stKlingonBoardingCount = (sys.stKlingonBoardingCount ?? 0) + 1;
+      const activeBorgForKlingon = getActiveStarTrekBorgDrones(state);
+      // When active Borg drones are prowling the Enterprise, Klingon warriors frequently clash with the Borg!
+      if (activeBorgForKlingon.length > 0 && rng() < 0.44) {
+        const borgFoe = pick(activeBorgForKlingon, rng);
+        const isLocutusFoe = sys.stLocutusId === borgFoe.id;
+        const borgClashScore =
+          computeBorgDroneCombatScore(borgFoe, isLocutusFoe, Boolean(sys.stBorgAdaptedToPhasers)) +
+          rng() * 3.5;
+        const klingonWinThresh = isLocutusFoe ? 11.2 : 10.2;
+        if (borgClashScore >= klingonWinThresh) {
+          recordRandomEnemyKill(borgFoe, 'Klingon Boarding Warrior (Boss)', 1);
+          const bbs = ensureStarTrekTribute(borgFoe);
+          bbs.borgKills = (bbs.borgKills ?? 0) + 1;
+          borgFoe.borgKills = bbs.borgKills;
+          logs.push({
+            id: makeLogId(),
+            category: 'combat',
+            locationId: borgFoe.location,
+            text: `KLINGON VS. BORG! A ferocious Klingon Bird-of-Prey boarding warrior beams into ${locLabel(state, borgFoe.location)} swinging a Bat'leth, but Borg drone ${borgFoe.name} locks onto the blade and drives assimilation tubules straight through the warrior's armor!`,
+            involvedIds: [borgFoe.id],
+            borgAssimilatedIds: [borgFoe.id],
+          });
+        } else {
+          const bbs = ensureStarTrekTribute(borgFoe);
+          bbs.stBorgDroneActive = false;
+          bbs.borgDestroyedWhen = phaseTag;
+          bbs.borgDestroyedCause = `cut down by a Klingon Boarding Party Bat'leth in ${locLabel(state, borgFoe.location)}`;
+          if (isLocutusFoe) sys.stLocutusDefeated = true;
+          logs.push({
+            id: makeLogId(),
+            category: 'combat',
+            locationId: borgFoe.location,
+            text: `KLINGON VS. BORG — QAP'LA! A Klingon boarding warrior ambushes Borg drone ${borgFoe.name} in ${locLabel(state, borgFoe.location)}—bypassing emerald energy shields with heavy steel Bat'leth strikes and permanently shutting ${borgFoe.name} down!`,
+            involvedIds: [borgFoe.id],
+            borgAssimilatedIds: [borgFoe.id],
+          });
+        }
+        continue;
+      }
+
       const challenger = pickStarTrekHazardTarget(aliveK, rng, 1.5, dayNumber);
       const cbs = ensureStarTrekTribute(challenger);
       const meleeScore =
@@ -2274,6 +2566,7 @@ export function processStarTrekPhase(
 
       if (meleeScore >= winReq) {
         cbs.stKlingonHonor = (cbs.stKlingonHonor ?? 0) + 2;
+        recordRandomEnemyKill(challenger, 'Klingon Boarding Warrior', 1);
         const gotArmor = maybeEquipBetterStarTrekArmor(challenger, 'st_klingon_mail');
         const rewardWep = rng() < 0.6 ? 'st_batleth' : 'st_mekleth';
         const gotWep = maybeEquipBetterStarTrekWeapon(challenger, rewardWep);
@@ -2288,6 +2581,7 @@ export function processStarTrekPhase(
         });
       } else if (meleeScore >= woundReq) {
         applyWoundCb(challenger, 'a Klingon Honor Duel blade strike');
+        enforceAllCriticalInjuryIncapacitations(state, logs, phaseTag, [challenger.id]);
         logs.push({
           id: makeLogId(),
           category: 'combat',
@@ -2308,13 +2602,13 @@ export function processStarTrekPhase(
     }
   }
 
-  // 10c. Tal Shiar / Cloaked Romulan Saboteur & Warbird Strikes (significantly escalated when Borg Collective is disabled!)
+  // 10c. Tal Shiar / Cloaked Romulan Saboteur & Warbird Strikes (clashes with Borg drones too when Borg are aboard!)
   const maxTalShiar = !borgEnabled
     ? totalStart >= 80 ? 12 : totalStart >= 48 ? 8 : 6
-    : totalStart >= 80 ? 5 : totalStart >= 48 ? 3 : 2;
+    : totalStart >= 80 ? 6 : totalStart >= 48 ? 4 : 3;
   const talShiarChance = !borgEnabled
     ? totalStart >= 80 ? 0.56 : 0.44
-    : totalStart >= 80 ? 0.24 : 0.17;
+    : totalStart >= 80 ? 0.28 : 0.22;
   const romulanStrikes = !borgEnabled && totalStart >= 48 ? 2 : 1;
   for (let rs = 0; rs < romulanStrikes; rs++) {
     const aliveAfterKlingon = getLiving(state);
@@ -2324,6 +2618,47 @@ export function processStarTrekPhase(
       rng() < talShiarChance
     ) {
       sys.stTalShiarCount = (sys.stTalShiarCount ?? 0) + 1;
+      const activeBorgForRomulan = getActiveStarTrekBorgDrones(state);
+      if (activeBorgForRomulan.length > 0 && rng() < 0.44) {
+        const borgFoe = pick(activeBorgForRomulan, rng);
+        const isLocutusFoe = sys.stLocutusId === borgFoe.id;
+        // Borg adaptive shields excel against Romulan plasma disruptors!
+        const borgAdaptEdge = sys.stBorgAdaptedToPhasers ? 1.5 : 0;
+        const borgClashScore =
+          computeBorgDroneCombatScore(borgFoe, isLocutusFoe, Boolean(sys.stBorgAdaptedToPhasers)) +
+          borgAdaptEdge +
+          rng() * 3.2;
+        if (borgClashScore >= 9.6) {
+          recordRandomEnemyKill(borgFoe, 'Tal Shiar Saboteur (Boss)', 1);
+          const bbs = ensureStarTrekTribute(borgFoe);
+          bbs.borgKills = (bbs.borgKills ?? 0) + 1;
+          borgFoe.borgKills = bbs.borgKills;
+          logs.push({
+            id: makeLogId(),
+            category: 'combat',
+            locationId: borgFoe.location,
+            text: `ROMULAN VS. BORG! A cloaked Tal Shiar saboteur opens fire with a plasma disruptor in ${locLabel(state, borgFoe.location)}, but Borg drone ${borgFoe.name} adapts instantly behind emerald shields and assimilates the Romulan operative!`,
+            involvedIds: [borgFoe.id],
+            borgAssimilatedIds: [borgFoe.id],
+          });
+        } else {
+          const bbs = ensureStarTrekTribute(borgFoe);
+          bbs.stBorgDroneActive = false;
+          bbs.borgDestroyedWhen = phaseTag;
+          bbs.borgDestroyedCause = `ambushed and vaporized by a cloaked Tal Shiar Romulan saboteur in ${locLabel(state, borgFoe.location)}`;
+          if (isLocutusFoe) sys.stLocutusDefeated = true;
+          logs.push({
+            id: makeLogId(),
+            category: 'combat',
+            locationId: borgFoe.location,
+            text: `ROMULAN VS. BORG! Decloaking behind Borg drone ${borgFoe.name} in ${locLabel(state, borgFoe.location)}, a Tal Shiar saboteur overcharges a point-blank disruptor blast before ${borgFoe.name}’s shields can adapt—permanently destroying the drone!`,
+            involvedIds: [borgFoe.id],
+            borgAssimilatedIds: [borgFoe.id],
+          });
+        }
+        continue;
+      }
+
       const victim = pickStarTrekHazardTarget(aliveAfterKlingon, rng, 2.0, dayNumber);
       const vbs = ensureStarTrekTribute(victim);
       const tricorderScanSuccess =
@@ -2344,6 +2679,7 @@ export function processStarTrekPhase(
       if (fightScore >= winReq) {
         vbs.stCloakingDevice = true;
         vbs.stCloakCharges = Math.min(3, (vbs.stCloakCharges ?? 0) + 2);
+        recordRandomEnemyKill(victim, 'Tal Shiar Saboteur', 1);
         const gotDisruptor = maybeEquipBetterStarTrekWeapon(victim, 'st_romulan_disruptor');
         logs.push({
           id: makeLogId(),
@@ -2360,6 +2696,7 @@ export function processStarTrekPhase(
         });
       } else if (fightScore >= woundReq) {
         applyWoundCb(victim, 'a cloaked Tal Shiar Romulan saboteur');
+        enforceAllCriticalInjuryIncapacitations(state, logs, phaseTag, [victim.id]);
         logs.push({
           id: makeLogId(),
           category: 'hazard',

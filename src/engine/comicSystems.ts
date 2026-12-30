@@ -14,6 +14,7 @@ import {
 } from './weaponsAndText';
 import { recordPowerEvolutionTrigger } from './specialBiomeSystems';
 import { recordGoodDeedPerformed } from './trophies';
+import { enforceAllCriticalInjuryIncapacitations } from './injuriesAndNeeds';
 
 export type ComicUniverseKind = 'marvel' | 'dc' | 'xmen' | 'spiderman' | 'green_lantern' | 'batman';
 
@@ -2264,6 +2265,7 @@ function resolveBlackLanternRegularFight(params: {
         involvedIds: [victim.id, ...outnumberedBLs.map((o) => o.tributeId)],
         blackLanternIds: outnumberedBLs.map((o) => o.tributeId),
       });
+      enforceAllCriticalInjuryIncapacitations(state, logs, phaseTag, [victim.id]);
     }
   };
 
@@ -2342,7 +2344,13 @@ function resolveBlackLanternRegularFight(params: {
           curBLs.length > 1
             ? (blScores.reduce((s, x) => s + x, 0) - blScores[blIdx]) / curBLs.length
             : 0;
-        const totalBLScore = blScores[blIdx] + blAllyBonus;
+        // Uncapped swarm advantage when Black Lanterns heavily outnumber living targets (3v1, 5v1, 15v1)!
+        const blOutnumberDelta = Math.max(0, curBLs.length - curLiving.length);
+        const blSwarmBonus =
+          blOutnumberDelta >= 2
+            ? (blOutnumberDelta - 1) * 0.58 + Math.max(0, blOutnumberDelta - 3) * 0.25
+            : 0;
+        const totalBLScore = blScores[blIdx] + blAllyBonus + blSwarmBonus;
 
         const diff = totalLivingScore - totalBLScore;
         const livingWinsRound = rng() < getWinProbability(diff);
@@ -3556,6 +3564,7 @@ export function processComicUniversePhase(
   const killFn = (victim: TributeState, cause: string) => rawKillFn(victim, cause, logs);
   const world = ensureComicWorldState(state);
   const theme = getArenaTheme(state.config.arenaThemeId);
+  const comicPhaseLabel = `${isNight ? 'Night' : 'Day'} ${state.dayNumber}`;
   const living = state.tributeOrder
     .map((id) => state.tributes[id])
     .filter((t) => t && t.alive);
@@ -3874,16 +3883,17 @@ export function processComicUniversePhase(
   }
 
   // --- 4. ROAMING SUPERVILLAIN CAMEOS / CRISIS BOSSES ---
-  if (!world.activeCrisisBoss && !world.blackestNightActive) {
+  if (!world.activeCrisisBoss) {
     const availableBosses = COMIC_CRISIS_BOSSES.filter(
       (b) => b.universe === universe && !world.defeatedBossIds.includes(b.id)
     );
+    const spawnChance = world.blackestNightActive ? 0.22 : 0.26;
     if (
       state.dayNumber >= 2 &&
-      living.length >= 5 &&
+      living.length >= 4 &&
       world.defeatedBossIds.length < 2 &&
       availableBosses.length > 0 &&
-      rng() < 0.26
+      rng() < spawnChance
     ) {
       const tpl = availableBosses[Math.floor(rng() * availableBosses.length)];
       const spawnLoc = OUTER_LOCATIONS[Math.floor(rng() * OUTER_LOCATIONS.length)];
@@ -3911,7 +3921,7 @@ export function processComicUniversePhase(
         involvedIds: [],
       });
     }
-  } else if (world.activeCrisisBoss?.alive && !world.blackestNightActive) {
+  } else if (world.activeCrisisBoss?.alive) {
     const boss = world.activeCrisisBoss;
     const tpl = COMIC_CRISIS_BOSSES.find((b) => b.id === boss.id);
     const rosterSize = state.tributeOrder.length;
@@ -3934,8 +3944,110 @@ export function processComicUniversePhase(
       });
     }
 
-    // Tributes currently in the Crisis Boss's sector confront or flee the threat!
-    const inSector = living.filter((t) => t.location === boss.location);
+    // During Blackest Night, active Black Lanterns in the Crisis Boss's sector (or nearby) clash directly with the Crisis Boss!
+    const activeSectorBLs =
+      world.blackestNightActive && (world.blackLanterns?.length ?? 0) > 0
+        ? (world.blackLanterns ?? []).filter((bl) => bl.alive && bl.location === boss.location)
+        : [];
+    const livingBLAlliesInSector = living.filter(
+      (t) => t.location === boss.location && (t.hasBlackPowerBattery || t.isBlackLanternMinion)
+    );
+    let bossClashedWithBL = false;
+    if (
+      boss.alive &&
+      (activeSectorBLs.length > 0 || (world.blackestNightActive && livingBLAlliesInSector.length > 0))
+    ) {
+      bossClashedWithBL = true;
+      const blSquad = activeSectorBLs.slice(0, Math.min(6, activeSectorBLs.length));
+      const blCount = blSquad.length + livingBLAlliesInSector.length;
+      const blForceNames = [
+        ...blSquad.map((b) => `Black Lantern ${b.name}`),
+        ...livingBLAlliesInSector.map((t) => t.name),
+      ].join(', ');
+      const blForceIds = [
+        ...blSquad.map((b) => b.tributeId),
+        ...livingBLAlliesInSector.map((t) => t.id),
+      ];
+      const blPower =
+        blSquad.reduce((s, b) => s + (b.powerLevel ?? 6), 0) +
+        livingBLAlliesInSector.reduce((s, t) => s + (t.powerLevel ?? 6) + 2, 0) +
+        Math.max(0, blCount - 1) * 3;
+      const dmgToBoss = blPower >= 24 ? 3 : blPower >= 14 ? 2 : rng() < 0.72 ? 1 : 0;
+      boss.hp = Math.max(0, boss.hp - dmgToBoss);
+
+      if (boss.hp <= 0) {
+        boss.alive = false;
+        boss.slayerNames = [
+          ...blSquad.map((b) => `Black Lantern ${b.name}`),
+          ...livingBLAlliesInSector.map((t) => t.name),
+        ];
+        world.defeatedBossIds.push(boss.id);
+        world.crisisBossHistory.push({ ...boss, killedNames: [...boss.killedNames] });
+        world.activeCrisisBoss = null;
+
+        for (const b of blSquad) {
+          b.kills += 1;
+          const blTrib = state.tributes[b.tributeId];
+          if (blTrib) {
+            blTrib.blackLanternKills = (blTrib.blackLanternKills ?? 0) + 1;
+            creditSpecialKill(blTrib, `${boss.name} (Boss)`, 1);
+          }
+        }
+        for (const t of livingBLAlliesInSector) {
+          t.powerLevel = Math.min(12, (t.powerLevel ?? 6) + 1);
+          creditSpecialKill(t, `${boss.name} (Boss)`, 1);
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: boss.location,
+          text: `BLACK LANTERNS OVERWHELM CRISIS BOSS! Swarming ${theme.locationLabels[boss.location]} in a tidal wave of necrotic black fire, ${blForceNames} tear ${boss.name} apart and extinguish the Crisis threat!`,
+          involvedIds: blForceIds,
+          blackLanternIds: blSquad.map((b) => b.tributeId),
+        });
+      } else {
+        // Boss retaliates against the Black Lantern pack!
+        const shatteredBLs: typeof blSquad = [];
+        const strikes = blSquad.length >= 2 && rng() < 0.55 ? 2 : 1;
+        for (let si = 0; si < strikes && blSquad.length > 0; si++) {
+          const targetBL = blSquad[si];
+          if (!targetBL || !targetBL.alive) continue;
+          if (rng() < (dmgToBoss === 0 ? 0.68 : 0.42)) {
+            targetBL.alive = false;
+            targetBL.hp = 0;
+            boss.kills += 1;
+            boss.killedNames.push(`Black Lantern ${targetBL.name}`);
+            const blTrib = state.tributes[targetBL.tributeId];
+            if (blTrib) {
+              blTrib.blackLanternDestroyedWhen = comicPhaseLabel;
+              blTrib.blackLanternDestroyedCause = `Destroyed in battle by ${boss.name} during the Blackest Night`;
+            }
+            shatteredBLs.push(targetBL);
+          }
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: boss.location,
+          text:
+            shatteredBLs.length > 0
+              ? `CRISIS BOSS VS. BLACK LANTERNS! ${boss.name} clashes violently with ${blForceNames} in ${theme.locationLabels[boss.location]} (${boss.hp}/${boss.maxHp} HP left), vaporizing Black Lantern${shatteredBLs.length === 1 ? '' : 's'} ${shatteredBLs.map((b) => b.name).join(', ')} in a blinding counter-barrage!`
+              : `CRISIS BOSS VS. BLACK LANTERNS! ${blForceNames} hurl necrotic constructs into ${boss.name} in ${theme.locationLabels[boss.location]} (${boss.hp}/${boss.maxHp} HP left), trading titanic blows across the sector!`,
+          involvedIds: blForceIds,
+          blackLanternIds: blSquad.map((b) => b.tributeId),
+        });
+      }
+    }
+
+    // Tributes currently in the Crisis Boss's sector confront or flee the threat (skip if boss was tied up battling Black Lanterns)!
+    const inSector =
+      boss.alive && !bossClashedWithBL
+        ? living.filter(
+            (t) =>
+              t.location === boss.location &&
+              !(world.blackestNightActive && (t.hasBlackPowerBattery || t.isBlackLanternMinion))
+          )
+        : [];
     if (inSector.length >= 2) {
       // Cross-faction temporary team-up to battle the Crisis Boss!
       const fighters = inSector.slice(0, 3);
@@ -5652,7 +5764,11 @@ export function processComicUniversePhase(
           const interceptChance =
             plazaBLs.length >= 3 ? 0.85 : plazaBLs.length === 2 ? 0.78 : 0.70;
           if (rng() < interceptChance) {
-            const guardCapHere = Math.max(2, Math.round(strikeTeam.length * 0.90));
+            // Uncapped Black Lantern swarm when living holdouts are down to a desperate last stand!
+            const guardCapHere =
+              remainingAlive.length <= 3
+                ? plazaBLs.length
+                : Math.max(2, Math.round(strikeTeam.length * 0.85));
             const interceptors = plazaBLs.slice(0, guardCapHere);
             const interceptorLabel =
               interceptors.length <= 8
@@ -6991,6 +7107,7 @@ export function processComicUniversePhase(
     }
   }
 
+  enforceAllCriticalInjuryIncapacitations(state, logs, comicPhaseLabel);
   return logs;
 }
 
@@ -7109,15 +7226,14 @@ export function startBlackestNightEvent(
   world.blackestNightActive = true;
   world.blackestNightMeter = 100;
 
-  // Pause/clear any roaming standard Crisis Boss so Nekron commands the stage
+  // Any roaming Crisis Boss already on Oa refuses to yield and stays to clash with the Black Lantern swarm!
   if (world.activeCrisisBoss && world.activeCrisisBoss.alive) {
-    const retreating = world.activeCrisisBoss.name;
-    world.activeCrisisBoss = null;
+    const stayingBoss = world.activeCrisisBoss.name;
     logs.push({
       id: makeEntryId(),
       category: 'arena',
-      locationId: 'cornucopia',
-      text: `Even ${retreating} recoils in terror and retreats into deep space as a cold eclipse swallows Oa!`,
+      locationId: world.activeCrisisBoss.location,
+      text: `COSMIC COLLISION! Refusing to cede Oa to the dead, ${stayingBoss} unleashes full power against the encroaching Black Lantern swarm!`,
       involvedIds: [],
     });
   }

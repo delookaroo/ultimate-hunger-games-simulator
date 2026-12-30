@@ -14,7 +14,10 @@ import {
 } from './types';
 import { getArenaTheme } from './arenaThemes';
 import { getPronouns } from './weaponsAndText';
-import { isCriticallyIncapacitated } from './injuriesAndNeeds';
+import {
+  enforceAllCriticalInjuryIncapacitations,
+  isCriticallyIncapacitated,
+} from './injuriesAndNeeds';
 
 export interface MadMaxVehicleDef {
   id: MadMaxVehicleId;
@@ -1807,6 +1810,12 @@ export function processMadMaxPhase(
           text: `BUZZARD SPIKED-CAR AMBUSH! Razor-spiked Buzzard scavengers burst from the dunes of ${locLabel(state, target.location)}, slashing ${target.name} with barbed fender hooks before peeling back into the dust!`,
           involvedIds: [target.id],
         });
+        enforceAllCriticalInjuryIncapacitations(
+          state,
+          logs,
+          `${pageKind === 'night' ? 'Night' : 'Day'} ${dayNumber}`,
+          [target.id]
+        );
       }
     }
   }

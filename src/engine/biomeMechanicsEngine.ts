@@ -19,6 +19,7 @@ import { getArenaTheme } from './arenaThemes';
 import { getPronouns } from './weaponsAndText';
 import { createTrackedLogs } from './snapshotHelpers';
 import { buildBossCardForMapEntity } from './entityCardBuilder';
+import { enforceAllCriticalInjuryIncapacitations } from './injuriesAndNeeds';
 import {
   buildLabyrinthMapOverlay,
   ensureLabyrinthInitialized,
@@ -154,6 +155,7 @@ import {
   buildStarTrekMapOverlay,
   getStarTrekCombatBonus,
   getStarTrekDivisionLabel,
+  hasActiveStarTrekBorgDrones,
   hasStarTrekRemodulator,
   initStarTrekSystem,
   processStarTrekPhase,
@@ -1910,6 +1912,7 @@ export function handleBiomeDeathHook(
           daysRemaining: 3,
           causedByName: desc,
         });
+        enforceAllCriticalInjuryIncapacitations(state, logs, `Day ${state.dayNumber}`, [v.id]);
       }
     );
     if (killer && killer.alive) refreshTributeBiomeTags(killer);
@@ -2076,9 +2079,17 @@ export function processBiomePhaseEffects(
   const sys = ensureSys(state);
   const logs: LogEntry[] = createTrackedLogs(state);
   const living = getLiving(state);
-  if (living.length === 0 || (living.length <= 1 && !isCapitolSiegeMode(state))) return logs;
+  if (
+    living.length === 0 ||
+    (living.length <= 1 &&
+      !isCapitolSiegeMode(state) &&
+      !(biomeId === 'star_trek_enterprise' && hasActiveStarTrekBorgDrones(state)))
+  ) {
+    return logs;
+  }
 
   const isNight = pageKind === 'night';
+  const phaseLabelNow = `${isNight ? 'Night' : 'Day'} ${dayNumber}`;
 
   const injureSimpleCb = (v: TributeState, desc: string) => {
     if (!v.alive) return;
@@ -2090,6 +2101,7 @@ export function processBiomePhaseEffects(
       daysRemaining: 3,
       causedByName: desc,
     });
+    enforceAllCriticalInjuryIncapacitations(state, logs, phaseLabelNow, [v.id]);
   };
 
   // --- 1. THE CAPITOL (MOCKINGJAY): 76th Games Pods OR Co-Op Siege on Snow's Mansion ---
@@ -2141,6 +2153,7 @@ export function processBiomePhaseEffects(
           daysRemaining: 3,
           causedByName: desc,
         });
+        enforceAllCriticalInjuryIncapacitations(state, logs, phaseLabelNow, [v.id]);
       }
     );
   }
@@ -2165,6 +2178,7 @@ export function processBiomePhaseEffects(
           daysRemaining: 3,
           causedByName: desc,
         });
+        enforceAllCriticalInjuryIncapacitations(state, logs, phaseLabelNow, [v.id]);
       }
     );
   }
@@ -2349,6 +2363,7 @@ export function processBiomePhaseEffects(
           daysRemaining: 3,
           causedByName: desc,
         });
+        enforceAllCriticalInjuryIncapacitations(state, logs, phaseLabelNow, [v.id]);
       },
       (v, cause, killerId) => killTributeCb(v, cause, killerId ?? null, logs),
       addSanity,
@@ -11118,6 +11133,9 @@ export function processBiomePhaseEffects(
     );
     logs.push(...mmLogs);
   }
+
+  // Enforce universal 3rd critical injury incapacitation (and 4th fatality) across ALL biome-specific injuries!
+  enforceAllCriticalInjuryIncapacitations(state, logs, phaseLabelNow);
 
   // Refresh tags for all tributes
   for (const id of state.tributeOrder) {

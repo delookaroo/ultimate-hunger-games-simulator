@@ -50,6 +50,7 @@ import {
 } from '../engine/types';
 import { GamemakerAction } from '../engine/simulator';
 import { getThemeLocationLabel } from '../engine/arenaThemes';
+import { getLabyrinthRingLabel } from '../engine/labyrinthSystem';
 import { useBannerExpanded } from '../engine/bannerStyle';
 import { soundEngine } from '../engine/soundEffects';
 import { getTributeInkStyle, hexToRgba } from '../engine/tributeColors';
@@ -81,6 +82,17 @@ import {
   isTributeRevealedDeadAtEntry,
   resolveInvolvedTributesForEntry,
 } from './tributeGlows';
+
+function getTributeDisplayLocation(
+  arenaThemeId: SimulationPage['arenaThemeId'],
+  t: { location: LocationId; labyrinthRing?: number; labyrinthEscaped?: boolean }
+): string {
+  if (arenaThemeId === 'labyrinth_maze') {
+    if (t.labyrinthEscaped) return getLabyrinthRingLabel(5);
+    return getLabyrinthRingLabel(t.labyrinthRing ?? 0);
+  }
+  return getThemeLocationLabel(arenaThemeId, t.location);
+}
 
 function TombstoneIcon({ className = 'w-3 h-3 shrink-0 text-[#94A3B8]' }: { className?: string }) {
   return (
@@ -2308,7 +2320,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       </div>
                       <div className="text-[11px] text-[#94A3B8] truncate">
                         {t.alive
-                          ? `${getThemeLocationLabel(page.arenaThemeId, t.location)} · ${t.kills} K`
+                          ? `${getTributeDisplayLocation(page.arenaThemeId, t)} · ${t.kills} K`
                           : `Fallen · ${t.kills} K`}
                       </div>
                       <div className="text-[11px] truncate text-[#CBD5E1]">
@@ -2784,7 +2796,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       </td>
                       <td className="py-3 px-6 text-xs">
                         {r.alive
-                          ? `${getThemeLocationLabel(page.arenaThemeId, r.location)} · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}${r.armorName !== 'None' ? ` · ${r.armorName}` : ''}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.injuryCount > 0 ? ` · ${r.injuryCount} critical ${r.injuryCount === 1 ? 'injury' : 'injuries'}${r.injuryLabels.length > 0 ? ` (${r.injuryLabels.join(', ')})` : ''}` : ''}`
+                          ? `${getTributeDisplayLocation(page.arenaThemeId, r)} · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}${r.armorName !== 'None' ? ` · ${r.armorName}` : ''}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.injuryCount > 0 ? ` · ${r.injuryCount} critical ${r.injuryCount === 1 ? 'injury' : 'injuries'}${r.injuryLabels.length > 0 ? ` (${r.injuryLabels.join(', ')})` : ''}` : ''}`
                           : r.causeOfDeath ?? 'Deceased'}
                       </td>
                     </tr>
@@ -3711,7 +3723,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                               </div>
                               <div className="text-[#94A3B8] mt-0.5 truncate">
                                 {r.alive
-                                  ? `${getThemeLocationLabel(page.arenaThemeId, r.location)}${!r.partnerMonsterElement && r.powerName ? ` · ${r.powerName}${r.secondaryPowerName ? ` + ${r.secondaryPowerName}` : ''}` : ''}${!r.partnerMonsterElement && r.weaponName !== 'Fists' && r.weaponName !== r.powerName ? ` · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}` : r.partnerMonsterElement || r.powerName ? '' : ` · ${r.weaponName}`}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                                  ? `${getTributeDisplayLocation(page.arenaThemeId, r)}${!r.partnerMonsterElement && r.powerName ? ` · ${r.powerName}${r.secondaryPowerName ? ` + ${r.secondaryPowerName}` : ''}` : ''}${!r.partnerMonsterElement && r.weaponName !== 'Fists' && r.weaponName !== r.powerName ? ` · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}` : r.partnerMonsterElement || r.powerName ? '' : ` · ${r.weaponName}`}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                                  : r.stBorgDroneActive
+                                  ? `Active Borg Drone · ${getTributeDisplayLocation(page.arenaThemeId, r)}`
+                                  : r.isBlackLanternActive
+                                  ? `Active Black Lantern · ${getTributeDisplayLocation(page.arenaThemeId, r)}`
                                   : r.thingUntracked
                                   ? `Escaped Thing · No longer tracked as a tribute`
                                   : r.isAssimilatedThing

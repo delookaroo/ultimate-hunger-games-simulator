@@ -154,13 +154,14 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
       const count = list.length;
 
       list.forEach((t, idx) => {
-        const baseLocAngle = LOCATION_BASE_ANGLE[t.location] ?? 0;
-        const hashOffset = ((hashString(t.id) % 52) - 26);
+        const hash = hashString(t.id);
+        const baseSlotAngle = (hash % 8) * 45;
+        const jitter = ((hash >> 3) % 28) - 14;
         const spreadStep = count > 1 ? (360 / Math.max(count, 6)) * idx : 0;
         const angleDeg =
           r === 5
             ? -90 + (360 / Math.max(count, 1)) * idx
-            : (baseLocAngle + hashOffset + spreadStep + wallShift * 14) % 360;
+            : (baseSlotAngle + jitter + spreadStep + wallShift * 14) % 360;
 
         // Place slightly further inward within the ring based on sub-ring progress
         const subProgress =

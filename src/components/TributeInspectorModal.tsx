@@ -30,6 +30,7 @@ import {
   isMortalKombatPowerName,
 } from '../engine/specialBiomeSystems';
 import { DRAGON_MECHANIC_META, DragonMechanicId } from '../engine/dragonRiderSystem';
+import { getLabyrinthRingLabel } from '../engine/labyrinthSystem';
 import { MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
 import {
   getMonsterStageDescription,
@@ -1773,7 +1774,15 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                 District {tribute.district} · {tribute.pronouns} ·{' '}
                 <span className="capitalize">{tribute.morality}</span> ·{' '}
                 <span className="capitalize">{tribute.courage}</span>
-                {tribute.alive && !tribute.alcatrazEscaped ? ` · ${LOCATION_NAMES[tribute.location]}` : ''}
+                {tribute.alive && !tribute.alcatrazEscaped
+                  ? ` · ${
+                      tribute.labyrinthEscaped
+                        ? getLabyrinthRingLabel(5)
+                        : typeof tribute.labyrinthRing === 'number'
+                        ? getLabyrinthRingLabel(tribute.labyrinthRing)
+                        : LOCATION_NAMES[tribute.location]
+                    }`
+                  : ''}
               </p>
             </div>
           </div>

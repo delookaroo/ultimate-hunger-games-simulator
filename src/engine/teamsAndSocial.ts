@@ -2756,6 +2756,13 @@ function triggerAffairCombatIfRolled(
   const livingCheaters = cheaters.filter((t) => t.alive && t.teamId === team.id);
   const livingCheatedOn = cheatedOnPartners.filter((t) => t.alive && t.teamId === team.id);
   if (livingCheaters.length === 0 || livingCheatedOn.length === 0) return false;
+  if (state.config.arenaThemeId === 'labyrinth_maze') {
+    const firstRing = livingCheatedOn[0].biomeState?.labyrinthRing ?? 0;
+    const allSameRing = [...livingCheatedOn, ...livingCheaters].every(
+      (t) => (t.biomeState?.labyrinthRing ?? 0) === firstRing
+    );
+    if (!allSameRing) return false;
+  }
 
   // 25% chance of combat when an affair / cheating accusation triggers confrontation
   if (!rollChance(0.25)) return false;
@@ -7637,7 +7644,13 @@ function relocateFleeingFromCornucopia(
   state: EngineState,
   fleeing: TributeState[]
 ): string | null {
-  if (state.finalEventOccurred || fleeing.length === 0) return null;
+  if (
+    state.finalEventOccurred ||
+    fleeing.length === 0 ||
+    state.config.arenaThemeId === 'labyrinth_maze'
+  ) {
+    return null;
+  }
   if (fleeing[0].location !== 'cornucopia') return null;
   const dest = pickRandom(['forest', 'field', 'lake'] as LocationId[]);
   const seenTeams = new Set<string>();

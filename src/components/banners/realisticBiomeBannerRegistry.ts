@@ -728,7 +728,7 @@ import mushroomFinMyconidHordeImg from '../../assets/images/mushroom_fin_myconid
 import mushroomFinMothCycloneImg from '../../assets/images/mushroom_fin_moth_cyclone_1798652944582.jpg';
 import mushroomFinAcidNectarFloodImg from '../../assets/images/mushroom_fin_acid_nectar_flood_1798652946578.jpg';
 
-// Arcane Citadel & Wizard Academy — Locations (4/4), Events (3/6), Finals (0/4) (7/14)
+// Arcane Citadel & Wizard Academy — Locations (4/4), Events (6/6), Finals (3/4) (13/14)
 import wizardGreatHallImg from '../../assets/images/wizard_loc_great_hall_1798652946752.jpg';
 import wizardForbiddenWoodImg from '../../assets/images/wizard_loc_forbidden_wood_1798653671427.jpg';
 import wizardDuelingPitchImg from '../../assets/images/wizard_loc_dueling_pitch_1798653670076.jpg';
@@ -736,6 +736,20 @@ import wizardBlackLakeImg from '../../assets/images/wizard_loc_black_lake_179865
 import wizardEvAcromantulaSwarmImg from '../../assets/images/wizard_ev_acromantula_swarm_1798653673950.jpg';
 import wizardEvWhompingWillowImg from '../../assets/images/wizard_ev_whomping_willow_1798653672573.jpg';
 import wizardEvBludgerStormImg from '../../assets/images/wizard_ev_bludger_storm_1798653671419.jpg';
+import wizardEvHorntailFlameImg from '../../assets/images/wizard_ev_horntail_flame_1798656417894.jpg';
+import wizardEvGiantSquidSurgeImg from '../../assets/images/wizard_ev_giant_squid_surge_1798656418379.jpg';
+import wizardEvDementorFrostImg from '../../assets/images/wizard_ev_dementor_frost_1798656419062.jpg';
+import wizardFinFiendfyreRingImg from '../../assets/images/wizard_fin_fiendfyre_ring_1798656419742.jpg';
+import wizardFinStoneKnightsImg from '../../assets/images/wizard_fin_stone_knights_1798656421649.jpg';
+import wizardFinDementorFlockImg from '../../assets/images/wizard_fin_dementor_flock_1798656421570.jpg';
+import wizardFinBasiliskSiegeImg from '../../assets/images/wizard_fin_basilisk_siege_1798657944285.jpg';
+
+// Neon Vector Cyber-Grid (Tron) — Locations (4/4), Events (1/6) (5/14)
+import cyberMainframeImg from '../../assets/images/cyber_mainframe_1798657945343.jpg';
+import cyberServerForestImg from '../../assets/images/cyber_server_forest_1798657945792.jpg';
+import cyberVectorGridImg from '../../assets/images/cyber_vector_grid_1798657945366.jpg';
+import cyberSimSeaImg from '../../assets/images/cyber_sim_sea_1798657946758.jpg';
+import cyberEvLightCycleDerbyImg from '../../assets/images/cyber_ev_light_cycle_derby_1798657948686.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1603,7 +1617,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mushroom_forest_fin_moth_cyclone: { src: mushroomFinMothCycloneImg },
   mb_mushroom_forest_fin_acid_nectar_flood: { src: mushroomFinAcidNectarFloodImg },
 
-  // Arcane Citadel & Wizard Academy — Locations (4/4), Events (3/6), Finals (0/4) (7/14)
+  // Arcane Citadel & Wizard Academy — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_wizard_school_great_hall: { src: wizardGreatHallImg, nightVeilClass: 'bg-[#0B0A24]/48' },
   mb_wizard_school_forbidden_wood: { src: wizardForbiddenWoodImg, nightVeilClass: 'bg-[#0B0A24]/48' },
   mb_wizard_school_dueling_pitch: { src: wizardDuelingPitchImg, nightVeilClass: 'bg-[#0B0A24]/48' },
@@ -1611,6 +1625,20 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_wizard_school_ev_acromantula_swarm: { src: wizardEvAcromantulaSwarmImg },
   mb_wizard_school_ev_whomping_willow: { src: wizardEvWhompingWillowImg },
   mb_wizard_school_ev_bludger_storm: { src: wizardEvBludgerStormImg },
+  mb_wizard_school_ev_horntail_flame: { src: wizardEvHorntailFlameImg },
+  mb_wizard_school_ev_giant_squid_surge: { src: wizardEvGiantSquidSurgeImg },
+  mb_wizard_school_ev_dementor_frost: { src: wizardEvDementorFrostImg },
+  mb_wizard_school_fin_fiendfyre_ring: { src: wizardFinFiendfyreRingImg },
+  mb_wizard_school_fin_stone_knights: { src: wizardFinStoneKnightsImg },
+  mb_wizard_school_fin_dementor_flock: { src: wizardFinDementorFlockImg },
+  mb_wizard_school_fin_basilisk_siege: { src: wizardFinBasiliskSiegeImg },
+
+  // Neon Vector Cyber-Grid (Tron) — Locations (4/4), Events (1/6) (5/14)
+  mb_cyber_grid_mainframe: { src: cyberMainframeImg, nightVeilClass: 'bg-[#020616]/48' },
+  mb_cyber_grid_server_forest: { src: cyberServerForestImg, nightVeilClass: 'bg-[#020616]/48' },
+  mb_cyber_grid_vector_grid: { src: cyberVectorGridImg, nightVeilClass: 'bg-[#020616]/48' },
+  mb_cyber_grid_sim_sea: { src: cyberSimSeaImg, nightVeilClass: 'bg-[#020616]/48' },
+  mb_cyber_grid_ev_light_cycle_derby: { src: cyberEvLightCycleDerbyImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

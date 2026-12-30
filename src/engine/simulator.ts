@@ -2,6 +2,7 @@ import {
   ARMORS,
   ArenaEventSuicideContext,
   ArenaThemeId,
+  DeathRecord,
   EngineState,
   GamemakerForcedEvent,
   GamemakerForcedFinalEvent,
@@ -112,6 +113,12 @@ import {
 import { resetFnafForDayStart } from './fnafSystem';
 import { resolveWonkaResultsOutcome } from './wonkaSystem';
 import {
+  ensureLabyrinthInitialized,
+  getLabyrinthRingLabel,
+  syncAllLabyrinthLocations,
+  syncLabyrinthTributeLocation,
+} from './labyrinthSystem';
+import {
   forceBorgDronesToFinalBattle,
   getActiveStarTrekBorgDrones,
   hasActiveStarTrekBorgDrones,
@@ -209,6 +216,7 @@ import {
   electNewTeamLeader,
   endDeferredRespectsAndFlush,
   endTeamRecord,
+  enforceAllCriticalInjuryIncapacitations,
   finalizePendingCriticalDeaths,
   flushDeferredRegroupPsych,
   formatCriticalInjuryLabel,
@@ -561,18 +569,28 @@ function getCornucopiaMoveChance(
   return courage === 'cowardly' ? 0.25 : courage === 'neutral' ? 0.3 : 0.35;
 }
 
+function sameLabyrinthRing(state: EngineState, a: TributeState, b: TributeState): boolean {
+  if (state.config.arenaThemeId !== 'labyrinth_maze') return true;
+  return (a.biomeState?.labyrinthRing ?? 0) === (b.biomeState?.labyrinthRing ?? 0);
+}
+
 function getActiveParties(state: EngineState): TributeState[][] {
+  const isLab = state.config.arenaThemeId === 'labyrinth_maze';
   const seenTeamLocs = new Set<string>();
   const parties: TributeState[][] = [];
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
     if (!t.alive || isTributeInZion(t)) continue;
     if (t.teamId && state.teams[t.teamId]) {
-      const teamLocKey = `${t.teamId}::${t.location}`;
+      const ringKey = isLab ? `::r${t.biomeState?.labyrinthRing ?? 0}` : '';
+      const teamLocKey = `${t.teamId}::${t.location}${ringKey}`;
       if (!seenTeamLocs.has(teamLocKey)) {
         seenTeamLocs.add(teamLocKey);
         const members = getTeamMembers(state, t.teamId).filter(
-          (m) => m.location === t.location && !isTributeInZion(m)
+          (m) =>
+            m.location === t.location &&
+            !isTributeInZion(m) &&
+            sameLabyrinthRing(state, m, t)
         );
         if (members.length > 0) parties.push(members);
       }
@@ -1160,12 +1178,19 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     }
   }
 
+  if (state.config.arenaThemeId === 'labyrinth_maze') {
+    ensureLabyrinthInitialized(state, Math.random);
+  }
+
   // Launch platforms rise & countdown begins (each tribute has 0.5% chance to step off early before or after "1...")
   const isClassicHub = (state.config.arenaThemeId ?? 'classic') === 'classic';
+  const isLabyrinthBloodbath = state.config.arenaThemeId === 'labyrinth_maze';
   logs.push({
     id: nextId('log'),
     category: 'system',
-    text: `One by one, the tributes are raised up through the launch tubes onto their metal platforms surrounding ${isClassicHub ? 'the golden Cornucopia' : locText(state, 'cornucopia')}.`,
+    text: isLabyrinthBloodbath
+      ? `One by one, the tributes are raised up through the launch tubes into the Ring 0 Entry Courtyard at the rim of The Shifting Labyrinth, surrounded by bronze weapon racks and towering limestone arches.`
+      : `One by one, the tributes are raised up through the launch tubes onto their metal platforms surrounding ${isClassicHub ? 'the golden Cornucopia' : locText(state, 'cornucopia')}.`,
   });
   logs.push({
     id: nextId('log'),
@@ -1321,13 +1346,17 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     }
   }
 
+  const bloodbathHubPhrase = isLabyrinthBloodbath
+    ? 'the Ring 0 Entry Courtyard supply cache'
+    : locText(state, 'cornucopia');
+
   if (swipersAll.length > 0) {
     logs.push({
       id: nextId('log'),
       category: 'movement',
       text: state.config.noWeaponsOrArmor
-        ? `${formatTributeNames(swipersAll)} ${pv(swipersAll, 'dashes', 'dash')} toward ${locText(state, 'cornucopia')} to swipe medical supplies and flee.`
-        : `${formatTributeNames(swipersAll)} ${pv(swipersAll, 'dashes', 'dash')} toward ${locText(state, 'cornucopia')} to swipe a weapon and flee.`,
+        ? `${formatTributeNames(swipersAll)} ${pv(swipersAll, 'dashes', 'dash')} toward ${bloodbathHubPhrase} to swipe medical supplies and flee.`
+        : `${formatTributeNames(swipersAll)} ${pv(swipersAll, 'dashes', 'dash')} toward ${bloodbathHubPhrase} to swipe a weapon and flee.`,
       involvedIds: swipersAll.map((p) => p.id),
     });
   }
@@ -1336,13 +1365,17 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     logs.push({
       id: nextId('log'),
       category: 'combat',
-      text: `${formatTributeNames(fParty)} ${pv(fParty, 'charges', 'charge')} straight into ${locText(state, 'cornucopia')} to fight for control!`,
+      text: `${formatTributeNames(fParty)} ${pv(fParty, 'charges', 'charge')} straight into ${bloodbathHubPhrase} to fight for control!`,
       involvedIds: fParty.map((p) => p.id),
     });
   }
 
   const isOrigArena = isOriginalCapitolArena(state);
-  const outerRegions: LocationId[] = isOrigArena ? ['cornucopia'] : ['forest', 'field', 'lake'];
+  const outerRegions: LocationId[] = isOrigArena
+    ? ['cornucopia']
+    : isLabyrinthBloodbath
+    ? ['forest']
+    : ['forest', 'field', 'lake'];
   const runnersByDest: Record<LocationId, TributeState[]> = {
     cornucopia: [],
     forest: [],
@@ -1362,6 +1395,8 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
         category: 'movement',
         text: isOrigArena
           ? `${formatTributeNames(group)} ${pv(group, 'pulls', 'pull')} back from the central weapon pile toward the marble walls of ${locText(state, 'cornucopia')}.`
+          : isLabyrinthBloodbath
+          ? `${formatTributeNames(group)} ${pv(group, 'breaks', 'break')} away from the Entry Courtyard supply cache and ${pv(group, 'slips', 'slip')} into the Ring 0 stone arches.`
           : `${formatTributeNames(group)} ${pv(group, 'retreats', 'retreat')} immediately from ${locText(state, 'cornucopia')} into ${locText(state, dest)}.`,
         involvedIds: group.map((p) => p.id),
       });
@@ -1462,7 +1497,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${names} ${eachStr}${verb} ${lootPhrase} from ${locText(state, 'cornucopia')}.`,
+      text: `${names} ${eachStr}${verb} ${lootPhrase} from ${bloodbathHubPhrase}.`,
       involvedIds: grp.tributes.map((t) => t.id),
     });
   }
@@ -1533,6 +1568,8 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
         category: 'movement',
         text: isOrigArena
           ? `With superior speed, ${formatTributeNames(group)} ${pv(group, 'breaks', 'break')} away from the central melee to the outer sand of ${locText(state, 'cornucopia')} before the clash intensifies.`
+          : isLabyrinthBloodbath
+          ? `With superior speed, ${formatTributeNames(group)} ${pv(group, 'breaks', 'break')} clear of the Entry Courtyard melee and ${pv(group, 'slips', 'slip')} into the Ring 0 stone arches before fighting erupts.`
           : `With superior speed, ${formatTributeNames(group)} ${pv(group, 'escapes', 'escape')} ${locText(state, 'cornucopia')} into ${locText(state, dest)} before fighting erupts.`,
         involvedIds: group.map((t) => t.id),
       });
@@ -1719,8 +1756,21 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   if (!state.gameOver) {
     const livingWinners = finalBloodbathWinners.filter((w) => w.alive);
     if (livingWinners.length > 0) {
-      // 50% chance of staying at Cornucopia or leaving (Original Capitol Arena stays on the amphitheater sand)
-      if (!isOrigArena && rollChance(0.5)) {
+      if (isLabyrinthBloodbath) {
+        // In The Shifting Labyrinth, everyone begins in Ring 0 (Entry Courtyard) — never Ring 4 (Inner Sanctum)!
+        for (const w of livingWinners) {
+          if (!w.biomeState) w.biomeState = {};
+          w.biomeState.labyrinthProgress = Math.max(w.biomeState.labyrinthProgress ?? 0, 12);
+          w.biomeState.labyrinthRing = 0;
+        }
+        setPartyLocation(state, livingWinners, 'forest');
+        logs.push({
+          id: nextId('log'),
+          category: 'movement',
+          text: `${formatTributeNames(livingWinners)} ${pv(livingWinners, 'packs', 'pack')} ${livingWinners.length === 1 ? getPronouns(livingWinners[0]).poss : 'their'} Entry Courtyard spoils and ${pv(livingWinners, 'presses', 'press')} into the outer corridors of Ring 0.`,
+          involvedIds: livingWinners.map((w) => w.id),
+        });
+      } else if (!isOrigArena && rollChance(0.5)) {
         const dest = pickRandom(outerRegions);
         setPartyLocation(state, livingWinners, dest);
         logs.push({
@@ -1741,6 +1791,10 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
         });
       }
     }
+  }
+
+  if (isLabyrinthBloodbath) {
+    syncAllLabyrinthLocations(state);
   }
 
   syncSleepingSyrupAndCamouflage(state, logs);
@@ -4025,7 +4079,13 @@ function runArenaDisasterOrRestock(
     }
   }
 
-  if (godzillaChoseFeast || forcedEvent === 'feast' || (!forcedEvent && rollChance(0.25))) {
+  if (
+    godzillaChoseFeast ||
+    forcedEvent === 'feast' ||
+    (!forcedEvent &&
+      state.config.arenaThemeId !== 'labyrinth_maze' &&
+      rollChance(0.25))
+  ) {
     // THE FEAST (Cornucopia Restock)
     resetPhaseTransientFlags(state);
     state.isFoggy = false;
@@ -4672,10 +4732,19 @@ function runArenaDisasterOrRestock(
     const inRegion = state.tributeOrder
       .map((id) => state.tributes[id])
       .filter((t) => t.alive && t.location === loc && !isTributeInZion(t));
-    if (inRegion.length === 0) continue;
-    const avgKarmaLuck = Math.round(
-      inRegion.reduce((sum, t) => sum + getKarmaLuckScore(t), 0) / inRegion.length
-    );
+    const activeBorgInLoc =
+      state.config.arenaThemeId === 'star_trek_enterprise' && hasActiveStarTrekBorgDrones(state)
+        ? getActiveStarTrekBorgDrones(state).filter((b) => b.location === loc).length
+        : 0;
+    const activeBLInLoc =
+      state.config.arenaThemeId === 'green_lantern_oa' && state.comicWorldState?.blackestNightActive
+        ? (state.comicWorldState.blackLanterns ?? []).filter((bl) => bl.alive && bl.location === loc).length
+        : 0;
+    if (inRegion.length === 0 && activeBorgInLoc === 0 && activeBLInLoc === 0) continue;
+    const avgKarmaLuck =
+      inRegion.length > 0
+        ? Math.round(inRegion.reduce((sum, t) => sum + getKarmaLuckScore(t), 0) / inRegion.length)
+        : 0;
     const hasBreakoutCrewInLoc =
       archBreakoutStageForTarget > 0 &&
       inRegion.some(
@@ -4686,7 +4755,8 @@ function runArenaDisasterOrRestock(
     const entries =
       Math.max(1, 5 - avgKarmaLuck) +
       (hasBreakoutCrewInLoc ? archBreakoutStageForTarget * 5 : 0) +
-      alcatrazBayBonus;
+      alcatrazBayBonus +
+      (activeBorgInLoc > 0 || activeBLInLoc > 0 ? 2 : 0);
     for (let i = 0; i < entries; i++) regionRaffle.push(loc);
   }
 
@@ -5553,16 +5623,20 @@ function runArenaDisasterOrRestock(
       }
 
       if (vic.alive) {
-        let dest: LocationId;
-        if (vic.teamId && partyDestMap.has(vic.teamId)) {
-          dest = partyDestMap.get(vic.teamId)!;
+        if (state.config.arenaThemeId === 'labyrinth_maze') {
+          syncLabyrinthTributeLocation(state, vic);
         } else {
-          dest = pickRandom(otherOuter);
-          if (vic.teamId) partyDestMap.set(vic.teamId, dest);
-        }
-        setTributeLocation(vic, dest);
-        if (vic.teamId && state.teams[vic.teamId]) {
-          state.teams[vic.teamId].location = dest;
+          let dest: LocationId;
+          if (vic.teamId && partyDestMap.has(vic.teamId)) {
+            dest = partyDestMap.get(vic.teamId)!;
+          } else {
+            dest = pickRandom(otherOuter);
+            if (vic.teamId) partyDestMap.set(vic.teamId, dest);
+          }
+          setTributeLocation(vic, dest);
+          if (vic.teamId && state.teams[vic.teamId]) {
+            state.teams[vic.teamId].location = dest;
+          }
         }
 
         if (rollChance(0.5)) {
@@ -5576,6 +5650,123 @@ function runArenaDisasterOrRestock(
             undefined,
             true
           );
+        }
+      }
+    }
+
+    // Arena Events also impact active Borg drones (Star Trek) and active Black Lanterns (Green Lantern) in the affected sector!
+    if (state.config.arenaThemeId === 'star_trek_enterprise' && hasActiveStarTrekBorgDrones(state)) {
+      const bioOnlyEvent =
+        chosenEvent.injuryKind === 'poison' ||
+        chosenEvent.injuryKind === 'valley_fever' ||
+        /gas|spore|toxic|poison|plague|disease|dehydrat|starv/i.test(
+          `${chosenEvent.id} ${chosenEvent.eventName}`
+        );
+      if (!bioOnlyEvent) {
+        const borgInSector = getActiveStarTrekBorgDrones(state).filter(
+          (b) => b.location === chosenEvent.loc
+        );
+        if (borgInSector.length > 0) {
+          const destroyedDrones: TributeState[] = [];
+          const survivedDrones: TributeState[] = [];
+          const locutusId = state.biomeSystemState?.stLocutusId;
+          for (const drone of borgInSector) {
+            if (Math.random() < 0.36) {
+              if (!drone.biomeState) drone.biomeState = {};
+              drone.biomeState.stBorgDroneActive = false;
+              drone.biomeState.borgDestroyedWhen = phaseLabel;
+              drone.biomeState.borgDestroyedCause = `Destroyed by ${chosenEvent.eventName} in ${chosenLocDisplay}`;
+              if (locutusId === drone.id && state.biomeSystemState) {
+                state.biomeSystemState.stLocutusDefeated = true;
+              }
+              destroyedDrones.push(drone);
+            } else {
+              const nextDeck = pickRandom(otherOuter);
+              drone.location = nextDeck;
+              survivedDrones.push(drone);
+            }
+          }
+          if (destroyedDrones.length > 0) {
+            const dNames = destroyedDrones.map((d) =>
+              locutusId === d.id ? `Locutus (${d.name})` : `${d.name} of Borg`
+            );
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              locationId: chosenEvent.loc,
+              text: `BORG EVENT CASUALTIES! The ${chosenEvent.eventName} tearing through ${chosenLocNarrative} overwhelms Borg personal shielding—shorting out and destroying ${dNames.join(', ')}!`,
+              involvedIds: destroyedDrones.map((d) => d.id),
+            });
+          }
+          if (survivedDrones.length > 0) {
+            const sNames = survivedDrones.map((d) =>
+              locutusId === d.id ? `Locutus (${d.name})` : `${d.name} of Borg`
+            );
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              locationId: chosenEvent.loc,
+              text: `BORG ADAPTATION! Shield harmonics flare emerald across ${chosenLocNarrative} as ${sNames.join(', ')} withstand the ${chosenEvent.eventName.toLowerCase()} and march relentlessly onto adjacent decks!`,
+              involvedIds: survivedDrones.map((d) => d.id),
+            });
+          }
+        }
+      }
+    }
+
+    if (
+      state.config.arenaThemeId === 'green_lantern_oa' &&
+      state.comicWorldState?.blackestNightActive &&
+      (state.comicWorldState.blackLanterns?.length ?? 0) > 0
+    ) {
+      const bioOnlyEvent =
+        chosenEvent.injuryKind === 'poison' ||
+        chosenEvent.injuryKind === 'valley_fever' ||
+        /gas|spore|toxic|poison|plague|disease|dehydrat|starv/i.test(
+          `${chosenEvent.id} ${chosenEvent.eventName}`
+        );
+      if (!bioOnlyEvent) {
+        const blInSector = (state.comicWorldState.blackLanterns ?? []).filter(
+          (bl) => bl.alive && bl.location === chosenEvent.loc
+        );
+        if (blInSector.length > 0) {
+          const destroyedBLs: typeof blInSector = [];
+          const survivedBLs: typeof blInSector = [];
+          for (const bl of blInSector) {
+            if (Math.random() < 0.34) {
+              bl.alive = false;
+              bl.hp = 0;
+              const blTrib = state.tributes[bl.tributeId];
+              if (blTrib) {
+                blTrib.blackLanternDestroyedWhen = phaseLabel;
+                blTrib.blackLanternDestroyedCause = `Vaporized by ${chosenEvent.eventName} in ${chosenLocDisplay}`;
+              }
+              destroyedBLs.push(bl);
+            } else {
+              bl.location = pickRandom(otherOuter);
+              survivedBLs.push(bl);
+            }
+          }
+          if (destroyedBLs.length > 0) {
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              locationId: chosenEvent.loc,
+              text: `BLACK LANTERN EVENT CASUALTIES! The ${chosenEvent.eventName} ripping across ${chosenLocNarrative} obliterates Black Lantern${destroyedBLs.length === 1 ? '' : 's'} ${destroyedBLs.map((b) => b.name).join(', ')}, turning their dark rings to ash!`,
+              involvedIds: destroyedBLs.map((b) => b.tributeId),
+              blackLanternIds: destroyedBLs.map((b) => b.tributeId),
+            });
+          }
+          if (survivedBLs.length > 0) {
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              locationId: chosenEvent.loc,
+              text: `UNDEAD RESILIENCE! Black Lantern${survivedBLs.length === 1 ? '' : 's'} ${survivedBLs.map((b) => b.name).join(', ')} regenerate straight through the ${chosenEvent.eventName.toLowerCase()} in ${chosenLocNarrative} and drift out toward neighboring sectors!`,
+              involvedIds: survivedBLs.map((b) => b.tributeId),
+              blackLanternIds: survivedBLs.map((b) => b.tributeId),
+            });
+          }
         }
       }
     }
@@ -5813,13 +6004,79 @@ function runFinalEventAndBattle(
       });
     }
 
+    const isLabyrinthFinal = state.config.arenaThemeId === 'labyrinth_maze';
+    if (isLabyrinthFinal) {
+      syncAllLabyrinthLocations(state);
+      if (state.biomeSystemState) {
+        state.biomeSystemState.labyrinthCollapsedOuterRings = 4;
+      }
+    }
+
     const livingBefore = state.tributeOrder
       .map((id) => state.tributes[id])
       .filter((t) => t.alive);
 
     state.deferImmediateMedicalTreatment = true;
     for (const t of livingBefore) {
-      if (t.location === 'cornucopia') {
+      if (isLabyrinthFinal) {
+        const tRing = t.biomeState?.labyrinthRing ?? 0;
+        if (tRing >= 4) {
+          t.location = 'cornucopia';
+          if (t.teamId && state.teams[t.teamId]) state.teams[t.teamId].location = 'cornucopia';
+          logs.push({
+            id: nextId('log'),
+            category: 'arena',
+            text: `Already inside ${locText(state, 'cornucopia')}, ${t.name} stands firm at the brazen core as the outer rings of the Labyrinth collapse behind ${getPronouns(t).obj}.`,
+            involvedIds: [t.id],
+            orangeEventIds: [],
+          });
+        } else {
+          recordHazardEncounter(t);
+          logs.push({
+            id: nextId('log'),
+            category: 'arena',
+            text: `Trapped in ${getLabyrinthRingLabel(tRing)} when the outer Labyrinth collapses, ${t.name} never reached the Inner Sanctum (Ring 4) and ${chosen.failText}!`,
+            involvedIds: [t.id],
+            orangeEventIds: [t.id],
+          });
+          killTribute(state, t, chosen.cause, phaseLabel, logs);
+          // Strict Labyrinth rule: tributes outside the Inner Sanctum (Ring 4) are GUARANTEED to die on the Final Event
+          if (t.alive) {
+            const order = state.deathLog.length + 1;
+            t.alive = false;
+            t.deathOrder = order;
+            t.causeOfDeath = chosen.cause;
+            t.deathPhaseLabel = phaseLabel;
+            const forcedRec: DeathRecord = {
+              tributeId: t.id,
+              name: t.name,
+              district: t.district,
+              avatarUrl: t.avatarUrl,
+              causeOfDeath: chosen.cause,
+              phaseLabel,
+              order,
+              location: t.location,
+              criticalInjuries: [],
+              killerId: null,
+              killerName: null,
+            };
+            if (!state.deathLog.some((d) => d.tributeId === t.id)) {
+              state.deathLog.push(forcedRec);
+            }
+            if (!state.deathsThisCycle.some((d) => d.tributeId === t.id)) {
+              state.deathsThisCycle.push(forcedRec);
+            }
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: `No ward or miracle can save ${t.name} outside the Inner Sanctum — the collapsing outer ring seals ${getPronouns(t).poss} fate in ${getLabyrinthRingLabel(tRing)}.`,
+              involvedIds: [t.id],
+              diedIds: [t.id],
+              orangeEventIds: [t.id],
+            });
+          }
+        }
+      } else if (t.location === 'cornucopia') {
         logs.push({
           id: nextId('log'),
           category: 'arena',
@@ -6016,7 +6273,7 @@ function runFinalEventAndBattle(
     let showdownSafety = 0;
     let staleRounds = 0;
 
-    while (!state.gameOver && showdownSafety < 40) {
+    while (!state.gameOver && showdownSafety < 80) {
       showdownSafety += 1;
       if (state.config.arenaThemeId === 'arctic_station') {
         runArcticFinalEventExposedThingCoalition(
@@ -6042,16 +6299,29 @@ function runFinalEventAndBattle(
             killTribute(state, v, cause, 'The Final Battle', targetLogs, killerId ?? undefined),
           (v, desc) => {
             if (!v.alive) return;
-            v.criticalInjuries.push({
-              id: nextId('inj'),
-              kind: 'wound',
-              woundType: 'plasma burn',
-              bodyPart: Math.random() < 0.5 ? 'left arm' : 'right arm',
-              daysRemaining: 3,
-              causedByName: desc,
-            });
+            applyCriticalInjury(
+              state,
+              v,
+              {
+                id: nextId('inj'),
+                kind: 'wound',
+                woundType: 'plasma burn',
+                bodyPart: Math.random() < 0.5 ? 'left arm' : 'right arm',
+                isBlunt: false,
+                isBandaged: false,
+                halfDaysUnbandaged: 0,
+                daysRemaining: 3,
+                causedByName: desc,
+              },
+              logs,
+              'The Final Battle',
+              undefined,
+              true
+            );
+            enforceAllCriticalInjuryIncapacitations(state, logs, 'The Final Battle', [v.id]);
           }
         );
+        enforceAllCriticalInjuryIncapacitations(state, logs, 'The Final Battle');
         finalizePendingCriticalDeaths(state, logs, 'The Final Battle');
       }
       const living = state.tributeOrder
@@ -6076,7 +6346,13 @@ function runFinalEventAndBattle(
         break;
       }
 
-      if (living.length === 1 && hasActiveStarTrekBorgDrones(state)) {
+      // Star Trek Endgame Lock: as long as even a SINGLE Borg drone lives during the Final Battle,
+      // living survivors MUST keep fighting the Borg and NEVER turn on each other or trigger Final Two standoffs!
+      if (
+        state.config.arenaThemeId === 'star_trek_enterprise' &&
+        living.length >= 1 &&
+        hasActiveStarTrekBorgDrones(state)
+      ) {
         continue;
       }
 
@@ -6195,6 +6471,56 @@ function runFinalEventAndBattle(
         staleRounds += 1;
       } else {
         staleRounds = 0;
+      }
+    }
+
+    // Hard guarantee: Star Trek Final Battle NEVER finishes while both living humans and active Borg coexist
+    if (
+      state.config.arenaThemeId === 'star_trek_enterprise' &&
+      !state.gameOver &&
+      hasActiveStarTrekBorgDrones(state)
+    ) {
+      let borgFinishSafety = 0;
+      while (
+        hasActiveStarTrekBorgDrones(state) &&
+        state.tributeOrder.some((id) => state.tributes[id]?.alive) &&
+        borgFinishSafety < 60
+      ) {
+        borgFinishSafety += 1;
+        runStarTrekFinalBattleBorgCoalition(
+          state,
+          'The Final Battle',
+          logs,
+          Math.random,
+          () => nextId('log'),
+          (v, cause, killerId, targetLogs) =>
+            killTribute(state, v, cause, 'The Final Battle', targetLogs, killerId ?? undefined),
+          (v, desc) => {
+            if (!v.alive) return;
+            applyCriticalInjury(
+              state,
+              v,
+              {
+                id: nextId('inj'),
+                kind: 'wound',
+                woundType: 'plasma burn',
+                bodyPart: Math.random() < 0.5 ? 'left arm' : 'right arm',
+                isBlunt: false,
+                isBandaged: false,
+                halfDaysUnbandaged: 0,
+                daysRemaining: 3,
+                causedByName: desc,
+              },
+              logs,
+              'The Final Battle',
+              undefined,
+              true
+            );
+            enforceAllCriticalInjuryIncapacitations(state, logs, 'The Final Battle', [v.id]);
+          }
+        );
+        enforceAllCriticalInjuryIncapacitations(state, logs, 'The Final Battle');
+        finalizePendingCriticalDeaths(state, logs, 'The Final Battle');
       }
     }
 
@@ -6440,6 +6766,8 @@ function handlePartyMovement(
   phaseLabel: string
 ): boolean {
   if (state.finalEventOccurred) return false;
+  // In The Shifting Labyrinth, ring movement is driven strictly by Labyrinth progression — never random region hopping
+  if (state.config.arenaThemeId === 'labyrinth_maze') return false;
   const living = party.filter((p) => p.alive);
   if (living.length === 0) return false;
   // Parties with a critically incapacitated dying member or locked in a tree standoff stay put
@@ -7460,9 +7788,14 @@ function buildOtherTargetablePartiesInLoc(
     m.teamId === wanderedOriginTeamById.get(m.id);
 
   const result: TributeState[][] = [];
+  const actingAnchor = actingParty[0];
   for (const p of getActiveParties(state)) {
     const aliveInLoc = p.filter(
-      (m) => m.alive && m.location === loc && !m.inTreeStandoffId
+      (m) =>
+        m.alive &&
+        m.location === loc &&
+        !m.inTreeStandoffId &&
+        (!actingAnchor || sameLabyrinthRing(state, actingAnchor, m))
     );
     if (aliveInLoc.length === 0) continue;
 
@@ -7848,8 +8181,14 @@ function buildCampTargetsInLoc(
   const targets: RandomEncounterCampTarget[] = [];
   const seenOwnerKeys = new Set<string>();
 
+  const actingAnchor = actingParty[0];
   for (const p of getActiveParties(state)) {
-    const aliveInLoc = p.filter((m) => m.alive && m.location === loc);
+    const aliveInLoc = p.filter(
+      (m) =>
+        m.alive &&
+        m.location === loc &&
+        (!actingAnchor || sameLabyrinthRing(state, actingAnchor, m))
+    );
     if (aliveInLoc.length === 0) continue;
     const teamId = aliveInLoc[0].teamId && state.teams[aliveInLoc[0].teamId] ? aliveInLoc[0].teamId : null;
     const ownerKey = teamId ?? `solo_${aliveInLoc[0].id}`;
@@ -10399,6 +10738,7 @@ export function advanceSimulation(prevState: EngineState): {
         // Helper to build targetable roaming parties (other hunting subgroups + wandered-off solos; NOT camp groups)
         const buildOtherHuntingPartiesFor = (actingEntry: ActiveHuntingEntry): TributeState[][] => {
           const actingAlive = actingEntry.members.filter((m) => m.alive && m.location === loc);
+          const actingAnchor = actingAlive[0];
           const actingIds = new Set(actingAlive.map((m) => m.id));
           const actingTeamIds = new Set(
             actingAlive.map((m) => m.teamId).filter((id): id is string => Boolean(id))
@@ -10411,7 +10751,8 @@ export function advanceSimulation(prevState: EngineState): {
                 m.alive &&
                 m.location === loc &&
                 !actingIds.has(m.id) &&
-                !(m.teamId !== null && actingTeamIds.has(m.teamId))
+                !(m.teamId !== null && actingTeamIds.has(m.teamId)) &&
+                (!actingAnchor || sameLabyrinthRing(state, actingAnchor, m))
             );
             if (otherAlive.length > 0) others.push(otherAlive);
           }
@@ -10422,6 +10763,7 @@ export function advanceSimulation(prevState: EngineState): {
             if (w.teamId !== origTeamId) continue;
             if (actingIds.has(w.id)) continue;
             if (w.teamId !== null && actingTeamIds.has(w.teamId)) continue;
+            if (actingAnchor && !sameLabyrinthRing(state, actingAnchor, w)) continue;
             others.push([w]);
           }
           return others;
@@ -10660,6 +11002,7 @@ export function advanceSimulation(prevState: EngineState): {
                     r.id !== owner.id &&
                     !(r.teamId && r.teamId === owner.teamId) &&
                     !isCriticallyIncapacitated(state, r) &&
+                    sameLabyrinthRing(state, r, owner) &&
                     r.int >= 2 &&
                     r.hatedTributes.some((h) => h.targetId === owner.id)
                 );
@@ -11231,6 +11574,7 @@ export function advanceSimulation(prevState: EngineState): {
         : null;
 
     syncGreenLanternPhaseState(state);
+    syncAllLabyrinthLocations(state);
     enforceFinalEventLocationInvariant(state);
     const page: SimulationPage = {
       id: nextId('page'),
@@ -12363,6 +12707,7 @@ export function advanceSimulation(prevState: EngineState): {
   // Pass 2: Regrouping & Step 3 (remaining donations, eating/drinking, thunderstorm, social/romance/betrayal)
   // Guarded by nightStep3ProcessedIds so mid-night relocations never skip or double-run camp activities
   if (!state.gameOver) {
+    const processedNightTeamIds = new Set<string>();
     for (const loc of PHASE_LOCATION_ORDER) {
       if (state.gameOver) break;
       const locLogs = nightLocLogsByLoc[loc];
@@ -12460,6 +12805,14 @@ export function advanceSimulation(prevState: EngineState): {
               checkedBreakupIds,
               checkedAffairBreakupIds,
               (partyA, partyB) => {
+                if (
+                  state.config.arenaThemeId === 'labyrinth_maze' &&
+                  partyA[0] &&
+                  partyB[0] &&
+                  !sameLabyrinthRing(state, partyA[0], partyB[0])
+                ) {
+                  return;
+                }
                 resolveTeamVsTeamCombat(state, partyA, partyB, locLogs, phaseLabel);
               }
             );
@@ -12470,36 +12823,43 @@ export function advanceSimulation(prevState: EngineState): {
             }
           }
 
-          const teamId = aliveGrp.find((m) => m.alive)?.teamId;
+          const aliveInGrpNow = aliveGrp.filter((m) => m.alive);
+          const teamId = aliveInGrpNow[0]?.teamId;
           if (teamId && state.teams[teamId] && !state.gameOver) {
             const team = state.teams[teamId];
+            const fullTeamMembers = getTeamMembers(state, teamId);
+            const isLabyrinthSplitTeam =
+              state.config.arenaThemeId === 'labyrinth_maze' &&
+              fullTeamMembers.some((m) => !sameLabyrinthRing(state, m, aliveInGrpNow[0]));
             processNightComfortingForTeam(
               state,
-              getTeamMembers(state, teamId),
+              isLabyrinthSplitTeam ? aliveInGrpNow : fullTeamMembers,
               locLogs
             );
-            processNightApologiesForTeam(state, team, locLogs, phaseLabel);
-            const romanceStart = locLogs.length;
-            processNightRomanceForTeam(
-              state,
-              team,
-              locLogs,
-              phaseLabel,
-              (partyA, partyB) => {
-                resolveTeamVsTeamCombat(state, partyA, partyB, locLogs, phaseLabel, {
-                  fromTeammates: true,
-                });
-              },
-              justBrokeUpPairs
-            );
-            for (let li = romanceStart; li < locLogs.length; li++) {
-              if (locLogs[li].category === 'social') {
-                locLogs[li].category = 'romance';
+            if (!processedNightTeamIds.has(teamId) && !isLabyrinthSplitTeam) {
+              processedNightTeamIds.add(teamId);
+              processNightApologiesForTeam(state, team, locLogs, phaseLabel);
+              const romanceStart = locLogs.length;
+              processNightRomanceForTeam(
+                state,
+                team,
+                locLogs,
+                phaseLabel,
+                (partyA, partyB) => {
+                  resolveTeamVsTeamCombat(state, partyA, partyB, locLogs, phaseLabel, {
+                    fromTeammates: true,
+                  });
+                },
+                justBrokeUpPairs
+              );
+              for (let li = romanceStart; li < locLogs.length; li++) {
+                if (locLogs[li].category === 'social') {
+                  locLogs[li].category = 'romance';
+                }
               }
-            }
-            if (state.teams[teamId] && !state.gameOver && !isCapitolSiegeMode(state)) {
-              const betrayalStart = locLogs.length;
-              const prevNightBetrayalLen = state.betrayalHistory.length;
+              if (state.teams[teamId] && !state.gameOver && !isCapitolSiegeMode(state)) {
+                const betrayalStart = locLogs.length;
+                const prevNightBetrayalLen = state.betrayalHistory.length;
               processNightBetrayalForTeam(
                 state,
                 state.teams[teamId],
@@ -12536,7 +12896,8 @@ export function advanceSimulation(prevState: EngineState): {
                   locLogs[li].category = 'betrayal';
                 }
               }
-              dissolveTeamIfSingle(state, teamId, phaseLabel);
+                dissolveTeamIfSingle(state, teamId, phaseLabel);
+              }
             }
           }
         }
@@ -12783,6 +13144,7 @@ export function advanceSimulation(prevState: EngineState): {
     ...outroLogs,
   ];
 
+  syncAllLabyrinthLocations(state);
   enforceFinalEventLocationInvariant(state);
   const activeHolodeckNight =
     state.config.arenaThemeId === 'star_trek_enterprise'

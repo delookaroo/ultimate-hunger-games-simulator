@@ -991,7 +991,8 @@ export function buildSingleTributeSnapshot(
     isBlackLanternActive: Boolean(
       (t.alive && (t.hasBlackPowerBattery || t.isBlackLanternMinion)) ||
         Boolean(
-          state.comicWorldState?.blackestNightActive &&
+          (state.comicWorldState?.blackestNightActive ||
+            state.comicWorldState?.blackestNightVictory) &&
             state.comicWorldState?.blackLanterns?.some((bl) => bl.tributeId === t.id && bl.alive)
         )
     ),

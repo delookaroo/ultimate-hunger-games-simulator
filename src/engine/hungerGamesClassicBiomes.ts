@@ -10,6 +10,7 @@ import {
 import { buildMegaBiome, BuiltMegaBiome, MegaBiomeSpec } from './biomes/biomeBuilder';
 import type { SiteThemePalette } from './siteThemes';
 import { getPronouns } from './weaponsAndText';
+import { enforceAllCriticalInjuryIncapacitations } from './injuriesAndNeeds';
 
 export const CLASSIC_HUNGER_GAMES_BIOME_IDS = [
   'original_capitol_arena',
@@ -877,6 +878,7 @@ export function checkQuell50PoisonedForage(
         : `POISONED PARADISE! The luminous fruit ${t.name} bit into oozes sweet paralytic sap, leaving ${t.name} critically poisoned!`,
     involvedIds: [t.id],
   });
+  enforceAllCriticalInjuryIncapacitations(state, logs, `Day ${state.dayNumber}`, [t.id]);
   return true;
 }
 
@@ -982,6 +984,12 @@ export function processClassicHungerGamesPhase(
       applyInjuryFn(t, inj, logs);
     } else {
       t.criticalInjuries.push(inj);
+      enforceAllCriticalInjuryIncapacitations(
+        state,
+        logs,
+        `${pageKind === 'night' ? 'Night' : 'Day'} ${dayNumber}`,
+        [t.id]
+      );
     }
   };
 

@@ -2584,11 +2584,29 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     <td className="py-3 px-4 whitespace-nowrap">
                       {isVictor ? (
                         <span className="text-[#D4AF37] font-semibold">
-                          {r.alcatrazEscaped || r.labyrinthEscaped ? 'Victor (Escaped)' : 'Victor'}
+                          {r.isAssimilatedThing
+                            ? 'Victor (The Thing)'
+                            : r.alcatrazEscaped || r.labyrinthEscaped
+                            ? 'Victor (Escaped)'
+                            : 'Victor'}
                         </span>
-                      ) : r.isBlackLanternMinion && r.alive ? (
+                      ) : r.stBorgDroneActive ? (
+                        <span className="text-[#34D399] font-semibold">
+                          {victors.ids.length === 0 || /BORG COLLECTIVE VICTORY/i.test(victors.resolutionText ?? '')
+                            ? 'Borg Victor (Active)'
+                            : 'Active Borg Drone'}
+                        </span>
+                      ) : r.isBlackLanternActive ? (
                         <span className="text-[#CBD5E1] font-semibold">
-                          Black Lantern Minion
+                          {page.blackLanternCorpsVictory
+                            ? 'Black Lantern Victor'
+                            : r.isBlackLanternMinion && r.alive
+                            ? 'Black Lantern Minion'
+                            : 'Active Black Lantern'}
+                        </span>
+                      ) : r.isAssimilatedThing && (r.alive || r.thingUntracked) ? (
+                        <span className="text-[#F87171] font-semibold">
+                          {r.thingUntracked ? 'Escaped Thing (Active)' : 'The Thing (Survived)'}
                         </span>
                       ) : r.alcatrazEscaped ? (
                         <span className="text-[#10B981] font-semibold">
