@@ -17,12 +17,18 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  ArenaThemeId,
   CompanionSnapshot,
   LOCATION_NAMES,
   LogEntry,
+  NpcAllySnapshot,
   SimulationPage,
   TributeSnapshot,
 } from '../engine/types';
+import {
+  buildLeadMonsterCardFromSnapshot,
+  buildMonsterCardSnapshot,
+} from '../engine/entityCardBuilder';
 import {
   POWER_MECHANIC_META,
   PowerMechanicId,
@@ -49,10 +55,12 @@ interface TributeInspectorModalProps {
   roster?: TributeSnapshot[];
   storyPages?: SimulationPage[];
   storyCutoff?: { pageIndex: number; entryId?: string };
+  arenaThemeId?: ArenaThemeId;
   onClose: () => void;
   onSpotlight?: (tributeId: string) => void;
   onInspectTribute?: (tributeId: string) => void;
   onInspectCompanion?: (companion: CompanionSnapshot) => void;
+  onInspectNpcAlly?: (ally: NpcAllySnapshot) => void;
 }
 
 function getOrderedEntriesForPage(page: SimulationPage): LogEntry[] {
@@ -91,9 +99,11 @@ function entryInvolvesTribute(entry: LogEntry, tributeId: string): boolean {
 export const TributeCardBody: React.FC<{
   tribute: TributeSnapshot;
   roster?: TributeSnapshot[];
+  arenaThemeId?: ArenaThemeId;
   onInspectTribute?: (tributeId: string) => void;
   onInspectCompanion?: (companion: CompanionSnapshot) => void;
-}> = ({ tribute, roster, onInspectTribute, onInspectCompanion }) => {
+  onInspectNpcAlly?: (ally: NpcAllySnapshot) => void;
+}> = ({ tribute, roster, arenaThemeId, onInspectTribute, onInspectCompanion, onInspectNpcAlly }) => {
   const totalFood = Math.round((tribute.treatedFood + tribute.untreatedFood) * 10) / 10;
   const totalWater = Math.round((tribute.treatedWater + tribute.untreatedWater) * 10) / 10;
   const ownerColor = tribute.teamColor ?? tribute.nameColor ?? '#38BDF8';
@@ -815,13 +825,36 @@ export const TributeCardBody: React.FC<{
 
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-bold text-[#F8FAFC]">
-                    {tribute.partnerMonsterName
-                      ? `${tribute.partnerMonsterName}${tribute.partnerMonsterEpithet ? ` — ${tribute.partnerMonsterEpithet}` : ''}`
-                      : tribute.dragonName
-                      ? `${tribute.dragonName} — ${tribute.powerName}`
-                      : tribute.powerName}
-                  </span>
+                  {tribute.partnerMonsterName && onInspectNpcAlly ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const card = buildLeadMonsterCardFromSnapshot(
+                          tribute,
+                          arenaThemeId ?? 'monster_tamer'
+                        );
+                        if (card) onInspectNpcAlly(card);
+                      }}
+                      title="View full Monster Card"
+                      className="text-sm font-bold text-[#F8FAFC] hover:text-[#38BDF8] hover:underline transition-colors cursor-pointer text-left inline-flex items-center gap-1.5"
+                    >
+                      <span>
+                        {tribute.partnerMonsterName}
+                        {tribute.partnerMonsterEpithet ? ` — ${tribute.partnerMonsterEpithet}` : ''}
+                      </span>
+                      <span className="text-[10px] font-mono font-normal text-[#38BDF8]/80">
+                        (View Card)
+                      </span>
+                    </button>
+                  ) : (
+                    <span className="text-sm font-bold text-[#F8FAFC]">
+                      {tribute.partnerMonsterName
+                        ? `${tribute.partnerMonsterName}${tribute.partnerMonsterEpithet ? ` — ${tribute.partnerMonsterEpithet}` : ''}`
+                        : tribute.dragonName
+                        ? `${tribute.dragonName} — ${tribute.powerName}`
+                        : tribute.powerName}
+                    </span>
+                  )}
                   {tribute.powerCategory && !tribute.partnerMonsterName && (
                     <span className="text-[11px] font-mono text-[#94A3B8]">
                       · {tribute.powerCategory}
@@ -912,10 +945,37 @@ export const TributeCardBody: React.FC<{
                                     <MonsterElementIcon element={mon.secondaryElement!} className="w-3 h-3" />
                                   </span>
                                 )}
-                                <span className="text-xs font-bold text-[#F8FAFC] truncate">
-                                  {idx === 0 ? '★ ' : ''}
-                                  {mon.name}
-                                </span>
+                                {onInspectNpcAlly ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const card = buildMonsterCardSnapshot(
+                                        mon,
+                                        {
+                                          id: tribute.id,
+                                          name: tribute.name,
+                                          color: tribute.teamColor ?? tribute.nameColor ?? '#D4AF37',
+                                          alive: tribute.alive,
+                                          assists: 0,
+                                        },
+                                        arenaThemeId ?? 'monster_tamer',
+                                        idx === 0
+                                      );
+                                      onInspectNpcAlly(card);
+                                    }}
+                                    title={`Open ${mon.name}'s Monster Card`}
+                                    className="text-xs font-bold text-[#F8FAFC] hover:underline truncate cursor-pointer text-left"
+                                    style={{ color: vis.color }}
+                                  >
+                                    {idx === 0 ? '★ ' : ''}
+                                    {mon.name}
+                                  </button>
+                                ) : (
+                                  <span className="text-xs font-bold text-[#F8FAFC] truncate">
+                                    {idx === 0 ? '★ ' : ''}
+                                    {mon.name}
+                                  </span>
+                                )}
                               </div>
                               <span className="text-[10px] font-mono text-[#CBD5E1] shrink-0">
                                 Lv.{mon.level}
@@ -1667,10 +1727,12 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
   roster,
   storyPages,
   storyCutoff,
+  arenaThemeId,
   onClose,
   onSpotlight,
   onInspectTribute,
   onInspectCompanion,
+  onInspectNpcAlly,
 }) => {
   useEffect(() => {
     if (!tribute) return;
@@ -1912,8 +1974,10 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
             <TributeCardBody
               tribute={tribute}
               roster={roster}
+              arenaThemeId={arenaThemeId}
               onInspectTribute={onInspectTribute}
               onInspectCompanion={onInspectCompanion}
+              onInspectNpcAlly={onInspectNpcAlly}
             />
           )}
         </div>

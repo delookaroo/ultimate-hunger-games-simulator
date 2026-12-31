@@ -82,6 +82,7 @@ import {
   buildLanternCorpsDirectory,
   getEffectiveLanternCorps,
   getLanternCorpsDisplayMeta,
+  isGreenLanternCorpsAutoWinMode,
   isGreenLanternCorpsTeamsMode,
   processComicUniversePhase,
   startBlackestNightEvent,
@@ -90,9 +91,12 @@ import {
   syncXavierTeamworkFlags,
 } from './comicSystems';
 import {
+  getCanonArmorSpawnWeight,
   getMixedCrossBiomeWeaponPool,
+  getWeaponCanonSpawnWeight,
   hasCrossBiomeGimmickPool,
   initCrossBiomeMechanics,
+  pickWeaponWithGearBalance,
 } from './crossBiomeVariables';
 import {
   checkQuell50PoisonedForage,
@@ -430,33 +434,52 @@ function pickPhaseBannerLocation(state: EngineState): LocationId {
   return pickMostPopulatedLocation(state);
 }
 
-function rollCornucopiaWeapon(biomeId?: ArenaThemeId): string {
-  const r = Math.random() * 100;
-  let base: string;
-  if (r < 13.3333) base = 'mace';
-  else if (r < 20) base = 'sickle';
-  else if (r < 30) base = 'throwing_axes';
-  else if (r < 40) base = 'spear';
-  else if (r < 42.5) base = 'longsword';
-  else if (r < 45) base = 'battleaxe';
-  else if (r < 61) base = 'daggers';
-  else if (r < 69) base = 'javelin';
-  else if (r < 74) base = 'rapier';
-  else if (r < 84) base = 'bow';
-  else if (r < 89) base = 'crossbow';
-  else if (r < 99) base = 'shortsword';
-  else base = 'trident';
-  return resolveBiomeWeaponId(base, biomeId);
+function rollCornucopiaWeapon(biomeId?: ArenaThemeId, state?: EngineState): string {
+  const canonMode = state?.config.crossBiomeGearBalance === 'canon';
+  const maxAttempts = canonMode ? 4 : 1;
+  let resolved = 'shortsword';
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const r = Math.random() * 100;
+    let base: string;
+    if (r < 13.3333) base = 'mace';
+    else if (r < 20) base = 'sickle';
+    else if (r < 30) base = 'throwing_axes';
+    else if (r < 40) base = 'spear';
+    else if (r < 42.5) base = 'longsword';
+    else if (r < 45) base = 'battleaxe';
+    else if (r < 61) base = 'daggers';
+    else if (r < 69) base = 'javelin';
+    else if (r < 74) base = 'rapier';
+    else if (r < 84) base = 'bow';
+    else if (r < 89) base = 'crossbow';
+    else if (r < 99) base = 'shortsword';
+    else base = 'trident';
+    resolved = resolveBiomeWeaponId(base, biomeId);
+    if (!canonMode) break;
+    // Stronger canon weapons have proportionally lower acceptance probability, making them much rarer!
+    const acceptProb = Math.min(1, getWeaponCanonSpawnWeight(resolved));
+    if (Math.random() <= acceptProb) break;
+  }
+  return resolved;
 }
 
-function rollCornucopiaArmor(biomeId?: ArenaThemeId): string {
-  const r = Math.random() * 100;
-  let base: string;
-  if (r < 50) base = 'padded';
-  else if (r < 80) base = 'leather';
-  else if (r < 95) base = 'chainmail';
-  else base = 'kevlar';
-  return resolveBiomeArmorId(base, biomeId);
+function rollCornucopiaArmor(biomeId?: ArenaThemeId, state?: EngineState): string {
+  const canonMode = state?.config.crossBiomeGearBalance === 'canon';
+  const maxAttempts = canonMode ? 3 : 1;
+  let resolved = 'padded';
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const r = Math.random() * 100;
+    let base: string;
+    if (r < 50) base = 'padded';
+    else if (r < 80) base = 'leather';
+    else if (r < 95) base = 'chainmail';
+    else base = 'kevlar';
+    resolved = resolveBiomeArmorId(base, biomeId);
+    if (!canonMode) break;
+    const acceptProb = Math.min(1, getCanonArmorSpawnWeight(resolved));
+    if (Math.random() <= acceptProb) break;
+  }
+  return resolved;
 }
 
 export function getRestockLootCounts(remainingTributeCount: number): {
@@ -485,13 +508,13 @@ function spawnCornucopiaLoot(
   const mixedWeaponPool = getMixedCrossBiomeWeaponPool(state);
   for (let i = 0; i < weaponCount; i++) {
     if (mixedWeaponPool.length > 0 && rollChance(0.45)) {
-      state.cornucopiaWeapons.push(pickRandom(mixedWeaponPool));
+      state.cornucopiaWeapons.push(pickWeaponWithGearBalance(mixedWeaponPool, state));
     } else {
-      state.cornucopiaWeapons.push(rollCornucopiaWeapon(biomeId));
+      state.cornucopiaWeapons.push(rollCornucopiaWeapon(biomeId, state));
     }
   }
   for (let i = 0; i < armorCount; i++) {
-    state.cornucopiaArmors.push(rollCornucopiaArmor(biomeId));
+    state.cornucopiaArmors.push(rollCornucopiaArmor(biomeId, state));
   }
 }
 
@@ -2278,7 +2301,10 @@ function ensureVictorAnnouncementLogged(
     isCapitolSiegeMode(state) ||
     (isArchipelagoBreakoutMode(state) && Boolean(state.biomeSystemState?.archBreakoutSucceeded)) ||
     alcatrazEscapedIds.length > 0 ||
-    (isGreenLanternCorpsTeamsMode(state) && victors.length >= 2);
+    (isGreenLanternCorpsAutoWinMode(state) && victors.length >= 2) ||
+    (state.config.arenaThemeId !== 'green_lantern_oa' &&
+      Boolean(state.config.greenLanternCorpsAutoWinEnabled) &&
+      victors.length >= 2);
 
   const text =
     isMultiSurvivorCustomOutcome && state.victoryMessage
@@ -3132,8 +3158,8 @@ function checkSameTeamOrEndgame(
       return true;
     }
 
-    // Green Lantern Corps Teams modifier: if all remaining living tributes belong to the same Lantern Corps, they automatically win together!
-    if (isGreenLanternCorpsTeamsMode(state) && living.length >= 2) {
+    // Green Lantern Corps Shared Victory modifier: if all remaining living tributes belong to the same Lantern Corps, they automatically win together!
+    if (isGreenLanternCorpsAutoWinMode(state) && living.length >= 2) {
       const firstCorps = getEffectiveLanternCorps(living[0]);
       if (firstCorps && living.every((t) => getEffectiveLanternCorps(t) === firstCorps)) {
         syncGreenLanternPhaseState(state);
@@ -3146,10 +3172,10 @@ function checkSameTeamOrEndgame(
     }
   }
 
-  // Cross-Biome Lantern Corps Teams modifier: if enabled alongside Lantern Rings gimmick and all survivors share one Corps, they win together!
+  // Cross-Biome Lantern Corps Shared Victory modifier: if enabled alongside Lantern Rings gimmick and all survivors share one Corps, they win together!
   if (
     state.config.arenaThemeId !== 'green_lantern_oa' &&
-    state.config.greenLanternCorpsTeamsEnabled &&
+    state.config.greenLanternCorpsAutoWinEnabled &&
     living.length >= 2 &&
     living.every((t) => Boolean(t.lanternColor) && t.lanternColor === living[0].lanternColor)
   ) {
@@ -3366,7 +3392,7 @@ function checkSameTeamOrEndgame(
         return true;
       }
 
-      if (isGreenLanternCorpsTeamsMode(state) && remaining.length >= 2) {
+      if (isGreenLanternCorpsAutoWinMode(state) && remaining.length >= 2) {
         const firstRemCorps = getEffectiveLanternCorps(remaining[0]);
         if (firstRemCorps && remaining.every((t) => getEffectiveLanternCorps(t) === firstRemCorps)) {
           syncGreenLanternPhaseState(state);
@@ -10084,6 +10110,11 @@ export function advanceSimulation(prevState: EngineState): {
                 `Deep-sea geothermal vents surge beneath the sunken biodome, overheating the glass walkways—tributes must drink an extra gallon of water during the day.`,
                 `Overloaded thermal regulators bake the sunken biodome corridors in humid heat, forcing tributes to drink an extra gallon of water today.`,
               ])
+            : theme.id === 'giant_house'
+            ? pickRandom([
+                `INDOOR CLIMATE — RADIANT OVEN HEATWAVE! The colossal kitchen oven kicks on to 425°F, baking every countertop and carpet lane in dry heat—tributes must drink an extra gallon of water today.`,
+                `INDOOR CLIMATE — RADIANT OVEN HEATWAVE! Blistering waves of heat roll out from the giant kitchen range across the house, forcing inch-tall tributes to drink an extra gallon of water today.`,
+              ])
             : state.finalEventOccurred
             ? `A blistering heatwave bakes ${theme.locationNarrativeLabels.cornucopia} under a merciless glare—tributes must drink an extra gallon of water during the day.`
             : pickRandom([
@@ -10102,6 +10133,11 @@ export function advanceSimulation(prevState: EngineState): {
             ? pickRandom([
                 `Pressurized ballast steam vents across the sunken biodome corridors, cutting visibility and halving encounter and hunting odds.`,
                 `Thick condensation vapor clouds the glass walkways and kelp chambers, making tributes half as likely to cross paths or catch game.`,
+              ])
+            : theme.id === 'giant_house'
+            ? pickRandom([
+                `INDOOR CLIMATE — KITCHEN BOILING STEAM FOG! Dense white vapor billows from a simmering stockpot across the kitchen and dining room, cutting visibility and halving encounter odds.`,
+                `INDOOR CLIMATE — KITCHEN BOILING STEAM FOG! Thick kettle steam blankets the tabletops and carpet fibers, making inch-tall tributes half as likely to cross paths.`,
               ])
             : pickRandom([
                 `A dense, ghostly fog blankets the arena, reducing visibility and cutting tribute encounter and hunting odds in half.`,
@@ -12127,9 +12163,10 @@ export function advanceSimulation(prevState: EngineState): {
     nightWeatherEventBase <= 0
       ? 0
       : Math.min(1, nightWeatherEventBase * 0.5 * nightTheme.weatherMultipliers.fog);
-  const baseBloodMoonProb = isEnclosedNightNoWeather
-    ? 0
-    : Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
+  const baseBloodMoonProb =
+    isEnclosedNightNoWeather || nightTheme.id === 'giant_house'
+      ? 0
+      : Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
   const bloodMoonProb =
     nightTheme.id === 'zelda_hyrule' && baseBloodMoonProb > 0
       ? Math.max(baseBloodMoonProb, 0.24)
@@ -12306,22 +12343,34 @@ export function advanceSimulation(prevState: EngineState): {
     introLogs.push({
       id: nextId('log'),
       category: 'weather',
-      text: pickRandom([
-        `Temperatures plummet into a bitterly freezing night—every tribute struggles to kindle a fire to ward off hypothermia.`,
-        `A razor-sharp frost creeps across the arena floor as the night turns dangerously cold, forcing tributes to attempt campfires for warmth.`,
-        `An icy chill grips the arena after dusk; anyone unable to get a fire burning risks falling victim to hypothermia.`,
-      ]),
+      text:
+        nightTheme.id === 'giant_house'
+          ? pickRandom([
+              `INDOOR CLIMATE — A/C VENT DEEP CHILL! The central air-conditioning blasts frigid air across the floorboards all night—inch-tall tributes must strike a match or find shelter to ward off hypothermia.`,
+              `INDOOR CLIMATE — A/C VENT DEEP CHILL! Freezing central-air drafts pour from the floor registers through the dark house, forcing tributes to huddle near warm matchstick flames.`,
+            ])
+          : pickRandom([
+              `Temperatures plummet into a bitterly freezing night—every tribute struggles to kindle a fire to ward off hypothermia.`,
+              `A razor-sharp frost creeps across the arena floor as the night turns dangerously cold, forcing tributes to attempt campfires for warmth.`,
+              `An icy chill grips the arena after dusk; anyone unable to get a fire burning risks falling victim to hypothermia.`,
+            ]),
     });
   }
   if (isFoggy) {
     introLogs.push({
       id: nextId('log'),
       category: 'weather',
-      text: pickRandom([
-        `A dense night fog shrouds the arena, slashing visibility and cutting tribute encounter odds in half.`,
-        `Heavy mist creeps through the dark arena, hiding tributes from one another and halving nocturnal encounter odds.`,
-        `Thick nocturnal fog blankets every region, cutting the chances of tributes crossing paths in half.`,
-      ]),
+      text:
+        nightTheme.id === 'giant_house'
+          ? pickRandom([
+              `INDOOR CLIMATE — HUMIDIFIER & STEAM MIST! Thick indoor vapor curls over the countertops and shag carpet through the dark house, cutting nocturnal encounter odds in half.`,
+              `INDOOR CLIMATE — KITCHEN STEAM FOG! Lingering dishwater mist blankets the darkened rooms, hiding inch-tall tributes and halving encounter odds.`,
+            ])
+          : pickRandom([
+              `A dense night fog shrouds the arena, slashing visibility and cutting tribute encounter odds in half.`,
+              `Heavy mist creeps through the dark arena, hiding tributes from one another and halving nocturnal encounter odds.`,
+              `Thick nocturnal fog blankets every region, cutting the chances of tributes crossing paths in half.`,
+            ]),
     });
   }
 

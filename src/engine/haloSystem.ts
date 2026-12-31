@@ -38,6 +38,24 @@ import {
   rollHaloWeaponId,
 } from './haloCatalog';
 import { recordRandomEnemyKill } from './injuriesAndNeeds';
+import {
+  getCanonVehicleCombatMultiplier,
+  getCanonVehicleSpawnWeightMultiplier,
+} from './crossBiomeVariables';
+
+function rollHaloVehicleIdWithGearBalance(state: EngineState): HaloVehicleId {
+  if (state.config.crossBiomeGearBalance !== 'canon') {
+    return rollHaloVehicleId();
+  }
+  let chosen = rollHaloVehicleId();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    chosen = rollHaloVehicleId();
+    const def = HALO_VEHICLES[chosen];
+    const acceptProb = Math.min(1, getCanonVehicleSpawnWeightMultiplier(def?.tier ?? 10, state));
+    if (Math.random() <= acceptProb) break;
+  }
+  return chosen;
+}
 
 export type HaloKillCallback = (
   victim: TributeState,
@@ -771,6 +789,10 @@ export function computeHaloVehicleCombatScore(
     }
   }
 
+  // Apply Canon vehicle combat multiplier when crossBiomeGearBalance === 'canon'
+  const canonVehMult = getCanonVehicleCombatMultiplier(def.name, state);
+  vehicleScore = vehicleScore * canonVehMult;
+
   // Tributes opt NOT to fight in a vehicle if it gives a lower combat score than fighting on foot!
   // (Except Mongoose forced surprise edge case handled above.)
   const canFightInVehicle = vehicleScore >= footBenchmark;
@@ -959,7 +981,7 @@ export function initCornucopiaHaloVehicles(state: EngineState): void {
   const count = Math.max(1, Math.min(3, Math.ceil(state.tributeOrder.length / 40)));
   const pool: HaloVehicleId[] = [];
   for (let i = 0; i < count; i++) {
-    pool.push(rollHaloVehicleId());
+    pool.push(rollHaloVehicleIdWithGearBalance(state));
   }
   sys.cornucopiaHaloVehicles = pool;
 }
@@ -3499,7 +3521,7 @@ export function processHaloPhaseMechanics(
     const teamMembers = candidate.teamId
       ? living.filter((m) => m.teamId === candidate.teamId && m.location === candidate.location)
       : [candidate];
-    const rolledVehId = rollHaloVehicleId();
+    const rolledVehId = rollHaloVehicleIdWithGearBalance(state);
     const vehDef = HALO_VEHICLES[rolledVehId];
     if (teamMembers.length >= vehDef.minCrewToUse) {
       const boarded = spawnAndBoardHaloVehicle(state, teamMembers, rolledVehId, 0);

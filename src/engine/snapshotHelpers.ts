@@ -717,6 +717,26 @@ function buildBiomeUniqueItems(
     items.push({ label: 'Q Continuum Curse', detail: '-1.2 Combat', tone: 'rose' });
   }
 
+  // Giant's House (giant_house)
+  if (bs.giantGrappleHook) {
+    items.push({ label: 'Paperclip Grappling Hook', detail: 'Safe Climbing +0.5', tone: 'sky' });
+  }
+  if (bs.giantMatchboxRaft) {
+    items.push({ label: 'Matchbox Raft', detail: 'Sink & Drain Escape', tone: 'emerald' });
+  }
+  if (bs.giantRcVehicle) {
+    items.push({ label: bs.giantRcVehicle, detail: 'Floor Speed & Cat Escape', tone: 'amber' });
+  }
+  if (bs.giantCatLure) {
+    items.push({ label: bs.giantCatLure, detail: 'Distracts Housecat', tone: 'purple' });
+  }
+  if (bs.giantMousetrapArmed) {
+    items.push({ label: 'Armed Mousetrap Snare', detail: 'Rival Ambush Trap', tone: 'rose' });
+  }
+  if (bs.giantCrumbTrail) {
+    items.push({ label: 'Bread-Crumb Scent Trail', detail: 'Attracts Pests & Giant', tone: 'amber' });
+  }
+
   if ((bs.royalJellyBoost ?? 0) > 0) {
     items.push({ label: `Royal Jelly (+${bs.royalJellyBoost})`, tone: 'amber' });
   }
@@ -1066,6 +1086,7 @@ export function buildSingleTributeSnapshot(
         partnerMonsterSignatureMove: sp.signatureMove,
         partnerMonsterMechanicName: mech?.name,
         partnerMonsterMechanicDesc: mech?.shortDesc,
+        partnerMonsterKills: t.biomeState?.partnerMonsterKills ?? 0,
         monsterParty: party ? party.map((m) => ({ ...m, moves: [...m.moves] })) : undefined,
         monsterHistory: t.biomeState?.monsterHistory
           ? t.biomeState.monsterHistory.map((h) => ({ ...h }))

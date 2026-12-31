@@ -19,6 +19,10 @@ import {
   PowerCombatProfile,
 } from './specialBiomeSystems';
 import { getBiomeCombatBonus } from './biomeMechanicsEngine';
+import {
+  getCanonGearCombatDelta,
+  getCanonVehicleCombatMultiplier,
+} from './crossBiomeVariables';
 import { getSpringfieldStealthDelta } from './springfieldSystem';
 import { getMatrixStealthDelta } from './matrixSystem';
 import { getHyruleStealthDelta } from './hyruleSystem';
@@ -358,7 +362,7 @@ export function getCombatScore(t: TributeState): number {
     t.lanternColor !== 'Black'
       ? getLanternHuntingGroupMultiCorpsInfo(activeCombatStateRef, t).bonus
       : 0;
-  const biomeSystemBonus = getBiomeCombatBonus(t);
+  const biomeSystemBonus = getBiomeCombatBonus(t, activeCombatNightPhase, activeCombatStateRef);
   const monsterRatingBonus = getMonsterCombatRating(t);
   let evolvingTraitsBonus = 0;
   if (t.evolvingTraits?.includes('battle_hardened')) evolvingTraitsBonus += 1;
@@ -401,9 +405,10 @@ export function getCombatScore(t: TributeState): number {
   if (activeCombatStateRef && activeCombatStateRef.config.arenaThemeId === 'mad_max') {
     const mmVehOverride = getActiveMadMaxVehicleScoreOverride(activeCombatStateRef, t);
     if (mmVehOverride !== null) {
+      const mmVehMult = getCanonVehicleCombatMultiplier('war rig', activeCombatStateRef);
       return Math.max(
         0.5,
-        mmVehOverride +
+        Number((mmVehOverride * mmVehMult).toFixed(1)) +
           biomeEdgeBonus +
           superpowerBonus +
           biomeSystemBonus +
@@ -446,9 +451,10 @@ export function getCombatScore(t: TributeState): number {
   if (activeCombatStateRef && activeCombatStateRef.config.arenaThemeId === 'star_wars_tatooine') {
     const swVehOverride = getActiveStarWarsVehicleScoreOverride(activeCombatStateRef, t);
     if (swVehOverride !== null) {
+      const swVehMult = getCanonVehicleCombatMultiplier('landspeeder', activeCombatStateRef);
       return Math.max(
         0.5,
-        swVehOverride +
+        Number((swVehOverride * swVehMult).toFixed(1)) +
           biomeEdgeBonus +
           superpowerBonus +
           biomeSystemBonus +
@@ -462,6 +468,7 @@ export function getCombatScore(t: TributeState): number {
   // Foot weapon + stat score (handles Dual-Wield (t1+t2)*0.75 + weaker-stat rule,
   // Spartan MJOLNIR Tier-2 STR fists, and stat-flexible lower-stat weapon scoring!)
   const foot = getHaloFootWeaponAndStatScore(t);
+  const canonGearDelta = getCanonGearCombatDelta(activeCombatStateRef, t);
   const haloOvershieldBonus = t.biomeState?.haloOvershield ? 4 : 0;
   const arcticHunterBonus = !t.isAssimilatedThing
     ? getArcticVeteranCombatBonus(t).vsTributes
@@ -471,6 +478,7 @@ export function getCombatScore(t: TributeState): number {
     0.5,
     foot.total +
       aTier +
+      canonGearDelta +
       haloOvershieldBonus +
       honingBonus +
       biomeEdgeBonus +

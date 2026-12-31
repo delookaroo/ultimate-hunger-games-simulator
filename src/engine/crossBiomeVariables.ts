@@ -382,6 +382,22 @@ export const CROSS_BIOME_THREATS: CrossBiomeThreatDef[] = [
     kind: 'boss',
     description: '5 Golden Tickets hide across the arena granting huge sponsor boons—alongside whimsical factory hazards.',
   },
+  {
+    id: 'giant_housecat',
+    label: 'Colossal Prowling Housecat',
+    accentHex: '#EA580C',
+    sourceBiomeId: 'giant_house',
+    kind: 'boss',
+    description: 'A house-sized tabby predator prowls sectors day and night, swatting unwary tributes unless distracted.',
+  },
+  {
+    id: 'giant_roomba',
+    label: 'Rogue Robotic Vacuum (Roomba)',
+    accentHex: '#EF4444',
+    sourceBiomeId: 'giant_house',
+    kind: 'boss',
+    description: 'A towering autonomous vacuum sweeps across the arena floor, battering low-agility tributes and clearing loose trails.',
+  },
 ];
 
 export interface CrossBiomeEnvRuleDef {
@@ -449,6 +465,13 @@ export const CROSS_BIOME_ENV_RULES: CrossBiomeEnvRuleDef[] = [
     sourceBiomeId: 'archipelago',
     description: 'Allied rebels can advance a 5-stage sabotage plan to shatter the arena dome and rescue survivors!',
   },
+  {
+    id: 'giant_appliance_chaos',
+    label: 'Giant Footsteps & Appliance Chaos',
+    accentHex: '#D97706',
+    sourceBiomeId: 'giant_house',
+    description: 'Colossal footsteps shake the floor by day while overhead ceiling-fan gales, kitchen steam bursts, and nocturnal pests rattle the arena.',
+  },
 ];
 
 export interface CrossBiomeWeaponPoolDef {
@@ -494,6 +517,21 @@ export const CROSS_BIOME_WEAPON_POOLS: CrossBiomeWeaponPoolDef[] = [
     label: 'Starfleet & Klingon',
     accentHex: '#F59E0B',
     weaponIds: ['st_type2_phaser', 'st_phaser_rifle', 'st_batleth', 'st_mekleth', 'st_tr116_rifle'],
+  },
+  {
+    id: 'giant_house',
+    label: "Giant's House Miniature Gear",
+    accentHex: '#D97706',
+    weaponIds: [
+      'giant_sewing_needle',
+      'giant_razor_blade',
+      'giant_rubber_band_bow',
+      'giant_toothpick_javelin',
+      'giant_matchstick_torch',
+      'giant_thumbtack_caltrops',
+      'giant_mousetrap_snare',
+      'giant_magnifying_lens',
+    ],
   },
 ];
 
@@ -556,6 +594,7 @@ const NATIVE_THREATS_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeThreatId[]
   wonderland: ['wonderland_bosses'],
   candyland: ['candyland_bosses'],
   willy_wonka_factory: ['wonka_golden_tickets'],
+  giant_house: ['giant_housecat', 'giant_roomba'],
 };
 
 const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleId[]>> = {
@@ -568,6 +607,7 @@ const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleI
   alcatraz_prison: ['escape_gate'],
   labyrinth_maze: ['escape_gate'],
   archipelago: ['rebel_breakout'],
+  giant_house: ['giant_appliance_chaos'],
 };
 
 export function getNativeGimmickForBiome(biomeId: ArenaThemeId): CrossBiomeGimmickId | null {
@@ -653,8 +693,469 @@ export function hasCrossBiomeEnvRule(state: EngineState, ruleId: CrossBiomeEnvRu
 }
 
 // ============================================================================
-// WEAPON POOL MIXING
+// WEAPON POOL MIXING & CANON GEAR / VEHICLE / ITEM POWER + SPAWN RARITY
 // ============================================================================
+
+/**
+ * Lore-accurate canon weapon power ratings (1..10).
+ * Higher canon tiers yield much greater combat strength AND proportionally lower spawn rarity
+ * when crossBiomeGearBalance === 'canon'.
+ */
+const EXPLICIT_CANON_WEAPON_TIERS: Record<string, number> = {
+  // Tier 10: Tactical WMD / Mythic God-Slayers / Iconic Plasma-Edge Legends
+  fo_fat_man: 10.0,
+  sw_lightsaber: 9.6,
+  sw_darksaber: 9.7,
+  zelda_master_sword: 9.5,
+  halo_spartan_laser: 9.6,
+  halo_rocket_launcher: 9.4,
+  halo_fuel_rod_gun: 9.2,
+  halo_gravity_hammer: 9.2,
+
+  // Tier 8.0–9.0: Apex Alien / Sci-Fi Heavy / Legendary Relics
+  pred_plasmacaster: 9.0,
+  halo_energy_sword: 8.9,
+  halo_sniper_rifle: 8.6,
+  halo_beam_rifle: 8.7,
+  fo_plasma_rifle: 8.5,
+  fo_gatling_laser: 8.7,
+  aliens_smartgun: 8.4,
+  st_phaser_rifle: 8.6,
+  zelda_light_bow: 8.6,
+  lab_minotaur_labrys: 8.0,
+  mtx_katana_code: 8.2,
+
+  // Tier 6.8–7.9: Heavy Sci-Fi / Enchanted Elven / Yautja Melee
+  aliens_pulse_rifle: 7.7,
+  aliens_flamethrower: 7.4,
+  fo_laser_rifle: 7.6,
+  fo_power_fist: 7.4,
+  sw_bowcaster: 7.6,
+  st_type2_phaser: 7.8,
+  st_tr116_rifle: 7.5,
+  pred_combistick: 7.4,
+  pred_wristblades: 7.3,
+  halo_battle_rifle: 7.2,
+  halo_needler: 7.5,
+  halo_shotgun: 7.1,
+  halo_assault_rifle: 7.0,
+  halo_bruteshot: 7.4,
+  halo_carbine: 7.1,
+  halo_dmr: 7.2,
+  lotr_elven_blade: 7.0,
+
+  // Tier 5.2–6.7: Sci-Fi Sidearms / Modern Firearms / Masterwork Steel
+  sw_dl44_blaster: 6.5,
+  sw_e11_blaster: 6.3,
+  sw_vibroblade: 6.4,
+  halo_magnum: 6.2,
+  halo_plasma_pistol: 6.1,
+  halo_plasma_rifle: 6.6,
+  halo_smg: 5.9,
+  fo_10mm_pistol: 5.6,
+  st_batleth: 5.8,
+  st_mekleth: 5.5,
+  lotr_dwarven_axe: 5.8,
+  lab_daedalus_bow: 5.6,
+
+  // Classic Arena Steel & Bows (Grounded Reference Tier 3.0–4.5)
+  trident: 4.3,
+  longsword: 4.2,
+  battleaxe: 4.2,
+  crossbow: 4.4,
+  bow: 3.9,
+  spear: 3.8,
+  rapier: 3.7,
+  shortsword: 3.5,
+  throwing_axes: 3.4,
+  mace: 3.4,
+  javelin: 3.2,
+  daggers: 2.7,
+  sickle: 2.5,
+  fists: 1.0,
+
+  // Giant's House Miniature Household Weapons (Grounded Tiny-Scale Tier 1.6–2.9)
+  giant_mousetrap_snare: 2.9,
+  giant_magnifying_lens: 2.8,
+  giant_razor_blade: 2.7,
+  giant_sewing_needle: 2.5,
+  giant_matchstick_torch: 2.4,
+  giant_rubber_band_bow: 2.2,
+  giant_toothpick_javelin: 1.8,
+  giant_thumbtack_caltrops: 1.7,
+};
+
+export function getCanonWeaponTier(weaponId: string): number {
+  if (!weaponId || weaponId === 'fists') return 1.0;
+  if (EXPLICIT_CANON_WEAPON_TIERS[weaponId] !== undefined) {
+    return EXPLICIT_CANON_WEAPON_TIERS[weaponId];
+  }
+  const w = WEAPONS[weaponId];
+  if (!w) return 3.0;
+  const name = `${weaponId} ${w.name}`.toLowerCase();
+
+  // Lore keyword estimation for every biome weapon across all franchises
+  if (/fat man|mini.?nuke|infinity|mjolnir|stormbreaker|lightsaber|darksaber|master sword|spartan laser|plasma cannon|bfg|antimatter/.test(name)) {
+    return 9.4;
+  }
+  if (/plasmacaster|energy sword|gravity hammer|phaser rifle|smartgun|plasma rifle|beam rifle|sniper|rocket|railgun|disruptor|photon|vorpal|valyrian|anduril|glamdring/.test(name)) {
+    return 8.4;
+  }
+  if (/pulse rifle|laser|phaser|blaster|flamethrower|needler|power fist|combistick|wristblade|vibro|grenade|shotgun|assault rifle|battle rifle|carbine|machine gun|minigun|chainsaw|arcane|elder wand|staff of/.test(name)) {
+    return 7.1;
+  }
+  if (/pistol|revolver|rifle|musket|magnum|smg|uzi|harpoons?|bat.?leth|elven|mithril|beskar|katana|halberd|greatsword|claymore|warhammer|crossbow|longbow|trident/.test(name)) {
+    return 5.4;
+  }
+  if (/sword|axe|spear|bow|mace|rapier|lance|glaive|cutlass|scimitar|tomahawk|sabre|saber|blade|dagger|knife|crowbar|wrench|pickaxe/.test(name)) {
+    return Math.min(4.8, Math.max(2.6, 2.2 + (w.tier ?? 2) * 0.6));
+  }
+  if (/candy|lollipop|licorice|cookie|rolling pin|frying pan|broom|umbrella|toy|wooden|spoon|stick|sewing|needle|thimble|slingshot|pebble|baton|club/.test(name)) {
+    return Math.min(2.8, Math.max(1.4, 1.3 + (w.tier ?? 1) * 0.35));
+  }
+  return Math.min(8.5, Math.max(2.0, 2.0 + (w.tier ?? 2) * 0.85));
+}
+
+/**
+ * In Canon mode, dramatically rarer spawns for apex/legendary weapons!
+ * Tier 9.5+ -> weight 0.08 (ultra-rare), Tier 8-9 -> 0.18, Tier 6.5-8 -> 0.38,
+ * Tier 5-6.5 -> 0.65, Tier 3-5 -> 1.0, Tier <3 -> 1.35.
+ */
+export function getWeaponCanonSpawnWeight(weaponId: string): number {
+  const ct = getCanonWeaponTier(weaponId);
+  if (ct >= 9.2) return 0.08;
+  if (ct >= 8.2) return 0.18;
+  if (ct >= 7.0) return 0.35;
+  if (ct >= 5.5) return 0.62;
+  if (ct >= 3.5) return 1.0;
+  return 1.35;
+}
+
+export function pickWeaponWithGearBalance(
+  weaponIds: string[],
+  state: EngineState | null | undefined,
+  rng: () => number = Math.random
+): string {
+  if (weaponIds.length === 0) return 'fists';
+  const mode = state?.config.crossBiomeGearBalance ?? 'balanced';
+  if (mode !== 'canon') {
+    return weaponIds[Math.floor(rng() * weaponIds.length)];
+  }
+  let totalWeight = 0;
+  const weights = weaponIds.map((wid) => {
+    const w = getWeaponCanonSpawnWeight(wid);
+    totalWeight += w;
+    return w;
+  });
+  let roll = rng() * totalWeight;
+  for (let i = 0; i < weaponIds.length; i++) {
+    roll -= weights[i];
+    if (roll <= 0) return weaponIds[i];
+  }
+  return weaponIds[weaponIds.length - 1];
+}
+
+/**
+ * Canon armor tier estimation (used for combat delta & spawn rarity in Canon mode).
+ */
+export function getCanonArmorTier(armorId: string): number {
+  if (!armorId || armorId === 'none') return 0;
+  if (armorId === 'giant_bottle_cap_buckler') return 1.1;
+  if (armorId === 'giant_foil_cuirass') return 1.4;
+  if (armorId === 'giant_thimble_helm') return 1.8;
+  if (armorId === 'giant_tin_can_plate') return 2.2;
+  const a = ARMORS[armorId];
+  if (!a) return 1;
+  const name = `${armorId} ${a.name}`.toLowerCase();
+  if (/mjolnir|power armor|t-51|t-60|x-01|beskar|vibranium|adamantium|iron man|nanotech|spartan/.test(name)) {
+    return 7.5;
+  }
+  if (/mithril|mandalorian|combat armor|stormtrooper|colonial marine|yautja|exo|cyber|kevlar|riot|tactical|ballistic|plate/.test(name)) {
+    return 4.8;
+  }
+  if (/chainmail|scale|brigandine|chitin|carapace|bronze|iron|steel/.test(name)) {
+    return 3.0;
+  }
+  if (/leather|hide|padded|cloth|cloak|robe|thimble|candy|gingerbread|paper|cardboard/.test(name)) {
+    return 1.3;
+  }
+  return Math.max(1.0, (a.tier ?? 1) * 1.15);
+}
+
+export function getCanonArmorSpawnWeight(armorId: string): number {
+  const ct = getCanonArmorTier(armorId);
+  if (ct >= 6.5) return 0.14;
+  if (ct >= 4.5) return 0.42;
+  if (ct >= 2.8) return 0.85;
+  return 1.25;
+}
+
+/**
+ * Computes the combat score delta applied to a tribute's weapon, armor, and items
+ * based on crossBiomeGearBalance ('balanced' vs 'canon').
+ */
+export function getCanonGearCombatDelta(
+  state: EngineState | null | undefined,
+  t: TributeState
+): number {
+  if (!state || !t.alive) return 0;
+  const mode = state.config.crossBiomeGearBalance ?? 'balanced';
+  const w = WEAPONS[t.weaponId];
+  const a = ARMORS[t.armorId];
+  const rawWepTier = w?.tier ?? 0;
+  const rawArmTier = a?.tier ?? 0;
+
+  if (mode === 'canon') {
+    let delta = 0;
+    if (w && w.id !== 'fists') {
+      const canonWep = getCanonWeaponTier(w.id);
+      // Scale canon tier onto the arena combat scale (~0.75x - 1.1x) relative to base raw tier
+      const desiredWepBonus = canonWep * 1.05;
+      delta += desiredWepBonus - rawWepTier;
+    }
+    if (a && a.id !== 'none') {
+      const canonArm = getCanonArmorTier(a.id);
+      delta += canonArm * 0.65 - rawArmTier;
+    }
+    // High-canon utility items / gadgets boost
+    const bs = t.biomeState;
+    if (bs?.stForcefieldUp) delta += 1.4;
+    if (bs?.stCloakingDevice || bs?.foStealthBoy) delta += 1.2;
+    if (bs?.zeldaRelicName) delta += 0.9;
+    if (bs?.falloutHasPipBoy) delta += 0.7;
+    if (bs?.hasHolo) delta += 0.4;
+    return Number(delta.toFixed(2));
+  }
+
+  // Balanced mode: if cross-biome weapon pools are mixed into a classic/grounded arena,
+  // gently compress outlier sci-fi weapon tiers (tier > 5) so every franchise stays competitive!
+  if ((state.config.crossBiomeWeaponPools?.length ?? 0) > 0 && rawWepTier > 5) {
+    const compressed = 5 + (rawWepTier - 5) * 0.35;
+    return Number((compressed - rawWepTier).toFixed(2));
+  }
+  return 0;
+}
+
+/**
+ * Vehicle strength multiplier & spawn rarity multiplier for Canon vs Balanced gear mode.
+ */
+export function getCanonVehicleCombatMultiplier(
+  vehicleNameOrId: string,
+  state: EngineState | null | undefined
+): number {
+  const mode = state?.config.crossBiomeGearBalance ?? 'balanced';
+  if (mode !== 'canon') return 1.0;
+  const key = vehicleNameOrId.toLowerCase();
+  if (/scorpion|wraith|at-at|tank|mantis|titan|gunship/.test(key)) return 1.55;
+  if (/falcon|hornet|banshee|at-st|war rig|interceptor|tie|x-wing|shuttle/.test(key)) return 1.32;
+  if (/gauss|rocket|spectre|prowler|revenant|warthog|landspeeder|armored/.test(key)) return 1.18;
+  if (/ghost|chopper|speeder bike|swoop|buggy/.test(key)) return 1.08;
+  if (/mongoose|cart|raft|scooter/.test(key)) return 0.88;
+  return 1.1;
+}
+
+export function getCanonVehicleSpawnWeightMultiplier(
+  vehicleTier: number,
+  state: EngineState | null | undefined
+): number {
+  const mode = state?.config.crossBiomeGearBalance ?? 'balanced';
+  if (mode !== 'canon') return 1.0;
+  if (vehicleTier >= 20) return 0.16; // Tanks / Heavy Gunships -> ultra rare
+  if (vehicleTier >= 14) return 0.38; // Armed Aircraft / Heavy Cruisers -> rare
+  if (vehicleTier >= 9) return 0.72;  // Warthogs / Ghosts -> uncommon
+  return 1.3;                         // Light scouts / Mongoose -> common
+}
+
+// ============================================================================
+// CANON THREAT & BOSS SCALING + SPAWN/ENCOUNTER RARITY
+// ============================================================================
+
+export interface CrossBiomeThreatScalingSpec {
+  balancedHp: number;
+  canonHp: number;
+  balancedPowerBonus: number;
+  canonPowerBonus: number;
+  balancedEncounterRate: number;
+  canonEncounterRate: number;
+  canonTierLabel: string;
+  balancedOutbreakThreshold?: number;
+  canonOutbreakThreshold?: number;
+}
+
+export const CROSS_BIOME_THREAT_CANON_SPECS: Record<CrossBiomeThreatId, CrossBiomeThreatScalingSpec> = {
+  godzilla_kaiju: {
+    balancedHp: 260,
+    canonHp: 650,
+    balancedPowerBonus: 5.8,
+    canonPowerBonus: 19.0,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.15,
+    canonTierLabel: 'Extinction-Class Kaiju',
+  },
+  sandworms: {
+    balancedHp: 240,
+    canonHp: 440,
+    balancedPowerBonus: 5.3,
+    canonPowerBonus: 14.0,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.19,
+    canonTierLabel: 'Colossal Apex Leviathan',
+  },
+  one_ring_sauron: {
+    balancedHp: 160,
+    canonHp: 340,
+    balancedPowerBonus: 3.6,
+    canonPowerBonus: 12.0,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.22,
+    canonTierLabel: 'Mythic Wraith Lord',
+  },
+  predator_hunter: {
+    balancedHp: 150,
+    canonHp: 215,
+    balancedPowerBonus: 3.3,
+    canonPowerBonus: 8.8,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.28,
+    canonTierLabel: 'Apex Yautja Hunter',
+  },
+  xenomorph_hive: {
+    balancedHp: 145,
+    canonHp: 205,
+    balancedPowerBonus: 3.2,
+    canonPowerBonus: 8.2,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.29,
+    canonTierLabel: 'Perfect Organism Hive',
+  },
+  wonderland_bosses: {
+    balancedHp: 155,
+    canonHp: 195,
+    balancedPowerBonus: 3.4,
+    canonPowerBonus: 7.4,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.32,
+    canonTierLabel: 'Mythic Wyrm & Court',
+  },
+  minotaur_hunter: {
+    balancedHp: 165,
+    canonHp: 190,
+    balancedPowerBonus: 3.7,
+    canonPowerBonus: 7.0,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.34,
+    canonTierLabel: 'Mythological Titan-Beast',
+  },
+  fnaf_animatronics: {
+    balancedHp: 135,
+    canonHp: 115,
+    balancedPowerBonus: 3.0,
+    canonPowerBonus: 4.2,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.48,
+    canonTierLabel: 'Haunted Endoskeleton',
+  },
+  mouse_king: {
+    balancedHp: 140,
+    canonHp: 105,
+    balancedPowerBonus: 3.1,
+    canonPowerBonus: 3.6,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.50,
+    canonTierLabel: 'Toy-Kingdom Monarch',
+  },
+  candyland_bosses: {
+    balancedHp: 130,
+    canonHp: 95,
+    balancedPowerBonus: 2.9,
+    canonPowerBonus: 3.2,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.52,
+    canonTierLabel: 'Confection Tyrant',
+  },
+  blackest_night: {
+    balancedHp: 0,
+    canonHp: 0,
+    balancedPowerBonus: 0,
+    canonPowerBonus: 0,
+    balancedEncounterRate: 0.32,
+    canonEncounterRate: 0.16,
+    canonTierLabel: 'Cosmic Undead Corps',
+    balancedOutbreakThreshold: 8.0,
+    canonOutbreakThreshold: 13.0,
+  },
+  borg_collective: {
+    balancedHp: 0,
+    canonHp: 0,
+    balancedPowerBonus: 0,
+    canonPowerBonus: 0,
+    balancedEncounterRate: 0.34,
+    canonEncounterRate: 0.18,
+    canonTierLabel: 'Cybernetic Hive Collective',
+    balancedOutbreakThreshold: 7.5,
+    canonOutbreakThreshold: 12.0,
+  },
+  agent_smith_virus: {
+    balancedHp: 0,
+    canonHp: 0,
+    balancedPowerBonus: 0,
+    canonPowerBonus: 0,
+    balancedEncounterRate: 0.30,
+    canonEncounterRate: 0.20,
+    canonTierLabel: 'Self-Replicating Anomaly',
+    balancedOutbreakThreshold: 6.5,
+    canonOutbreakThreshold: 11.0,
+  },
+  the_thing: {
+    balancedHp: 0,
+    canonHp: 0,
+    balancedPowerBonus: 0,
+    canonPowerBonus: 0,
+    balancedEncounterRate: 0.36,
+    canonEncounterRate: 0.25,
+    canonTierLabel: 'Apex Cellular Parasite',
+    balancedOutbreakThreshold: 0.58,
+    canonOutbreakThreshold: 0.74,
+  },
+  zombie_horde: {
+    balancedHp: 0,
+    canonHp: 0,
+    balancedPowerBonus: 0,
+    canonPowerBonus: 0,
+    balancedEncounterRate: 0.34,
+    canonEncounterRate: 0.46,
+    canonTierLabel: 'Shambling Swarm',
+    balancedOutbreakThreshold: 7.5,
+    canonOutbreakThreshold: 6.2,
+  },
+  wonka_golden_tickets: {
+    balancedHp: 0,
+    canonHp: 0,
+    balancedPowerBonus: 0,
+    canonPowerBonus: 0,
+    balancedEncounterRate: 0.35,
+    canonEncounterRate: 0.30,
+    canonTierLabel: 'Whimsical Factory Relic',
+  },
+  giant_housecat: {
+    balancedHp: 170,
+    canonHp: 195,
+    balancedPowerBonus: 3.4,
+    canonPowerBonus: 4.1,
+    balancedEncounterRate: 0.40,
+    canonEncounterRate: 0.33,
+    canonTierLabel: 'Colossal Household Predator',
+  },
+  giant_roomba: {
+    balancedHp: 145,
+    canonHp: 135,
+    balancedPowerBonus: 2.8,
+    canonPowerBonus: 2.5,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.44,
+    canonTierLabel: 'Autonomous Floor Sweeper',
+  },
+};
 
 export function getMixedCrossBiomeWeaponPool(state: EngineState): string[] {
   const poolIds = state.config.crossBiomeWeaponPools ?? [];
@@ -720,7 +1221,8 @@ function applySingleGimmickToTribute(
   gimmickId: CrossBiomeGimmickId,
   rng: () => number,
   usedMonsterIds: Set<string>,
-  idx: number
+  idx: number,
+  equalLanternCorpsOdds = false
 ): { label: string; summary: string; color: string } {
   const def = CROSS_BIOME_GIMMICKS.find((g) => g.id === gimmickId)!;
   if (!t.biomeState) t.biomeState = {};
@@ -756,18 +1258,49 @@ function applySingleGimmickToTribute(
     }
 
     case 'lantern_rings': {
-      const corp = LANTERN_CORPS_LIST[(idx + Math.floor(rng() * LANTERN_CORPS_LIST.length)) % LANTERN_CORPS_LIST.length];
+      let corp = LANTERN_CORPS_LIST[(idx + Math.floor(rng() * LANTERN_CORPS_LIST.length)) % LANTERN_CORPS_LIST.length];
+      let powerLv = corp.level;
+      if (equalLanternCorpsOdds) {
+        const clampW = (v: number) => Math.max(1.5, v);
+        const weights = [
+          clampW(10 + (t.courage === 'brave' ? 5 : t.courage === 'cowardly' ? -5 : 0) + (t.str - 2) * 1.5 + (t.morality === 'good' ? 2 : t.morality === 'evil' ? -2 : 0)), // Green
+          clampW(10 + (t.morality === 'evil' ? 5 : t.morality === 'good' ? -5 : 0) + (t.int - 2) * 1.5 + (t.courage === 'brave' ? 2 : t.courage === 'cowardly' ? -2 : 0)), // Yellow
+          clampW(10 + (t.morality === 'evil' ? 4 : t.morality === 'good' ? -4 : 0) + (t.str - 2) * 2.0 + (t.courage === 'brave' ? 1.5 : t.courage === 'cowardly' ? -1.5 : 0)), // Red
+          clampW(10 + (t.morality === 'good' ? 5 : t.morality === 'evil' ? -5 : 0) + (t.cha - 2) * 1.5 + (t.courage === 'brave' ? 1.5 : t.courage === 'cowardly' ? -1.5 : 0)), // Blue
+          clampW(10 + (t.cha - 2) * 2.5 + (t.dex - 2) * 1.5 + (t.morality === 'good' ? 1.5 : t.morality === 'evil' ? -1.5 : 0)), // Violet
+          clampW(10 + (t.morality === 'good' ? 3 : t.morality === 'evil' ? -3 : 0) + (t.int - 2) * 2.0 + (t.dex - 2) * 1.5), // Indigo
+          clampW(10 + (t.morality === 'evil' ? 4 : t.morality === 'good' ? -4 : 0) + (t.courage === 'cowardly' ? 4 : t.courage === 'brave' ? -4 : 0) + (t.dex - 2) * 1.5), // Orange
+        ];
+        const total = weights.reduce((a, b) => a + b, 0);
+        let roll = rng() * total;
+        let pickedIdx = 0;
+        for (let wi = 0; wi < weights.length; wi++) {
+          roll -= weights[wi];
+          if (roll <= 0) {
+            pickedIdx = wi;
+            break;
+          }
+        }
+        corp = LANTERN_CORPS_LIST[pickedIdx];
+        const lvRoll = rng();
+        powerLv =
+          lvRoll < 0.24
+            ? 1 + Math.floor(rng() * 2)
+            : lvRoll < 0.68
+            ? 3 + Math.floor(rng() * 3)
+            : 6 + Math.floor(rng() * 4);
+      }
       t.lanternColor = corp.color;
       t.ringCharge = 100;
       if (!t.powerName) {
         t.powerName = corp.name;
         t.powerCategory = `${corp.color} Lantern Corps`;
         t.powerDescription = corp.desc;
-        t.powerLevel = corp.level;
+        t.powerLevel = powerLv;
       }
       return {
         label: `${corp.color} Lantern Ring`,
-        summary: `${corp.name} (100% Charge) · ${corp.desc}`,
+        summary: `${corp.name} (Lv ${powerLv} · 100% Charge) · ${corp.desc}`,
         color: def.accentHex,
       };
     }
@@ -927,6 +1460,12 @@ export function initCrossBiomeMechanics(
 
   const livingTributes = state.tributeOrder.map((id) => state.tributes[id]).filter((t) => t && t.alive);
 
+  const canonThreats = (state.config.crossBiomeThreatScaling ?? 'balanced') === 'canon';
+  const bossHp = (tid: CrossBiomeThreatId): number => {
+    const spec = CROSS_BIOME_THREAT_CANON_SPECS[tid];
+    return canonThreats ? spec.canonHp : spec.balancedHp;
+  };
+
   for (const threatId of activeThreats) {
     switch (threatId) {
       case 'the_thing': {
@@ -944,14 +1483,15 @@ export function initCrossBiomeMechanics(
         break;
       }
       case 'godzilla_kaiju': {
+        const hp = bossHp(threatId);
         sys.crossBiomeBosses.push({
           id: 'cb_godzilla',
           threatId,
           name: 'Godzilla (Cross-Biome Kaiju)',
           title: 'King of the Monsters',
           location: pickBossLoc(),
-          hp: 260,
-          maxHp: 260,
+          hp,
+          maxHp: hp,
           alive: true,
           kills: 0,
           accentHex: '#38BDF8',
@@ -959,14 +1499,15 @@ export function initCrossBiomeMechanics(
         break;
       }
       case 'predator_hunter': {
+        const hp = bossHp(threatId);
         sys.crossBiomeBosses.push({
           id: 'cb_predator',
           threatId,
           name: 'Jungle Hunter Yautja',
           title: 'Cloaked Apex Trophy-Hunter',
           location: pickBossLoc(),
-          hp: 150,
-          maxHp: 150,
+          hp,
+          maxHp: hp,
           alive: true,
           kills: 0,
           accentHex: '#F97316',
@@ -974,14 +1515,15 @@ export function initCrossBiomeMechanics(
         break;
       }
       case 'mouse_king': {
+        const hp = bossHp(threatId);
         sys.crossBiomeBosses.push({
           id: 'cb_mouse_king',
           threatId,
           name: 'The Seven-Headed Mouse King',
           title: 'Crowned Rodent Tyrant',
           location: pickBossLoc(),
-          hp: 140,
-          maxHp: 140,
+          hp,
+          maxHp: hp,
           alive: true,
           kills: 0,
           accentHex: '#D946EF',
@@ -989,14 +1531,15 @@ export function initCrossBiomeMechanics(
         break;
       }
       case 'minotaur_hunter': {
+        const hp = bossHp(threatId);
         sys.crossBiomeBosses.push({
           id: 'cb_minotaur',
           threatId,
           name: 'The Minotaur of Knossos',
           title: 'Labyrinth Bull-Colossus',
           location: pickBossLoc(),
-          hp: 165,
-          maxHp: 165,
+          hp,
+          maxHp: hp,
           alive: true,
           kills: 0,
           accentHex: '#DC2626',
@@ -1004,14 +1547,15 @@ export function initCrossBiomeMechanics(
         break;
       }
       case 'wonderland_bosses': {
+        const hp = bossHp(threatId);
         sys.crossBiomeBosses.push({
           id: 'cb_jabberwock',
           threatId,
           name: 'The Jabberwock',
           title: 'Jaws That Bite · Claws That Catch',
           location: pickBossLoc(),
-          hp: 155,
-          maxHp: 155,
+          hp,
+          maxHp: hp,
           alive: true,
           kills: 0,
           accentHex: '#E11D48',
@@ -1019,14 +1563,15 @@ export function initCrossBiomeMechanics(
         break;
       }
       case 'candyland_bosses': {
+        const hp = bossHp(threatId);
         sys.crossBiomeBosses.push({
           id: 'cb_lord_licorice',
           threatId,
           name: 'Lord Licorice',
           title: 'Tyrant of the Licorice Castle',
           location: pickBossLoc(),
-          hp: 130,
-          maxHp: 130,
+          hp,
+          maxHp: hp,
           alive: true,
           kills: 0,
           accentHex: '#EC4899',
@@ -1034,14 +1579,15 @@ export function initCrossBiomeMechanics(
         break;
       }
       case 'fnaf_animatronics': {
+        const hp = bossHp(threatId);
         sys.crossBiomeBosses.push({
           id: 'cb_freddy',
           threatId,
           name: 'Freddy Fazbear & Animatronics',
           title: 'Nocturnal Haunted Stalkers',
           location: pickBossLoc(),
-          hp: 135,
-          maxHp: 135,
+          hp,
+          maxHp: hp,
           alive: true,
           kills: 0,
           accentHex: '#A855F7',
@@ -1049,14 +1595,15 @@ export function initCrossBiomeMechanics(
         break;
       }
       case 'sandworms': {
+        const hp = bossHp(threatId);
         sys.crossBiomeBosses.push({
           id: 'cb_sandworm',
           threatId,
           name: 'Shai-Hulud Sandworm',
           title: 'Colossal Subterranean Leviathan',
           location: pickBossLoc(),
-          hp: 240,
-          maxHp: 240,
+          hp,
+          maxHp: hp,
           alive: true,
           kills: 0,
           accentHex: '#D97706',
@@ -1068,14 +1615,15 @@ export function initCrossBiomeMechanics(
           const bearer = pickRng(livingTributes, rng);
           sys.crossBiomeRingBearerId = bearer.id;
         }
+        const hp = bossHp(threatId);
         sys.crossBiomeBosses.push({
           id: 'cb_nazgul',
           threatId,
           name: 'Witch-King of Angmar',
           title: 'Lord of the Nazgûl',
           location: pickBossLoc(),
-          hp: 160,
-          maxHp: 160,
+          hp,
+          maxHp: hp,
           alive: true,
           kills: 0,
           accentHex: '#F59E0B',
@@ -1092,14 +1640,15 @@ export function initCrossBiomeMechanics(
       }
       case 'xenomorph_hive': {
         sys.crossBiomeXenoStage = 1;
+        const hp = bossHp(threatId);
         sys.crossBiomeBosses.push({
           id: 'cb_xeno_queen',
           threatId,
           name: 'Xenomorph Stalker Pack',
           title: 'Acid-Blooded Hive Predators',
           location: pickBossLoc(),
-          hp: 145,
-          maxHp: 145,
+          hp,
+          maxHp: hp,
           alive: true,
           kills: 0,
           accentHex: '#84CC16',
@@ -1108,6 +1657,38 @@ export function initCrossBiomeMechanics(
       }
       case 'wonka_golden_tickets': {
         sys.crossBiomeWonkaTickets = [];
+        break;
+      }
+      case 'giant_housecat': {
+        const hp = bossHp(threatId);
+        sys.crossBiomeBosses.push({
+          id: 'cb_giant_housecat',
+          threatId,
+          name: 'Titanic Tabby Housecat',
+          title: 'Colossal Household Predator',
+          location: pickBossLoc(),
+          hp,
+          maxHp: hp,
+          alive: true,
+          kills: 0,
+          accentHex: '#EA580C',
+        });
+        break;
+      }
+      case 'giant_roomba': {
+        const hp = bossHp(threatId);
+        sys.crossBiomeBosses.push({
+          id: 'cb_giant_roomba',
+          threatId,
+          name: 'Rogue Robotic Vacuum',
+          title: 'Autonomous Floor Sweeper',
+          location: pickBossLoc(),
+          hp,
+          maxHp: hp,
+          alive: true,
+          kills: 0,
+          accentHex: '#EF4444',
+        });
         break;
       }
       default:
@@ -1214,7 +1795,14 @@ export function initCrossBiomeMechanics(
       const appliedLabels: string[] = [];
       const appliedSummaries: string[] = [];
       for (const gid of poolGimmicks) {
-        const res = applySingleGimmickToTribute(t, gid, rng, usedMonsterIds, i);
+        const res = applySingleGimmickToTribute(
+          t,
+          gid,
+          rng,
+          usedMonsterIds,
+          i,
+          Boolean(state.config.greenLanternEqualCorpsOddsEnabled)
+        );
         const gDef = CROSS_BIOME_GIMMICKS.find((g) => g.id === gid)!;
         appliedLabels.push(res.label);
         appliedSummaries.push(res.summary);
@@ -1245,7 +1833,14 @@ export function initCrossBiomeMechanics(
           involvedIds: [t.id],
         });
       } else {
-        const res = applySingleGimmickToTribute(t, pick, rng, usedMonsterIds, i);
+        const res = applySingleGimmickToTribute(
+          t,
+          pick,
+          rng,
+          usedMonsterIds,
+          i,
+          Boolean(state.config.greenLanternEqualCorpsOddsEnabled)
+        );
         const gDef = CROSS_BIOME_GIMMICKS.find((g) => g.id === pick)!;
         t.assignedGimmickIds = [pick];
         t.assignedGimmickLabel = res.label;
@@ -1299,65 +1894,93 @@ export function getCrossBiomeCombatBonus(
   if (gIds.length > 0) {
     for (const gid of gIds) {
       switch (gid) {
-        case 'marvel_powers':
         case 'dc_powers':
-        case 'xmen_mutants':
+        case 'marvel_powers': {
+          const lv = t.powerLevel ?? 5;
+          // Canon: Marvel & DC heavy-hitters sit near the apex of lore power
+          bonus += balanced ? Math.min(2.2, lv * 0.16) : 2.2 + lv * 0.45;
+          break;
+        }
+        case 'xmen_mutants': {
+          const lv = t.powerLevel ?? 5;
+          bonus += balanced ? Math.min(2.2, lv * 0.16) : 1.8 + lv * 0.38;
+          break;
+        }
         case 'spider_verse':
-        case 'batman_tech':
         case 'mortal_kombat': {
           const lv = t.powerLevel ?? 4;
-          bonus += balanced ? Math.min(2.2, lv * 0.16) : lv * 0.25;
+          bonus += balanced ? Math.min(2.2, lv * 0.16) : 1.6 + lv * 0.28;
+          break;
+        }
+        case 'batman_tech': {
+          const lv = t.powerLevel ?? 4;
+          // Canon: Peak human vigilante with gadgets
+          bonus += balanced ? Math.min(2.1, lv * 0.16) : 1.1 + lv * 0.16;
           break;
         }
         case 'lantern_rings': {
           const charge = t.ringCharge ?? 100;
           const base = charge > 15 ? 2.0 : 0.4;
-          bonus += balanced ? Math.min(2.2, base) : base * 1.35;
+          // Canon: Cosmic Power Rings are among the strongest weapons in the universe
+          bonus += balanced ? Math.min(2.2, base) : charge > 15 ? 5.6 : 0.5;
           break;
         }
         case 'monster_tamer': {
           const aliveMons = (bs?.monsterParty ?? []).filter((m) => m.alive);
-          bonus += aliveMons.length > 0 ? (balanced ? 1.8 : 2.3) : 0;
+          bonus += aliveMons.length > 0 ? (balanced ? 1.8 : 2.6 + Math.min(1.6, (aliveMons.length - 1) * 0.4)) : 0;
           break;
         }
         case 'dragon_rider': {
           const lv = t.powerLevel ?? 5;
-          bonus += balanced ? Math.min(2.3, 1.0 + lv * 0.12) : 1.5 + lv * 0.2;
+          // Canon: A full fire-breathing dragon dominates standard human combatants
+          bonus += balanced ? Math.min(2.3, 1.0 + lv * 0.12) : 3.2 + lv * 0.32;
           break;
         }
         case 'elemental_bending': {
           const mastery = bs?.avatarMastery ?? 1;
           const nightWater = bs?.avatarElement === 'water' && isNight ? 0.5 : 0;
           const dayFire = bs?.avatarElement === 'fire' && !isNight ? 0.5 : 0;
-          bonus += Math.min(2.2, 1.1 + mastery * 0.35 + nightWater + dayFire);
+          bonus += balanced
+            ? Math.min(2.2, 1.1 + mastery * 0.35 + nightWater + dayFire)
+            : 2.0 + mastery * 0.55 + nightWater + dayFire;
           break;
         }
         case 'wizard_spells': {
-          bonus += 1.5 + (t.int >= 3 ? 0.5 : 0);
+          bonus += balanced ? 1.5 + (t.int >= 3 ? 0.5 : 0) : 2.4 + (t.int >= 3 ? 1.0 : 0.3);
           break;
         }
         case 'star_wars_force': {
-          bonus += 1.7 + (bs?.swForceAlignment === 'dark' ? 0.35 : 0.2);
+          bonus += balanced
+            ? 1.7 + (bs?.swForceAlignment === 'dark' ? 0.35 : 0.2)
+            : 3.4 + (bs?.swForceAlignment === 'dark' ? 0.8 : 0.5);
           break;
         }
         case 'matrix_awakened': {
-          bonus += bs?.isRedPillAwakened ? 1.9 : 0;
+          bonus += bs?.isRedPillAwakened ? (balanced ? 1.9 : 3.6) : 0;
           break;
         }
         case 'starfleet_division': {
-          bonus += bs?.stDivision === 'operations' ? 1.8 : bs?.stDivision === 'command' ? 1.5 : 1.3;
+          // Canon: Elite academy training (grounded human tier)
+          const base = bs?.stDivision === 'operations' ? 1.8 : bs?.stDivision === 'command' ? 1.5 : 1.3;
+          bonus += balanced ? base : base * 0.85;
           break;
         }
         case 'hyrule_hero': {
-          bonus += 1.6 + ((bs?.zeldaHeartContainers ?? 3) >= 5 ? 0.4 : 0);
+          bonus += balanced
+            ? 1.6 + ((bs?.zeldaHeartContainers ?? 3) >= 5 ? 0.4 : 0)
+            : 2.2 + ((bs?.zeldaHeartContainers ?? 3) >= 5 ? 0.7 : 0);
           break;
         }
         case 'halo_spartan': {
-          bonus += bs?.energyShieldUp ? 2.0 : 1.1;
+          // Canon: Genetically augmented supersoldier in MJOLNIR armor
+          bonus += balanced
+            ? bs?.energyShieldUp ? 2.0 : 1.1
+            : bs?.energyShieldUp ? 3.5 : 2.0;
           break;
         }
         case 'fallout_vault': {
-          bonus += 1.5 + (t.dex >= 3 ? 0.4 : 0);
+          // Canon: Pip-Boy V.A.T.S. tactical edge (grounded human tier)
+          bonus += balanced ? 1.5 + (t.dex >= 3 ? 0.4 : 0) : 1.3 + (t.dex >= 3 ? 0.5 : 0);
           break;
         }
       }
@@ -1519,6 +2142,8 @@ export function processCrossBiomePhaseTick(
     eventBudget = Math.max(0, eventBudget - 1);
   };
 
+  const canonThreats = (state.config.crossBiomeThreatScaling ?? 'balanced') === 'canon';
+
   // --- A. ROAMING CROSS-BIOME BOSSES & CROSS-BOSS CLASHES ---
   const bosses = (sys.crossBiomeBosses ?? []).filter((b) => b.alive);
   if (bosses.length > 0) {
@@ -1537,8 +2162,17 @@ export function processCrossBiomePhaseTick(
         if (!a.alive || !b.alive || a.location !== b.location) continue;
         if (!canLog() || rng() > 0.55) continue;
         spendLog();
-        const dmgA = 25 + Math.floor(rng() * 35);
-        const dmgB = 25 + Math.floor(rng() * 35);
+        const specA = CROSS_BIOME_THREAT_CANON_SPECS[a.threatId];
+        const specB = CROSS_BIOME_THREAT_CANON_SPECS[b.threatId];
+        // In Canon mode, damage scales strongly with each boss's canon tier (e.g., Godzilla crushes weaker bosses!)
+        const powA = canonThreats ? specA.canonPowerBonus : specA.balancedPowerBonus;
+        const powB = canonThreats ? specB.canonPowerBonus : specB.balancedPowerBonus;
+        const dmgA = canonThreats
+          ? Math.round(18 + powA * 5.5 + rng() * 35)
+          : 25 + Math.floor(rng() * 35);
+        const dmgB = canonThreats
+          ? Math.round(18 + powB * 5.5 + rng() * 35)
+          : 25 + Math.floor(rng() * 35);
         a.hp = Math.max(0, a.hp - dmgB);
         b.hp = Math.max(0, b.hp - dmgA);
         const locName = theme.locationLabels[a.location];
@@ -1573,8 +2207,10 @@ export function processCrossBiomePhaseTick(
     for (const boss of bosses) {
       if (!boss.alive || !canLog()) continue;
       if (boss.threatId === 'fnaf_animatronics' && !isNight) continue;
+      const spec = CROSS_BIOME_THREAT_CANON_SPECS[boss.threatId];
+      const encounterRate = canonThreats ? spec.canonEncounterRate : spec.balancedEncounterRate;
       const inSector = living.filter((t) => t.alive && (layout.locationCount === 1 || t.location === boss.location));
-      if (inSector.length === 0 || rng() > 0.42) continue;
+      if (inSector.length === 0 || rng() > encounterRate) continue;
 
       spendLog();
       const target =
@@ -1589,16 +2225,20 @@ export function processCrossBiomePhaseTick(
         target.str +
         target.dex +
         (WEAPONS[target.weaponId]?.tier ?? 0) * 1.4 +
+        getCanonGearCombatDelta(state, target) +
         getCrossBiomeCombatBonus(state, target, isNight) +
         rng() * 5;
-      const bossPower = 8.5 + (boss.maxHp / 45) + rng() * 5;
+      const bossPower =
+        8.5 +
+        (canonThreats ? spec.canonPowerBonus : spec.balancedPowerBonus) +
+        rng() * 5;
 
       if (tribPower >= bossPower + 2.2) {
-        const dmg = 35 + Math.floor(rng() * 40);
+        const dmg = 35 + Math.floor(rng() * 40) + Math.max(0, Math.round((tribPower - bossPower) * 4));
         boss.hp = Math.max(0, boss.hp - dmg);
         if (boss.hp <= 0) {
           boss.alive = false;
-          target.donationFund += 30;
+          target.donationFund += canonThreats ? Math.round(25 + spec.canonPowerBonus * 2) : 30;
           logs.push({
             id: makeEntryId(),
             category: 'combat',
@@ -1641,12 +2281,19 @@ export function processCrossBiomePhaseTick(
   if (activeThreats.includes('the_thing') && canLog() && dayNumber >= 1) {
     const things = living.filter((t) => t.alive && t.isAssimilatedThing);
     const humans = living.filter((t) => t.alive && !t.isAssimilatedThing);
-    if (things.length > 0 && humans.length > 0 && rng() < (isNight ? 0.45 : 0.28)) {
+    const thingSpec = CROSS_BIOME_THREAT_CANON_SPECS.the_thing;
+    const thingRate = canonThreats
+      ? isNight ? thingSpec.canonEncounterRate * 1.25 : thingSpec.canonEncounterRate * 0.8
+      : isNight ? 0.45 : 0.28;
+    const assimOdds = canonThreats
+      ? (thingSpec.canonOutbreakThreshold ?? 0.74)
+      : (thingSpec.balancedOutbreakThreshold ?? 0.58);
+    if (things.length > 0 && humans.length > 0 && rng() < thingRate) {
       spendLog();
       const hunter = pickRng(things, rng);
       const sameLocHumans = humans.filter((h) => layout.locationCount === 1 || h.location === hunter.location);
       const prey = sameLocHumans.length > 0 ? pickRng(sameLocHumans, rng) : pickRng(humans, rng);
-      if (rng() < 0.58) {
+      if (rng() < assimOdds) {
         prey.isAssimilatedThing = true;
         prey.isInfiltratorThing = true;
         prey.thingExposed = false;
@@ -1674,44 +2321,132 @@ export function processCrossBiomePhaseTick(
     }
   }
 
-  if (activeThreats.includes('borg_collective') && canLog() && dayNumber >= 2 && rng() < 0.34) {
-    const target = pickRng(living, rng);
-    if (target.alive && !target.biomeState?.stBorgDroneActive) {
-      spendLog();
-      if (target.int + target.str + rng() * 4 >= 7.5) {
-        logs.push({
-          id: makeEntryId(),
-          category: 'combat',
-          locationId: target.location,
-          text: `BORG INCURSION REPELLED! A Borg Collective drone beams into ${theme.locationLabels[target.location]} chanting "Resistance is futile," but ${target.name} shatters its ocular implant and escapes!`,
-          involvedIds: [target.id],
-        });
-      } else {
-        if (!target.biomeState) target.biomeState = {};
-        target.biomeState.stBorgDroneActive = true;
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          locationId: target.location,
-          text: `BORG ASSIMILATION! Emerald assimilation tubules plunge into ${target.name} in ${theme.locationLabels[target.location]} — ${target.name} is assimilated into the Borg Collective!`,
-          involvedIds: [target.id],
-        });
-        killTribute(target, 'assimilated by the Borg Collective', null);
+  if (activeThreats.includes('borg_collective') && canLog() && dayNumber >= 2) {
+    const borgSpec = CROSS_BIOME_THREAT_CANON_SPECS.borg_collective;
+    const borgRate = canonThreats ? borgSpec.canonEncounterRate : borgSpec.balancedEncounterRate;
+    const borgThresh = canonThreats ? (borgSpec.canonOutbreakThreshold ?? 12.0) : (borgSpec.balancedOutbreakThreshold ?? 7.5);
+    if (rng() < borgRate) {
+      const target = pickRng(living, rng);
+      if (target.alive && !target.biomeState?.stBorgDroneActive) {
+        spendLog();
+        const defRoll =
+          target.int +
+          target.str +
+          getCanonGearCombatDelta(state, target) * 0.5 +
+          getCrossBiomeCombatBonus(state, target, isNight) +
+          rng() * 4;
+        if (defRoll >= borgThresh) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `BORG INCURSION REPELLED! A Borg Collective drone beams into ${theme.locationLabels[target.location]} chanting "Resistance is futile," but ${target.name} shatters its ocular implant and escapes!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          if (!target.biomeState) target.biomeState = {};
+          target.biomeState.stBorgDroneActive = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: target.location,
+            text: `BORG ASSIMILATION! Emerald assimilation tubules plunge into ${target.name} in ${theme.locationLabels[target.location]} — ${target.name} is assimilated into the Borg Collective!`,
+            involvedIds: [target.id],
+          });
+          killTribute(target, 'assimilated by the Borg Collective', null);
+        }
       }
     }
   }
 
-  if (activeThreats.includes('blackest_night') && canLog() && state.deathLog.length >= 3 && rng() < 0.32) {
-    spendLog();
-    const fallen = pickRng(state.deathLog, rng);
-    const target = pickRng(living, rng);
-    if (target.alive) {
-      if (target.str + target.dex + getCrossBiomeCombatBonus(state, target, isNight) + rng() * 4 >= 8) {
+  if (activeThreats.includes('blackest_night') && canLog() && state.deathLog.length >= 3) {
+    const bnSpec = CROSS_BIOME_THREAT_CANON_SPECS.blackest_night;
+    const bnRate = canonThreats ? bnSpec.canonEncounterRate : bnSpec.balancedEncounterRate;
+    const bnThresh = canonThreats ? (bnSpec.canonOutbreakThreshold ?? 13.0) : (bnSpec.balancedOutbreakThreshold ?? 8.0);
+    if (rng() < bnRate) {
+      spendLog();
+      const fallen = pickRng(state.deathLog, rng);
+      const target = pickRng(living, rng);
+      if (target.alive) {
+        const defRoll =
+          target.str +
+          target.dex +
+          getCanonGearCombatDelta(state, target) * 0.5 +
+          getCrossBiomeCombatBonus(state, target, isNight) +
+          rng() * 4;
+        if (defRoll >= bnThresh) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `BLACKEST NIGHT RISING! A Black Power Ring resurrects the fallen ${fallen.name} as an undead Black Lantern in ${theme.locationLabels[target.location]}, but ${target.name} blasts the dark ring to cinders!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: target.location,
+            text: `BLACKEST NIGHT! Risen as an undead Black Lantern, ${fallen.name} ambushes ${target.name} in ${theme.locationLabels[target.location]} and rips ${getPronouns(target).poss} heart out!`,
+            involvedIds: [target.id],
+          });
+          killTribute(target, `slain by Black Lantern ${fallen.name}`, null);
+        }
+      }
+    }
+  }
+
+  if (activeThreats.includes('agent_smith_virus') && canLog()) {
+    const smithSpec = CROSS_BIOME_THREAT_CANON_SPECS.agent_smith_virus;
+    const smithRate = canonThreats ? smithSpec.canonEncounterRate : smithSpec.balancedEncounterRate;
+    const smithThresh = canonThreats ? (smithSpec.canonOutbreakThreshold ?? 11.0) : (smithSpec.balancedOutbreakThreshold ?? 6.5);
+    if (rng() < smithRate) {
+      spendLog();
+      const target = pickRng(living, rng);
+      const clones = sys.crossBiomeSmithClones ?? 1;
+      const defRoll =
+        target.dex +
+        target.int +
+        getCanonGearCombatDelta(state, target) * 0.5 +
+        getCrossBiomeCombatBonus(state, target, isNight) +
+        rng() * 4;
+      if (defRoll >= smithThresh + clones * 0.4) {
         logs.push({
           id: makeEntryId(),
           category: 'combat',
           locationId: target.location,
-          text: `BLACKEST NIGHT RISING! A Black Power Ring resurrects the fallen ${fallen.name} as an undead Black Lantern in ${theme.locationLabels[target.location]}, but ${target.name} blasts the dark ring to cinders!`,
+          text: `AGENT SMITH INTERCEPT! ${clones} suited Agent Smith clone${clones === 1 ? '' : 's'} corner ${target.name} in ${theme.locationLabels[target.location]}, but ${target.name} fights clear of the viral overwrite!`,
+          involvedIds: [target.id],
+        });
+      } else {
+        sys.crossBiomeSmithClones = Math.min(8, clones + 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `"ME, ME, ME." An Agent Smith clone plunges a hand into ${target.name}'s chest in ${theme.locationLabels[target.location]}, overwriting ${getPronouns(target).obj} into clone #${sys.crossBiomeSmithClones}!`,
+          involvedIds: [target.id],
+        });
+        killTribute(target, 'overwritten by the Agent Smith Virus', null);
+      }
+    }
+  }
+
+  if (activeThreats.includes('zombie_horde') && canLog()) {
+    const zSpec = CROSS_BIOME_THREAT_CANON_SPECS.zombie_horde;
+    const zRate = canonThreats ? zSpec.canonEncounterRate : zSpec.balancedEncounterRate;
+    const zThresh = canonThreats ? (zSpec.canonOutbreakThreshold ?? 6.2) : (zSpec.balancedOutbreakThreshold ?? 7.5);
+    if (rng() < zRate) {
+      spendLog();
+      const target = pickRng(living, rng);
+      const horde = (sys.crossBiomeZombieCount ?? 6) + Math.min(10, Math.floor(state.deathLog.length / 3));
+      const defRoll = target.str + target.dex + getCanonGearCombatDelta(state, target) * 0.4 + rng() * 5;
+      if (defRoll >= zThresh) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: target.location,
+          text: `WALKER HORDE REPULSED! ${target.name} cuts down a pack of ${Math.min(5, horde)} shambling undead in ${theme.locationLabels[target.location]} and slips away unbitten.`,
           involvedIds: [target.id],
         });
       } else {
@@ -1719,79 +2454,34 @@ export function processCrossBiomePhaseTick(
           id: makeEntryId(),
           category: 'hazard',
           locationId: target.location,
-          text: `BLACKEST NIGHT! Risen as an undead Black Lantern, ${fallen.name} ambushes ${target.name} in ${theme.locationLabels[target.location]} and rips ${getPronouns(target).poss} heart out!`,
+          text: `SWARMED BY THE UNDEAD! A groaning horde of walkers traps ${target.name} in ${theme.locationLabels[target.location]} and drags ${getPronouns(target).obj} under!`,
           involvedIds: [target.id],
         });
-        killTribute(target, `slain by Black Lantern ${fallen.name}`, null);
+        killTribute(target, 'devoured by the Undead Walker Horde', null);
       }
     }
   }
 
-  if (activeThreats.includes('agent_smith_virus') && canLog() && rng() < 0.3) {
-    spendLog();
-    const target = pickRng(living, rng);
-    const clones = sys.crossBiomeSmithClones ?? 1;
-    if (target.dex + target.int + getCrossBiomeCombatBonus(state, target, isNight) + rng() * 4 >= 6.5 + clones * 0.4) {
-      logs.push({
-        id: makeEntryId(),
-        category: 'combat',
-        locationId: target.location,
-        text: `AGENT SMITH INTERCEPT! ${clones} suited Agent Smith clone${clones === 1 ? '' : 's'} corner ${target.name} in ${theme.locationLabels[target.location]}, but ${target.name} fights clear of the viral overwrite!`,
-        involvedIds: [target.id],
-      });
-    } else {
-      sys.crossBiomeSmithClones = Math.min(8, clones + 1);
-      logs.push({
-        id: makeEntryId(),
-        category: 'hazard',
-        locationId: target.location,
-        text: `"ME, ME, ME." An Agent Smith clone plunges a hand into ${target.name}'s chest in ${theme.locationLabels[target.location]}, overwriting ${getPronouns(target).obj} into clone #${sys.crossBiomeSmithClones}!`,
-        involvedIds: [target.id],
-      });
-      killTribute(target, 'overwritten by the Agent Smith Virus', null);
-    }
-  }
-
-  if (activeThreats.includes('zombie_horde') && canLog() && rng() < 0.34) {
-    spendLog();
-    const target = pickRng(living, rng);
-    const horde = (sys.crossBiomeZombieCount ?? 6) + Math.min(10, Math.floor(state.deathLog.length / 3));
-    if (target.str + target.dex + rng() * 5 >= 7.5) {
-      logs.push({
-        id: makeEntryId(),
-        category: 'combat',
-        locationId: target.location,
-        text: `WALKER HORDE REPULSED! ${target.name} cuts down a pack of ${Math.min(5, horde)} shambling undead in ${theme.locationLabels[target.location]} and slips away unbitten.`,
-        involvedIds: [target.id],
-      });
-    } else {
-      logs.push({
-        id: makeEntryId(),
-        category: 'hazard',
-        locationId: target.location,
-        text: `SWARMED BY THE UNDEAD! A groaning horde of walkers traps ${target.name} in ${theme.locationLabels[target.location]} and drags ${getPronouns(target).obj} under!`,
-        involvedIds: [target.id],
-      });
-      killTribute(target, 'devoured by the Undead Walker Horde', null);
-    }
-  }
-
-  if (activeThreats.includes('wonka_golden_tickets') && canLog() && (sys.crossBiomeWonkaTickets?.length ?? 0) < 5 && rng() < 0.35) {
-    const eligible = living.filter((t) => !(sys.crossBiomeWonkaTickets ?? []).includes(t.id));
-    if (eligible.length > 0) {
-      spendLog();
-      const finder = pickRng(eligible, rng);
-      if (!sys.crossBiomeWonkaTickets) sys.crossBiomeWonkaTickets = [];
-      sys.crossBiomeWonkaTickets.push(finder.id);
-      finder.donationFund += 35;
-      finder.treatedFood += 3;
-      logs.push({
-        id: makeEntryId(),
-        category: 'sponsor',
-        locationId: finder.location,
-        text: `GOLDEN TICKET #${sys.crossBiomeWonkaTickets.length}/5 FOUND! ${finder.name} unwraps a gleaming Wonka Golden Ticket in ${theme.locationLabels[finder.location]}, winning a lavish sponsor care package (+35 funds, +3 food)!`,
-        involvedIds: [finder.id],
-      });
+  if (activeThreats.includes('wonka_golden_tickets') && canLog() && (sys.crossBiomeWonkaTickets?.length ?? 0) < 5) {
+    const wSpec = CROSS_BIOME_THREAT_CANON_SPECS.wonka_golden_tickets;
+    const wRate = canonThreats ? wSpec.canonEncounterRate : wSpec.balancedEncounterRate;
+    if (rng() < wRate) {
+      const eligible = living.filter((t) => !(sys.crossBiomeWonkaTickets ?? []).includes(t.id));
+      if (eligible.length > 0) {
+        spendLog();
+        const finder = pickRng(eligible, rng);
+        if (!sys.crossBiomeWonkaTickets) sys.crossBiomeWonkaTickets = [];
+        sys.crossBiomeWonkaTickets.push(finder.id);
+        finder.donationFund += 35;
+        finder.treatedFood += 3;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          locationId: finder.location,
+          text: `GOLDEN TICKET #${sys.crossBiomeWonkaTickets.length}/5 FOUND! ${finder.name} unwraps a gleaming Wonka Golden Ticket in ${theme.locationLabels[finder.location]}, winning a lavish sponsor care package (+35 funds, +3 food)!`,
+          involvedIds: [finder.id],
+        });
+      }
     }
   }
 
@@ -1894,6 +2584,41 @@ export function processCrossBiomePhaseTick(
         involvedIds: [t.id],
       });
       killTribute(t, 'killed by a hidden Capitol trap pod', null);
+    }
+  }
+
+  // Env Rule: Giant's House Footsteps & Appliance Chaos
+  if (activeEnvRules.includes('giant_appliance_chaos') && living.length > 0 && rng() < 0.36 && canLog()) {
+    spendLog();
+    const target = pickRng(living, rng);
+    if (!isNight) {
+      if (target.dex < 4 && rng() < 0.32) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `GIANT FOOTSTEPS OVERHEAD! A colossal shadow sweeps across ${theme.locationLabels[target.location]} — the shockwave batters ${target.name} before the rumbling steps pass!`,
+          involvedIds: [target.id],
+        });
+        target.hunger = Math.min(10, target.hunger + 0.5);
+      } else {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `APPLIANCE CHAOS — An overhead ceiling-fan gale and sudden burst of kitchen steam roar through ${theme.locationLabels[target.location]}, scattering loose debris as ${target.name} braces behind cover!`,
+          involvedIds: [target.id],
+        });
+      }
+    } else {
+      target.treatedFood = Math.max(0, target.treatedFood - 1);
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        locationId: target.location,
+        text: `NOCTURNAL PEST RAID — While giant footsteps quiet for the night, a Colossal House Mouse and marching pantry ants raid ${target.name}’s pack in ${theme.locationLabels[target.location]}!`,
+        involvedIds: [target.id],
+      });
     }
   }
 
@@ -2001,7 +2726,9 @@ export function appendCrossBiomeMapEntities(
       };
 
   const theme = getArenaTheme(state.config.arenaThemeId);
+  const canonThreats = (state.config.crossBiomeThreatScaling ?? 'balanced') === 'canon';
   for (const boss of bosses) {
+    const spec = CROSS_BIOME_THREAT_CANON_SPECS[boss.threatId];
     const bossCard: BossEntitySnapshot = {
       id: boss.id,
       name: boss.name,
@@ -2014,9 +2741,16 @@ export function appendCrossBiomeMapEntities(
       maxHp: boss.maxHp,
       kills: boss.kills,
       locationLabel: theme.locationLabels[boss.location],
-      threatLevel: 'Cross-Biome Roaming Boss',
-      traits: ['Cross-Biome Invader', 'Clashes With Rival Bosses', 'Slayable'],
-      loreNote: `Injected into this arena via Cross-Biome Game Variables.`,
+      threatLevel: canonThreats ? `${spec.canonTierLabel} (Canon Scaling)` : 'Cross-Biome Roaming Boss (Balanced)',
+      traits: [
+        'Cross-Biome Invader',
+        'Clashes With Rival Bosses',
+        'Slayable (Outside Native Biome)',
+        ...(canonThreats ? [`Canon Encounter Rate ${Math.round(spec.canonEncounterRate * 100)}%`] : []),
+      ],
+      loreNote: canonThreats
+        ? `Injected via Cross-Biome Game Variables with Canon Strength & Rarity active (${spec.canonTierLabel}).`
+        : `Injected into this arena via Cross-Biome Game Variables (Balanced Arena Scaling).`,
     };
     const ent: BiomeMapEntity = {
       id: boss.id,

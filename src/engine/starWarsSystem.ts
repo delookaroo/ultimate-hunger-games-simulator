@@ -300,6 +300,72 @@ export function initStarWarsSystem(
   sys.swDarksaberHolderId = null;
   sys.swDarksaberDroppedLoc = null;
 
+  // Optional Starting Force Users (Some or All tributes start awakened as Jedi, Sith, or super-rare Dark Jedi)
+  const startForceMode = state.config.starWarsStartingForceMode ?? 'none';
+  const startingJedi: string[] = [];
+  const startingSith: string[] = [];
+  const startingDarkJedi: string[] = [];
+
+  if (startForceMode === 'some' || startForceMode === 'all') {
+    const allTributes = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t): t is TributeState => Boolean(t && t.alive));
+
+    let chosenTributes: TributeState[] = [];
+    if (startForceMode === 'all') {
+      chosenTributes = [...allTributes];
+    } else {
+      // 'some': ~30% of roster (minimum 2 if roster >= 4 so both sides can appear)
+      const shuffled = [...allTributes].sort(() => rng() - 0.5);
+      const targetCount = Math.max(
+        allTributes.length >= 4 ? 2 : Math.min(1, allTributes.length),
+        Math.round(allTributes.length * 0.3)
+      );
+      chosenTributes = shuffled.slice(0, Math.min(allTributes.length, targetCount));
+    }
+
+    const lightColors: Array<'blue' | 'green' | 'yellow' | 'white'> = [
+      'blue',
+      'green',
+      'yellow',
+      'white',
+    ];
+
+    for (const t of chosenTributes) {
+      const tbs = ensureStarWarsTributeState(t);
+      // Dark Jedi is super rare (~4.5% of starting Force users)
+      const darkJediRoll = rng();
+      if (darkJediRoll < 0.045) {
+        tbs.forceAlignment = 'dark_jedi';
+        tbs.swKyberColor = 'purple';
+        startingDarkJedi.push(t.name);
+        continue;
+      }
+
+      // Gently nudge Jedi vs Sith based on morality & courage while keeping organic variety
+      let darkProb = 0.5;
+      if (t.morality === 'evil') {
+        darkProb = 0.78;
+      } else if (t.morality === 'good') {
+        darkProb = 0.22;
+      } else if (t.courage === 'brave') {
+        darkProb = 0.45;
+      } else if (t.courage === 'cowardly') {
+        darkProb = 0.58;
+      }
+
+      if (rng() < darkProb) {
+        tbs.forceAlignment = 'dark';
+        tbs.swKyberColor = 'crimson';
+        startingSith.push(t.name);
+      } else {
+        tbs.forceAlignment = 'light';
+        tbs.swKyberColor = lightColors[Math.floor(rng() * lightColors.length)];
+        startingJedi.push(t.name);
+      }
+    }
+  }
+
   if (logs && makeLogId) {
     logs.push({
       id: makeLogId(),
@@ -307,6 +373,20 @@ export function initStarWarsSystem(
       locationId: 'cornucopia',
       text: `OUTER RIM BRIEFING — ${vehCount} repulsorcraft sit fueled inside Mos Eisley Docking Bay 94 (lootable once the Bloodbath clears or by skipping combat). A Jawa Sandcrawler rumbles across the Dune Sea, Imperial patrols sweep the spaceport, and Jabba’s Bounty Board awaits first blood!`,
     });
+    if (startingJedi.length + startingSith.length + startingDarkJedi.length > 0) {
+      const parts: string[] = [];
+      if (startingJedi.length > 0) parts.push(`Jedi (${startingJedi.length}): ${startingJedi.join(', ')}`);
+      if (startingSith.length > 0) parts.push(`Sith (${startingSith.length}): ${startingSith.join(', ')}`);
+      if (startingDarkJedi.length > 0) parts.push(`Rare Dark Jedi (${startingDarkJedi.length}): ${startingDarkJedi.join(', ')}`);
+      logs.push({
+        id: makeLogId(),
+        category: 'character',
+        locationId: 'cornucopia',
+        text: `FORCE SENSITIVES AWAKENED AT START (${
+          startForceMode === 'all' ? 'All Tributes' : 'Selected Tributes'
+        }) — ${parts.join(' · ')}.`,
+      });
+    }
   }
 }
 
@@ -1168,8 +1248,9 @@ export function evaluateStarWarsForceDeedTrigger(
   const tp = getPronouns(tribute);
 
   // 1. Existing Force User — Dynamic Alignment Shifts based on exact 60% thresholds
+  // Require at least 2 total deeds so starting Force users don't flip off a single stray deed
   if (current === 'light') {
-    if (goodRatio < 0.6) {
+    if (total >= 2 && goodRatio < 0.6) {
       tbs.forceAlignment = 'dark_jedi';
       tbs.swKyberColor = 'purple';
       return {
@@ -1184,7 +1265,7 @@ export function evaluateStarWarsForceDeedTrigger(
   }
 
   if (current === 'dark') {
-    if (badRatio < 0.6) {
+    if (total >= 2 && badRatio < 0.6) {
       tbs.forceAlignment = 'dark_jedi';
       tbs.swKyberColor = 'purple';
       return {

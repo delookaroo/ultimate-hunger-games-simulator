@@ -189,6 +189,12 @@ import {
   tryStarTrekPreventDeath,
 } from './starTrekSystem';
 import {
+  buildGiantHouseMapOverlay,
+  getGiantHouseCombatBonus,
+  initGiantHouseSystem,
+  processGiantHousePhaseTick,
+} from './giantHouseSystem';
+import {
   getShrekCombatBonus,
   getShrekMapOverlay,
   getShrekTributeTags,
@@ -586,6 +592,14 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if ((bs.swBeskarIngots ?? 0) > 0 && t.alive) tags.push(`Beskar x${bs.swBeskarIngots}`);
   if ((bs.swThermalDetonators ?? 0) > 0 && t.alive) tags.push(`Detonator x${bs.swThermalDetonators}`);
 
+  // Giant's House (giant_house)
+  if (bs.giantGrappleHook && t.alive) tags.push('Paperclip Grapple');
+  if (bs.giantMatchboxRaft && t.alive) tags.push('Matchbox Raft');
+  if (bs.giantRcVehicle && t.alive) tags.push(bs.giantRcVehicle);
+  if (bs.giantCatLure && t.alive) tags.push(bs.giantCatLure);
+  if (bs.giantMousetrapArmed && t.alive) tags.push('Mousetrap Snare');
+  if (bs.giantCrumbTrail && t.alive) tags.push('Crumb Trail');
+
   // Cross-Biome Starting Gimmicks & Active Env Rule tags
   const cbTags = getCrossBiomeStatusTags(t);
   for (const ct of cbTags) {
@@ -655,8 +669,10 @@ export function initBiomeMechanics(
   }
 
   // 3c. Star Wars: Tatooine: Initialize Docking Bay 94 craft, roaming Outer Rim factions, Jabba bounties & Force kyber state
+  const swStartLogs: LogEntry[] = [];
   if (biomeId === 'star_wars_tatooine') {
-    initStarWarsSystem(state, rng);
+    initStarWarsSystem(state, rng, swStartLogs, makeEntryId);
+    for (const t of living) refreshTributeBiomeTags(t);
   }
 
   // 4. Machine Wasteland: 1–2 secret T-800/T-1000 Infiltrators
@@ -768,9 +784,9 @@ export function initBiomeMechanics(
     initSpringfieldState(state, rng);
   }
 
-  // 8. Giant's House: Giant begins patrolling
+  // 8. Giant's House: Multi-entity Household Ecosystem (Giant, Housecat, Roomba & Elevation)
   if (biomeId === 'giant_house') {
-    sys.giantLocation = pick(OUTER_LOCATIONS, rng);
+    initGiantHouseSystem(state, rng);
   }
 
   // 9. Jurassic Caldera: Roaming T-Rex, Dinosaur Nest & Volcanic Tremor Gauge
@@ -990,6 +1006,51 @@ export function initBiomeMechanics(
     sys.savannaBrushfireLoc = null;
   }
 
+  // 13b. Star Wars: Tatooine — Optional Opening Force Awakening Roster Page (when Some or All start as Force Users)
+  if (
+    biomeId === 'star_wars_tatooine' &&
+    (state.config.starWarsStartingForceMode === 'some' ||
+      state.config.starWarsStartingForceMode === 'all')
+  ) {
+    const forceEntries: LogEntry[] = [...swStartLogs];
+    for (const t of living) {
+      const align = t.biomeState?.forceAlignment;
+      if (!align) continue;
+      const kyber = t.biomeState?.swKyberColor ?? (align === 'dark' ? 'crimson' : align === 'dark_jedi' ? 'purple' : 'blue');
+      const roleLabel =
+        align === 'light'
+          ? 'Jedi (Light Side)'
+          : align === 'dark'
+          ? 'Sith (Dark Side)'
+          : 'Rare Dark Jedi (Twilight of the Force)';
+      forceEntries.push({
+        id: makeEntryId(),
+        category: 'character',
+        text: `${t.name} (District ${t.district}) begins attuned to the Force as a ${roleLabel} — ${kyber} kyber resonance.`,
+        involvedIds: [t.id],
+      });
+    }
+    const snap = buildRosterSnapshot(state);
+    return {
+      id: `page_sw_force_awakening`,
+      kind: 'training',
+      title: 'Awakening of the Force — Jedi & Sith Roster',
+      subtitle:
+        state.config.starWarsStartingForceMode === 'all'
+          ? 'Every tribute steps onto Tatooine awakened in the Force'
+          : 'Selected Force-sensitive tributes awaken before the Bloodbath begins',
+      dayNumber: 0,
+      arenaThemeId: 'star_wars_tatooine',
+      bannerLocation: 'cornucopia',
+      entries: forceEntries,
+      rosterSnapshot: snap,
+      startRosterSnapshot: snap,
+      isOriginStoriesPage: true,
+      biomeMapOverlay: buildBiomeMapOverlay(state),
+      startBiomeMapOverlay: buildBiomeMapOverlay(state),
+    };
+  }
+
   // 14. Wizard School: Opening Sorting Ceremony Page!
   if (biomeId === 'wizard_school') {
     const entries: LogEntry[] = [
@@ -1114,7 +1175,11 @@ export function initBiomeMechanics(
 /**
  * Combat modifier hook invoked by `getCombatScore` for every living/active tribute.
  */
-export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
+export function getBiomeCombatBonus(
+  t: TributeState,
+  isNight = false,
+  state: EngineState | null = null
+): number {
   const bs = t.biomeState;
   if (!bs) return 0;
   let bonus = 0;
@@ -1131,6 +1196,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   bonus += getWonderlandCombatBonus(t);
   bonus += getAlienBiomesCombatBonus(t);
   bonus += getPredatorBiomesCombatBonus(t);
+  bonus += getGiantHouseCombatBonus(t);
   if (bs.cyberware && bs.cyberware.length > 0) bonus += Math.min(3.5, bs.cyberware.length * 1.2);
   if (bs.isCyberpsycho) bonus += 2.0;
   if (bs.isTerminator) bonus += 2.5;
@@ -1278,7 +1344,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   bonus += getStarTrekCombatBonus(t, null);
 
   // Cross-Biome Starting Gimmicks & Active Modifiers
-  bonus += getCrossBiomeCombatBonus(null, t, isNight);
+  bonus += getCrossBiomeCombatBonus(state, t, isNight);
 
   return bonus;
 }
@@ -5761,30 +5827,9 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 21. GIANT'S HOUSE: Roaming Giant Footsteps & Crumbs ---
+  // --- 21. GIANT'S HOUSE: Full Household Ecosystem, Gear, Appliances & Nocturnal Pests ---
   if (biomeId === 'giant_house') {
-    sys.giantLocation = pick(ALL_LOCATIONS, rng);
-    const present = living.filter((t) => t.location === sys.giantLocation);
-    if (present.length > 0) {
-      const target = pick(present, rng);
-      target.hunger = 0;
-      if (target.dex < 2 && rng() < 0.3) {
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `THOOM! The Giant’s colossal boot slams through ${locLabel(state, sys.giantLocation)}, crushing ${target.name} beneath the floorboards!`,
-          involvedIds: [target.id],
-        });
-        killTributeCb(target, 'the Giant’s thunderous footstep', null, logs);
-      } else {
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `Thunderous footsteps rattle ${locLabel(state, sys.giantLocation)} as the Giant strides past — ${target.name} dodges the falling shadow and scavenges a feast of giant bread crumbs!`,
-          involvedIds: [target.id],
-        });
-      }
-    }
+    processGiantHousePhaseTick(state, isNight, rng, logs, makeEntryId, killTributeCb);
   }
 
   // --- 22. GIANT INSECT HIVE: Pheromone Disguise & Royal Jelly ---
@@ -11299,6 +11344,9 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
   }
   if (biomeId === 'willy_wonka_factory') {
     return buildWonkaMapOverlay(state);
+  }
+  if (biomeId === 'giant_house') {
+    return buildGiantHouseMapOverlay(state);
   }
   if (biomeId === 'labyrinth_maze') {
     const sysLab = state.biomeSystemState;

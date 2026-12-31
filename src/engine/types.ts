@@ -1586,6 +1586,14 @@ export interface BiomeTributeState {
   swCarboniteFrozenTurns?: number;
   swCarboniteCaptorId?: string | null;
   swBountiesClaimed?: number;
+  // Giant's House (Shrunken-Scale Survival)
+  giantGrappleHook?: boolean;
+  giantMatchboxRaft?: boolean;
+  giantCatLure?: 'Catnip Pouch' | 'Yarn Spool' | 'Laser Pointer' | null;
+  giantRcVehicle?: 'Toy RC Car' | 'Wind-Up Racer' | null;
+  giantCrumbTrail?: boolean;
+  giantMousetrapArmed?: boolean;
+  giantElevation?: 'floor' | 'elevated';
   // Mortal Kombat: Outworld
   mkFatalBlowReady?: boolean;
   mkFatalBlowUsed?: boolean;
@@ -1873,6 +1881,17 @@ export interface ArenaBiomeSystemState {
   shrekFarquaadBountyTargetId?: string | null;
   shrekDragonCalmedPhases?: number;
   giantLocation?: LocationId | null;
+  giantSleeping?: boolean;
+  giantWokenPhases?: number;
+  giantCatLocation?: LocationId | null;
+  giantCatDistractedPhases?: number;
+  giantRoombaLocation?: LocationId | null;
+  giantRoombaActive?: boolean;
+  giantApplianceAlert?: string | null;
+  giantDisposalCountdown?: number;
+  giantKills?: number;
+  giantCatKills?: number;
+  giantRoombaKills?: number;
   trexLocation?: LocationId | null;
   mouseKingLocation?: LocationId | null;
   krampusLocation?: LocationId | null;
@@ -2798,13 +2817,17 @@ export interface SimulationConfig {
   alcatrazBreakoutMode?: 'off' | 'activated' | 'first_ends_game'; // Alcatraz Island Penitentiary: No Breakouts | Breakouts Activated (additional victors) | First Breakout Ends Game
   starTrekBorgEnabled?: boolean; // Star Trek Enterprise: toggle Borg Collective outbreak on/off (default true)
   greenLanternBlackestNightEnabled?: boolean; // Green Lantern (Oa): toggle Blackest Night & Black Lanterns on/off (default true)
-  greenLanternCorpsTeamsEnabled?: boolean; // Green Lantern (Oa): auto-pair same-Corps tributes onto teams & auto-win if all remaining tributes share one Corps (default false)
+  greenLanternCorpsTeamsEnabled?: boolean; // Green Lantern (Oa): auto-pair same-Corps tributes onto teams at the start (default false)
+  greenLanternCorpsAutoWinEnabled?: boolean; // Green Lantern (Oa): allow automatic shared victory if all remaining tributes share one Lantern Corps (default false)
+  greenLanternEqualCorpsOddsEnabled?: boolean; // Green Lantern (Oa): equal starting spawn odds across all 7 Corps (still trait/stat influenced) with a unified wide starting power margin (default false)
   labyrinthEscapeMode?: 'off' | 'activated' | 'first_ends_game'; // The Shifting Labyrinth: No Escapes | Escapes Active (Game Continues) | First Escape Ends Game
 
   // Cross-Biome Mechanics (Toggleable in ANY Biome)
   crossBiomeGimmicks?: CrossBiomeGimmickId[];
   crossBiomeGimmickDistribution?: 'random_one' | 'stack_all' | 'include_normals';
   crossBiomePowerBalance?: 'balanced' | 'lore_chaos';
+  crossBiomeGearBalance?: 'balanced' | 'canon';
+  crossBiomeThreatScaling?: 'balanced' | 'canon';
   crossBiomeThreats?: CrossBiomeThreatId[];
   crossBiomeEnvRules?: CrossBiomeEnvRuleId[];
   crossBiomeWeaponPools?: string[];
@@ -2827,6 +2850,15 @@ export interface SimulationConfig {
   autoDistrictTeamsMode?: 'off' | 'start_paired' | 'permanent';
   sameDistrictFinalTwoRule?: 'standard' | 'always_honored' | 'never_allowed';
   allSameTeamAutoWin?: boolean;
+
+  // Star Wars Biome Options
+  starWarsStartingForceMode?: 'none' | 'some' | 'all';
+
+  // Giant's House Biome Options
+  giantHouseGiantRoutine?: boolean;
+  giantHouseHousecatEnabled?: boolean;
+  giantHouseRoombaEnabled?: boolean;
+  giantHouseApplianceChaos?: boolean;
 }
 
 export type CrossBiomeGimmickId =
@@ -2864,7 +2896,9 @@ export type CrossBiomeThreatId =
   | 'minotaur_hunter'
   | 'wonderland_bosses'
   | 'candyland_bosses'
-  | 'wonka_golden_tickets';
+  | 'wonka_golden_tickets'
+  | 'giant_housecat'
+  | 'giant_roomba';
 
 export type CrossBiomeEnvRuleId =
   | 'fallout_radiation'
@@ -2874,7 +2908,8 @@ export type CrossBiomeEnvRuleId =
   | 'wonderland_potions'
   | 'capitol_pods'
   | 'escape_gate'
-  | 'rebel_breakout';
+  | 'rebel_breakout'
+  | 'giant_appliance_chaos';
 
 export interface BiomeModeDefaultVars {
   finalEventWindowStart: number;
@@ -3011,9 +3046,13 @@ export function getDefaultSimulationConfig(
     alcatrazBreakoutMode: 'activated',
     greenLanternBlackestNightEnabled: true,
     greenLanternCorpsTeamsEnabled: false,
+    greenLanternCorpsAutoWinEnabled: false,
+    greenLanternEqualCorpsOddsEnabled: false,
     crossBiomeGimmicks: [],
     crossBiomeGimmickDistribution: 'random_one',
     crossBiomePowerBalance: 'balanced',
+    crossBiomeGearBalance: 'balanced',
+    crossBiomeThreatScaling: 'balanced',
     crossBiomeThreats: [],
     crossBiomeEnvRules: [],
     crossBiomeWeaponPools: [],
@@ -3034,6 +3073,11 @@ export function getDefaultSimulationConfig(
     autoDistrictTeamsMode: 'off',
     sameDistrictFinalTwoRule: 'standard',
     allSameTeamAutoWin: false,
+    starWarsStartingForceMode: 'none',
+    giantHouseGiantRoutine: true,
+    giantHouseHousecatEnabled: true,
+    giantHouseRoombaEnabled: true,
+    giantHouseApplianceChaos: true,
   };
 }
 
@@ -3109,6 +3153,48 @@ export interface LogEntry {
   }[];
 }
 
+export interface MonsterCardMoveEntry {
+  name: string;
+  element: string | null;
+}
+
+export interface MonsterCardDetails {
+  uid: string;
+  speciesId: string;
+  element: string;
+  secondaryElement?: string | null;
+  rarity?: string;
+  epithet?: string;
+  stage: number;
+  maxStage: number;
+  level: number;
+  xp: number;
+  loyalty: number;
+  corrupted: boolean;
+  alive: boolean;
+  isLead: boolean;
+  stats?: {
+    atk: number;
+    def: number;
+    spd: number;
+    spec: number;
+  };
+  stageDescription?: string;
+  signatureMove?: string;
+  signatureMoveElement?: string | null;
+  mechanicName?: string;
+  mechanicDesc?: string;
+  strengths?: string;
+  weaknesses?: string;
+  moves: MonsterCardMoveEntry[];
+  heldItem?: string | null;
+  origin?: string;
+  originalOwnerName?: string;
+  lootedFromName?: string;
+  lootedByName?: string;
+  lootedWhen?: string;
+}
+
 export interface NpcAllySnapshot {
   id: string;
   name: string;
@@ -3123,6 +3209,7 @@ export interface NpcAllySnapshot {
   assists: number;
   abilities: string[];
   loreNote: string;
+  monsterCard?: MonsterCardDetails;
 }
 
 export interface BossEntitySnapshot {
@@ -3369,6 +3456,7 @@ export interface TributeSnapshot {
   partnerMonsterSignatureMove?: string;
   partnerMonsterMechanicName?: string;
   partnerMonsterMechanicDesc?: string;
+  partnerMonsterKills?: number;
   monsterParty?: OwnedMonster[];
   monsterHistory?: MonsterHistoryEntry[];
   captureOrbs?: CaptureOrbInventory;

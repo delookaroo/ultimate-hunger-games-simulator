@@ -4123,6 +4123,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           pageIndex: currentIndex,
           entryId: inspectedTarget?.entryId,
         }}
+        arenaThemeId={page.arenaThemeId}
         onClose={() => setInspectedTarget(null)}
         onSpotlight={(tid) => {
           setSpotlightTributeId(tid);
@@ -4130,6 +4131,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
         }}
         onInspectTribute={(tid) => handleInspectTribute(tid, undefined, inspectedTarget?.entryId)}
         onInspectCompanion={handleInspectCompanion}
+        onInspectNpcAlly={handleInspectNpcAlly}
       />
 
       {/* Companion Animal Inspector Modal */}

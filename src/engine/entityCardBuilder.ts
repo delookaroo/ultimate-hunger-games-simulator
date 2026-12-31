@@ -4,12 +4,21 @@ import {
   EngineState,
   LocationId,
   LogEntry,
+  MonsterCardDetails,
   NpcAllySnapshot,
+  OwnedMonster,
+  TributeSnapshot,
   TributeState,
 } from './types';
 import { getThemeLocationLabel } from './arenaThemes';
 import { classifyFnafAnimatronicCause, FnafBotKillKey } from './fnafSystem';
 import { getLabyrinthRingLabel } from './labyrinthSystem';
+import {
+  getMonsterById,
+  getMonsterStageDescription,
+  getMoveElementByName,
+  MONSTER_MECHANICS,
+} from './monsterTamerCatalog';
 
 function getThemeId(state: EngineState): ArenaThemeId {
   return state.config.arenaThemeId ?? 'classic';
@@ -43,6 +52,165 @@ function countFnafBotKills(state: EngineState, bot: FnafBotKillKey): BossKillSta
 function safeLocLabel(state: EngineState, loc?: LocationId | null): string | undefined {
   if (!loc) return undefined;
   return getThemeLocationLabel(state.config.arenaThemeId, loc);
+}
+
+const HELD_ITEM_LABELS: Record<string, string> = {
+  focus_sash: 'Focus Sash (Survives 1 Lethal Hit)',
+  leftovers: 'Leftovers (Restorative Vitality)',
+  choice_band: 'Choice Band (+ATK Burst)',
+  quick_claw: 'Quick Claw (Priority Strike)',
+  eviolite: 'Eviolite (+DEF/SPEC While Unevolved)',
+};
+
+export function buildMonsterCardSnapshot(
+  mon: OwnedMonster,
+  owner: {
+    id: string;
+    name: string;
+    color: string;
+    alive: boolean;
+    assists?: number;
+  },
+  biomeId: ArenaThemeId,
+  isLead = false
+): NpcAllySnapshot {
+  const species = getMonsterById(mon.speciesId);
+  const mech = species ? MONSTER_MECHANICS[species.mechanicId] : null;
+  const stageDesc = getMonsterStageDescription(mon.speciesId, mon.stage);
+  const elems = [mon.element, mon.secondaryElement].filter(Boolean).join(' / ');
+  const movesWithElements = (mon.moves ?? []).map((mv) => ({
+    name: mv,
+    element: getMoveElementByName(mv, mon.speciesId) ?? null,
+  }));
+  const signatureMove = species?.signatureMove;
+  const signatureMoveElement = signatureMove
+    ? getMoveElementByName(signatureMove, mon.speciesId) ?? species?.element ?? mon.element
+    : null;
+  const heldItemLabel = mon.heldItem ? HELD_ITEM_LABELS[mon.heldItem] ?? mon.heldItem : null;
+
+  const monsterCard: MonsterCardDetails = {
+    uid: mon.uid,
+    speciesId: mon.speciesId,
+    element: mon.element,
+    secondaryElement: mon.secondaryElement ?? null,
+    rarity: mon.rarity,
+    epithet: species?.epithet,
+    stage: mon.stage,
+    maxStage: mon.maxStage,
+    level: mon.level,
+    xp: mon.xp,
+    loyalty: mon.loyalty,
+    corrupted: Boolean(mon.corrupted),
+    alive: mon.alive,
+    isLead,
+    stats: species ? { ...species.stats } : undefined,
+    stageDescription: stageDesc,
+    signatureMove,
+    signatureMoveElement,
+    mechanicName: mech?.name,
+    mechanicDesc: mech?.tributeEffect ?? mech?.shortDesc,
+    strengths: species?.strengths,
+    weaknesses: species?.weaknesses,
+    moves: movesWithElements,
+    heldItem: heldItemLabel,
+    origin: mon.origin,
+    originalOwnerName: mon.originalOwnerName,
+    lootedFromName: mon.lootedFromName,
+    lootedByName: mon.lootedByName,
+    lootedWhen: mon.lootedWhen,
+  };
+
+  return {
+    id: `npc_monster_${owner.id}_${mon.uid}`,
+    name: mon.name,
+    role: `${isLead ? 'Lead Partner Monster' : 'Belt Roster Monster'} · ${elems || 'Dark Monster'}`,
+    biomeId,
+    ownerId: owner.id,
+    ownerName: owner.name,
+    ownerColor: owner.color,
+    status: owner.alive && mon.alive ? 'active' : 'departed',
+    combatBonus: Math.max(6, Math.round(mon.level * 1.15 + (mon.stage - 1) * 2 + (mon.corrupted ? 2 : 0))),
+    kills: mon.kills ?? 0,
+    assists: owner.assists ?? 0,
+    abilities: mon.moves.length > 0 ? mon.moves.slice(0, 4) : [signatureMove ?? 'Elemental Strike'],
+    loreNote:
+      stageDesc ||
+      `Lv.${mon.level} ${mon.rarity} partner monster bonded to ${owner.name} (Loyalty ${mon.loyalty}%).`,
+    monsterCard,
+  };
+}
+
+export function buildLeadMonsterCardFromSnapshot(
+  tribute: TributeSnapshot,
+  biomeId: ArenaThemeId
+): NpcAllySnapshot | null {
+  const owner = {
+    id: tribute.id,
+    name: tribute.name,
+    color: tribute.teamColor ?? tribute.nameColor ?? '#D4AF37',
+    alive: tribute.alive,
+    assists: 0,
+  };
+  if (tribute.monsterParty && tribute.monsterParty.length > 0) {
+    const lead =
+      tribute.monsterParty.find(
+        (m) =>
+          tribute.partnerMonsterName &&
+          m.name.toLowerCase() === tribute.partnerMonsterName.toLowerCase()
+      ) ?? tribute.monsterParty[0];
+    return buildMonsterCardSnapshot(lead, owner, biomeId, true);
+  }
+  if (!tribute.partnerMonsterName) return null;
+  const speciesId = tribute.partnerMonsterId ?? '';
+  const species = speciesId ? getMonsterById(speciesId) : null;
+  const stage = tribute.partnerMonsterStage ?? 1;
+  const level = tribute.partnerMonsterLevel ?? 5;
+  const element = tribute.partnerMonsterElement ?? species?.element ?? 'Umbral';
+  const secondaryElement = tribute.partnerMonsterSecondaryElement ?? species?.secondaryElement ?? null;
+  const sigMove = tribute.partnerMonsterSignatureMove ?? species?.signatureMove;
+  const sigEl = sigMove ? getMoveElementByName(sigMove, speciesId) ?? element : null;
+  const stageDesc = speciesId ? getMonsterStageDescription(speciesId, stage) : undefined;
+  const monsterCard: MonsterCardDetails = {
+    uid: `lead_${tribute.id}`,
+    speciesId,
+    element,
+    secondaryElement,
+    rarity: species?.rarity ?? 'Rare',
+    epithet: tribute.partnerMonsterEpithet ?? species?.epithet,
+    stage,
+    maxStage: species?.maxStage ?? 3,
+    level,
+    xp: 0,
+    loyalty: 75,
+    corrupted: false,
+    alive: tribute.alive,
+    isLead: true,
+    stats: tribute.partnerMonsterStats ?? (species ? { ...species.stats } : undefined),
+    stageDescription: stageDesc,
+    signatureMove: sigMove,
+    signatureMoveElement: sigEl,
+    mechanicName: tribute.partnerMonsterMechanicName,
+    mechanicDesc: tribute.partnerMonsterMechanicDesc,
+    strengths: tribute.partnerMonsterStrengths ?? species?.strengths,
+    weaknesses: tribute.partnerMonsterWeaknesses ?? species?.weaknesses,
+    moves: sigMove ? [{ name: sigMove, element: sigEl }] : [],
+  };
+  return {
+    id: `npc_monster_${tribute.id}_lead`,
+    name: tribute.partnerMonsterName,
+    role: `Lead Partner Monster · ${[element, secondaryElement].filter(Boolean).join(' / ')}`,
+    biomeId,
+    ownerId: tribute.id,
+    ownerName: tribute.name,
+    ownerColor: owner.color,
+    status: tribute.alive ? 'active' : 'departed',
+    combatBonus: Math.max(6, Math.round(level * 1.15 + (stage - 1) * 2)),
+    kills: tribute.partnerMonsterKills ?? 0,
+    assists: 0,
+    abilities: sigMove ? [sigMove] : [`${element} Affinity`],
+    loreNote: stageDesc ?? `Bonded elemental partner monster fighting alongside ${tribute.name}.`,
+    monsterCard,
+  };
 }
 
 // ============================================================================
@@ -249,47 +417,106 @@ function buildNpcAlliesForEntry(
       }
     }
 
-    // 3. Monster Tamer Partner Monster
-    if (bs?.partnerMonster) {
-      const monsterName = bs.partnerMonster;
-      const escaped = monsterName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const mentioned = new RegExp(`\\b${escaped}\\b`, 'i').test(text);
-      if (mentioned || (isCombatOrKill && activeInEntry)) {
-        const elems = [bs.partnerMonsterElement, bs.partnerMonsterSecondaryElement]
-          .filter(Boolean)
-          .join(' / ');
-        const ownedMatch = (bs.monsterParty ?? []).find(
-          (m) => m.name.toLowerCase() === monsterName.toLowerCase()
-        );
-        const mKills = ownedMatch?.kills ?? bs.partnerMonsterKills ?? 0;
-        const mAbilities =
-          ownedMatch && ownedMatch.moves.length > 0
-            ? ownedMatch.moves.slice(0, 4)
-            : [elems ? `${elems} Affinity` : 'Elemental Strike', 'Bonded Partner Assist'];
-        const allyKey = `partner_monster_${t.id}_${monsterName}`;
-        if (!addedKeys.has(allyKey)) {
+    // 3. Monster Tamer Partner & Belt Monsters (full rich Monster Cards for lead & mentioned party monsters)
+    if (bs?.partnerMonster || (bs?.monsterParty && bs.monsterParty.length > 0)) {
+      const party = bs.monsterParty ?? [];
+      const ownerColor = colorMap[t.id] ?? t.nameColor ?? '#D4AF37';
+      const leadNameLower = (bs.partnerMonster ?? party[0]?.name ?? '').toLowerCase();
+
+      if (party.length > 0) {
+        for (let idx = 0; idx < party.length; idx++) {
+          const mon = party[idx];
+          const isLead = idx === 0 || mon.name.toLowerCase() === leadNameLower;
+          const escaped = mon.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const mentioned = new RegExp(`\\b${escaped}\\b`, 'i').test(text);
+          if (!mentioned && !(isLead && isCombatOrKill && activeInEntry)) continue;
+          const allyKey = `partner_monster_${t.id}_${mon.uid}`;
+          if (addedKeys.has(allyKey)) continue;
           addedKeys.add(allyKey);
-          if (isCombatOrKill && activeInEntry) {
+          if (isLead && isCombatOrKill && activeInEntry) {
             t.npcAllyAssists = (t.npcAllyAssists ?? 0) + 1;
           }
-          const ownerColor = colorMap[t.id] ?? t.nameColor ?? '#D4AF37';
-          results.push({
-            id: `npc_monster_${t.id}_${monsterName.toLowerCase().replace(/\s+/g, '_')}`,
-            name: monsterName,
-            role: elems ? `Partner Monster · ${elems}` : 'Partner Monster',
-            biomeId: getThemeId(state),
-            ownerId: t.id,
-            ownerName: t.name,
-            ownerColor,
-            status: t.alive && (ownedMatch ? ownedMatch.alive : true) ? 'active' : 'departed',
-            combatBonus: ownedMatch ? Math.max(6, Math.round(ownedMatch.level * 1.1)) : 10,
-            kills: mKills,
-            assists: t.npcAllyAssists ?? 0,
-            abilities: mAbilities,
-            loreNote: ownedMatch
-              ? `Lv.${ownedMatch.level} ${ownedMatch.rarity} partner monster bonded to ${t.name} (Loyalty ${ownedMatch.loyalty}%).`
-              : `Bonded elemental partner monster fighting alongside ${t.name}.`,
-          });
+          results.push(
+            buildMonsterCardSnapshot(
+              mon,
+              {
+                id: t.id,
+                name: t.name,
+                color: ownerColor,
+                alive: t.alive,
+                assists: t.npcAllyAssists ?? 0,
+              },
+              getThemeId(state),
+              isLead
+            )
+          );
+        }
+      } else if (bs.partnerMonster) {
+        const monsterName = bs.partnerMonster;
+        const escaped = monsterName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const mentioned = new RegExp(`\\b${escaped}\\b`, 'i').test(text);
+        if (mentioned || (isCombatOrKill && activeInEntry)) {
+          const allyKey = `partner_monster_${t.id}_${monsterName}`;
+          if (!addedKeys.has(allyKey)) {
+            addedKeys.add(allyKey);
+            if (isCombatOrKill && activeInEntry) {
+              t.npcAllyAssists = (t.npcAllyAssists ?? 0) + 1;
+            }
+            const species = bs.partnerMonsterId ? getMonsterById(bs.partnerMonsterId) : null;
+            const mech = species ? MONSTER_MECHANICS[species.mechanicId] : null;
+            const stage = bs.partnerStage ?? 1;
+            const level = Math.max(1, (stage - 1) * 8 + 5);
+            const element = bs.partnerMonsterElement ?? species?.element ?? 'Umbral';
+            const secondaryElement = bs.partnerMonsterSecondaryElement ?? species?.secondaryElement ?? null;
+            const stageDesc = bs.partnerMonsterId
+              ? getMonsterStageDescription(bs.partnerMonsterId, stage)
+              : undefined;
+            const sigMove = species?.signatureMove;
+            const sigEl = sigMove
+              ? getMoveElementByName(sigMove, bs.partnerMonsterId) ?? element
+              : null;
+            const elems = [element, secondaryElement].filter(Boolean).join(' / ');
+            results.push({
+              id: `npc_monster_${t.id}_${monsterName.toLowerCase().replace(/\s+/g, '_')}`,
+              name: monsterName,
+              role: elems ? `Lead Partner Monster · ${elems}` : 'Lead Partner Monster',
+              biomeId: getThemeId(state),
+              ownerId: t.id,
+              ownerName: t.name,
+              ownerColor,
+              status: t.alive ? 'active' : 'departed',
+              combatBonus: Math.max(6, Math.round(level * 1.15 + (stage - 1) * 2)),
+              kills: bs.partnerMonsterKills ?? 0,
+              assists: t.npcAllyAssists ?? 0,
+              abilities: sigMove ? [sigMove] : [elems ? `${elems} Affinity` : 'Elemental Strike'],
+              loreNote: stageDesc ?? `Bonded elemental partner monster fighting alongside ${t.name}.`,
+              monsterCard: {
+                uid: `lead_${t.id}`,
+                speciesId: bs.partnerMonsterId ?? '',
+                element,
+                secondaryElement,
+                rarity: species?.rarity ?? 'Rare',
+                epithet: species?.epithet,
+                stage,
+                maxStage: species?.maxStage ?? 3,
+                level,
+                xp: 0,
+                loyalty: 75,
+                corrupted: false,
+                alive: t.alive,
+                isLead: true,
+                stats: species ? { ...species.stats } : undefined,
+                stageDescription: stageDesc,
+                signatureMove: sigMove,
+                signatureMoveElement: sigEl,
+                mechanicName: mech?.name,
+                mechanicDesc: mech?.tributeEffect ?? mech?.shortDesc,
+                strengths: species?.strengths,
+                weaknesses: species?.weaknesses,
+                moves: sigMove ? [{ name: sigMove, element: sigEl }] : [],
+              },
+            });
+          }
         }
       }
     }
@@ -361,7 +588,7 @@ interface StaticBossRule {
 }
 
 const STATIC_BOSS_RULES: StaticBossRule[] = [
-  // ---- GODZILLA: TOKYO ----
+  // ---- GODZILLA: TOKYO (All native Kaiju are invulnerable to tributes; only Godzilla clashes or Final Events can kill them!) ----
   {
     id: 'godzilla',
     biomes: ['godzilla_tokyo'],
@@ -380,20 +607,19 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         accentHex: isBurning ? '#F97316' : '#38BDF8',
         iconKind: 'kaiju',
         status: !alive ? 'defeated' : charge >= 70 ? 'enraged' : 'active',
-        hp: alive ? Math.max(10, 100 - Math.round(charge * 0.2)) : 0,
-        maxHp: 100,
         kills: ks.kills,
         killedNames: ks.killedNames,
         locationLabel: safeLocLabel(state, state.godzillaLocation),
         threatLevel: isBurning ? 'EXTINCTION' : 'APEX TITAN',
         traits: [
+          'Invulnerable to Tributes (Only Final Event Can Kill)',
           `Nuclear Charge: ${charge}%`,
           'Atomic Breath Sweep',
           'G-Cell Regeneration',
           isBurning ? 'Thermonuclear Pulse Active' : 'Territorial Alpha Roar',
         ],
         loreNote:
-          'Ancient nuclear apex predator stalking ruined Tokyo. Every strike charges its dorsal plates toward a catastrophic meltdown.',
+          'Ancient nuclear apex predator stalking ruined Tokyo. Invulnerable to tribute weapons — Godzilla can only fall during a catastrophic Final Event.',
       };
     },
   },
@@ -416,8 +642,8 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         killedNames: ks.killedNames,
         locationLabel: activeHere ? safeLocLabel(state, state.activeGuestKaiju?.location) : undefined,
         threatLevel: 'EXTINCTION',
-        traits: ['Triple Gravity Beams', 'Category-6 Hurricane Wings', 'Alien Bio-Electric Storm'],
-        loreNote: 'Extraterrestrial three-headed golden dragon whose hurricane wings tear apart entire Tokyo districts.',
+        traits: ['Invulnerable to Tributes (Only Godzilla / Final Event)', 'Triple Gravity Beams', 'Category-6 Hurricane Wings', 'Alien Bio-Electric Storm'],
+        loreNote: 'Extraterrestrial three-headed golden dragon whose hurricane wings tear apart entire Tokyo districts. Only Godzilla or a Final Event can slay it.',
       };
     },
   },
@@ -440,8 +666,8 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         killedNames: ks.killedNames,
         locationLabel: activeHere ? safeLocLabel(state, state.activeGuestKaiju?.location) : undefined,
         threatLevel: 'GUARDIAN',
-        traits: ['God Rays Bioluminescence', 'Protective Silk Scales', 'Sonic Wing Gust'],
-        loreNote: 'Benevolent titan whose luminous pollen can shield survivors or turn the tide against rogue Kaiju.',
+        traits: ['Invulnerable to Tributes (Only Godzilla / Final Event)', 'God Rays Bioluminescence', 'Protective Silk Scales', 'Sonic Wing Gust'],
+        loreNote: 'Benevolent titan whose luminous pollen can shield survivors or turn the tide against rogue Kaiju. Cannot be killed by tributes.',
       };
     },
   },
@@ -464,8 +690,8 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         killedNames: ks.killedNames,
         locationLabel: activeHere ? safeLocLabel(state, state.activeGuestKaiju?.location) : undefined,
         threatLevel: 'OMEGA MECH',
-        traits: ['Proton Scream Beam', 'Titanium Armor Plating', 'Missile Barrage'],
-        loreNote: 'Human-engineered robotic anti-kaiju titan gone rogue across the neon skyline.',
+        traits: ['Invulnerable to Tributes (Only Godzilla / Final Event)', 'Proton Scream Beam', 'Titanium Armor Plating', 'Missile Barrage'],
+        loreNote: 'Human-engineered robotic anti-kaiju titan gone rogue across the neon skyline. Only Godzilla or a Final Event can destroy it.',
       };
     },
   },
@@ -488,8 +714,8 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         killedNames: ks.killedNames,
         locationLabel: activeHere ? safeLocLabel(state, state.activeGuestKaiju?.location) : undefined,
         threatLevel: 'APEX',
-        traits: ['Supersonic Shockwave', 'Magma Wing Heat', 'Aerial Dive'],
-        loreNote: 'Volcanic pteranodon titan whose flyovers flatten buildings and ignite city blocks.',
+        traits: ['Invulnerable to Tributes (Only Godzilla / Final Event)', 'Supersonic Shockwave', 'Magma Wing Heat', 'Aerial Dive'],
+        loreNote: 'Volcanic pteranodon titan whose flyovers flatten buildings and ignite city blocks. Only Godzilla or a Final Event can kill it.',
       };
     },
   },
@@ -510,8 +736,8 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         kills: ks.kills,
         killedNames: ks.killedNames,
         threatLevel: 'EXTINCTION',
-        traits: ['Micro-Oxygen Beam', 'Laser Horn Katana', 'Aggregate Swarm'],
-        loreNote: 'Demonic crustacean titan born from the original Oxygen Destroyer weapon.',
+        traits: ['Invulnerable to Tributes (Only Godzilla / Final Event)', 'Micro-Oxygen Beam', 'Laser Horn Katana', 'Aggregate Swarm'],
+        loreNote: 'Demonic crustacean titan born from the original Oxygen Destroyer weapon. Only Godzilla or a Final Event can slay it.',
       };
     },
   },
@@ -532,8 +758,8 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         kills: ks.kills,
         killedNames: ks.killedNames,
         threatLevel: 'COSMIC',
-        traits: ['Corona Beam', 'Crystal Fortress', 'Telekinetic Gravity Field'],
-        loreNote: 'Cosmic clone mutated by black-hole radiation, seeding glowing power crystals across Tokyo.',
+        traits: ['Invulnerable to Tributes (Only Godzilla / Final Event)', 'Corona Beam', 'Crystal Fortress', 'Telekinetic Gravity Field'],
+        loreNote: 'Cosmic clone mutated by black-hole radiation, seeding glowing power crystals across Tokyo. Only Godzilla or a Final Event can destroy it.',
       };
     },
   },
@@ -565,8 +791,8 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
             ? safeLocLabel(state, state.activeGuestKaiju.location)
             : undefined,
         threatLevel: 'TITAN',
-        traits: ['Kaiju Brawl', 'Seismic Footsteps', 'Arena Disruption'],
-        loreNote: `${matched.name} roams the devastated streets of Tokyo during the Kaiju convergence.`,
+        traits: ['Invulnerable to Tributes (Only Godzilla / Final Event)', 'Kaiju Brawl', 'Seismic Footsteps', 'Arena Disruption'],
+        loreNote: `${matched.name} roams the devastated streets of Tokyo during the Kaiju convergence. Cannot be slain by tributes.`,
       };
     },
   },
@@ -771,6 +997,93 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
         threatLevel: rage >= 70 ? 'GET OUT OF MY SWAMP!' : 'BOSS OGRE',
         traits: [`Ogre Rage: ${rage}%`, 'Multi-Layered Strength', 'Deafening Ogre Roar'],
         loreNote: 'Just wants peace and quiet in his swamp—until tributes trespass on his mud bath.',
+      };
+    },
+  },
+  {
+    id: 'giant_homeowner',
+    biomes: ['giant_house'],
+    pattern: /\bGiant Homeowner\b|\bThe Giant\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const sleeping = Boolean(bs?.giantSleeping);
+      const ks = countBossKills(state, /giant homeowner|giant’s thunderous footstep|giant's thunderous footstep/i);
+      return {
+        id: 'boss_giant_homeowner',
+        name: 'The Giant Homeowner',
+        title: sleeping ? 'Colossal Resident (Asleep Upstairs)' : 'Colossal Suburban Resident',
+        biomeId: getThemeId(state),
+        accentHex: sleeping ? '#94A3B8' : '#F59E0B',
+        iconKind: 'ogre',
+        status: sleeping ? 'dormant' : 'active',
+        kills: Math.max(ks.kills, bs?.giantKills ?? 0),
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.giantLocation),
+        threatLevel: sleeping ? 'ASLEEP' : 'COLOSSAL HAZARD',
+        traits: [
+          sleeping ? 'Sleeping Through the Night' : 'Daytime Kitchen & Dining Routine',
+          'Thunderous Floorboard Steps',
+          'Drawn to Crumb Trails & Loud Noise',
+        ],
+        loreNote: 'Oblivious to the inch-tall war raging across their kitchen—yet a single casual footstep or palm drop is catastrophic.',
+      };
+    },
+  },
+  {
+    id: 'giant_housecat',
+    biomes: ['giant_house'],
+    pattern: /\b(?:Titanic Tabby |Prowling )?Housecat\b|\bTabby Cat\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const distracted = (bs?.giantCatDistractedPhases ?? 0) > 0;
+      const ks = countBossKills(state, /housecat|tabby cat/i);
+      return {
+        id: 'boss_giant_housecat',
+        name: 'Titanic Tabby Housecat',
+        title: 'Apex Household Predator',
+        biomeId: getThemeId(state),
+        accentHex: distracted ? '#38BDF8' : '#EA580C',
+        iconKind: 'mutt',
+        status: distracted ? 'dormant' : 'active',
+        kills: Math.max(ks.kills, bs?.giantCatKills ?? 0),
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.giantCatLocation),
+        threatLevel: distracted ? 'DISTRACTED BY LURE' : 'APEX HUNTER',
+        traits: [
+          'Active Day & Night',
+          'Razor-Claw Pounce',
+          'Distractible by Catnip, Yarn & Laser Pointers',
+        ],
+        loreNote: 'Gleaming yellow eyes the size of headlights stalk every moving tribute across carpets and countertops alike.',
+      };
+    },
+  },
+  {
+    id: 'giant_roomba',
+    biomes: ['giant_house'],
+    pattern: /\bRobotic Vacuum\b|\bRoomba\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const active = bs?.giantRoombaActive !== false;
+      const ks = countBossKills(state, /robotic vacuum|roomba/i);
+      return {
+        id: 'boss_giant_roomba',
+        name: 'Robotic Vacuum (Roomba)',
+        title: 'Autonomous Shag-Carpet Sweeper',
+        biomeId: getThemeId(state),
+        accentHex: active ? '#EF4444' : '#64748B',
+        iconKind: 'animatronic',
+        status: active ? 'active' : 'dormant',
+        kills: Math.max(ks.kills, bs?.giantRoombaKills ?? 0),
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.giantRoombaLocation),
+        threatLevel: active ? 'SWEEPING FLOOR' : 'DOCKED',
+        traits: [
+          'Spinning Side-Brush Sweep',
+          'Vacuums Crumb Trails & Loose Ground Loot',
+          'Patrols Shag-Carpet Living Room',
+        ],
+        loreNote: 'A relentless waist-high autonomous disk that forces floor-bound tributes up furniture legs or into its roaring intake.',
       };
     },
   },

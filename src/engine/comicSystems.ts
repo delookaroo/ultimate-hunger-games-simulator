@@ -1447,6 +1447,13 @@ export function isGreenLanternCorpsTeamsMode(state: EngineState): boolean {
   );
 }
 
+export function isGreenLanternCorpsAutoWinMode(state: EngineState): boolean {
+  return (
+    state.config.arenaThemeId === 'green_lantern_oa' &&
+    Boolean(state.config.greenLanternCorpsAutoWinEnabled)
+  );
+}
+
 export function getEffectiveLanternCorps(t: TributeState): string | null {
   if (isBlackLanternTribute(t)) return 'Black';
   const color = (t.lanternColor ?? '').trim();

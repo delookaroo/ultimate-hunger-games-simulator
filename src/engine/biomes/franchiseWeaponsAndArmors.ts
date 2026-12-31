@@ -220,6 +220,11 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   giant_sewing_needle: { id: 'giant_sewing_needle', name: 'Towering Sewing-Needle Lance', tier: 4, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'reach', traitLabel: 'Colossal Pin', traitDescription: 'Six-foot polished steel needle wielded as a lance' },
   giant_razor_blade: { id: 'giant_razor_blade', name: 'Box-Cutter Cleaver', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Kitchen Edge', traitDescription: 'Giant snapped utility blade' },
   giant_rubber_band_bow: { id: 'giant_rubber_band_bow', name: 'Paperclip & Rubberband Launcher', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'stagger', traitLabel: 'Elastic Snap', traitDescription: 'Launches sharpened thumbtacks across tabletops' },
+  giant_toothpick_javelin: { id: 'giant_toothpick_javelin', name: 'Toothpick Javelin Bundle', tier: 2, statType: 'dex', damageType: 'puncture', style: 'thrown', biomeTrait: 'reach', traitLabel: 'Splinter Volley', traitDescription: 'Sharpened bamboo cocktail skewers hurled like miniature spears' },
+  giant_matchstick_torch: { id: 'giant_matchstick_torch', name: 'Ignited Matchstick Torch', tier: 3, statType: 'either', damageType: 'blunt', style: 'melee', biomeTrait: 'burn', traitLabel: 'Strike-Anywhere Flame', traitDescription: 'Blazing wooden matchstick ignited off the kitchen range' },
+  giant_thumbtack_caltrops: { id: 'giant_thumbtack_caltrops', name: 'Thumbtack Caltrop Pouch', tier: 2, statType: 'dex', damageType: 'puncture', style: 'thrown', biomeTrait: 'ambush', traitLabel: 'Brass Pin-Mines', traitDescription: 'Razor-sharp brass thumbtacks scattered to shred rival footing' },
+  giant_mousetrap_snare: { id: 'giant_mousetrap_snare', name: 'Spring-Loaded Mousetrap Snare', tier: 4, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Bone-Snapper Spring', traitDescription: 'Weaponized wooden mousetrap rigged to slam shut with lethal force' },
+  giant_magnifying_lens: { id: 'giant_magnifying_lens', name: 'Magnifying-Glass Sunbeam Lens', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Focused Solar Beam', traitDescription: 'Focusing lens shard that channels overhead light into a searing beam' },
   hive_chitin_scythe: { id: 'hive_chitin_scythe', name: 'Mantis Forelimb Scythe', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Serrated Snap', traitDescription: 'Razor-toothed giant insect raptorial blade' },
   hive_venom_stinger: { id: 'hive_venom_stinger', name: 'Hornet Stinger Pike', tier: 4, statType: 'either', damageType: 'puncture', style: 'melee', biomeTrait: 'venom', traitLabel: 'Paralytic Sting', traitDescription: 'Dripping with giant wasp neurotoxin' },
 
@@ -467,7 +472,10 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   sub_hazmat_suit: { id: 'sub_hazmat_suit', name: 'Sump Hazmat Suit', tier: 4 },
   cel_aureole_plate: { id: 'cel_aureole_plate', name: 'Aureole Seraphim Plate', tier: 4 },
   hades_stygian_mail: { id: 'hades_stygian_mail', name: 'Stygian Bronze Cuirass', tier: 4 },
+  giant_bottle_cap_buckler: { id: 'giant_bottle_cap_buckler', name: 'Soda-Pop Bottle-Cap Buckler', tier: 1 },
+  giant_foil_cuirass: { id: 'giant_foil_cuirass', name: 'Folded Aluminum-Foil Cuirass', tier: 2 },
   giant_thimble_helm: { id: 'giant_thimble_helm', name: 'Brass Thimble & Button Mail', tier: 3 },
+  giant_tin_can_plate: { id: 'giant_tin_can_plate', name: 'Riveted Sardine-Tin Plate', tier: 4 },
   hive_chitin_plate: { id: 'hive_chitin_plate', name: 'Goliath Beetle Carapace', tier: 4 },
 
   // Wave 2 Biomes Armors — Dune: Arrakis (Tiers 1–4 + Holtzman Shield & Fedaykin Stillsuit)

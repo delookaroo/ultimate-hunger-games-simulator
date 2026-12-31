@@ -776,7 +776,7 @@ import madmaxFinBuzzardArmadaImg from '../../assets/images/madmax_fin_buzzard_ar
 import madmaxFinGyroChoppersImg from '../../assets/images/madmax_fin_gyro_choppers_1798665861557.jpg';
 import madmaxFinChokingRedHaboobImg from '../../assets/images/madmax_fin_choking_red_haboob_1798665863085.jpg';
 
-// Sugar-Spire Candyland Kingdom — Locations (4/4), Events (6/6), Finals (3/4) (13/14)
+// Sugar-Spire Candyland Kingdom — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
 import candylandLocCandyCastleImg from '../../assets/images/candyland_loc_candy_castle_1798665862976.jpg';
 import candylandLocPeppermintForestImg from '../../assets/images/candyland_loc_peppermint_forest_1798669547811.jpg';
 import candylandLocGumdropMountainImg from '../../assets/images/candyland_loc_gumdrop_mountain_1798669549076.jpg';
@@ -790,6 +790,28 @@ import candylandEvFudgeGeyserImg from '../../assets/images/candyland_ev_fudge_ge
 import candylandFinBoilingSyrupTideImg from '../../assets/images/candyland_fin_boiling_syrup_tide_1798704664635.jpg';
 import candylandFinGingerbreadArmyImg from '../../assets/images/candyland_fin_gingerbread_army_1798704665004.jpg';
 import candylandFinRainbowSugarDomeImg from '../../assets/images/candyland_fin_rainbow_sugar_dome_1798704665867.jpg';
+import candylandFinTaffyDragonsImg from '../../assets/images/candyland_fin_taffy_dragons_1798736758509.jpg';
+
+// The Capitol (Mockingjay) — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
+import capitolLocCityCircleImg from '../../assets/images/capitol_loc_city_circle_1798736759345.jpg';
+import capitolLocTransferSewersImg from '../../assets/images/capitol_loc_transfer_sewers_1798736759687.jpg';
+import capitolLocPodBoulevardsImg from '../../assets/images/capitol_loc_pod_boulevards_1798736760373.jpg';
+import capitolLocRoseGardensImg from '../../assets/images/capitol_loc_rose_gardens_1798736761589.jpg';
+import capitolEvBlackTarImg from '../../assets/images/capitol_ev_black_tar_1798736761343.jpg';
+import capitolEvLightBeamsImg from '../../assets/images/capitol_ev_light_beams_1798737933062.jpg';
+import capitolEvSewerMuttsImg from '../../assets/images/capitol_ev_sewer_mutts_1798737933450.jpg';
+import capitolEvFleshMistImg from '../../assets/images/capitol_ev_flesh_mist_1798737933606.jpg';
+import capitolEvParachuteBombsImg from '../../assets/images/capitol_ev_parachute_bombs_1798737936148.jpg';
+import capitolEvMeatGrinderImg from '../../assets/images/capitol_ev_meat_grinder_1798737933857.jpg';
+import capitolFinTransferHordeImg from '../../assets/images/capitol_fin_transfer_horde_1798737935162.jpg';
+import capitolFinHovercraftSiegeImg from '../../assets/images/capitol_fin_hovercraft_1798741115420.jpg';
+import capitolFinMansionInfernoImg from '../../assets/images/capitol_fin_inferno_1798741116118.jpg';
+import capitolFinPeacekeeperBarrageImg from '../../assets/images/capitol_fin_crossfire_1798741117093.jpg';
+
+// Star Wars: Tatooine — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+import tatooineLocMosEisleyImg from '../../assets/images/tatooine_loc_spaceport_1798741117074.jpg';
+import tatooineLocBeggarsCanyonImg from '../../assets/images/tatooine_loc_canyon_1798741117876.jpg';
+import tatooineLocDuneSeaImg from '../../assets/images/tatooine_loc_dunes_1798741117529.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1705,7 +1727,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mad_max_fin_gyro_choppers: { src: madmaxFinGyroChoppersImg },
   mb_mad_max_fin_choking_red_haboob: { src: madmaxFinChokingRedHaboobImg },
 
-  // Sugar-Spire Candyland Kingdom — Locations (4/4), Events (6/6), Finals (3/4) (13/14)
+  // Sugar-Spire Candyland Kingdom — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_candyland_candy_castle: { src: candylandLocCandyCastleImg, nightVeilClass: 'bg-[#260C30]/45' },
   mb_candyland_peppermint_forest: { src: candylandLocPeppermintForestImg, nightVeilClass: 'bg-[#260C30]/45' },
   mb_candyland_gumdrop_mountain: { src: candylandLocGumdropMountainImg, nightVeilClass: 'bg-[#260C30]/45' },
@@ -1719,6 +1741,28 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_candyland_fin_boiling_syrup_tide: { src: candylandFinBoilingSyrupTideImg },
   mb_candyland_fin_gingerbread_army: { src: candylandFinGingerbreadArmyImg },
   mb_candyland_fin_rainbow_sugar_dome: { src: candylandFinRainbowSugarDomeImg },
+  mb_candyland_fin_taffy_dragons: { src: candylandFinTaffyDragonsImg },
+
+  // The Capitol (Mockingjay) — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
+  mb_capitol_city_city_circle: { src: capitolLocCityCircleImg, nightVeilClass: 'bg-[#0C0B10]/48' },
+  mb_capitol_city_transfer_sewers: { src: capitolLocTransferSewersImg, nightVeilClass: 'bg-[#080B10]/52' },
+  mb_capitol_city_pod_boulevards: { src: capitolLocPodBoulevardsImg, nightVeilClass: 'bg-[#0C0B10]/48' },
+  mb_capitol_city_rose_gardens: { src: capitolLocRoseGardensImg, nightVeilClass: 'bg-[#100A14]/50' },
+  mb_capitol_city_ev_black_tar: { src: capitolEvBlackTarImg },
+  mb_capitol_city_ev_light_beams: { src: capitolEvLightBeamsImg },
+  mb_capitol_city_ev_sewer_mutts: { src: capitolEvSewerMuttsImg },
+  mb_capitol_city_ev_flesh_mist: { src: capitolEvFleshMistImg },
+  mb_capitol_city_ev_parachute_bombs: { src: capitolEvParachuteBombsImg },
+  mb_capitol_city_ev_meat_grinder: { src: capitolEvMeatGrinderImg },
+  mb_capitol_city_fin_transfer_horde: { src: capitolFinTransferHordeImg },
+  mb_capitol_city_fin_hovercraft_siege: { src: capitolFinHovercraftSiegeImg },
+  mb_capitol_city_fin_mansion_inferno: { src: capitolFinMansionInfernoImg },
+  mb_capitol_city_fin_peacekeeper_barrage: { src: capitolFinPeacekeeperBarrageImg },
+
+  // Star Wars: Tatooine — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+  mb_star_wars_tatooine_mos_eisley: { src: tatooineLocMosEisleyImg, nightVeilClass: 'bg-[#140C06]/52' },
+  mb_star_wars_tatooine_beggars_canyon: { src: tatooineLocBeggarsCanyonImg, nightVeilClass: 'bg-[#160B05]/52' },
+  mb_star_wars_tatooine_dune_sea: { src: tatooineLocDuneSeaImg, nightVeilClass: 'bg-[#140C06]/50' },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

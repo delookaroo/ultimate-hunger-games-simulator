@@ -112,6 +112,7 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Central Power Battery Sabotage, Emotional Entities & Oan Decrees: Yellow or Red villains can sabotage the Central Power Battery (draining −25% from Green rings and locking out Plaza recharges for 2 phases until repaired by Green/Blue Lanterns). Up to 2 mythic Emotional Entities (Ion, Parallax, The Butcher, Adara, Ophidian, The Predator, Proselyte) possess matching Lanterns (+2.5 combat for 3 phases), while periodic Oan Decrees (Lethal Force Authorized, Yellow Impurity Interference, Manhunter Lockdown Protocol, Alpha Lantern Audit) shift arena rules.',
       'The Rising Blackest Night, Coalition of Light & Brightest Day Ascension: A roster-scaled death meter triggers a dedicated Blackest Night Rising event page—spawning Nekron at the Central Power Battery Plaza (scaled higher for 36+ tribute rosters) and reanimating fallen tributes as Black Lanterns in the exact sector where they died, all tracked live on the Arena Map! Black Lanterns hunt former allies, lovers, killers, and enemies while ALL living tributes unite in the Coalition of Light. If pushed to the brink, a heroic survivor may experience a rare Brightest Day White Lantern Ascension (+3.5 vs Black & 200% Life-Light) to rally the Coalition—vanquish Nekron to resume the Games, or suffer a rare Black Lantern Corps Victory!',
       '4 Contested Oan Relics & 8 Roaming Spectrum Crisis Bosses: Contested drops spawn The Book of Oa, The Phantom Ring, Blue Power Battery Core, and Starheart Emerald Shard, while 8 Crisis Bosses (Sinestro & the Sinestro Corps Elite, Atrocitus & the Red Lantern Butcher Pack, Larfleeze’s Orange Construct Army, Krona the Renegade Guardian, Black Hand & the Black Lantern Vanguard, Cyborg Superman’s Manhunter Armada, Volthoom the First Lantern, and Relic the Lightsmith Titan) prowl Oa live on the Arena Map!',
+      'Customizable Corps Rules (Setup Modifiers): Independently toggle Blackest Night on/off, auto-pair same-Corps tributes onto unified teams at the start, allow same-Corps shared victory whenever all remaining survivors wield the same light, or switch to Equal 7-Corps Odds (trait/stat-steered equal baseline spawn chances with a unified wide Lv 1–9 starting power margin).',
     ],
   },
   batman_gotham: {
@@ -195,7 +196,7 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     summary:
       'Survive Mos Eisley, Beggar’s Canyon, and the Dune Sea using active Light and Dark Force powers, Docking Bay 94 repulsor craft, Jabba’s Bounty Board, Mandalorian gear, and roaming Outer Rim factions.',
     mechanics: [
-      'Deed-Driven Force Mastery (Jedi, Dark Jedi & Sith): Good deeds (2+ good & ≥60% good) can awaken the Light Side (Jedi), bad deeds (2+ bad & ≥60% bad) can awaken the Dark Side (Sith), and morally torn tributes (3+ deeds between 40–60%) have a rare chance to awaken as a Dark Jedi. Force users shift dynamically as their deed ratio crosses 60%—while Jedi lean toward good deeds and Sith toward ruthless acts.',
+      'Deed-Driven & Optional Starting Force Mastery (Jedi, Dark Jedi & Sith): By default, good deeds (2+ good & ≥60% good) can awaken the Light Side (Jedi), bad deeds (2+ bad & ≥60% bad) can awaken the Dark Side (Sith), and morally torn tributes (3+ deeds between 40–60%) have a rare chance to awaken as a Dark Jedi. You can also toggle Starting Force Users in setup so either some (~30%) or all tributes begin awakened as Jedi, Sith, or super-rare Dark Jedi.',
       'Bounty Board & Mandalorian Arsenal: Jabba posts live credit bounties—hunters carrying Tracking Fobs actively pursue their bounty across sectors and lock onto them far more reliably, forge Pure Beskar armor, contest the 1-of-1 Mythic Darksaber, freeze targets in Carbonite, and use Jetpacks, Bacta Injectors, and Thermal Detonators.',
       'Unified Repulsor Craft: Claim Speeder Bikes, Landspeeders, Sail Skiffs, volatile Podracers, or captured Imperial AT-ST Walkers from Docking Bay 94—crews fight as unified combat entities and Astromech Droids auto-repair hull damage.',
       'Outer Rim World & Bosses: Trade with the roaming Jawa Sandcrawler, dodge or mind-trick Imperial Sandtrooper Patrols, parley with Tusken War-Parties, survive the Imperial Inquisitor boss, and hunt the Dune Sea Greater Krayt Dragon for a Mythic Krayt Dragon Pearl.',
@@ -656,11 +657,14 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   giant_house: {
-    systemTitle: 'Shrunken-Scale Survival & Roaming House Cat',
+    systemTitle: 'Giant Homeowner Routine, Prowling Housecat, Roomba Patrol & Appliance Chaos',
     summary:
-      'Inch-tall tributes cross towering kitchen counters while avoiding a colossal prowling house cat.',
+      'Inch-tall survival across elevated counters and shag-carpet floors featuring a Day/Night Giant Homeowner routine, a relentless Prowling Housecat, a sweeping Robotic Vacuum, miniature household gadgets & RC vehicles, elevation climbing, and indoor climate hazards.',
     mechanics: [
-      'The roaming House Cat moves between rooms on the Live Arena Map, threatening anyone caught in the open.',
+      'Tracked Multi-Entity Household Ecosystem: The Giant Homeowner roams the Kitchen and Dining Room by day and sleeps at night (unless woken by noise or crumb trails); the Prowling Housecat stalks day and night (distractible with Catnip, Yarn, or a Laser Pointer); and a Robotic Vacuum (Roomba) sweeps the Shag-Carpet Living Room.',
+      'Miniature Household Gear, Traps & RC Vehicles: Wield 8 household-scale weapons (Sewing-Needle Lances, Toothpick Javelins, Thumbtack Caltrops, Matchstick Torches, Mousetrap Snares, Magnifying-Glass Lenses), Bottle-Cap to Sardine-Tin armor, Paperclip Grappling Hooks, Matchbox Rafts, and Toy RC Cars / Wind-Up Racers.',
+      'Verticality, Appliances & Nocturnal Pests: Climbing between floor-level carpet and elevated tabletops risks slips without a Grappling Hook. Daytime brings Garbage Disposal countdowns, Toaster Pop-Up launches, Boiling Steam, and Ceiling Fan Gales; nighttime unleashes Colossal House Mice, Black Widow webs, and Ant Colonies raiding crumb trails.',
+      'Indoor Climate Only: Outdoor Rain, Thunderstorms, and Blood Moons are disabled indoors—replaced by Radiant Oven Heatwaves, A/C Vent Deep Chills, and Kitchen Boiling Steam Fog.',
     ],
   },
   jurassic_caldera: {

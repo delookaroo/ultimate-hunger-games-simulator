@@ -801,8 +801,91 @@ export function getPowerCombatProfile(t: TributeState): PowerCombatProfile | nul
   };
 }
 
-function pickLanternRing(t: TributeState, rng: () => number): LanternRingDef {
+function pickLanternRing(
+  t: TributeState,
+  rng: () => number,
+  equalOdds = false
+): LanternRingDef {
   // Starting rings are strictly from the 7 regular Emotional Spectrum Corps (no defective/rookie rings).
+  if (equalOdds) {
+    // Equal-Odds Mode: every Corps shares the exact same baseline mean weight (10.0),
+    // while each tribute's stats (STR/DEX/INT/CHA), morality, and courage still meaningfully steer which ring chooses them!
+    const clampW = (v: number) => Math.max(1.5, v);
+    const weights: { ring: LanternRingDef; w: number }[] = [
+      {
+        ring: LANTERN_RINGS.green,
+        w: clampW(
+          10 +
+            (t.courage === 'brave' ? 5 : t.courage === 'cowardly' ? -5 : 0) +
+            (t.str - 2) * 1.5 +
+            (t.morality === 'good' ? 2 : t.morality === 'evil' ? -2 : 0)
+        ),
+      },
+      {
+        ring: LANTERN_RINGS.yellow,
+        w: clampW(
+          10 +
+            (t.morality === 'evil' ? 5 : t.morality === 'good' ? -5 : 0) +
+            (t.int - 2) * 1.5 +
+            (t.courage === 'brave' ? 2 : t.courage === 'cowardly' ? -2 : 0)
+        ),
+      },
+      {
+        ring: LANTERN_RINGS.red,
+        w: clampW(
+          10 +
+            (t.morality === 'evil' ? 4 : t.morality === 'good' ? -4 : 0) +
+            (t.str - 2) * 2.0 +
+            (t.courage === 'brave' ? 1.5 : t.courage === 'cowardly' ? -1.5 : 0)
+        ),
+      },
+      {
+        ring: LANTERN_RINGS.blue,
+        w: clampW(
+          10 +
+            (t.morality === 'good' ? 5 : t.morality === 'evil' ? -5 : 0) +
+            (t.cha - 2) * 1.5 +
+            (t.courage === 'brave' ? 1.5 : t.courage === 'cowardly' ? -1.5 : 0)
+        ),
+      },
+      {
+        ring: LANTERN_RINGS.indigo,
+        w: clampW(
+          10 +
+            (t.morality === 'good' ? 3 : t.morality === 'evil' ? -3 : 0) +
+            (t.int - 2) * 2.0 +
+            (t.dex - 2) * 1.5
+        ),
+      },
+      {
+        ring: LANTERN_RINGS.violet,
+        w: clampW(
+          10 +
+            (t.cha - 2) * 2.5 +
+            (t.dex - 2) * 1.5 +
+            (t.morality === 'good' ? 1.5 : t.morality === 'evil' ? -1.5 : 0)
+        ),
+      },
+      {
+        ring: LANTERN_RINGS.orange,
+        w: clampW(
+          10 +
+            (t.morality === 'evil' ? 4 : t.morality === 'good' ? -4 : 0) +
+            (t.courage === 'cowardly' ? 4 : t.courage === 'brave' ? -4 : 0) +
+            (t.dex - 2) * 1.5
+        ),
+      },
+    ];
+    const total = weights.reduce((acc, item) => acc + item.w, 0);
+    let roll = rng() * total;
+    for (const item of weights) {
+      roll -= item.w;
+      if (roll <= 0) return item.ring;
+    }
+    return LANTERN_RINGS.green;
+  }
+
+  // Default Canon Rarity Mode:
   // Overall rarity: Green (most common ~34%) > Yellow (common ~22%) > Blue (~14%) & Red (~13%) (uncommon)
   // > Indigo (~7%) & Violet/Star Sapphire (~7%) (rare) > Orange (~3%, super rare).
   // Morality gently tilts matching rings while preserving the overall rarity hierarchy.
@@ -1089,26 +1172,41 @@ export function assignSuperpowersAndBuildPage(
     if (!t) continue;
 
     if (mode === 'green_lantern') {
-      const ring = pickLanternRing(t, rng);
-      // Rarity-scaled starting Power Levels:
-      // Common Green Lanterns have the widest spawn spread (Lv 1–8), while rarer Corps
-      // (Yellow Lv 2–8, Blue/Red Lv 3–8, Indigo/Violet Lv 4–9, Orange Lv 6–9) guarantee stronger floors!
-      let baseLv: number;
-      if (ring.minLevel <= 1) {
+      const equalOdds = Boolean(state.config.greenLanternEqualCorpsOddsEnabled);
+      const ring = pickLanternRing(t, rng, equalOdds);
+      let level: number;
+      if (equalOdds) {
+        // Equal-Odds Mode: ALL 7 starting Corps share the same wide starting power margin (Lv 1–9)
+        // so canon-rarer Corps (Orange/Violet/Indigo/Red/Blue) are NOT guaranteed higher floors!
         const lvRoll = rng();
-        baseLv =
-          lvRoll < 0.28
+        const wideLv =
+          lvRoll < 0.24
             ? 1 + Math.floor(rng() * 2) // Lv 1–2 (raw recruit)
-            : lvRoll < 0.72
+            : lvRoll < 0.68
             ? 3 + Math.floor(rng() * 3) // Lv 3–5 (standard corps bearer)
-            : 6 + Math.floor(rng() * 3); // Lv 6–8 (veteran resonance)
+            : 6 + Math.floor(rng() * 4); // Lv 6–9 (veteran / elite resonance)
+        level = Math.min(9, Math.max(1, wideLv));
       } else {
-        const span = Math.max(0, ring.maxLevel - ring.minLevel);
-        // Smooth spread across [minLevel, maxLevel] with mild mid-tier weight for rare corps
-        const blendedRoll = (rng() + rng()) * 0.5;
-        baseLv = ring.minLevel + Math.round(blendedRoll * span);
+        // Default Canon Rarity-scaled starting Power Levels:
+        // Common Green Lanterns have the widest spawn spread (Lv 1–8), while rarer Corps
+        // (Yellow Lv 2–8, Blue/Red Lv 3–8, Indigo/Violet Lv 4–9, Orange Lv 6–9) guarantee stronger floors!
+        let baseLv: number;
+        if (ring.minLevel <= 1) {
+          const lvRoll = rng();
+          baseLv =
+            lvRoll < 0.28
+              ? 1 + Math.floor(rng() * 2) // Lv 1–2 (raw recruit)
+              : lvRoll < 0.72
+              ? 3 + Math.floor(rng() * 3) // Lv 3–5 (standard corps bearer)
+              : 6 + Math.floor(rng() * 3); // Lv 6–8 (veteran resonance)
+        } else {
+          const span = Math.max(0, ring.maxLevel - ring.minLevel);
+          // Smooth spread across [minLevel, maxLevel] with mild mid-tier weight for rare corps
+          const blendedRoll = (rng() + rng()) * 0.5;
+          baseLv = ring.minLevel + Math.round(blendedRoll * span);
+        }
+        level = Math.min(ring.maxLevel, Math.max(ring.minLevel, baseLv));
       }
-      const level = Math.min(ring.maxLevel, Math.max(ring.minLevel, baseLv));
       t.powerName = ring.corpsName;
       t.powerCategory = `${ring.emotion} Spectrum`;
       t.powerDescription = ring.description;
@@ -1222,7 +1320,12 @@ export function assignSuperpowersAndBuildPage(
     }
   }
 
-  if (mode === 'green_lantern' && state.config.greenLanternCorpsTeamsEnabled && state.tributeOrder.length >= 2) {
+  if (
+    mode === 'green_lantern' &&
+    (state.config.greenLanternCorpsTeamsEnabled || state.config.greenLanternCorpsAutoWinEnabled) &&
+    state.tributeOrder.length >= 2
+  ) {
+    const equalOdds = Boolean(state.config.greenLanternEqualCorpsOddsEnabled);
     const distinctColors = new Set(
       state.tributeOrder
         .map((id) => state.tributes[id]?.lanternColor)
@@ -1233,7 +1336,9 @@ export function assignSuperpowersAndBuildPage(
       const flipT = state.tributes[flipId];
       if (flipT) {
         const altRing = flipT.lanternColor === 'Green' ? LANTERN_RINGS.yellow : LANTERN_RINGS.green;
-        const altLv = Math.min(altRing.maxLevel, Math.max(altRing.minLevel, flipT.powerLevel ?? 4));
+        const altLv = equalOdds
+          ? Math.min(9, Math.max(1, flipT.powerLevel ?? 4))
+          : Math.min(altRing.maxLevel, Math.max(altRing.minLevel, flipT.powerLevel ?? 4));
         flipT.powerName = altRing.corpsName;
         flipT.powerCategory = `${altRing.emotion} Spectrum`;
         flipT.powerDescription = altRing.description;

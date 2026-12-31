@@ -1026,6 +1026,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       'herpesEnabled',
       'crossBiomeGimmickDistribution',
       'crossBiomePowerBalance',
+      'crossBiomeGearBalance',
+      'crossBiomeThreatScaling',
       'combatLethality',
       'spareRate',
       'feastFrequency',
@@ -2267,7 +2269,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
 
                             <div className="space-y-1.5">
                               <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86EFAC]">
-                                Lantern Corps Teams &amp; Shared Victory
+                                Same-Corps Starting Teams
                               </div>
                               <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
                                 <button
@@ -2296,13 +2298,95 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                       : 'text-[#CBD5E1] hover:text-white'
                                   }`}
                                 >
-                                  Same-Corps Teams &amp; Auto-Victory
+                                  Auto-Pair Same-Corps Teams at Start
                                 </button>
                               </div>
                               <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
                                 {simConfig.greenLanternCorpsTeamsEnabled
-                                  ? 'All tributes of the same Lantern Corps are automatically paired onto unified Corps teams (and stay synced if rings shift). If every remaining living tribute shares the same Lantern Corps at any point, they automatically win together!'
-                                  : 'Standard Hunger Games alliance rules apply — Lanterns may ally across Corps and must fight down to the final victor(s).'}
+                                  ? 'All tributes of the same Lantern Corps are automatically paired onto unified Corps teams at the start (and stay synced if rings shift).'
+                                  : 'Standard Hunger Games alliance rules apply — Lanterns may ally freely across different Corps.'}
+                              </p>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6EE7B7]">
+                                Same-Corps Shared Victory
+                              </div>
+                              <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onChangeSimConfig({ ...simConfig, greenLanternCorpsAutoWinEnabled: false })
+                                  }
+                                  aria-pressed={!simConfig.greenLanternCorpsAutoWinEnabled}
+                                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                    !simConfig.greenLanternCorpsAutoWinEnabled
+                                      ? 'bg-[#334155] text-white'
+                                      : 'text-[#CBD5E1] hover:text-white'
+                                  }`}
+                                >
+                                  Off — Fight to Final Victor(s) (Default)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onChangeSimConfig({ ...simConfig, greenLanternCorpsAutoWinEnabled: true })
+                                  }
+                                  aria-pressed={Boolean(simConfig.greenLanternCorpsAutoWinEnabled)}
+                                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                    simConfig.greenLanternCorpsAutoWinEnabled
+                                      ? 'bg-[#059669] text-white'
+                                      : 'text-[#CBD5E1] hover:text-white'
+                                  }`}
+                                >
+                                  Allow Same-Corps Auto-Victory
+                                </button>
+                              </div>
+                              <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                                {simConfig.greenLanternCorpsAutoWinEnabled
+                                  ? 'If every remaining living tribute belongs to the exact same Lantern Corps at any point, they automatically claim shared Victory together!'
+                                  : 'Even if all remaining survivors share one Lantern Corps, they must still turn on each other until standard victory conditions are met.'}
+                              </p>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#C4B5FD]">
+                                Starting Corps Odds &amp; Power Margin
+                              </div>
+                              <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onChangeSimConfig({ ...simConfig, greenLanternEqualCorpsOddsEnabled: false })
+                                  }
+                                  aria-pressed={!simConfig.greenLanternEqualCorpsOddsEnabled}
+                                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                    !simConfig.greenLanternEqualCorpsOddsEnabled
+                                      ? 'bg-[#334155] text-white'
+                                      : 'text-[#CBD5E1] hover:text-white'
+                                  }`}
+                                >
+                                  Canon Rarity &amp; Scaled Floors (Default)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onChangeSimConfig({ ...simConfig, greenLanternEqualCorpsOddsEnabled: true })
+                                  }
+                                  aria-pressed={Boolean(simConfig.greenLanternEqualCorpsOddsEnabled)}
+                                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                    simConfig.greenLanternEqualCorpsOddsEnabled
+                                      ? 'bg-[#7C3AED] text-white'
+                                      : 'text-[#CBD5E1] hover:text-white'
+                                  }`}
+                                >
+                                  Equal 7-Corps Odds &amp; Wide Power Spread
+                                </button>
+                              </div>
+                              <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                                {simConfig.greenLanternEqualCorpsOddsEnabled
+                                  ? 'All 7 starting Lantern Corps have equal baseline spawn odds (still steered by each tribute’s stats, morality, and courage), and every Corps rolls across the same wide Lv 1–9 starting power margin instead of rarer Corps guaranteeing higher floors.'
+                                  : 'Canon rarity applies (Green most common, Yellow common, Blue/Red uncommon, Indigo/Violet rare, Orange ultra-rare), with rarer Corps guaranteeing higher initial power floors.'}
                               </p>
                             </div>
                           </div>
@@ -2347,6 +2431,125 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                               {(simConfig.capitolMode ?? 'siege') === 'siege'
                                 ? 'All tributes unite as Star Squad 451 to battle scaled Gamemaker pods, Transfer sewer lizard mutts, and Peacekeepers across 5 stages to storm President Snow’s Mansion—with Rebellion Victory and Capitol Victory endings (~20% Capitol win chance at every roster size).'
                                 : 'Classic 76th Hunger Games PvP across pod-mined Capitol avenues with Rebel Holo-Maps, Tigris’s underground fur-shop safe house, Transfer lizard mutts, and Peacekeeper hovercraft sweeps.'}
+                            </p>
+                          </div>
+                        )}
+
+                        {!isRandomSelected && activeBiomeId === 'star_wars_tatooine' && (
+                          <div className="pt-1.5 space-y-1.5">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
+                              Star Wars: Starting Force Users
+                            </div>
+                            <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, starWarsStartingForceMode: 'none' })
+                                }
+                                aria-pressed={(simConfig.starWarsStartingForceMode ?? 'none') === 'none'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  (simConfig.starWarsStartingForceMode ?? 'none') === 'none'
+                                    ? 'bg-[#64748B] text-white'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                Deed-Driven Only (Default)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, starWarsStartingForceMode: 'some' })
+                                }
+                                aria-pressed={simConfig.starWarsStartingForceMode === 'some'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  simConfig.starWarsStartingForceMode === 'some'
+                                    ? 'bg-[#38BDF8] text-[#082F49]'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                Some Start as Jedi / Sith
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, starWarsStartingForceMode: 'all' })
+                                }
+                                aria-pressed={simConfig.starWarsStartingForceMode === 'all'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  simConfig.starWarsStartingForceMode === 'all'
+                                    ? 'bg-[#A855F7] text-white'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                All Start as Force Users
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                              {(simConfig.starWarsStartingForceMode ?? 'none') === 'all'
+                                ? 'Every tribute starts awakened in the Force—split across Light Side Jedi and Dark Side Sith, with Dark Jedi remaining super rare (~4.5%)! Deeds can still shift alignments over time.'
+                                : simConfig.starWarsStartingForceMode === 'some'
+                                ? 'Roughly 30% of the roster starts already awakened as Jedi or Sith (with super-rare Dark Jedi possible). Remaining tributes can still awaken dynamically through their deeds.'
+                                : 'Classic Tatooine rules: all tributes start unawakened and can awaken as Jedi, Sith, or rare Dark Jedi based on their good and bad deeds.'}
+                            </p>
+                          </div>
+                        )}
+
+                        {!isRandomSelected && activeBiomeId === 'giant_house' && (
+                          <div className="pt-1.5 space-y-2">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
+                              Giant’s House Modifiers
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(
+                                [
+                                  {
+                                    key: 'giantHouseGiantRoutine',
+                                    label: 'Giant Homeowner Routine',
+                                    activeClass: 'bg-[#F59E0B] text-[#0F172A]',
+                                  },
+                                  {
+                                    key: 'giantHouseHousecatEnabled',
+                                    label: 'Prowling Housecat',
+                                    activeClass: 'bg-[#EA580C] text-white',
+                                  },
+                                  {
+                                    key: 'giantHouseRoombaEnabled',
+                                    label: 'Robotic Vacuum (Roomba)',
+                                    activeClass: 'bg-[#EF4444] text-white',
+                                  },
+                                  {
+                                    key: 'giantHouseApplianceChaos',
+                                    label: 'Appliance Chaos & Pests',
+                                    activeClass: 'bg-[#0EA5E9] text-[#082F49]',
+                                  },
+                                ] as const
+                              ).map((mod) => {
+                                const enabled = simConfig[mod.key] !== false;
+                                return (
+                                  <button
+                                    key={mod.key}
+                                    type="button"
+                                    onClick={() =>
+                                      onChangeSimConfig({
+                                        ...simConfig,
+                                        [mod.key]: !enabled,
+                                      })
+                                    }
+                                    aria-pressed={enabled}
+                                    className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                                      enabled
+                                        ? `${mod.activeClass} border-transparent`
+                                        : 'bg-[#0F1419] text-[#94A3B8] border-[#2A3441] hover:text-white'
+                                    }`}
+                                  >
+                                    {enabled ? '✓ ' : ''}
+                                    {mod.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                              Toggle individual household hazards on or off—day/night Giant footsteps, the lure-distractible Tabby Housecat, the shag-carpet Roomba patrol, and daytime appliances &amp; nocturnal pests.
                             </p>
                           </div>
                         )}
@@ -5748,6 +5951,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 crossBiomeGimmicks: [],
                 crossBiomeGimmickDistribution: 'random_one',
                 crossBiomePowerBalance: 'balanced',
+                crossBiomeGearBalance: 'balanced',
+                crossBiomeThreatScaling: 'balanced',
                 crossBiomeThreats: [],
                 crossBiomeEnvRules: [],
                 crossBiomeWeaponPools: [],
@@ -5899,7 +6104,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
 
                         <label className="block space-y-1">
                           <span className="block text-xs font-semibold text-[#F8FAFC]">
-                            Cross-biome power scaling
+                            Power &amp; gimmick scaling
                           </span>
                           <select
                             value={simConfig.crossBiomePowerBalance ?? 'balanced'}
@@ -5912,29 +6117,105 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                             className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                           >
                             <option value="balanced">Balanced Scaling (Fair Mixed Fights — Default)</option>
-                            <option value="lore_chaos">Full Lore Chaos (Unrestricted Power Gaps)</option>
+                            <option value="lore_chaos">Canon Power Levels (Lore-Accurate Power Gaps)</option>
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="block text-xs font-semibold text-[#F8FAFC]">
+                            Weapons, vehicles &amp; items scaling
+                          </span>
+                          <select
+                            value={simConfig.crossBiomeGearBalance ?? 'balanced'}
+                            onChange={(e) =>
+                              updateConfig(
+                                'crossBiomeGearBalance',
+                                e.target.value as 'balanced' | 'canon'
+                              )
+                            }
+                            className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                          >
+                            <option value="balanced">Balanced Gear (Cross-Biome Normalized — Default)</option>
+                            <option value="canon">Canon Strength &amp; Rarity (Stronger = Rarer)</option>
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="block text-xs font-semibold text-[#F8FAFC]">
+                            Threats &amp; bosses scaling
+                          </span>
+                          <select
+                            value={simConfig.crossBiomeThreatScaling ?? 'balanced'}
+                            onChange={(e) =>
+                              updateConfig(
+                                'crossBiomeThreatScaling',
+                                e.target.value as 'balanced' | 'canon'
+                              )
+                            }
+                            className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                          >
+                            <option value="balanced">Balanced Threats (Arena-Fightable — Default)</option>
+                            <option value="canon">Canon Threat Strength &amp; Rarity (Stronger = Rarer)</option>
                           </select>
                         </label>
 
                         {selectedGimmicks.includes('lantern_rings') && effectiveBiomeId !== 'green_lantern_oa' && (
-                          <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#0F1419] border border-[#10B981]/40 cursor-pointer select-none">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(simConfig.greenLanternCorpsTeamsEnabled)}
-                              onChange={(e) =>
-                                updateConfig('greenLanternCorpsTeamsEnabled', e.target.checked)
-                              }
-                              className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#10B981] cursor-pointer shrink-0"
-                            />
-                            <div className="space-y-0.5">
-                              <div className="text-xs font-semibold text-[#6EE7B7]">
-                                Lantern Corps Teams &amp; Shared Win
+                          <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#0F1419] border border-[#10B981]/40 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(simConfig.greenLanternCorpsTeamsEnabled)}
+                                onChange={(e) =>
+                                  updateConfig('greenLanternCorpsTeamsEnabled', e.target.checked)
+                                }
+                                className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#10B981] cursor-pointer shrink-0"
+                              />
+                              <div className="space-y-0.5">
+                                <div className="text-xs font-semibold text-[#6EE7B7]">
+                                  Same-Corps Teams
+                                </div>
+                                <div className="text-[10.5px] text-[#94A3B8]">
+                                  Auto-pair same-Corps ringbearers at the start.
+                                </div>
                               </div>
-                              <div className="text-[10.5px] text-[#94A3B8]">
-                                Pair same-Corps ringbearers together &amp; auto-win if one Corps remains.
+                            </label>
+                            <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#0F1419] border border-[#10B981]/40 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(simConfig.greenLanternCorpsAutoWinEnabled)}
+                                onChange={(e) =>
+                                  updateConfig('greenLanternCorpsAutoWinEnabled', e.target.checked)
+                                }
+                                className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#10B981] cursor-pointer shrink-0"
+                              />
+                              <div className="space-y-0.5">
+                                <div className="text-xs font-semibold text-[#6EE7B7]">
+                                  Same-Corps Shared Win
+                                </div>
+                                <div className="text-[10.5px] text-[#94A3B8]">
+                                  Auto-win if all remaining survivors share one Corps.
+                                </div>
                               </div>
-                            </div>
-                          </label>
+                            </label>
+                            <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#0F1419] border border-[#8B5CF6]/40 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(simConfig.greenLanternEqualCorpsOddsEnabled)}
+                                onChange={(e) =>
+                                  updateConfig('greenLanternEqualCorpsOddsEnabled', e.target.checked)
+                                }
+                                className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#8B5CF6] cursor-pointer shrink-0"
+                              />
+                              <div className="space-y-0.5">
+                                <div className="text-xs font-semibold text-[#C4B5FD]">
+                                  Equal 7-Corps Odds
+                                </div>
+                                <div className="text-[10.5px] text-[#94A3B8]">
+                                  Equal baseline odds (trait-steered) &amp; wide Lv 1–9 spread.
+                                </div>
+                              </div>
+                            </label>
+                          </div>
                         )}
                       </div>
                     </div>
