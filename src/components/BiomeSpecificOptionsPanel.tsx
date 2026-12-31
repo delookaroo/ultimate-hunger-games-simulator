@@ -954,5 +954,92 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
     );
   }
 
+  // ---- Giant Insect Hive ----
+  if (activeBiomeId === 'giant_insect_hive') {
+    const alertIntensity = simConfig.hiveAlertIntensity ?? 'standard';
+    const jellyMode = simConfig.hiveRoyalJellyMode ?? 'capped';
+    return (
+      <div className="mt-3 pt-3 border-t border-[#EAB308]/25 space-y-2.5">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-[#FACC15]">
+          Giant Insect Hive Modifiers
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+            {([
+              { id: 'standard', label: 'Alert: Standard' },
+              { id: 'frenzy', label: 'Alert: Swarm Frenzy' },
+              { id: 'calm', label: 'Alert: Calm Colony' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() =>
+                  onChangeSimConfig({ ...simConfig, hiveAlertIntensity: opt.id })
+                }
+                aria-pressed={alertIntensity === opt.id}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  alertIntensity === opt.id
+                    ? 'bg-[#EAB308] text-[#1C1917]'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+            {([
+              { id: 'capped', label: 'Royal Jelly: 3-Stage Cap (+2.4)' },
+              { id: 'uncapped', label: 'Royal Jelly: Uncapped Chaos' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() =>
+                  onChangeSimConfig({ ...simConfig, hiveRoyalJellyMode: opt.id })
+                }
+                aria-pressed={jellyMode === opt.id}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  jellyMode === opt.id
+                    ? 'bg-[#84CC16] text-[#052E16]'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="Hive Bosses (Vespa, Arachne, Titanus & Orchid-Mantis)"
+            enabled={simConfig.hiveBossesEnabled !== false}
+            activeClass="bg-[#EAB308] text-[#1C1917]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                hiveBossesEnabled: simConfig.hiveBossesEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Silk-Cocoon Traps & Ally Rescues"
+            enabled={simConfig.hiveSilkCocoonTrapsEnabled !== false}
+            activeClass="bg-[#A855F7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                hiveSilkCocoonTrapsEnabled: simConfig.hiveSilkCocoonTrapsEnabled === false,
+              })
+            }
+          />
+        </div>
+        <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+          Tune Colony Alert escalation, choose between capped 3-Stage Royal Jelly evolution (Worker → Soldier → Royal Guard) or uncapped chaos stacking, toggle the 4 named Hive Bosses, or toggle Webbed Grove silk-cocoon traps.
+        </p>
+      </div>
+    );
+  }
+
   return null;
 };

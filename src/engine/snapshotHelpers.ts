@@ -35,6 +35,7 @@ import { getClassicHungerGamesUniqueItems } from './hungerGamesClassicBiomes';
 import { getFantasyBiomeUniqueItems } from './fantasyBiomesSystem';
 import { getGothicEldritchUniqueItems } from './gothicEldritchSystem';
 import { getInfernalHellscapeUniqueItems } from './infernalHellscapeSystem';
+import { getGiantInsectHiveUniqueItems } from './giantInsectHiveSystem';
 import { attachNpcAllyAndBossCards } from './entityCardBuilder';
 import {
   getMonsterById,
@@ -740,14 +741,11 @@ function buildBiomeUniqueItems(
     items.push({ label: 'Bread-Crumb Scent Trail', detail: 'Attracts Pests & Giant', tone: 'amber' });
   }
 
-  if ((bs.royalJellyBoost ?? 0) > 0) {
-    items.push({ label: `Royal Jelly (+${bs.royalJellyBoost})`, tone: 'amber' });
-  }
-  if (bs.pheromoneDisguise) items.push({ label: 'Colony Pheromone Vial', tone: 'emerald' });
   items.push(...getClassicHungerGamesUniqueItems(t));
   items.push(...getFantasyBiomeUniqueItems(t));
   items.push(...getGothicEldritchUniqueItems(t));
   items.push(...getInfernalHellscapeUniqueItems(t));
+  items.push(...getGiantInsectHiveUniqueItems(state, t));
 
   // Reference state so TS never flags unused if future biomes read arena state
   void state;

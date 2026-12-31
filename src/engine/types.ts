@@ -1334,6 +1334,15 @@ export interface BiomeTributeState {
   // Giant Insect Hive
   pheromoneDisguise?: boolean;
   royalJellyBoost?: number;
+  hivePheromoneTurns?: number;
+  hiveAlarmMarkedTurns?: number;
+  hiveAlarmMarkedBy?: string;
+  hiveSilkCocoonedTurns?: number;
+  hiveAcidCorrodedTurns?: number;
+  hiveQueenCrown?: boolean;
+  hiveQueenCrownSaveUsed?: boolean;
+  hiveSpiderSilkCloak?: boolean;
+  hiveSilkCloakSaveUsed?: boolean;
   // Mirror Citadel
   mirrorCloneActive?: boolean;
   // Wild West / Roaring Twenties
@@ -2587,6 +2596,34 @@ export interface ArenaBiomeSystemState {
   swInquisitorHp?: number;
   swInquisitorDefeated?: boolean;
   swBountyTargetIds?: string[];
+  // Giant Insect Hive (overhaul)
+  hiveColonyAlert?: number;
+  hiveRoyalJellyStock?: number;
+  hiveWebTrapLocations?: LocationId[];
+  hiveVespaAlive?: boolean;
+  hiveVespaHp?: number;
+  hiveVespaLocation?: LocationId;
+  hiveVespaKills?: number;
+  hiveVespaKilledNames?: string[];
+  hiveVespaSlayerName?: string;
+  hiveArachneAlive?: boolean;
+  hiveArachneHp?: number;
+  hiveArachneLocation?: LocationId;
+  hiveArachneKills?: number;
+  hiveArachneKilledNames?: string[];
+  hiveArachneSlayerName?: string;
+  hiveTitanusAlive?: boolean;
+  hiveTitanusHp?: number;
+  hiveTitanusLocation?: LocationId;
+  hiveTitanusKills?: number;
+  hiveTitanusKilledNames?: string[];
+  hiveTitanusSlayerName?: string;
+  hiveMantisAlive?: boolean;
+  hiveMantisHp?: number;
+  hiveMantisLocation?: LocationId;
+  hiveMantisKills?: number;
+  hiveMantisKilledNames?: string[];
+  hiveMantisSlayerName?: string;
 }
 
 export type StarWarsVehicleId =
@@ -3081,6 +3118,11 @@ export interface SimulationConfig {
   infernalBossesEnabled?: boolean; // Toggle Mephistopheles, Malphas Balrog, Baelor Chain-Warden & Abaddon (default true)
   infernalStartMode?: 'organic' | 'seeded_paths'; // Organic vs seeded Demon-Touched & Relic-Bearing Slayers
   infernalNinthCircleFreezeEnabled?: boolean; // Optional rare Cocytus Frost-Rift freeze twist (default false)
+  // Giant Insect Hive Options
+  hiveAlertIntensity?: 'standard' | 'frenzy' | 'calm'; // Colony Alert escalation speed & patrol intensity
+  hiveBossesEnabled?: boolean; // Toggle Vespa, Arachne, Titanus & Orchid-Mantis Apex (default true)
+  hiveRoyalJellyMode?: 'capped' | 'uncapped'; // Capped 3-Stage Evolution vs Uncapped Chaos stacking
+  hiveSilkCocoonTrapsEnabled?: boolean; // Toggle Silk-Cocoon snares & ally rescues in Webbed Grove (default true)
 }
 
 export type CrossBiomeGimmickId =
@@ -3121,7 +3163,8 @@ export type CrossBiomeThreatId =
   | 'wonka_golden_tickets'
   | 'giant_housecat'
   | 'giant_roomba'
-  | 'arch_demon_balrog';
+  | 'arch_demon_balrog'
+  | 'brood_mother_queen';
 
 export type CrossBiomeEnvRuleId =
   | 'fallout_radiation'
@@ -3135,7 +3178,8 @@ export type CrossBiomeEnvRuleId =
   | 'giant_appliance_chaos'
   | 'gothic_curses'
   | 'eldritch_portals'
-  | 'faustian_pacts';
+  | 'faustian_pacts'
+  | 'hive_swarm_patrols';
 
 export interface BiomeModeDefaultVars {
   finalEventWindowStart: number;
@@ -3351,6 +3395,10 @@ export function getDefaultSimulationConfig(
     infernalBossesEnabled: true,
     infernalStartMode: 'organic',
     infernalNinthCircleFreezeEnabled: false,
+    hiveAlertIntensity: 'standard',
+    hiveBossesEnabled: true,
+    hiveRoyalJellyMode: 'capped',
+    hiveSilkCocoonTrapsEnabled: true,
   };
 }
 

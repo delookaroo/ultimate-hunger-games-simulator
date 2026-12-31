@@ -227,6 +227,13 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   giant_magnifying_lens: { id: 'giant_magnifying_lens', name: 'Magnifying-Glass Sunbeam Lens', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Focused Solar Beam', traitDescription: 'Focusing lens shard that channels overhead light into a searing beam' },
   hive_chitin_scythe: { id: 'hive_chitin_scythe', name: 'Mantis Forelimb Scythe', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Serrated Snap', traitDescription: 'Razor-toothed giant insect raptorial blade' },
   hive_venom_stinger: { id: 'hive_venom_stinger', name: 'Hornet Stinger Pike', tier: 4, statType: 'either', damageType: 'puncture', style: 'melee', biomeTrait: 'venom', traitLabel: 'Paralytic Sting', traitDescription: 'Dripping with giant wasp neurotoxin' },
+  hive_acid_spitter: { id: 'hive_acid_spitter', name: 'Formic Acid-Spitter Gland', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Caustic Spray', traitDescription: 'Pressurized giant-ant acid sac that corrodes rival armor and beetle shells' },
+  hive_mantis_bow: { id: 'hive_mantis_bow', name: 'Mantis Spine-Bow', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'reach', traitLabel: 'Chitin Volley', traitDescription: 'Flexed carapace recurve bow firing barbed insect spine-arrows' },
+  hive_silk_whip: { id: 'hive_silk_whip', name: 'Silk-Bola Snare Whip', tier: 2, statType: 'dex', damageType: 'blunt', style: 'thrown', biomeTrait: 'stagger', traitLabel: 'Web Entangle', traitDescription: 'Braided giant-spider silk cord weighted with hardened amber beads' },
+  hive_goliath_maul: { id: 'hive_goliath_maul', name: 'Goliath Horn War-Maul', tier: 4, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Shell-Cracker', traitDescription: 'Colossal beetle horn mounted as a devastating armor-crushing war-maul' },
+  hive_fang_daggers: { id: 'hive_fang_daggers', name: 'Venom Fang Daggers', tier: 3, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'venom', traitLabel: 'Arachnid Bite', traitDescription: 'Twin curved giant-spider fangs weeping paralytic neurotoxin' },
+  hive_queen_stinger: { id: 'hive_queen_stinger', name: 'Royal Queen Stinger', tier: 4, statType: 'either', damageType: 'puncture', style: 'melee', biomeTrait: 'venom', traitLabel: 'Sovereign Venom', traitDescription: 'Mythic golden stinger lance claimed from Vespa, Brood-Mother Hornet Queen' },
+  hive_twin_scythes: { id: 'hive_twin_scythes', name: 'Twin Mantis Scythes', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Apex Flurry', traitDescription: 'Paired pink-amber raptorial blades harvested from the Orchid-Mantis Apex' },
 
   // Dune: Arrakis Deep Desert (10 iconic Dune weapons)
   dune_crysknife: { id: 'dune_crysknife', name: 'Fremen Crysknife', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Maker’s Tooth', traitDescription: 'Milky sandworm-tooth blade that slips cleanly past Holtzman shields' },
@@ -476,6 +483,9 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   giant_foil_cuirass: { id: 'giant_foil_cuirass', name: 'Folded Aluminum-Foil Cuirass', tier: 2 },
   giant_thimble_helm: { id: 'giant_thimble_helm', name: 'Brass Thimble & Button Mail', tier: 3 },
   giant_tin_can_plate: { id: 'giant_tin_can_plate', name: 'Riveted Sardine-Tin Plate', tier: 4 },
+  hive_silk_tunic: { id: 'hive_silk_tunic', name: 'Woven Silk-Weave Tunic', tier: 1 },
+  hive_wax_vest: { id: 'hive_wax_vest', name: 'Hardened Wax-Scale Vest', tier: 2 },
+  hive_chitin_mail: { id: 'hive_chitin_mail', name: 'Soldier-Ant Chitin Mail', tier: 3 },
   hive_chitin_plate: { id: 'hive_chitin_plate', name: 'Goliath Beetle Carapace', tier: 4 },
 
   // Wave 2 Biomes Armors — Dune: Arrakis (Tiers 1–4 + Holtzman Shield & Fedaykin Stillsuit)

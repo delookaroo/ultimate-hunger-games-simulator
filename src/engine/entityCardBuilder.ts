@@ -3384,6 +3384,182 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
       };
     },
   },
+
+  // ---- GIANT INSECT HIVE: VESPA, BROOD-MOTHER HORNET QUEEN ----
+  {
+    id: 'hive_vespa',
+    biomes: ['giant_insect_hive'],
+    pattern: /\b(Vespa|Brood-Mother Hornet Queen)\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /vespa|brood-mother hornet queen/i);
+      const kills = Math.max(ks.kills, bs?.hiveVespaKills ?? 0);
+      const killedNames =
+        bs?.hiveVespaKilledNames && bs.hiveVespaKilledNames.length > 0
+          ? bs.hiveVespaKilledNames
+          : ks.killedNames;
+      const alive = bs?.hiveVespaAlive !== false;
+      const hp = bs?.hiveVespaHp ?? (alive ? 5 : 0);
+      const alert = bs?.hiveColonyAlert ?? 20;
+      const enraged = Boolean(state.isBloodMoon || alert >= 75);
+      return {
+        id: 'boss_hive_vespa',
+        name: 'Vespa, Brood-Mother Hornet Queen',
+        title: 'Matriarch of the Royal Brood-Chamber',
+        biomeId: getThemeId(state),
+        accentHex: '#F59E0B',
+        iconKind: 'mutt',
+        status: !alive ? 'defeated' : 'active',
+        hp,
+        maxHp: 5,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.hiveVespaLocation ?? 'cornucopia'),
+        threatLevel: !alive
+          ? `SLAIN BY ${bs?.hiveVespaSlayerName ?? 'A CHAMPION'}`
+          : enraged
+            ? `HP ${hp}/5 · ${state.isBloodMoon ? 'SWARM FRENZY' : 'COLONY RAGE'}`
+            : `HP ${hp}/5 · ALERT ${alert}%`,
+        traits: [
+          'Hunts Royal Jelly Thieves & Alarm-Marked Intruders',
+          'Enraged During Swarm Feeding Frenzy & Alert 75%+',
+          'Drops Royal Queen Stinger & Queen’s Pheromone Crown',
+          ...(bs?.hiveVespaSlayerName ? [`Slain by ${bs.hiveVespaSlayerName}`] : []),
+        ],
+        loreNote:
+          'A colossal golden-black hornet sovereign defending the Royal Brood-Chamber with venom-dripping fury.',
+      };
+    },
+  },
+
+  // ---- GIANT INSECT HIVE: ARACHNE, SILK-WEAVER MATRIARCH ----
+  {
+    id: 'hive_arachne',
+    biomes: ['giant_insect_hive'],
+    pattern: /\b(Arachne|Silk-Weaver Matriarch)\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /arachne|silk-weaver matriarch/i);
+      const kills = Math.max(ks.kills, bs?.hiveArachneKills ?? 0);
+      const killedNames =
+        bs?.hiveArachneKilledNames && bs.hiveArachneKilledNames.length > 0
+          ? bs.hiveArachneKilledNames
+          : ks.killedNames;
+      const alive = bs?.hiveArachneAlive !== false;
+      const hp = bs?.hiveArachneHp ?? (alive ? 4 : 0);
+      return {
+        id: 'boss_hive_arachne',
+        name: 'Arachne, Silk-Weaver Matriarch',
+        title: 'Ambush Sovereign of the Webbed Grove',
+        biomeId: getThemeId(state),
+        accentHex: '#A855F7',
+        iconKind: 'mutt',
+        status: !alive ? 'defeated' : 'active',
+        hp,
+        maxHp: 4,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.hiveArachneLocation ?? 'forest'),
+        threatLevel: !alive
+          ? `SLAIN BY ${bs?.hiveArachneSlayerName ?? 'A CHAMPION'}`
+          : `HP ${hp}/4 · WEB STALKER`,
+        traits: [
+          'Senses Silk-Cocooned Tributes & Hunts Trapped Prey',
+          'Binds Grazed Victims in Adhesive Spider-Silk Cocoons',
+          'Drops Venom Fang Daggers & Spider-Silk Cloak',
+          ...(bs?.hiveArachneSlayerName ? [`Slain by ${bs.hiveArachneSlayerName}`] : []),
+        ],
+        loreNote:
+          'A colossal orb-weaver stalking the Silk-Webbed Mycelium Grove, sensing every tremor across her braided canopy snares.',
+      };
+    },
+  },
+
+  // ---- GIANT INSECT HIVE: TITANUS, ARMORED GOLIATH BEETLE ----
+  {
+    id: 'hive_titanus',
+    biomes: ['giant_insect_hive'],
+    pattern: /\b(Titanus|Armored Goliath Beetle)\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /titanus|armored goliath beetle/i);
+      const kills = Math.max(ks.kills, bs?.hiveTitanusKills ?? 0);
+      const killedNames =
+        bs?.hiveTitanusKilledNames && bs.hiveTitanusKilledNames.length > 0
+          ? bs.hiveTitanusKilledNames
+          : ks.killedNames;
+      const alive = bs?.hiveTitanusAlive !== false;
+      const hp = bs?.hiveTitanusHp ?? (alive ? 4 : 0);
+      return {
+        id: 'boss_hive_titanus',
+        name: 'Titanus, Armored Goliath Beetle',
+        title: 'Living Battering Ram of the Chitin Tunnels',
+        biomeId: getThemeId(state),
+        accentHex: '#84CC16',
+        iconKind: 'ogre',
+        status: !alive ? 'defeated' : 'active',
+        hp,
+        maxHp: 4,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.hiveTitanusLocation ?? 'field'),
+        threatLevel: !alive
+          ? `CRACKED BY ${bs?.hiveTitanusSlayerName ?? 'A CHAMPION'}`
+          : `HP ${hp}/4 · ARMORED RAM`,
+        traits: [
+          'Thick Iron Carapace (Weak to Formic Acid & Sunder Mauls)',
+          'Charges Through Narrow Chitin-Spine Colony Tunnels',
+          'Drops Goliath Horn War-Maul & Goliath Beetle Carapace',
+          ...(bs?.hiveTitanusSlayerName ? [`Slain by ${bs.hiveTitanusSlayerName}`] : []),
+        ],
+        loreNote:
+          'A bus-sized armored rhinoceros beetle bulldozing straight down the honeycombed tunnels of the super-colony.',
+      };
+    },
+  },
+
+  // ---- GIANT INSECT HIVE: ORCHID-MANTIS APEX ----
+  {
+    id: 'hive_mantis',
+    biomes: ['giant_insect_hive'],
+    pattern: /\b(Orchid-Mantis Apex|Orchid-Mantis)\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /orchid-mantis/i);
+      const kills = Math.max(ks.kills, bs?.hiveMantisKills ?? 0);
+      const killedNames =
+        bs?.hiveMantisKilledNames && bs.hiveMantisKilledNames.length > 0
+          ? bs.hiveMantisKilledNames
+          : ks.killedNames;
+      const alive = bs?.hiveMantisAlive !== false;
+      const hp = bs?.hiveMantisHp ?? (alive ? 4 : 0);
+      return {
+        id: 'boss_hive_mantis',
+        name: 'Orchid-Mantis Apex',
+        title: 'Camouflaged Assassin of the Amber Cistern',
+        biomeId: getThemeId(state),
+        accentHex: '#EC4899',
+        iconKind: 'mutt',
+        status: !alive ? 'defeated' : 'active',
+        hp,
+        maxHp: 4,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.hiveMantisLocation ?? 'lake'),
+        threatLevel: !alive
+          ? `FELLED BY ${bs?.hiveMantisSlayerName ?? 'A CHAMPION'}`
+          : `HP ${hp}/4 · AMBER AMBUSH`,
+        traits: [
+          'Near-Invisible Petal Camouflage Near Amber Cisterns',
+          'Countered by High-INT Scouts & Pheromone-Masked Tributes',
+          'Drops Twin Mantis Scythes (T4 Bleed)',
+          ...(bs?.hiveMantisSlayerName ? [`Slain by ${bs.hiveMantisSlayerName}`] : []),
+        ],
+        loreNote:
+          'A pink-amber apex predator frozen motionless against glowing stalactites until unwary prey steps within scythe reach.',
+      };
+    },
+  },
 ];
 
 function buildBossCardsForEntry(state: EngineState, entry: LogEntry): BossEntitySnapshot[] {

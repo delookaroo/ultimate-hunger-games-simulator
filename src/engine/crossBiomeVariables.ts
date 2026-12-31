@@ -411,6 +411,14 @@ export const CROSS_BIOME_THREATS: CrossBiomeThreatDef[] = [
     kind: 'boss',
     description: 'A winged colossus of shadow and flame prowls the arena with a blazing fire-whip — supercharged during Heatwaves and Blood Moons.',
   },
+  {
+    id: 'brood_mother_queen',
+    label: 'Vespa, Brood-Mother Hornet Queen',
+    accentHex: '#F59E0B',
+    sourceBiomeId: 'giant_insect_hive',
+    kind: 'boss',
+    description: 'A colossal venomous hornet matriarch hunts across sectors, targeting Royal Jelly thieves and Alarm-Marked prey.',
+  },
 ];
 
 export interface CrossBiomeEnvRuleDef {
@@ -506,6 +514,13 @@ export const CROSS_BIOME_ENV_RULES: CrossBiomeEnvRuleDef[] = [
     sourceBiomeId: 'infernal_hellscape',
     description: 'Mephistopheles tempts desperate tributes with healing, Hellfire Might, and lethal-blow bargains — binding debtors to a Blood Tithe hunted by Hellhound Debt-Collectors.',
   },
+  {
+    id: 'hive_swarm_patrols',
+    label: 'Hive Pheromones & Swarm Patrols',
+    accentHex: '#EAB308',
+    sourceBiomeId: 'giant_insect_hive',
+    description: 'Giant soldier-ant patrols sweep sectors unless masked by Hive Pheromone Glands, while cunning rivals hurl Alarm Pheromone Sacs to paint targets for the swarm.',
+  },
 ];
 
 export interface CrossBiomeWeaponPoolDef {
@@ -565,6 +580,22 @@ export const CROSS_BIOME_WEAPON_POOLS: CrossBiomeWeaponPoolDef[] = [
       'giant_thumbtack_caltrops',
       'giant_mousetrap_snare',
       'giant_magnifying_lens',
+    ],
+  },
+  {
+    id: 'giant_insect_hive',
+    label: 'Giant Insect Hive Chitin Armory',
+    accentHex: '#EAB308',
+    weaponIds: [
+      'hive_silk_whip',
+      'hive_fang_daggers',
+      'hive_mantis_bow',
+      'hive_acid_spitter',
+      'hive_chitin_scythe',
+      'hive_venom_stinger',
+      'hive_goliath_maul',
+      'hive_twin_scythes',
+      'hive_queen_stinger',
     ],
   },
 ];
@@ -630,6 +661,7 @@ const NATIVE_THREATS_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeThreatId[]
   willy_wonka_factory: ['wonka_golden_tickets'],
   giant_house: ['giant_housecat', 'giant_roomba'],
   infernal_hellscape: ['arch_demon_balrog'],
+  giant_insect_hive: ['brood_mother_queen'],
 };
 
 const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleId[]>> = {
@@ -646,6 +678,7 @@ const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleI
   haunted_castle: ['gothic_curses'],
   lovecraft: ['eldritch_portals'],
   infernal_hellscape: ['faustian_pacts'],
+  giant_insect_hive: ['hive_swarm_patrols'],
 };
 
 export function getNativeGimmickForBiome(biomeId: ArenaThemeId): CrossBiomeGimmickId | null {
@@ -1214,6 +1247,15 @@ export const CROSS_BIOME_THREAT_CANON_SPECS: Record<CrossBiomeThreatId, CrossBio
     canonEncounterRate: 0.24,
     canonTierLabel: 'Underworld Shadow-and-Flame Colossus',
   },
+  brood_mother_queen: {
+    balancedHp: 170,
+    canonHp: 215,
+    balancedPowerBonus: 3.4,
+    canonPowerBonus: 4.6,
+    balancedEncounterRate: 0.38,
+    canonEncounterRate: 0.32,
+    canonTierLabel: 'Colossal Hornet Hive Sovereign',
+  },
 };
 
 export function getMixedCrossBiomeWeaponPool(state: EngineState): string[] {
@@ -1763,6 +1805,22 @@ export function initCrossBiomeMechanics(
           alive: true,
           kills: 0,
           accentHex: '#F97316',
+        });
+        break;
+      }
+      case 'brood_mother_queen': {
+        const hp = bossHp(threatId);
+        sys.crossBiomeBosses.push({
+          id: 'cb_brood_mother_queen',
+          threatId,
+          name: 'Vespa, Brood-Mother Hornet Queen',
+          title: 'Colossal Hive Sovereign',
+          location: pickBossLoc(),
+          hp,
+          maxHp: hp,
+          alive: true,
+          kills: 0,
+          accentHex: '#F59E0B',
         });
         break;
       }
@@ -2883,6 +2941,97 @@ export function processCrossBiomePhaseTick(
           text: `PURE SOUL! ${tempted.name} refuses Mephistopheles’s burning contract in ${theme.locationLabels[tempted.location]}, walking away with steadfast resolve (+0.6 combat).`,
           involvedIds: [tempted.id],
         });
+      }
+    }
+  }
+
+  // Env Rule: Hive Pheromones & Swarm Patrols (from Giant Insect Hive)
+  if (activeEnvRules.includes('hive_swarm_patrols') && living.length > 1 && canLog()) {
+    for (const t of living) {
+      if (!t.biomeState) continue;
+      if ((t.biomeState.hivePheromoneTurns ?? 0) > 0) {
+        t.biomeState.hivePheromoneTurns = Math.max(0, (t.biomeState.hivePheromoneTurns ?? 0) - 1);
+        if (t.biomeState.hivePheromoneTurns === 0) t.biomeState.pheromoneDisguise = false;
+      }
+      if ((t.biomeState.hiveAlarmMarkedTurns ?? 0) > 0) {
+        t.biomeState.hiveAlarmMarkedTurns = Math.max(0, (t.biomeState.hiveAlarmMarkedTurns ?? 0) - 1);
+      }
+    }
+    const roll = rng();
+    if (roll < 0.34 && canLog()) {
+      const unmasked = living.filter((t) => t.alive && (t.biomeState?.hivePheromoneTurns ?? 0) === 0);
+      if (unmasked.length > 0) {
+        spendLog();
+        const harv = pickRng(unmasked, rng);
+        if (!harv.biomeState) harv.biomeState = {};
+        harv.biomeState.hivePheromoneTurns = 3;
+        harv.biomeState.pheromoneDisguise = true;
+        harv.biomeState.hiveAlarmMarkedTurns = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: harv.location,
+          text: `HIVE PHEROMONE MASK! ${harv.name} harvests a ruptured worker-ant gland in ${theme.locationLabels[harv.location]}, masking scent from roving soldier-insect patrols for 3 phases!`,
+          involvedIds: [harv.id],
+        });
+      }
+    } else if (roll < 0.56 && canLog()) {
+      const saboteurs = living.filter((t) => t.alive && (t.int >= 3 || t.morality === 'evil'));
+      if (saboteurs.length > 0) {
+        const sab = pickRng(saboteurs, rng);
+        const targets = living.filter(
+          (o) => o.alive && o.id !== sab.id && o.location === sab.location && (!sab.teamId || o.teamId !== sab.teamId)
+        );
+        if (targets.length > 0) {
+          spendLog();
+          const vic = pickRng(targets, rng);
+          if (!vic.biomeState) vic.biomeState = {};
+          vic.biomeState.hiveAlarmMarkedTurns = 2;
+          vic.biomeState.hivePheromoneTurns = 0;
+          vic.biomeState.pheromoneDisguise = false;
+          logs.push({
+            id: makeEntryId(),
+            category: 'character',
+            locationId: sab.location,
+            text: `ALARM PHEROMONE SABOTAGE! ${sab.name} hurls a volatile hive alarm sac onto ${vic.name} in ${theme.locationLabels[sab.location]}, painting ${vic.name} as a target for incoming soldier-ant swarms!`,
+            involvedIds: [sab.id, vic.id],
+          });
+        }
+      }
+    } else if (roll < 0.85 && canLog()) {
+      const marked = living.filter((t) => t.alive && (t.biomeState?.hiveAlarmMarkedTurns ?? 0) > 0);
+      const target = marked.length > 0 ? pickRng(marked, rng) : pickRng(living.filter((t) => t.alive), rng);
+      if (target) {
+        spendLog();
+        const isMasked =
+          Boolean((target.biomeState?.hivePheromoneTurns ?? 0) > 0 || target.biomeState?.hiveQueenCrown) &&
+          (target.biomeState?.hiveAlarmMarkedTurns ?? 0) === 0;
+        if (isMasked) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: target.location,
+            text: `SWARM PATROL EVADED! Giant soldier ants sweep through ${theme.locationLabels[target.location]} and march right past ${target.name}—fooled by the Hive Pheromone Mask!`,
+            involvedIds: [target.id],
+          });
+        } else if (target.str + target.dex + rng() * 5 < (marked.length > 0 ? 9.0 : 7.4)) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: target.location,
+            text: `SWARM OVERRUN! A furious column of giant soldier ants and hornets corners ${target.name} in ${theme.locationLabels[target.location]} and tears ${target.name} apart!`,
+            involvedIds: [target.id],
+          });
+          killTribute(target, 'overrun by a Giant Insect Swarm Patrol', null);
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `SWARM PATROL! Giant soldier ants rush ${target.name} in ${theme.locationLabels[target.location]}, but ${target.name} fights free of the snapping mandibles!`,
+            involvedIds: [target.id],
+          });
+        }
       }
     }
   }

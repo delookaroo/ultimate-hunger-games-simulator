@@ -531,6 +531,17 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Optional Ninth Circle Freeze: Toggle the Cocytus Frost-Rift twist in Biome Options for rare underworld flash-freezes that chill fire-geared tributes and briefly cool hellfire heatwaves.',
     ],
   },
+  giant_insect_hive: {
+    systemTitle: 'Colony Alert, Pheromone Masks, Silk-Cocoon Traps, Royal Jelly & Four Hive Bosses',
+    summary:
+      'Bloodshed and Royal Jelly raids drive up the Colony Alert meter while tributes mask their scent from Soldier-Ant patrols, sabotage rivals with Alarm Pheromones, cut allies free from Arachne’s silk webs, and battle four colossal insect sovereigns.',
+    mechanics: [
+      'Colony Alert (0–100%), Pheromone Masks & Alarm Sabotage: Harvest Hive Pheromone Glands (3 phases) to walk right past Soldier-Ant patrols untouched—or hurl Alarm Pheromone Sacs onto rivals to strip their disguise and paint them as hive intruders.',
+      'Capped 3-Stage Royal Jelly Evolution (Worker → Soldier → Royal Guard): Raiding brood cells heals critical wounds and grants +0.8 per stage (capped at +2.4 in Standard mode, or uncapped in Chaos mode), at the risk of drawing Vespa and soldier patrols.',
+      'Silk-Cocoon Traps & Ally Rescues: Uncloaked tributes in the Silk-Webbed Grove risk being snared in giant spider webs (−1.8 combat). Allies can cut them free for a bond boost, rivals can loot or abandon them, and Arachne immediately hunts trapped prey.',
+      'Four Clickable Hive Bosses & Subterranean Climate: Battle Vespa the Brood-Mother Hornet Queen (drops Royal Queen Stinger & Queen’s Pheromone Crown), Arachne the Silk-Weaver Matriarch (drops Venom Fang Daggers & Spider-Silk Cloak), Titanus the Armored Goliath Beetle (weak to Formic Acid & Sunder Mauls), and the camouflaged Orchid-Mantis Apex. Outdoor rain, storms, and freezes are disabled—and Blood Moons become nocturnal Swarm Feeding Frenzies!',
+    ],
+  },
   celestial_heavens: {
     systemTitle: 'Angelic Blessings vs. Fallen Grace',
     summary:

@@ -104,6 +104,16 @@ import {
   tryInfernalHellscapePreventDeath,
 } from './infernalHellscapeSystem';
 import {
+  buildGiantInsectHiveMapOverlay,
+  getGiantInsectHiveCombatBonus,
+  getGiantInsectHiveStatusTags,
+  handleGiantInsectHiveKillHook,
+  initGiantInsectHiveState,
+  isGiantInsectHiveBiome,
+  processGiantInsectHivePhaseTick,
+  tryGiantInsectHivePreventDeath,
+} from './giantInsectHiveSystem';
+import {
   getEvolutionLineLabel,
   getMonsterById,
   getMonsterStageName,
@@ -467,8 +477,6 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.angelStatus === 'fallen') tags.push('Fallen Angel');
   if (bs.sleepingCurse) tags.push('Sleeping Curse');
   if (bs.frogCurse) tags.push('Frog Curse');
-  if (bs.pheromoneDisguise) tags.push('Pheromones');
-  if ((bs.royalJellyBoost ?? 0) > 0) tags.push(`Royal Jelly +${bs.royalJellyBoost}`);
   if (bs.mirrorCloneActive) tags.push('Hunted by Clone');
   if ((bs.wantedBounty ?? 0) > 0) tags.push(`Wanted $${bs.wantedBounty}`);
   if (bs.cursedAztecGold) tags.push('Cursed Gold');
@@ -638,6 +646,11 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   // Infernal Brimstone Hellscape (Soul Debt, Sin Marks, Hellforged, Pure Soul, Halo Shard, Balrog Core)
   for (const it of getInfernalHellscapeStatusTags(t)) {
     if (!tags.includes(it)) tags.push(it);
+  }
+
+  // Giant Insect Hive (Royal Jelly stages, Pheromone Mask, Alarm-Marked, Silk-Cocooned, Boss Relics)
+  for (const ht of getGiantInsectHiveStatusTags(t)) {
+    if (!tags.includes(ht)) tags.push(ht);
   }
 
   // Cross-Biome Starting Gimmicks & Active Env Rule tags
@@ -880,6 +893,11 @@ export function initBiomeMechanics(
   // 14. Infernal Brimstone Hellscape (Faustian Pacts, Sin Marks, Soul-Forges & 4 Infernal Bosses)
   if (isInfernalHellscapeBiome(biomeId)) {
     initInfernalHellscapeState(state, rng);
+  }
+
+  // 15. Giant Insect Hive (Colony Alert, Pheromone Masks, Silk-Cocoons, Royal Jelly & 4 Hive Bosses)
+  if (isGiantInsectHiveBiome(biomeId)) {
+    initGiantInsectHiveState(state, rng);
   }
 
   // Wave 2 Biome Initializations
@@ -1300,6 +1318,7 @@ export function getBiomeCombatBonus(
   if ((bs.lidlessEyeMarkedTurns ?? 0) > 0) bonus -= 1.0;
   bonus += getGothicEldritchCombatBonus(state, t, isNight);
   bonus += getInfernalHellscapeCombatBonus(state, t, isNight);
+  bonus += getGiantInsectHiveCombatBonus(state, t);
   if (bs.spellTier) bonus += bs.spellTier * 0.65;
   if (bs.usedUnforgivable) bonus += 1.5;
   if (bs.styxInvulnerable) bonus += 3.0;
@@ -1307,7 +1326,6 @@ export function getBiomeCombatBonus(
   if (bs.angelStatus === 'fallen') bonus += 3.0;
   if (bs.sleepingCurse) bonus -= 4.0;
   if (bs.frogCurse) bonus -= 3.5;
-  if ((bs.royalJellyBoost ?? 0) > 0) bonus += bs.royalJellyBoost ?? 0;
   if (bs.cursedAztecGold && isNight) bonus += 2.5;
   if (bs.uavActive) bonus += 1.5;
   if (bs.shellshocked) bonus -= 1.5;
@@ -1843,6 +1861,15 @@ export function tryBiomePreventDeath(
     return true;
   }
 
+  if (
+    (isGiantInsectHiveBiome(state.config.arenaThemeId) ||
+      Boolean(state.config.crossBiomeEnvRules?.includes('hive_swarm_patrols'))) &&
+    tryGiantInsectHivePreventDeath(state, victim, cause, logs, makeEntryId)
+  ) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+
   return false;
 }
 
@@ -2087,6 +2114,17 @@ export function handleBiomeDeathHook(
   ) {
     handleInfernalHellscapeKillHook(state, killer, victim, logs, makeEntryId, rng);
     if (killer?.alive) refreshTributeBiomeTags(killer);
+  }
+
+  // 6c. Giant Insect Hive: Colony Alert bloodshed spike & boss relic looting
+  if (
+    (isGiantInsectHiveBiome(biomeId) ||
+      Boolean(state.config.crossBiomeEnvRules?.includes('hive_swarm_patrols'))) &&
+    killer &&
+    killer.alive
+  ) {
+    handleGiantInsectHiveKillHook(state, killer, victim, logs, makeEntryId);
+    refreshTributeBiomeTags(killer);
   }
 
   // 7. Holiday Biomes (North Pole Naughty Score & Rose Château Unmasking / Scorned Fury)
@@ -5844,31 +5882,17 @@ export function processBiomePhaseEffects(
     processGiantHousePhaseTick(state, isNight, rng, logs, makeEntryId, killTributeCb);
   }
 
-  // --- 22. GIANT INSECT HIVE: Pheromone Disguise & Royal Jelly ---
-  if (biomeId === 'giant_insect_hive') {
-    if (rng() < 0.5) {
-      const t = pick(living, rng);
-      const bs = ensureTributeBiome(t);
-      if (!bs.pheromoneDisguise && rng() < 0.55) {
-        bs.pheromoneDisguise = true;
-        logs.push({
-          id: makeEntryId(),
-          category: 'supply',
-          text: `${t.name} coats ${t.name}’s gear in hive-queen Pheromones — giant wasps and mantises now ignore ${t.name} as one of the colony!`,
-          involvedIds: [t.id],
-        });
-      } else {
-        bs.royalJellyBoost = (bs.royalJellyBoost ?? 0) + 1;
-        t.criticalInjuries = [];
-        t.hunger = 0;
-        logs.push({
-          id: makeEntryId(),
-          category: 'medical',
-          text: `${t.name} harvests golden Royal Jelly from a brood cell, healing all critical wounds and permanently boosting combat strength (+${bs.royalJellyBoost})!`,
-          involvedIds: [t.id],
-        });
-      }
-    }
+  // --- 22. GIANT INSECT HIVE: Full Colony Alert, Pheromone, Silk-Cocoon, Royal Jelly & 4 Bosses ---
+  if (isGiantInsectHiveBiome(biomeId)) {
+    processGiantInsectHivePhaseTick(
+      state,
+      isNight,
+      rng,
+      logs,
+      makeEntryId,
+      killTributeCb,
+      injureSimpleCb
+    );
   }
 
   // (Mirror Citadel is now handled by processFantasyBiomesPhaseTick above)
@@ -11321,6 +11345,9 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
   }
   if (isInfernalHellscapeBiome(biomeId)) {
     return buildInfernalHellscapeMapOverlay(state) ?? undefined;
+  }
+  if (isGiantInsectHiveBiome(biomeId)) {
+    return buildGiantInsectHiveMapOverlay(state) ?? undefined;
   }
   if (biomeId === 'labyrinth_maze') {
     const sysLab = state.biomeSystemState;

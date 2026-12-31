@@ -598,9 +598,9 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   }[] = [];
   if (effectiveWeather?.isBloodMoon) {
     weatherLabels.push({
-      label: 'Blood Moon',
+      label: theme.id === 'giant_insect_hive' ? 'Swarm Feeding Frenzy' : 'Blood Moon',
       Icon: Moon,
-      color: 'text-[#F87171]',
+      color: theme.id === 'giant_insect_hive' ? 'text-[#FACC15]' : 'text-[#F87171]',
     });
   }
   if (effectiveWeather?.isThunderstorm) {

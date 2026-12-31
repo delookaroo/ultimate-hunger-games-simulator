@@ -840,7 +840,7 @@ import trekFinDecompressionImg from '../../assets/images/trek_fin_decompression_
 import trekFinWarpBreachImg from '../../assets/images/trek_fin_warpbreach_1798746087284.jpg';
 import trekFinQContinuumImg from '../../assets/images/trek_fin_qcontinuum_1798746255968.jpg';
 
-// Halo: Installation 04 — Locations (4/4), Events (6/6), Finals (1/4) (11/14)
+// Halo: Installation 04 — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
 import haloLocControlSpireImg from '../../assets/images/halo_loc_spire_1798746255637.jpg';
 import haloLocFloodSwampImg from '../../assets/images/halo_loc_swamp_1798746255141.jpg';
 import haloLocSnowCanyonImg from '../../assets/images/halo_loc_canyon_1798746258603.jpg';
@@ -852,6 +852,14 @@ import haloEvWraithBarrageImg from '../../assets/images/halo_ev_wraith_179874911
 import haloEvBansheeRaidImg from '../../assets/images/halo_ev_banshee_1798749113274.jpg';
 import haloEvGlassingSurgeImg from '../../assets/images/halo_ev_tsunami_1798749113538.jpg';
 import haloFinGlassingBeamImg from '../../assets/images/halo_fin_glassing_1798749114023.jpg';
+import haloFinGravemindSurgeImg from '../../assets/images/halo_fin_gravemind_surge_1798750132959.jpg';
+import haloFinSentinelArmadaImg from '../../assets/images/halo_fin_sentinel_armada_1798750134511.jpg';
+import haloFinPillarOfAutumnImg from '../../assets/images/halo_fin_pillar_of_autumn_1798750135977.jpg';
+
+// Shrek's Swamp & Far Far Away — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+import shrekLocOgreClearingImg from '../../assets/images/shrek_loc_ogre_clearing_1798750136902.jpg';
+import shrekLocFairytaleWoodsImg from '../../assets/images/shrek_loc_fairytale_woods_1798750136901.jpg';
+import shrekLocDulocCourtyardImg from '../../assets/images/shrek_loc_duloc_courtyard_1798750136869.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1831,7 +1839,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_star_trek_enterprise_fin_warp_breach: { src: trekFinWarpBreachImg },
   mb_star_trek_enterprise_fin_q_continuum: { src: trekFinQContinuumImg },
 
-  // Halo: Installation 04 — Locations (4/4), Events (6/6), Finals (1/4) (11/14)
+  // Halo: Installation 04 — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_halo_ring_control_spire: { src: haloLocControlSpireImg, nightVeilClass: 'bg-[#071428]/44' },
   mb_halo_ring_flood_swamp: { src: haloLocFloodSwampImg, nightVeilClass: 'bg-[#071428]/48' },
   mb_halo_ring_snow_canyon: { src: haloLocSnowCanyonImg, nightVeilClass: 'bg-[#071428]/42' },
@@ -1843,6 +1851,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_halo_ring_ev_banshee_raid: { src: haloEvBansheeRaidImg },
   mb_halo_ring_ev_glassing_surge: { src: haloEvGlassingSurgeImg },
   mb_halo_ring_fin_glassing_beam: { src: haloFinGlassingBeamImg },
+  mb_halo_ring_fin_gravemind_surge: { src: haloFinGravemindSurgeImg },
+  mb_halo_ring_fin_sentinel_armada: { src: haloFinSentinelArmadaImg },
+  mb_halo_ring_fin_pillar_of_autumn: { src: haloFinPillarOfAutumnImg },
+
+  // Shrek's Swamp & Far Far Away — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+  mb_shreks_swamp_ogre_clearing: { src: shrekLocOgreClearingImg, nightVeilClass: 'bg-[#0E1907]/48' },
+  mb_shreks_swamp_fairytale_woods: { src: shrekLocFairytaleWoodsImg, nightVeilClass: 'bg-[#0C180A]/48' },
+  mb_shreks_swamp_duloc_courtyard: { src: shrekLocDulocCourtyardImg, nightVeilClass: 'bg-[#0F172A]/44' },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

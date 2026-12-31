@@ -649,7 +649,8 @@ function setPartyLocation(
   for (const m of party) {
     if (m.alive) {
       const lockedInCellblock = Boolean(
-        m.biomeState?.alcatrazLockedDownLoc && m.location === m.biomeState.alcatrazLockedDownLoc
+        (m.biomeState?.alcatrazLockedDownLoc && m.location === m.biomeState.alcatrazLockedDownLoc) ||
+          (m.biomeState?.hiveSilkCocoonedTurns ?? 0) > 0
       );
       if (!state.finalEventOccurred && ((m.arcticQuarantinedPhases ?? 0) > 0 || lockedInCellblock || isTributeInZion(m))) continue;
       setTributeLocation(m, targetLoc);
@@ -665,7 +666,8 @@ function setPartyLocation(
         const mem = state.tributes[memberId];
         if (!mem || !mem.alive) continue;
         const memLocked = Boolean(
-          mem.biomeState?.alcatrazLockedDownLoc && mem.location === mem.biomeState.alcatrazLockedDownLoc
+          (mem.biomeState?.alcatrazLockedDownLoc && mem.location === mem.biomeState.alcatrazLockedDownLoc) ||
+            (mem.biomeState?.hiveSilkCocoonedTurns ?? 0) > 0
         );
         if (!state.finalEventOccurred && ((mem.arcticQuarantinedPhases ?? 0) > 0 || memLocked || isTributeInZion(mem))) continue;
         // Only relocate teammates who were actually in the same starting location as the moving party
@@ -12549,13 +12551,19 @@ export function advanceSimulation(prevState: EngineState): {
     state.achievementFlags.bloodMoonOccurred = true;
     state.bloodMoonCount = (state.bloodMoonCount ?? 0) + 1;
     const apexPlural = nightTheme.hostileWildlife.bloodMoonApex.plural;
+    const isInsectHive = nightTheme.id === 'giant_insect_hive';
     introLogs.push({
       id: nextId('log'),
       category: 'weather',
-      text: pickRandom([
-        `A crimson Blood Moon rises over the arena! Madness doubles, wildlife turns feral and relentless (with ${apexPlural} prowling the dark), passions and betrayals surge, and every tribute's morality darkens under its eerie light.`,
-        `The moon bleeds crimson above the arena—a rare Blood Moon! Encounters and insanity double, all random encounters turn perilous with ${apexPlural} on the hunt, passions and betrayals flare, and dark impulses overtake every tribute.`,
-      ]),
+      text: isInsectHive
+        ? pickRandom([
+            `SWARM FEEDING FRENZY! Deep inside the subterranean hive, the colony's subsonic hum surges to a deafening shriek—Colony Alert spikes, madness doubles, ${apexPlural} erupt from every brood shaft, and dark impulses overtake every tribute!`,
+            `SWARM FEEDING FRENZY! Boiling alarm pheromones flood every honeycomb corridor—Vespa and ${apexPlural} launch a nocturnal hunting surge, encounters and insanity double, and ruthless instincts overtake every survivor!`,
+          ])
+        : pickRandom([
+            `A crimson Blood Moon rises over the arena! Madness doubles, wildlife turns feral and relentless (with ${apexPlural} prowling the dark), passions and betrayals surge, and every tribute's morality darkens under its eerie light.`,
+            `The moon bleeds crimson above the arena—a rare Blood Moon! Encounters and insanity double, all random encounters turn perilous with ${apexPlural} on the hunt, passions and betrayals flare, and dark impulses overtake every tribute.`,
+          ]),
     });
   }
 
