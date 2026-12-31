@@ -1,4 +1,5 @@
 import {
+  ARMORS,
   CaptureOrbInventory,
   CaptureOrbTier,
   EngineState,
@@ -7,6 +8,7 @@ import {
   MonsterHistoryEntry,
   OwnedMonster,
   TributeState,
+  WEAPONS,
   WeatherType,
 } from './types';
 import {
@@ -570,14 +572,20 @@ export function syncLeadPartnerFields(t: TributeState): void {
   if (sp) t.biomeState.partnerMonsterMechanicId = sp.mechanicId;
 
   const standingCount = party.filter((m) => m.alive).length;
-  const tags: string[] = [
+  const monsterTags: string[] = [
     `${t.biomeState.partnerMonster} Lv.${lead.level}`,
     `${standingCount}/${party.length} Monsters`,
   ];
   if ((t.biomeState.bloodBadges?.length ?? 0) > 0) {
-    tags.push(`${t.biomeState.bloodBadges!.length} Blood Badge${t.biomeState.bloodBadges!.length > 1 ? 's' : ''}`);
+    monsterTags.push(`${t.biomeState.bloodBadges!.length} Blood Badge${t.biomeState.bloodBadges!.length > 1 ? 's' : ''}`);
   }
-  t.biomeTags = tags;
+  const preservedOtherTags = (t.biomeTags ?? []).filter(
+    (tag) =>
+      !tag.includes(' Monsters') &&
+      !tag.includes('Blood Badge') &&
+      !tag.includes(' Lv.')
+  );
+  t.biomeTags = [...monsterTags, ...preservedOtherTags];
 }
 
 /**
@@ -2333,8 +2341,57 @@ export function runWildMonsterEncounter(
   const wildPower = getOwnedMonsterPower(wildMon, undefined, weather, t.location) * wildScale;
   const allAllyIds = allies.map((a) => a.id);
 
-  // If no standing monsters left across the entire group, desperate attempt to flee!
+  const isHybridMode = isHybridMonsterTamerMode(state);
+
+  // If no standing monsters left across the entire group:
+  // - In hybrid multi-gimmick mode, tributes CAN fight wild monsters directly with their own weapons & gimmicks!
+  // - In pure Monster-Tamer mode, they attempt a desperate flee or get mauled defenseless.
   if (fighters.length === 0) {
+    if (isHybridMode) {
+      const directRes = resolveDirectTributesVsMonsters(
+        state,
+        allies,
+        [wildMon],
+        `wild ${wildMon.name}`,
+        weather,
+        logs,
+        makeLogId,
+        wildScale,
+        true
+      );
+      if (directRes.tributesWon) {
+        const finisher = directRes.finisher.alive ? directRes.finisher : allies.find((a) => a.alive) ?? t;
+        const arsenal = describeTributeDirectArsenal(finisher);
+        logs.push({
+          id: makeLogId(),
+          text:
+            allies.length > 1
+              ? `${formatAllyNamesList(allies)} fight the wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) directly—and ${finisher.name} brings it down using ${arsenal}!`
+              : `With no standing monsters, ${finisher.name} faces the wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) directly and brings it down using ${arsenal}!`,
+          category: 'wildlife',
+          involvedIds: allAllyIds,
+          locationId: t.location,
+        });
+        attemptWildCapture(state, finisher, wildMon, logs, makeLogId, {
+          teamAllies: allies.filter((a) => a.alive),
+        });
+      } else {
+        const wildMove = pickBattleMove(wildMon);
+        for (const victim of allies) {
+          if (!victim.alive) continue;
+          logs.push({
+            id: makeLogId(),
+            text: `Despite fighting back with ${describeTributeDirectArsenal(victim)}, ${victim.name} is overwhelmed and slain by the wild ${wildMon.name}'s ${wildMove.name}!`,
+            category: 'wildlife',
+            involvedIds: [victim.id],
+            locationId: t.location,
+          });
+          killTributeCb(victim, `slain in direct combat by a wild ${wildMon.name}`, null);
+        }
+      }
+      return;
+    }
+
     const bestDex = Math.max(...allies.map((a) => a.dex));
     if (Math.random() < 0.55 + bestDex * 0.07) {
       logs.push({
@@ -2473,6 +2530,35 @@ export function runWildMonsterEncounter(
       teamAllies: survivingAllies,
     });
   } else {
+    // In hybrid multi-gimmick mode, after all their monsters fall, tributes step in themselves before dying!
+    if (isHybridMode) {
+      const directFallback = resolveDirectTributesVsMonsters(
+        state,
+        survivingAllies,
+        [wildMon],
+        `wild ${wildMon.name}`,
+        weather,
+        logs,
+        makeLogId,
+        wildScale * 0.78, // Already battered by the monsters!
+        true
+      );
+      if (directFallback.tributesWon) {
+        const finisher = directFallback.finisher.alive ? directFallback.finisher : survivingAllies[0];
+        logs.push({
+          id: makeLogId(),
+          text: `${legTag}After ${finisher.name}'s monsters fall, ${finisher.name} steps into the fray personally with ${describeTributeDirectArsenal(finisher)} and finishes off the battered wild ${wildMon.name}!`,
+          category: 'wildlife',
+          involvedIds: survivingAllies.map((a) => a.id),
+          locationId: t.location,
+        });
+        attemptWildCapture(state, finisher, wildMon, logs, makeLogId, {
+          teamAllies: survivingAllies,
+        });
+        return;
+      }
+    }
+
     const wildMove = pickBattleMove(wildMon);
     const wipedNames = formatAllyNamesList(survivingAllies);
     logs.push({
@@ -2512,7 +2598,9 @@ export function runRocketeerEncounter(
   const weather = getEngineWeather(state);
   const allies = resolveEncounterAllies(state, t, groupMembers);
   const fighters = allies.filter((a) => ensureTributeMonsterParty(a).some((m) => m.alive));
-  if (fighters.length === 0) return;
+  const isHybridMode = isHybridMonsterTamerMode(state);
+  if (fighters.length === 0 && !isHybridMode) return;
+  if (allies.length === 0) return;
 
   const rocketeerName =
     ROCKETEER_NAMES[Math.floor(Math.random() * ROCKETEER_NAMES.length)];
@@ -2532,17 +2620,20 @@ export function runRocketeerEncounter(
     rocketeerParty.push(createOwnedMonster(sp, lvl, undefined, 'wild'));
   }
 
-  const teamPower = fighters.reduce((sum, a) => {
-    const st = ensureTributeMonsterParty(a).filter((m) => m.alive);
-    return sum + getPartyTotalPower(st, a, weather, a.location);
-  }, 0);
+  const battleParticipants = fighters.length > 0 ? fighters : allies;
+  const teamPower = fighters.length > 0
+    ? fighters.reduce((sum, a) => {
+        const st = ensureTributeMonsterParty(a).filter((m) => m.alive);
+        return sum + getPartyTotalPower(st, a, weather, a.location);
+      }, 0)
+    : allies.reduce((sum, a) => sum + estimateTributeDirectVsMonsterPower(state, a), 0);
   const rPower = getPartyTotalPower(rocketeerParty, undefined, weather, t.location);
   const rosterSummary = rocketeerParty.map((m) => `${m.name} Lv.${m.level}`).join(', ');
-  const isTeamFight = fighters.length > 1;
-  const fighterNames = formatAllyNamesList(fighters);
-  const fighterIds = fighters.map((f) => f.id);
+  const isTeamFight = battleParticipants.length > 1;
+  const fighterNames = formatAllyNamesList(battleParticipants);
+  const fighterIds = battleParticipants.map((f) => f.id);
 
-  const fleeCheck = rollOutmatchedFleeDecision(fighters[0], teamPower, rPower);
+  const fleeCheck = rollOutmatchedFleeDecision(battleParticipants[0], teamPower, rPower);
   if (fleeCheck.wantsToFlee && fleeCheck.fledSafely) {
     logs.push({
       id: makeLogId(),
@@ -2556,71 +2647,134 @@ export function runRocketeerEncounter(
     return;
   }
 
-  const leadIntros = fighters
-    .map((f) => {
-      const lead = ensureTributeMonsterParty(f).find((m) => m.alive)!;
-      return `${f.name}'s ${lead.name} (Lv.${lead.level})`;
-    })
-    .join(' & ');
+  let tributesWonRocketeer = false;
+  let finishingAlly: TributeState = battleParticipants[0];
+  let winningMon: OwnedMonster | undefined;
+  let activeHelpingMonsters: Array<{ tribute: TributeState; mon: OwnedMonster }> = [];
+  let participatingAllies: TributeState[] = battleParticipants;
+  let lastKillerMonName = rocketeerParty[0].name;
+  let lastKillerSp = getMonsterById(rocketeerParty[0].speciesId);
+  let lastDefMonName = 'partner';
+  let lastMoveName = 'Savage Rend';
+  let lastElement: MonsterElement = (rocketeerParty[0].element as MonsterElement) ?? 'Sanguine';
 
-  logs.push({
-    id: makeLogId(),
-    text: isTeamFight
-      ? `SYNDICATE AMBUSH: ${rocketeerName} ambushes ${fighterNames} with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}) and throws out ${rocketeerParty[0].name} (Lv.${rocketeerParty[0].level})—${leadIntros} step forward to fight together!`
-      : `SYNDICATE AMBUSH: ${rocketeerName} blocks ${t.name}'s path with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}) and throws out ${rocketeerParty[0].name} (Lv.${rocketeerParty[0].level}) against ${leadIntros}!`,
-    category: 'combat',
-    involvedIds: fighterIds,
-    locationId: t.location,
-  });
+  if (fighters.length > 0) {
+    const leadIntros = fighters
+      .map((f) => {
+        const lead = ensureTributeMonsterParty(f).find((m) => m.alive)!;
+        return `${f.name}'s ${lead.name} (Lv.${lead.level})`;
+      })
+      .join(' & ');
 
-  const battleRes = resolveTeamSequentialPvEBattle(
-    fighters,
-    rocketeerParty,
-    rocketeerName,
-    weather,
-    logs,
-    makeLogId
-  );
+    logs.push({
+      id: makeLogId(),
+      text: isTeamFight
+        ? `SYNDICATE AMBUSH: ${rocketeerName} ambushes ${fighterNames} with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}) and throws out ${rocketeerParty[0].name} (Lv.${rocketeerParty[0].level})—${leadIntros} step forward to fight together!`
+        : `SYNDICATE AMBUSH: ${rocketeerName} blocks ${t.name}'s path with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}) and throws out ${rocketeerParty[0].name} (Lv.${rocketeerParty[0].level}) against ${leadIntros}!`,
+      category: 'combat',
+      involvedIds: fighterIds,
+      locationId: t.location,
+    });
 
-  for (const mv of battleRes.mutinyVictims) {
-    if (mv.tribute.alive) {
-      killTributeCb(
-        mv.tribute,
-        `slaughtered by ${mv.tribute.pronouns === 'he/him' ? 'his' : mv.tribute.pronouns === 'she/her' ? 'her' : 'their'} own mutinous ${mv.monsterName}`,
-        null
-      );
+    const battleRes = resolveTeamSequentialPvEBattle(
+      fighters,
+      rocketeerParty,
+      rocketeerName,
+      weather,
+      logs,
+      makeLogId
+    );
+
+    for (const mv of battleRes.mutinyVictims) {
+      if (mv.tribute.alive) {
+        killTributeCb(
+          mv.tribute,
+          `slaughtered by ${mv.tribute.pronouns === 'he/him' ? 'his' : mv.tribute.pronouns === 'she/her' ? 'her' : 'their'} own mutinous ${mv.monsterName}`,
+          null
+        );
+      }
     }
+
+    tributesWonRocketeer = battleRes.tributeWon;
+    finishingAlly = battleRes.finishingAlly;
+    winningMon = battleRes.winningTributeMonster;
+    activeHelpingMonsters = battleRes.activeHelpingMonsters;
+    participatingAllies = battleRes.participatingAllies;
+    lastKillerMonName = battleRes.killerMonsterName;
+    lastKillerSp = battleRes.killerSpecies;
+    lastDefMonName = battleRes.lastDefenderMonsterName;
+    lastMoveName = battleRes.killerMoveName;
+    lastElement = battleRes.killerElement;
   }
 
   const survivingAllies = allies.filter((a) => a.alive);
   if (survivingAllies.length === 0) return;
 
-  if (battleRes.tributeWon) {
-    const finisher = battleRes.finishingAlly.alive ? battleRes.finishingAlly : survivingAllies[0];
-    for (const f of battleRes.participatingAllies) {
+  // Hybrid multi-gimmick fallback: if tributes started with no monsters OR their monsters fell, fight remaining Rocketeer monsters directly!
+  if (!tributesWonRocketeer && isHybridMode) {
+    const remainingRocketeerMons = rocketeerParty.filter((m) => m.alive);
+    if (remainingRocketeerMons.length > 0) {
+      logs.push({
+        id: makeLogId(),
+        text:
+          fighters.length === 0
+            ? `SYNDICATE AMBUSH: ${rocketeerName} unleashes ${rosterSummary}—and with no monsters of ${survivingAllies.length > 1 ? 'their' : getTributePoss(survivingAllies[0])} own, ${formatAllyNamesList(survivingAllies)} charge the poached monsters directly with ${describeTributeDirectArsenal(survivingAllies[0])}!`
+            : `With their monsters downed, ${formatAllyNamesList(survivingAllies)} step forward with ${describeTributeDirectArsenal(survivingAllies[0])} to fight ${rocketeerName}'s remaining ${remainingRocketeerMons[0].name} directly!`,
+        category: 'combat',
+        involvedIds: survivingAllies.map((a) => a.id),
+        locationId: t.location,
+      });
+      const directRes = resolveDirectTributesVsMonsters(
+        state,
+        survivingAllies,
+        remainingRocketeerMons,
+        rocketeerName,
+        weather,
+        logs,
+        makeLogId,
+        0.92,
+        false
+      );
+      if (directRes.tributesWon) {
+        tributesWonRocketeer = true;
+        finishingAlly = directRes.finisher;
+        winningMon = undefined;
+      } else if (directRes.lastEnemyMon) {
+        lastKillerMonName = directRes.lastEnemyMon.name;
+        lastKillerSp = getMonsterById(directRes.lastEnemyMon.speciesId);
+      }
+    }
+  }
+
+  if (tributesWonRocketeer) {
+    const finisher = finishingAlly.alive ? finishingAlly : survivingAllies[0];
+    for (const f of participatingAllies) {
       if (f.alive && f.biomeState) {
         f.biomeState.rocketeersDefeated = (f.biomeState.rocketeersDefeated ?? 0) + 1;
       }
     }
-    const winMon = battleRes.winningTributeMonster ?? ensureTributeMonsterParty(finisher)[0];
-    const helpers = battleRes.participatingAllies.filter((a) => a.id !== finisher.id && a.alive);
+    const winMon = winningMon ?? ensureTributeMonsterParty(finisher).find((m) => m.alive);
+    const helpers = participatingAllies.filter((a) => a.id !== finisher.id && a.alive);
     const teamTag = helpers.length > 0 ? ` while ${formatAllyNamesList(helpers)} cover the flank` : '';
     logs.push({
       id: makeLogId(),
-      text: `SYNDICATE ROUTED: With ${rocketeerName}'s last monster beaten, ${finisher.name}'s ${winMon.name} lunges past the rubble and kills ${rocketeerName}${teamTag}!`,
+      text: winMon
+        ? `SYNDICATE ROUTED: With ${rocketeerName}'s last monster beaten, ${finisher.name}'s ${winMon.name} lunges past the rubble and kills ${rocketeerName}${teamTag}!`
+        : `SYNDICATE ROUTED: After striking down ${rocketeerName}'s last monster directly with ${describeTributeDirectArsenal(finisher)}, ${finisher.name} cuts down ${rocketeerName}${teamTag}!`,
       category: 'combat',
       involvedIds: Array.from(new Set([finisher.id, ...helpers.map((h) => h.id)])),
       locationId: t.location,
     });
     const xpGain = 42 + count * 16;
-    awardMonsterXp(finisher, winMon, xpGain, logs, makeLogId);
-    for (const helper of battleRes.activeHelpingMonsters) {
+    if (winMon) {
+      awardMonsterXp(finisher, winMon, xpGain, logs, makeLogId);
+    }
+    for (const helper of activeHelpingMonsters) {
       if (helper.tribute.alive) {
         awardMonsterXp(helper.tribute, helper.mon, Math.round(xpGain * 0.6), logs, makeLogId);
       }
     }
 
-    // Loot Rocketeer's monsters (no orbs needed!) + stolen orbs, handing off discarded/leftover monsters to teammates!
     const stolenOrbs: CaptureOrbInventory = {
       snare: 1 + Math.floor(Math.random() * 2),
       dread: Math.random() < 0.65 ? 1 : 0,
@@ -2641,15 +2795,15 @@ export function runRocketeerEncounter(
   } else {
     for (const victim of survivingAllies) {
       if (!victim.alive) continue;
-      const cause = `ambushed and killed by ${rocketeerName}'s ${battleRes.killerMonsterName}`;
+      const cause = `ambushed and killed by ${rocketeerName}'s ${lastKillerMonName}`;
       const killMsg = generateMonsterTrainerKillMessage({
-        attackerMonName: battleRes.killerMonsterName,
-        attackerSpecies: battleRes.killerSpecies,
+        attackerMonName: lastKillerMonName,
+        attackerSpecies: lastKillerSp,
         attackerOwner: rocketeerName,
-        defenderMonName: battleRes.lastDefenderMonsterName,
+        defenderMonName: lastDefMonName,
         victim,
-        moveName: battleRes.killerMoveName,
-        attackElement: battleRes.killerElement,
+        moveName: lastMoveName,
+        attackElement: lastElement,
       });
       logs.push({
         id: makeLogId(),
@@ -3831,5 +3985,760 @@ export function applyPvPMonsterBattleOutcomes(
   }
 
   syncLeadPartnerFields(winner);
+}
+
+// ============================================================================
+// HYBRID MULTI-GIMMICK MONSTER TAMER COMBAT (VANGUARD MONSTERS FIRST + DIRECT FIGHTS)
+// ============================================================================
+
+function getTributePoss(t: TributeState): string {
+  return t.pronouns === 'he/him' ? 'his' : t.pronouns === 'she/her' ? 'her' : 'their';
+}
+
+/**
+ * True when cross-biome gimmicks are active AND Monster Tamer is part of the gimmick pool
+ * (either native monster_tamer biome + extra cross-biome gimmicks, OR another biome with
+ * monster_tamer enabled in crossBiomeGimmicks).
+ */
+export function isHybridMonsterTamerMode(state: EngineState | null | undefined): boolean {
+  if (!state) return false;
+  const raw = state.config.crossBiomeGimmicks ?? [];
+  if (raw.length === 0) return false;
+  const biomeId = state.config.arenaThemeId ?? 'classic';
+  const foreign = raw.filter((g) => !(biomeId === 'monster_tamer' && g === 'monster_tamer'));
+  if (foreign.length === 0) return false;
+  return biomeId === 'monster_tamer' || foreign.includes('monster_tamer');
+}
+
+export function hasStandingMonsters(t: TributeState): boolean {
+  return (t.biomeState?.monsterParty ?? []).some((m) => m.alive);
+}
+
+/**
+ * Vivid plain-English description of what a tribute fights a monster with personally
+ * (weapon, non-monster gimmick/power, or bare hands).
+ */
+export function describeTributeDirectArsenal(t: TributeState): string {
+  const parts: string[] = [];
+  const bs = t.biomeState;
+  const gIds = t.assignedGimmickIds ?? [];
+  const hasNonMonsterGimmick = gIds.some((g) => g !== 'monster_tamer');
+
+  if (t.lanternColor && (t.ringCharge ?? 0) > 10) {
+    parts.push(`${getTributePoss(t)} ${t.lanternColor} Lantern Ring`);
+  } else if (t.dragonName) {
+    parts.push(`${t.dragonName}'s dragonfire`);
+  } else if (bs?.swForceSensitive) {
+    parts.push(bs.swForceAlignment === 'dark' ? 'Dark Side Force lightning' : 'telekinetic Force strikes');
+  } else if (bs?.avatarElement) {
+    parts.push(`${bs.avatarElement}bending`);
+  } else if (bs?.wizHouse) {
+    parts.push(`${getTributePoss(t)} ${bs.wizWandCore ?? 'magic'} wand`);
+  } else if (bs?.energyShieldUp && gIds.includes('halo_spartan')) {
+    parts.push('Spartan MJOLNIR combat tactics');
+  } else if (bs?.isRedPillAwakened) {
+    parts.push('Red-Pill bullet-time martial arts');
+  } else if (bs?.zeldaRelicName) {
+    parts.push(`${getTributePoss(t)} ${bs.zeldaRelicName}`);
+  } else if (t.powerName && (hasNonMonsterGimmick || t.powerName !== bs?.partnerMonster)) {
+    parts.push(t.powerName);
+  }
+
+  const wep = WEAPONS[t.weaponId];
+  if (wep && t.weaponId !== 'fists') {
+    parts.push(`${getTributePoss(t)} ${wep.name}`);
+  }
+
+  if (parts.length === 0) return 'bare fists and raw grit';
+  if (parts.length === 1) return parts[0];
+  return `${parts[0]} and ${parts[1]}`;
+}
+
+/**
+ * Estimates a tribute's direct personal combat rating against a monster (on the same scale as getOwnedMonsterPower).
+ * Uses either the engine's exact getCombatScore callback (minus any monster bonus) or a faithful fallback formula.
+ */
+export function estimateTributeDirectVsMonsterPower(
+  state: EngineState,
+  t: TributeState,
+  oathBonus = 0,
+  customCombatScore?: number
+): number {
+  if (customCombatScore != null) {
+    // Strip static monster-party bonus if tribute has 0 standing monsters (already 0 when all KO'd)
+    return Math.max(6, customCombatScore * 0.96 + 2.6 + oathBonus * 0.55);
+  }
+  const wepTier = WEAPONS[t.weaponId]?.tier ?? 0;
+  const armTier = ARMORS[t.armorId]?.tier ?? 0;
+  const bs = t.biomeState;
+  const gIds = (t.assignedGimmickIds ?? []).filter((g) => g !== 'monster_tamer');
+  let gimmickBoost = 0;
+  if (gIds.length > 0) {
+    const balanced = (state.config.crossBiomePowerBalance ?? 'balanced') === 'balanced';
+    gimmickBoost = balanced ? Math.min(4.2, gIds.length * 1.9) : Math.min(8.0, gIds.length * 3.1);
+  } else if (t.powerName && t.powerName !== bs?.partnerMonster) {
+    gimmickBoost = Math.min(4.5, 1.2 + (t.powerLevel ?? 4) * 0.35);
+  }
+  const injPen = t.criticalInjuries.length * 1.1;
+  return Math.max(
+    6,
+    4.2 + t.str * 1.05 + t.dex * 0.8 + t.int * 0.25 + wepTier * 1.45 + armTier * 0.9 + gimmickBoost + oathBonus * 0.55 - injPen
+  );
+}
+
+/**
+ * Direct combat loop: 1+ living tributes (without standing monsters) fighting 1+ enemy monsters (wild/Rocketeer).
+ */
+function resolveDirectTributesVsMonsters(
+  state: EngineState,
+  tributes: TributeState[],
+  enemyMonsters: OwnedMonster[],
+  enemyLabel: string,
+  weather: WeatherType,
+  logs: LogEntry[],
+  makeLogId: () => string,
+  enemyScale = 0.88,
+  isWild = true
+): { tributesWon: boolean; finisher: TributeState; lastEnemyMon?: OwnedMonster } {
+  const livingTribs = tributes.filter((x) => x.alive);
+  if (livingTribs.length === 0) {
+    return { tributesWon: false, finisher: tributes[0], lastEnemyMon: enemyMonsters[0] };
+  }
+
+  const eHp = enemyMonsters.map((m) =>
+    m.alive ? Math.round(getOwnedMonsterPower(m, undefined, weather, livingTribs[0].location) * enemyScale * 3.2 + 12) : 0
+  );
+  const tHp = livingTribs.map((tr) =>
+    Math.round(estimateTributeDirectVsMonsterPower(state, tr) * 3.3 + 14)
+  );
+
+  let eIdx = enemyMonsters.findIndex((m, i) => m.alive && eHp[i] > 0);
+  let lastEnemyMon = enemyMonsters[eIdx >= 0 ? eIdx : 0];
+  let finisher = livingTribs[0];
+  let safety = 0;
+
+  while (eIdx >= 0 && tHp.some((h) => h > 0) && safety < 60) {
+    safety += 1;
+    const eMon = enemyMonsters[eIdx];
+    const ePow = getOwnedMonsterPower(eMon, undefined, weather, livingTribs[0].location) * enemyScale;
+    const activeIndices = tHp.map((h, i) => (h > 0 ? i : -1)).filter((i) => i >= 0);
+    if (activeIndices.length === 0) break;
+
+    // All standing tributes strike the enemy monster
+    for (const ti of activeIndices) {
+      if (eHp[eIdx] <= 0) break;
+      const tr = livingTribs[ti];
+      const tPow = estimateTributeDirectVsMonsterPower(state, tr);
+      const scale = activeIndices.length > 1 ? 0.78 : 1.0;
+      const dmg = Math.max(3, Math.round(tPow * scale * (0.76 + Math.random() * 0.44)));
+      eHp[eIdx] -= dmg;
+      finisher = tr;
+    }
+
+    if (eHp[eIdx] <= 0) {
+      eMon.alive = false;
+      const nextE = enemyMonsters.findIndex((m, i) => m.alive && eHp[i] > 0);
+      if (!isWild) {
+        logs.push({
+          id: makeLogId(),
+          text: `${finisher.name} cuts down ${enemyLabel}'s ${eMon.name} (Lv.${eMon.level}) directly using ${describeTributeDirectArsenal(finisher)}!`,
+          category: 'combat',
+          involvedIds: [finisher.id],
+          locationId: finisher.location,
+        });
+      }
+      eIdx = nextE;
+      if (eIdx >= 0) lastEnemyMon = enemyMonsters[eIdx];
+      continue;
+    }
+
+    // Enemy monster counter-strikes one standing tribute
+    const targetIdx = activeIndices[Math.floor(Math.random() * activeIndices.length)];
+    const eDmg = Math.max(3, Math.round(ePow * (0.72 + Math.random() * 0.42)));
+    tHp[targetIdx] -= eDmg;
+    lastEnemyMon = eMon;
+  }
+
+  return {
+    tributesWon: enemyMonsters.every((m) => !m.alive),
+    finisher,
+    lastEnemyMon,
+  };
+}
+
+export type HybridMonsterVanguard1v1Result =
+  | { outcome: 'continue_to_tribute_pvp'; monstersFought: boolean }
+  | { outcome: 'monster_defeated_tribute'; battle: MonsterPvP1v1Outcome };
+
+/**
+ * Hybrid Multi-Gimmick 1v1 Monster Vanguard Battle:
+ * 1. Tributes ALWAYS let their standing monsters fight FIRST (Monster vs. Monster if both have monsters).
+ * 2. If one tribute has NO standing monsters (either started without any OR their monsters were just KO'd),
+ *    that tribute fights the opposing side's standing monster(s) directly using their weapon/gimmick!
+ * 3. If ALL monsters on BOTH sides are knocked out while both tributes still stand, returns
+ *    'continue_to_tribute_pvp' so both tributes proceed to direct tribute-vs-tribute combat!
+ */
+export function resolveHybridMonsterVanguard1v1(
+  state: EngineState,
+  tA: TributeState,
+  tB: TributeState,
+  logs: LogEntry[],
+  makeLogId: () => string,
+  oathBonusA = 0,
+  oathBonusB = 0,
+  getCombatScoreCb?: (t: TributeState) => number
+): HybridMonsterVanguard1v1Result {
+  const weather = getEngineWeather(state);
+  const partyA = tA.biomeState?.monsterParty ?? [];
+  const partyB = tB.biomeState?.monsterParty ?? [];
+  const standAInit = partyA.filter((m) => m.alive);
+  const standBInit = partyB.filter((m) => m.alive);
+
+  if (standAInit.length === 0 && standBInit.length === 0) {
+    return { outcome: 'continue_to_tribute_pvp', monstersFought: false };
+  }
+
+  const hpA = partyA.map((m) =>
+    m.alive ? Math.round((getOwnedMonsterPower(m, tA, weather, tA.location) + oathBonusA * 0.5) * 3.4 + 14) : 0
+  );
+  const hpB = partyB.map((m) =>
+    m.alive ? Math.round((getOwnedMonsterPower(m, tB, weather, tB.location) + oathBonusB * 0.5) * 3.4 + 14) : 0
+  );
+
+  let idxA = partyA.findIndex((m, idx) => m.alive && hpA[idx] > 0);
+  let idxB = partyB.findIndex((m, idx) => m.alive && hpB[idx] > 0);
+  let lostA = 0;
+  let lostB = 0;
+
+  // STAGE 1: Both sides have standing monsters -> monsters clash FIRST!
+  if (idxA >= 0 && idxB >= 0) {
+    logs.push({
+      id: makeLogId(),
+      text: `MONSTER VANGUARD: ${tA.name} sends out ${partyA[idxA].name} (Lv.${partyA[idxA].level}) while ${tB.name} sends out ${partyB[idxB].name} (Lv.${partyB[idxB].level})—letting their monsters clash first!`,
+      category: 'combat',
+      involvedIds: [tA.id, tB.id],
+      locationId: tA.location,
+    });
+
+    while (idxA >= 0 && idxB >= 0) {
+      const monA = partyA[idxA];
+      const monB = partyB[idxB];
+      const spA = getMonsterById(monA.speciesId);
+      const spB = getMonsterById(monB.speciesId);
+      const powA = getOwnedMonsterPower(monA, tA, weather, tA.location) + oathBonusA * 0.5;
+      const powB = getOwnedMonsterPower(monB, tB, weather, tB.location) + oathBonusB * 0.5;
+      const matchA =
+        spA && spB
+          ? getDualElementMatchup(spA.element, spA.secondaryElement, spB.element, spB.secondaryElement)
+          : { multiplier: 1, label: 'neutral' as const };
+      const matchB =
+        spA && spB
+          ? getDualElementMatchup(spB.element, spB.secondaryElement, spA.element, spA.secondaryElement)
+          : { multiplier: 1, label: 'neutral' as const };
+
+      let aFirst = (spA?.stats.spd ?? 5) >= (spB?.stats.spd ?? 5);
+      let guard = 0;
+      while (hpA[idxA] > 0 && hpB[idxB] > 0 && guard < 24) {
+        guard += 1;
+        const dmgA = Math.max(3, Math.round(powA * matchA.multiplier * (0.72 + Math.random() * 0.42)));
+        const dmgB = Math.max(3, Math.round(powB * matchB.multiplier * (0.72 + Math.random() * 0.42)));
+        if (aFirst) {
+          hpB[idxB] -= dmgA;
+          if (hpB[idxB] > 0) hpA[idxA] -= dmgB;
+        } else {
+          hpA[idxA] -= dmgB;
+          if (hpA[idxA] > 0) hpB[idxB] -= dmgA;
+        }
+        aFirst = !aFirst;
+      }
+
+      if (hpB[idxB] <= 0) {
+        monB.alive = false;
+        lostB += 1;
+        monA.kills += 1;
+        const picked = pickMonsterCombatMove(spA, monA.moves);
+        const remB = partyB.filter((m, i) => m.alive && hpB[i] > 0).length;
+        const nextB = partyB.findIndex((m, i) => m.alive && hpB[i] > 0);
+        logs.push({
+          id: makeLogId(),
+          text: generateMonsterDownedMessage({
+            attackerMonName: `${monA.name} (Lv.${monA.level})`,
+            attackerSpecies: spA,
+            attackerOwner: tA.name,
+            defenderMonName: `${monB.name} (Lv.${monB.level})`,
+            defenderSpecies: spB,
+            defenderOwner: tB.name,
+            moveName: picked.moveName,
+            attackElement: picked.element,
+            effectiveness: matchA.label,
+            remainingDefenderMonsters: remB,
+          }),
+          category: 'combat',
+          involvedIds: [tA.id, tB.id],
+          locationId: tA.location,
+        });
+        awardMonsterXp(tA, monA, 26 + monB.level * 5, logs, makeLogId);
+        if (nextB >= 0) {
+          logs.push({
+            id: makeLogId(),
+            text: `${tB.name} recalls ${monB.name} and sends out ${partyB[nextB].name} (Lv.${partyB[nextB].level})!`,
+            category: 'combat',
+            involvedIds: [tA.id, tB.id],
+            locationId: tA.location,
+          });
+        }
+        idxB = nextB;
+      } else {
+        monA.alive = false;
+        lostA += 1;
+        monB.kills += 1;
+        const picked = pickMonsterCombatMove(spB, monB.moves);
+        const remA = partyA.filter((m, i) => m.alive && hpA[i] > 0).length;
+        const nextA = partyA.findIndex((m, i) => m.alive && hpA[i] > 0);
+        logs.push({
+          id: makeLogId(),
+          text: generateMonsterDownedMessage({
+            attackerMonName: `${monB.name} (Lv.${monB.level})`,
+            attackerSpecies: spB,
+            attackerOwner: tB.name,
+            defenderMonName: `${monA.name} (Lv.${monA.level})`,
+            defenderSpecies: spA,
+            defenderOwner: tA.name,
+            moveName: picked.moveName,
+            attackElement: picked.element,
+            effectiveness: matchB.label,
+            remainingDefenderMonsters: remA,
+          }),
+          category: 'combat',
+          involvedIds: [tA.id, tB.id],
+          locationId: tA.location,
+        });
+        awardMonsterXp(tB, monB, 26 + monA.level * 5, logs, makeLogId);
+        if (nextA >= 0) {
+          logs.push({
+            id: makeLogId(),
+            text: `${tA.name} recalls ${monA.name} and sends out ${partyA[nextA].name} (Lv.${partyA[nextA].level})!`,
+            category: 'combat',
+            involvedIds: [tA.id, tB.id],
+            locationId: tA.location,
+          });
+        }
+        idxA = nextA;
+      }
+    }
+  }
+
+  // STAGE 2: One side still has standing monster(s), the other tribute has NO standing monsters -> Direct Tribute vs Monster(s)!
+  const aHasMon = idxA >= 0;
+  const bHasMon = idxB >= 0;
+  if (aHasMon !== bHasMon) {
+    const monOwner = aHasMon ? tA : tB;
+    const ownerParty = aHasMon ? partyA : partyB;
+    const ownerHp = aHasMon ? hpA : hpB;
+    let ownerIdx = aHasMon ? idxA : idxB;
+    const ownerOath = aHasMon ? oathBonusA : oathBonusB;
+
+    const soloFighter = aHasMon ? tB : tA;
+    const soloOath = aHasMon ? oathBonusB : oathBonusA;
+    const soloStartedWithoutMonsters = aHasMon ? standBInit.length === 0 : standAInit.length === 0;
+    const soloArsenal = describeTributeDirectArsenal(soloFighter);
+    const soloPow = estimateTributeDirectVsMonsterPower(
+      state,
+      soloFighter,
+      soloOath,
+      getCombatScoreCb ? getCombatScoreCb(soloFighter) : undefined
+    );
+    let soloHp = Math.round(soloPow * 3.4 + 16);
+
+    logs.push({
+      id: makeLogId(),
+      text: soloStartedWithoutMonsters
+        ? `${monOwner.name} sends ${ownerParty[ownerIdx].name} (Lv.${ownerParty[ownerIdx].level}) forward to fight first—with no monsters of ${getTributePoss(soloFighter)} own, ${soloFighter.name} charges in personally with ${soloArsenal}!`
+        : `Out of standing monsters, ${soloFighter.name} steps into the clash personally with ${soloArsenal} to take on ${monOwner.name}'s ${ownerParty[ownerIdx].name} (Lv.${ownerParty[ownerIdx].level})!`,
+      category: 'combat',
+      involvedIds: [tA.id, tB.id],
+      locationId: tA.location,
+    });
+
+    while (ownerIdx >= 0 && soloHp > 0) {
+      const eMon = ownerParty[ownerIdx];
+      const eSp = getMonsterById(eMon.speciesId);
+      const ePow = getOwnedMonsterPower(eMon, monOwner, weather, monOwner.location) + ownerOath * 0.5;
+      let guard = 0;
+      let tribFirst = soloFighter.dex * 1.4 >= (eSp?.stats.spd ?? 5);
+
+      while (ownerHp[ownerIdx] > 0 && soloHp > 0 && guard < 24) {
+        guard += 1;
+        const tDmg = Math.max(3, Math.round(soloPow * (0.76 + Math.random() * 0.44)));
+        const mDmg = Math.max(3, Math.round(ePow * (0.72 + Math.random() * 0.42)));
+        if (tribFirst) {
+          ownerHp[ownerIdx] -= tDmg;
+          if (ownerHp[ownerIdx] > 0) soloHp -= mDmg;
+        } else {
+          soloHp -= mDmg;
+          if (soloHp > 0) ownerHp[ownerIdx] -= tDmg;
+        }
+        tribFirst = !tribFirst;
+      }
+
+      if (ownerHp[ownerIdx] <= 0) {
+        eMon.alive = false;
+        if (aHasMon) lostA += 1;
+        else lostB += 1;
+        const nextIdx = ownerParty.findIndex((m, i) => m.alive && ownerHp[i] > 0);
+        logs.push({
+          id: makeLogId(),
+          text:
+            nextIdx >= 0
+              ? `${soloFighter.name} knocks out ${monOwner.name}'s ${eMon.name} (Lv.${eMon.level}) with ${soloArsenal}! ${monOwner.name} immediately hurls out ${ownerParty[nextIdx].name} (Lv.${ownerParty[nextIdx].level}) to keep fighting!`
+              : `${soloFighter.name} knocks out ${monOwner.name}'s final monster, ${eMon.name} (Lv.${eMon.level}), using ${soloArsenal}!`,
+          category: 'combat',
+          involvedIds: [tA.id, tB.id],
+          locationId: tA.location,
+        });
+        ownerIdx = nextIdx;
+      } else {
+        // Enemy monster defeated the solo tribute!
+        eMon.kills += 1;
+        const picked = pickMonsterCombatMove(eSp, eMon.moves);
+        awardMonsterXp(monOwner, eMon, 32 + Math.round(soloPow * 1.4), logs, makeLogId);
+        syncLeadPartnerFields(tA);
+        syncLeadPartnerFields(tB);
+        markMonsterPvPSequentialResolved(soloFighter);
+        const ownerRemaining = ownerParty.filter((m) => m.alive).length;
+        return {
+          outcome: 'monster_defeated_tribute',
+          battle: {
+            winner: monOwner,
+            loser: soloFighter,
+            winningMonName: eMon.name,
+            winningSpecies: eSp,
+            losingLastMonName: soloStartedWithoutMonsters ? 'direct defense' : (aHasMon ? partyB[0]?.name : partyA[0]?.name) ?? 'downed squad',
+            finishingMoveName: picked.moveName,
+            finishingElement: picked.element,
+            winnerMonstersLost: aHasMon ? lostA : lostB,
+            loserMonstersLost: aHasMon ? lostB : lostA,
+            powerDiff: Math.max(1, ownerRemaining * 3.0 + (ePow - soloPow) * 0.4),
+          },
+        };
+      }
+    }
+  }
+
+  // STAGE 3: Both sides are still standing and ALL monsters have been knocked out -> continue into Tribute vs. Tribute PvP!
+  syncLeadPartnerFields(tA);
+  syncLeadPartnerFields(tB);
+  logs.push({
+    id: makeLogId(),
+    text: `With every monster knocked out of the fight, ${tA.name} and ${tB.name} step forward to clash directly!`,
+    category: 'combat',
+    involvedIds: [tA.id, tB.id],
+    locationId: tA.location,
+  });
+  return { outcome: 'continue_to_tribute_pvp', monstersFought: true };
+}
+
+/**
+ * Hybrid Multi-Gimmick Outnumbered Monster Vanguard Battle:
+ * - Tributes with standing monsters deploy their monsters FIRST.
+ * - Tributes without standing monsters (or once their monsters fall) fight opposing standing monsters directly.
+ * - Once all monsters on both sides are knocked out, surviving tributes fall through to normal outnumbered PvP!
+ */
+export function resolveHybridMonsterVanguardOutnumbered(
+  state: EngineState,
+  majoritySide: TributeState[],
+  defender: TributeState,
+  logs: LogEntry[],
+  makeLogId: () => string,
+  getCombatScoreCb?: (t: TributeState) => number
+): {
+  monstersFought: boolean;
+  defenderDefeated: boolean;
+  defenderDefeatInfo?: MonsterOutnumberedDefeat;
+  defeatedMajority: MonsterOutnumberedDefeat[];
+  survivingMajority: TributeState[];
+  continueToTributePvP: boolean;
+} {
+  const weather = getEngineWeather(state);
+  const livingMaj = majoritySide.filter((t) => t.alive);
+  const anyMajMons = livingMaj.some((t) => hasStandingMonsters(t));
+  const defHasMons = hasStandingMonsters(defender);
+
+  if (!anyMajMons && !defHasMons) {
+    return {
+      monstersFought: false,
+      defenderDefeated: false,
+      defeatedMajority: [],
+      survivingMajority: livingMaj,
+      continueToTributePvP: true,
+    };
+  }
+
+  const defParty = defender.biomeState?.monsterParty ?? [];
+  const defHp = defParty.map((m) =>
+    m.alive ? Math.round(getOwnedMonsterPower(m, defender, weather, defender.location) * 3.5 + 15) : 0
+  );
+  let defIdx = defParty.findIndex((m, i) => m.alive && defHp[i] > 0);
+  const defPow = estimateTributeDirectVsMonsterPower(
+    state,
+    defender,
+    0,
+    getCombatScoreCb ? getCombatScoreCb(defender) : undefined
+  );
+  let defPersonalHp = Math.round(defPow * 3.6 + 18);
+
+  const majTrackers = livingMaj.map((t) => {
+    const party = t.biomeState?.monsterParty ?? [];
+    const hp = party.map((m) =>
+      m.alive ? Math.round(getOwnedMonsterPower(m, t, weather, t.location) * 3.3 + 13) : 0
+    );
+    const activeIdx = party.findIndex((m, i) => m.alive && hp[i] > 0);
+    const personalPow = estimateTributeDirectVsMonsterPower(
+      state,
+      t,
+      0,
+      getCombatScoreCb ? getCombatScoreCb(t) : undefined
+    );
+    return {
+      tribute: t,
+      party,
+      hp,
+      activeIdx,
+      personalPow,
+      personalHp: Math.round(personalPow * 3.3 + 14),
+      defeated: false,
+    };
+  });
+
+  const defeatedMajority: MonsterOutnumberedDefeat[] = [];
+  let defenderDefeatInfo: MonsterOutnumberedDefeat | undefined;
+  let defenderDefeated = false;
+
+  const activeMajAll = () => majTrackers.filter((tr) => !tr.defeated);
+  const activeMajWithMons = () => majTrackers.filter((tr) => !tr.defeated && tr.activeIdx >= 0);
+
+  logs.push({
+    id: makeLogId(),
+    text: `HYBRID OUTNUMBERED VANGUARD: ${livingMaj.map((m) => m.name).join(' & ')} surround ${defender.name}—standing monsters surge forward first before the tributes join the fray!`,
+    category: 'combat',
+    involvedIds: [defender.id, ...livingMaj.map((m) => m.id)],
+    locationId: defender.location,
+  });
+
+  let safety = 0;
+  // Loop while AT LEAST ONE side still has standing monsters AND both sides have standing fighters
+  while (
+    !defenderDefeated &&
+    activeMajAll().length > 0 &&
+    (defIdx >= 0 || activeMajWithMons().length > 0) &&
+    safety < 120
+  ) {
+    safety += 1;
+    const majMons = activeMajWithMons();
+
+    if (defIdx >= 0 && majMons.length > 0) {
+      // Both sides still have active monsters -> monster vs monster!
+      const defMon = defParty[defIdx];
+      const defSp = getMonsterById(defMon.speciesId);
+      const focus = majMons[0];
+      const fMon = focus.party[focus.activeIdx];
+      const fSp = getMonsterById(fMon.speciesId);
+
+      let finisherTr = majMons[0];
+      for (const tr of majMons) {
+        if (defHp[defIdx] <= 0) break;
+        const m = tr.party[tr.activeIdx];
+        const mPow = getOwnedMonsterPower(m, tr.tribute, weather, tr.tribute.location);
+        const scale = majMons.length >= 3 ? 0.62 : majMons.length === 2 ? 0.72 : 1.0;
+        defHp[defIdx] -= Math.max(2, Math.round(mPow * scale * (0.72 + Math.random() * 0.42)));
+        finisherTr = tr;
+      }
+
+      if (defHp[defIdx] > 0) {
+        const dPow = getOwnedMonsterPower(defMon, defender, weather, defender.location);
+        focus.hp[focus.activeIdx] -= Math.max(3, Math.round(dPow * (0.8 + Math.random() * 0.44)));
+      }
+
+      if (defHp[defIdx] <= 0) {
+        defMon.alive = false;
+        const killerMon = finisherTr.party[finisherTr.activeIdx];
+        const killerSp = getMonsterById(killerMon.speciesId);
+        killerMon.kills += 1;
+        const picked = pickMonsterCombatMove(killerSp, killerMon.moves);
+        const nextDef = defParty.findIndex((m, i) => m.alive && defHp[i] > 0);
+        logs.push({
+          id: makeLogId(),
+          text: generateMonsterDownedMessage({
+            attackerMonName: `${killerMon.name} (Lv.${killerMon.level})`,
+            attackerSpecies: killerSp,
+            attackerOwner: finisherTr.tribute.name,
+            defenderMonName: `${defMon.name} (Lv.${defMon.level})`,
+            defenderSpecies: defSp,
+            defenderOwner: defender.name,
+            moveName: picked.moveName,
+            attackElement: picked.element,
+            effectiveness: 'neutral',
+            remainingDefenderMonsters: defParty.filter((m, i) => m.alive && defHp[i] > 0).length,
+          }),
+          category: 'combat',
+          involvedIds: [defender.id, finisherTr.tribute.id],
+          locationId: defender.location,
+        });
+        awardMonsterXp(finisherTr.tribute, killerMon, 26 + defMon.level * 5, logs, makeLogId);
+        defIdx = nextDef;
+      } else if (focus.hp[focus.activeIdx] <= 0) {
+        fMon.alive = false;
+        defMon.kills += 1;
+        const picked = pickMonsterCombatMove(defSp, defMon.moves);
+        const nextF = focus.party.findIndex((m, i) => m.alive && focus.hp[i] > 0);
+        logs.push({
+          id: makeLogId(),
+          text: generateMonsterDownedMessage({
+            attackerMonName: `${defMon.name} (Lv.${defMon.level})`,
+            attackerSpecies: defSp,
+            attackerOwner: defender.name,
+            defenderMonName: `${fMon.name} (Lv.${fMon.level})`,
+            defenderSpecies: fSp,
+            defenderOwner: focus.tribute.name,
+            moveName: picked.moveName,
+            attackElement: picked.element,
+            effectiveness: 'neutral',
+            remainingDefenderMonsters: focus.party.filter((m, i) => m.alive && focus.hp[i] > 0).length,
+          }),
+          category: 'combat',
+          involvedIds: [defender.id, focus.tribute.id],
+          locationId: defender.location,
+        });
+        awardMonsterXp(defender, defMon, 28 + fMon.level * 5, logs, makeLogId);
+        focus.activeIdx = nextF;
+      }
+    } else if (defIdx < 0 && majMons.length > 0) {
+      // Defender has NO standing monsters -> Defender fights majority's active monster(s) directly!
+      const focus = majMons[0];
+      const fMon = focus.party[focus.activeIdx];
+      let finisherTr = majMons[0];
+
+      // Defender strikes focused enemy monster
+      focus.hp[focus.activeIdx] -= Math.max(3, Math.round(defPow * (0.8 + Math.random() * 0.44)));
+      if (focus.hp[focus.activeIdx] <= 0) {
+        fMon.alive = false;
+        const nextF = focus.party.findIndex((m, i) => m.alive && focus.hp[i] > 0);
+        logs.push({
+          id: makeLogId(),
+          text: `${defender.name} fights back personally with ${describeTributeDirectArsenal(defender)} and knocks out ${focus.tribute.name}'s ${fMon.name} (Lv.${fMon.level})!`,
+          category: 'combat',
+          involvedIds: [defender.id, focus.tribute.id],
+          locationId: defender.location,
+        });
+        focus.activeIdx = nextF;
+        continue;
+      }
+
+      // Active majority monsters strike defender
+      for (const tr of majMons) {
+        if (defPersonalHp <= 0) break;
+        const m = tr.party[tr.activeIdx];
+        const mPow = getOwnedMonsterPower(m, tr.tribute, weather, tr.tribute.location);
+        const scale = majMons.length >= 3 ? 0.6 : majMons.length === 2 ? 0.7 : 0.95;
+        defPersonalHp -= Math.max(3, Math.round(mPow * scale * (0.72 + Math.random() * 0.42)));
+        finisherTr = tr;
+      }
+
+      if (defPersonalHp <= 0) {
+        const kMon = finisherTr.party[finisherTr.activeIdx];
+        const kSp = getMonsterById(kMon.speciesId);
+        const picked = pickMonsterCombatMove(kSp, kMon.moves);
+        kMon.kills += 1;
+        awardMonsterXp(finisherTr.tribute, kMon, 32, logs, makeLogId);
+        defenderDefeated = true;
+        markMonsterPvPSequentialResolved(defender);
+        defenderDefeatInfo = {
+          victim: defender,
+          killer: finisherTr.tribute,
+          killerMonName: kMon.name,
+          killerSpecies: kSp,
+          victimLastMonName: defParty[0]?.name ?? 'direct defense',
+          moveName: picked.moveName,
+          element: picked.element,
+          powerDiff: majMons.length * 3.5,
+        };
+      }
+    } else if (defIdx >= 0 && majMons.length === 0) {
+      // Majority has NO standing monsters -> Majority tributes fight Defender's standing monster(s) directly!
+      const defMon = defParty[defIdx];
+      const defSp = getMonsterById(defMon.speciesId);
+      const currMaj = activeMajAll();
+      let finisherTr = currMaj[0];
+
+      for (const tr of currMaj) {
+        if (defHp[defIdx] <= 0) break;
+        const scale = currMaj.length >= 3 ? 0.65 : currMaj.length === 2 ? 0.76 : 1.0;
+        defHp[defIdx] -= Math.max(3, Math.round(tr.personalPow * scale * (0.76 + Math.random() * 0.44)));
+        finisherTr = tr;
+      }
+
+      if (defHp[defIdx] <= 0) {
+        defMon.alive = false;
+        const nextDef = defParty.findIndex((m, i) => m.alive && defHp[i] > 0);
+        logs.push({
+          id: makeLogId(),
+          text: `${finisherTr.tribute.name} charges in with ${describeTributeDirectArsenal(finisherTr.tribute)} and knocks out ${defender.name}'s ${defMon.name} (Lv.${defMon.level})!`,
+          category: 'combat',
+          involvedIds: [defender.id, finisherTr.tribute.id],
+          locationId: defender.location,
+        });
+        defIdx = nextDef;
+        continue;
+      }
+
+      // Defender's monster counter-strikes one majority tribute
+      const targetTr = currMaj[Math.floor(Math.random() * currMaj.length)];
+      const dPow = getOwnedMonsterPower(defMon, defender, weather, defender.location);
+      targetTr.personalHp -= Math.max(3, Math.round(dPow * (0.76 + Math.random() * 0.44)));
+      if (targetTr.personalHp <= 0) {
+        targetTr.defeated = true;
+        defMon.kills += 1;
+        const picked = pickMonsterCombatMove(defSp, defMon.moves);
+        awardMonsterXp(defender, defMon, 32, logs, makeLogId);
+        markMonsterPvPSequentialResolved(targetTr.tribute);
+        defeatedMajority.push({
+          victim: targetTr.tribute,
+          killer: defender,
+          killerMonName: defMon.name,
+          killerSpecies: defSp,
+          victimLastMonName: targetTr.party[0]?.name ?? 'direct defense',
+          moveName: picked.moveName,
+          element: picked.element,
+          powerDiff: 4,
+        });
+      }
+    }
+  }
+
+  syncLeadPartnerFields(defender);
+  for (const tr of majTrackers) {
+    syncLeadPartnerFields(tr.tribute);
+  }
+
+  const survivingMaj = majTrackers.filter((tr) => !tr.defeated).map((tr) => tr.tribute);
+  const continueToTributePvP = !defenderDefeated && survivingMaj.length > 0;
+  if (continueToTributePvP) {
+    logs.push({
+      id: makeLogId(),
+      text: `With all monsters knocked out, ${survivingMaj.map((m) => m.name).join(' & ')} and ${defender.name} clash directly!`,
+      category: 'combat',
+      involvedIds: [defender.id, ...survivingMaj.map((m) => m.id)],
+      locationId: defender.location,
+    });
+  }
+
+  return {
+    monstersFought: true,
+    defenderDefeated,
+    defenderDefeatInfo,
+    defeatedMajority,
+    survivingMajority: survivingMaj,
+    continueToTributePvP,
+  };
 }
 

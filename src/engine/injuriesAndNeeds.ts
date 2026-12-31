@@ -40,6 +40,8 @@ import {
 } from './monsterTamerCatalog';
 import {
   applyPvPMonsterBattleOutcomes,
+  getTotalOrbs,
+  isHybridMonsterTamerMode,
   lootMonstersFromDefeated,
 } from './monsterTamerSystem';
 import {
@@ -2596,55 +2598,58 @@ export function killTribute(
       `defeating ${victim.name}`
     );
 
-    // Monster-Tamer Wilderness: Sequential PvP Battle Outcomes, XP/Evolutions, Post-Kill Passives & Corpse Monster Looting (No Orbs Needed!)
-    if (
-      state.config.arenaThemeId === 'monster_tamer' &&
-      killerTribute.alive &&
-      killerTribute.biomeState?.partnerMonsterId
-    ) {
-      const kbs = killerTribute.biomeState;
-      const sp = getMonsterById(kbs.partnerMonsterId);
-      if (sp) {
-        const curStage = kbs.partnerStage ?? 1;
-        const curName = getMonsterStageName(sp, curStage);
+    // Monster-Tamer Wilderness (or Cross-Biome Monster Tamer Hybrid): Sequential PvP Battle Outcomes, XP/Evolutions, Post-Kill Passives & Corpse Monster Looting
+    const monsterTamerLootingActive =
+      state.config.arenaThemeId === 'monster_tamer' || isHybridMonsterTamerMode(state);
+    if (monsterTamerLootingActive && killerTribute.alive) {
+      if (killerTribute.biomeState?.partnerMonsterId) {
+        const kbs = killerTribute.biomeState;
+        const sp = getMonsterById(kbs.partnerMonsterId);
+        if (sp) {
+          const curStage = kbs.partnerStage ?? 1;
+          const curName = getMonsterStageName(sp, curStage);
 
-        // Post-kill monster unique passives
-        if (sp.mechanicId === 'blood_siphon' && killerTribute.criticalInjuries.length > 0) {
-          const healed = killerTribute.criticalInjuries.shift();
-          logs.push({
-            id: makeBioLogId(),
-            category: 'medical',
-            text: `[${MONSTER_MECHANICS.blood_siphon.name}] Feasting on the aftermath, ${killerTribute.name}’s ${curName} siphons vitality back into ${killerTribute.name}, healing ${killerTribute.name}’s ${healed?.kind ?? 'injury'}!`,
-            involvedIds: [killerTribute.id],
-          });
-        } else if (sp.mechanicId === 'trophy_reaper') {
-          killerTribute.treatedFood += 1;
-          killerTribute.treatedWater += 1;
-          killerTribute.bandages += 1;
-          logs.push({
-            id: makeBioLogId(),
-            category: 'wildlife',
-            text: `[${MONSTER_MECHANICS.trophy_reaper.name}] ${killerTribute.name}’s ${curName} rips the fallen tamer’s pack apart and drops bonus food, clean water, and bandages at ${killerTribute.name}’s feet.`,
-            involvedIds: [killerTribute.id],
-          });
+          // Post-kill monster unique passives
+          if (sp.mechanicId === 'blood_siphon' && killerTribute.criticalInjuries.length > 0) {
+            const healed = killerTribute.criticalInjuries.shift();
+            logs.push({
+              id: makeBioLogId(),
+              category: 'medical',
+              text: `[${MONSTER_MECHANICS.blood_siphon.name}] Feasting on the aftermath, ${killerTribute.name}’s ${curName} siphons vitality back into ${killerTribute.name}, healing ${killerTribute.name}’s ${healed?.kind ?? 'injury'}!`,
+              involvedIds: [killerTribute.id],
+            });
+          } else if (sp.mechanicId === 'trophy_reaper') {
+            killerTribute.treatedFood += 1;
+            killerTribute.treatedWater += 1;
+            killerTribute.bandages += 1;
+            logs.push({
+              id: makeBioLogId(),
+              category: 'wildlife',
+              text: `[${MONSTER_MECHANICS.trophy_reaper.name}] ${killerTribute.name}’s ${curName} rips the fallen tamer’s pack apart and drops bonus food, clean water, and bandages at ${killerTribute.name}’s feet.`,
+              involvedIds: [killerTribute.id],
+            });
+          }
         }
+
+        // Sequential multi-monster attrition, XP gain, level-ups, new moves & maxStage-respecting evolutions!
+        applyPvPMonsterBattleOutcomes(killerTribute, victim, logs, makeBioLogId);
       }
 
-      // Sequential multi-monster attrition, XP gain, level-ups, new moves & maxStage-respecting evolutions!
-      applyPvPMonsterBattleOutcomes(killerTribute, victim, logs, makeBioLogId);
-
-      // Loot slain rival's monsters (without needing capture orbs!) keeping up to 6 strongest + loot remaining orbs!
-      lootMonstersFromDefeated(
-        killerTribute,
-        victim.biomeState?.monsterParty ?? [],
-        victim.biomeState?.captureOrbs,
-        victim.name,
-        logs,
-        makeBioLogId,
-        `Day ${state.dayNumber}${state.isNightPhase ? ' (Night)' : ''}`,
-        victim,
-        state
-      );
+      // Loot slain rival's monsters (without needing capture orbs!) + remaining orbs — even if the killer had 0 monsters before!
+      const victimParty = victim.biomeState?.monsterParty ?? [];
+      if (victimParty.length > 0 || getTotalOrbs(victim.biomeState?.captureOrbs) > 0) {
+        lootMonstersFromDefeated(
+          killerTribute,
+          victimParty,
+          victim.biomeState?.captureOrbs,
+          victim.name,
+          logs,
+          makeBioLogId,
+          `Day ${state.dayNumber}${state.isNightPhase ? ' (Night)' : ''}`,
+          victim,
+          state
+        );
+      }
     }
 
     // Halo Ring: Loot dual-wield / superior Halo weapons, grenades & intact vehicles on PvP kills!

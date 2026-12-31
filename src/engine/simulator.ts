@@ -700,32 +700,53 @@ export function createInitialSimulation(
     ...baseDefaults,
     ...configOverrides,
   };
+  const activeCrossGimmicks = resolvedConfig.crossBiomeGimmicks ?? [];
+  const hasCrossGimmicks = activeCrossGimmicks.length > 0;
   if (resolvedConfig.arenaThemeSelection === 'random') {
     const allThemeIds = Object.keys(ARENA_THEMES) as ArenaThemeId[];
     resolvedConfig.arenaThemeId = pickRandom(allThemeIds);
     const pickedMeta = getBiomeCatalogMeta(resolvedConfig.arenaThemeId);
+    const allowGearWithCrossMonsters =
+      hasCrossGimmicks &&
+      (resolvedConfig.arenaThemeId === 'monster_tamer' ||
+        activeCrossGimmicks.includes('monster_tamer')) &&
+      configOverrides?.noWeaponsOrArmor !== true;
     if (
-      pickedMeta.defaultNoWeaponsOrArmor ||
-      (Boolean(getSuperpowerModeForBiome(resolvedConfig.arenaThemeId)) &&
-        !pickedMeta.defaultBiomeWeaponsOnly)
+      !allowGearWithCrossMonsters &&
+      (pickedMeta.defaultNoWeaponsOrArmor ||
+        (Boolean(getSuperpowerModeForBiome(resolvedConfig.arenaThemeId)) &&
+          !pickedMeta.defaultBiomeWeaponsOnly))
     ) {
       resolvedConfig.noWeaponsOrArmor = true;
     }
-    if (pickedMeta.defaultBiomeWeaponsOnly) {
+    if (
+      pickedMeta.defaultBiomeWeaponsOnly &&
+      !(resolvedConfig.arenaThemeId === 'monster_tamer' && hasCrossGimmicks)
+    ) {
       resolvedConfig.biomeWeaponsOnly = true;
     }
   } else {
     const pickedMeta = getBiomeCatalogMeta(resolvedConfig.arenaThemeId ?? 'classic');
+    const allowGearWithCrossMonsters =
+      hasCrossGimmicks &&
+      (resolvedConfig.arenaThemeId === 'monster_tamer' ||
+        activeCrossGimmicks.includes('monster_tamer')) &&
+      configOverrides?.noWeaponsOrArmor !== true;
     if (
-      resolvedConfig.arenaThemeId === 'dragon_rider_peaks' ||
-      resolvedConfig.arenaThemeId === 'monster_tamer' ||
-      pickedMeta.defaultNoWeaponsOrArmor ||
-      (Boolean(getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic')) &&
-        !pickedMeta.defaultBiomeWeaponsOnly)
+      !allowGearWithCrossMonsters &&
+      (resolvedConfig.arenaThemeId === 'dragon_rider_peaks' ||
+        resolvedConfig.arenaThemeId === 'monster_tamer' ||
+        pickedMeta.defaultNoWeaponsOrArmor ||
+        (Boolean(getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic')) &&
+          !pickedMeta.defaultBiomeWeaponsOnly))
     ) {
       resolvedConfig.noWeaponsOrArmor = true;
     }
-    if (pickedMeta.defaultBiomeWeaponsOnly && configOverrides?.biomeWeaponsOnly === undefined) {
+    if (
+      pickedMeta.defaultBiomeWeaponsOnly &&
+      configOverrides?.biomeWeaponsOnly === undefined &&
+      !(resolvedConfig.arenaThemeId === 'monster_tamer' && hasCrossGimmicks)
+    ) {
       resolvedConfig.biomeWeaponsOnly = true;
     }
   }

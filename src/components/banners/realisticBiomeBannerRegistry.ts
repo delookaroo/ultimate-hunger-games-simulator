@@ -840,12 +840,18 @@ import trekFinDecompressionImg from '../../assets/images/trek_fin_decompression_
 import trekFinWarpBreachImg from '../../assets/images/trek_fin_warpbreach_1798746087284.jpg';
 import trekFinQContinuumImg from '../../assets/images/trek_fin_qcontinuum_1798746255968.jpg';
 
-// Halo: Installation 04 — Locations (4/4), Events (1/6), Finals (0/4) (5/14)
+// Halo: Installation 04 — Locations (4/4), Events (6/6), Finals (1/4) (11/14)
 import haloLocControlSpireImg from '../../assets/images/halo_loc_spire_1798746255637.jpg';
 import haloLocFloodSwampImg from '../../assets/images/halo_loc_swamp_1798746255141.jpg';
 import haloLocSnowCanyonImg from '../../assets/images/halo_loc_canyon_1798746258603.jpg';
 import haloLocSilentCartographerImg from '../../assets/images/halo_loc_shores_1798746258197.jpg';
 import haloEvFloodOutbreakImg from '../../assets/images/halo_ev_flood_1798746258819.jpg';
+import haloEvFloodSporesImg from '../../assets/images/halo_ev_spores_1798749110334.jpg';
+import haloEvSentinelPurgeImg from '../../assets/images/halo_ev_sentinels_1798749111256.jpg';
+import haloEvWraithBarrageImg from '../../assets/images/halo_ev_wraith_1798749112230.jpg';
+import haloEvBansheeRaidImg from '../../assets/images/halo_ev_banshee_1798749113274.jpg';
+import haloEvGlassingSurgeImg from '../../assets/images/halo_ev_tsunami_1798749113538.jpg';
+import haloFinGlassingBeamImg from '../../assets/images/halo_fin_glassing_1798749114023.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1825,12 +1831,18 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_star_trek_enterprise_fin_warp_breach: { src: trekFinWarpBreachImg },
   mb_star_trek_enterprise_fin_q_continuum: { src: trekFinQContinuumImg },
 
-  // Halo: Installation 04 — Locations (4/4), Events (1/6), Finals (0/4) (5/14)
+  // Halo: Installation 04 — Locations (4/4), Events (6/6), Finals (1/4) (11/14)
   mb_halo_ring_control_spire: { src: haloLocControlSpireImg, nightVeilClass: 'bg-[#071428]/44' },
   mb_halo_ring_flood_swamp: { src: haloLocFloodSwampImg, nightVeilClass: 'bg-[#071428]/48' },
   mb_halo_ring_snow_canyon: { src: haloLocSnowCanyonImg, nightVeilClass: 'bg-[#071428]/42' },
   mb_halo_ring_silent_cartographer: { src: haloLocSilentCartographerImg, nightVeilClass: 'bg-[#071428]/42' },
   mb_halo_ring_ev_flood_outbreak: { src: haloEvFloodOutbreakImg },
+  mb_halo_ring_ev_flood_spores: { src: haloEvFloodSporesImg },
+  mb_halo_ring_ev_sentinel_purge: { src: haloEvSentinelPurgeImg },
+  mb_halo_ring_ev_wraith_barrage: { src: haloEvWraithBarrageImg },
+  mb_halo_ring_ev_banshee_raid: { src: haloEvBansheeRaidImg },
+  mb_halo_ring_ev_glassing_surge: { src: haloEvGlassingSurgeImg },
+  mb_halo_ring_fin_glassing_beam: { src: haloFinGlassingBeamImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

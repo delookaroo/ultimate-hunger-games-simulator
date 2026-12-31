@@ -19,7 +19,12 @@ import { getArenaTheme } from './arenaThemes';
 import { getBiomeSuperpowerPool } from './specialBiomeSystems';
 import { DRAGON_SPECIES_POOL } from './dragonRiderSystem';
 import { pickStarterMonsterForTribute } from './monsterTamerCatalog';
-import { createOwnedMonster, syncLeadPartnerFields } from './monsterTamerSystem';
+import {
+  createOwnedMonster,
+  reviveMonstersAtEndOfNight,
+  runWildMonsterEncounter,
+  syncLeadPartnerFields,
+} from './monsterTamerSystem';
 import { getPronouns } from './weaponsAndText';
 
 // ============================================================================
@@ -723,6 +728,18 @@ export function hasCrossBiomeThreat(state: EngineState, threatId: CrossBiomeThre
 
 export function hasCrossBiomeEnvRule(state: EngineState, ruleId: CrossBiomeEnvRuleId): boolean {
   return getActiveCrossBiomeEnvRules(state).includes(ruleId);
+}
+
+/**
+ * True when cross-biome gimmicks are active AND Monster Tamer is one of the active gimmicks
+ * (either native monster_tamer biome with extra cross-biome gimmicks, OR another biome with
+ * monster_tamer selected in crossBiomeGimmicks).
+ */
+export function isCrossBiomeMonsterTamerHybrid(state: EngineState | null | undefined): boolean {
+  if (!state) return false;
+  if (!hasCrossBiomeGimmickPool(state)) return false;
+  const active = getActiveCrossBiomeGimmicks(state);
+  return state.config.arenaThemeId === 'monster_tamer' || active.includes('monster_tamer');
 }
 
 // ============================================================================
@@ -2199,6 +2216,48 @@ export function processCrossBiomePhaseTick(
   const spendLog = () => {
     eventBudget = Math.max(0, eventBudget - 1);
   };
+
+  // Cross-biome Monster Tamer upkeep on non-monster_tamer biomes:
+  // overnight orb revival, orb scavenging (so armed/other-gimmick tributes can obtain monsters too),
+  // and occasional wild monster encounters where non-tamers can fight monsters directly!
+  if (isCrossBiomeMonsterTamerHybrid(state) && state.config.arenaThemeId !== 'monster_tamer') {
+    if (isNight) {
+      reviveMonstersAtEndOfNight(state, logs, makeEntryId);
+    }
+    if (canLog() && rng() < 0.22) {
+      const noOrbPool = living.filter(
+        (t) =>
+          t.alive &&
+          ((t.biomeState?.captureOrbs?.snare ?? 0) +
+            (t.biomeState?.captureOrbs?.dread ?? 0) +
+            (t.biomeState?.captureOrbs?.apex ?? 0)) === 0
+      );
+      const finder = noOrbPool.length > 0 ? pickRng(noOrbPool, rng) : pickRng(living, rng);
+      if (!finder.biomeState) finder.biomeState = {};
+      const orbs = finder.biomeState.captureOrbs ?? { snare: 0, dread: 0, apex: 0 };
+      const foundDread = rng() < 0.35;
+      if (foundDread) orbs.dread += 1;
+      else orbs.snare += 2;
+      finder.biomeState.captureOrbs = orbs;
+      spendLog();
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        locationId: finder.location,
+        text: `CONTAINMENT CACHE: ${finder.name} scavenges ${foundDread ? 'a Dread-Lock Orb' : '2 Iron Snare Orbs'} in ${theme.locationLabels[finder.location]}—ready to capture wild monsters alongside ${getPronouns(finder).poss} gear!`,
+        involvedIds: [finder.id],
+      });
+    }
+    if (canLog() && rng() < 0.26) {
+      const target = pickRng(living, rng);
+      if (target && target.alive) {
+        spendLog();
+        runWildMonsterEncounter(state, target, logs, makeEntryId, (v, cause, kid) => {
+          killTribute(v, cause, kid);
+        });
+      }
+    }
+  }
 
   const canonThreats = (state.config.crossBiomeThreatScaling ?? 'balanced') === 'canon';
 

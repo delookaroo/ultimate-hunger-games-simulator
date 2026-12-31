@@ -19,6 +19,7 @@ import {
   appendCrossBiomeMapEntities,
   getCrossBiomeCombatBonus,
   getCrossBiomeStatusTags,
+  hasCrossBiomeGimmickPool,
   processCrossBiomePhaseTick,
   tryCrossBiomeFatalSave,
 } from './crossBiomeVariables';
@@ -1154,7 +1155,8 @@ export function initBiomeMechanics(
   }
 
   // 15. Monster-Tamer Wilderness: Opening Starter Monster Selection Ceremony Page!
-  if (biomeId === 'monster_tamer') {
+  // When cross-biome gimmicks are active, initCrossBiomeMechanics distributes the combined gimmick pool cleanly!
+  if (biomeId === 'monster_tamer' && !hasCrossBiomeGimmickPool(state)) {
     const entries: LogEntry[] = [
       {
         id: makeEntryId(),

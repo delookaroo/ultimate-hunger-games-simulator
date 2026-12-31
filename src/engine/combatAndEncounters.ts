@@ -163,7 +163,11 @@ import {
 } from './specialBiomeSystems';
 import {
   getTotalOrbs,
+  hasStandingMonsters,
+  isHybridMonsterTamerMode,
   lootMonstersFromDefeated,
+  resolveHybridMonsterVanguard1v1,
+  resolveHybridMonsterVanguardOutnumbered,
   resolveMonsterTamerPvP1v1Battle,
   resolveMonsterTamerPvPOutnumberedBattle,
   runGymLeaderEncounter,
@@ -1883,7 +1887,8 @@ export function resolveCaughtRunnersBackstab(
       const wepArt = formatWeaponWithArticle(attacker.weaponId);
       const isRangedWeapon = powerProfile ? powerProfile.isRanged : attackerWeapon.style === 'ranged';
       const isMonsterTamer =
-        state.config.arenaThemeId === 'monster_tamer' || Boolean(attacker.biomeState?.partnerMonsterId);
+        (state.config.arenaThemeId === 'monster_tamer' && !isHybridMonsterTamerMode(state)) ||
+        hasStandingMonsters(attacker);
       const aMonCtx = isMonsterTamer ? getTributeMonsterContext(attacker) : null;
       const lethalText = isMonsterTamer
         ? generateMonsterChaseKillMessage(attacker, runner)
@@ -2808,9 +2813,9 @@ export function lootDefeatedLosers(
   const orderedWinners = [leader, ...rest];
   const healingEnabled = state.config.healingCriticalInjuriesEnabled;
 
-  // Monster-Tamer Wilderness: Recover monsters & capture orbs from dead enemies AND dead allies
+  // Monster-Tamer Wilderness (or Hybrid Cross-Biome Monster Tamer): Recover monsters & capture orbs from dead enemies AND dead allies
   // (guarded by biomeState.monstersLooted so enemies already looted in killTribute are never double-looted).
-  if (state.config.arenaThemeId === 'monster_tamer') {
+  if (state.config.arenaThemeId === 'monster_tamer' || isHybridMonsterTamerMode(state)) {
     for (const l of uniqueLosers) {
       if (l.alive || l.biomeState?.monstersLooted) continue;
       const deadMonsters = l.biomeState?.monsterParty ?? [];
@@ -3960,11 +3965,12 @@ export function resolvePendingSpares(
             ])
           ),
         });
-        // Monster-Tamer Wilderness: sparing a defeated rival lets the victor confiscate their strongest monster!
+        // Monster-Tamer Wilderness (or Hybrid Cross-Biome Monster Tamer): sparing a defeated rival lets the victor confiscate their strongest monster!
         if (
-          state.config.arenaThemeId === 'monster_tamer' &&
+          (state.config.arenaThemeId === 'monster_tamer' || isHybridMonsterTamerMode(state)) &&
           decider.alive &&
           loser.alive &&
+          (loser.biomeState?.monsterParty?.length ?? 0) > 0 &&
           rollChance(decider.morality === 'good' ? 0.25 : 0.6)
         ) {
           stealStrongestMonsterOnSpare(decider, loser, logs, () => nextId('log'), phaseLabel, state);
@@ -3987,18 +3993,21 @@ export function resolvePendingSpares(
       const wep = WEAPONS[executioner.weaponId] || WEAPONS.fists;
       const monCtx =
         executioner.id === item.winner.id ? item.monsterFinishContext : undefined;
-      const blow =
-        state.config.arenaThemeId === 'monster_tamer' || executioner.biomeState?.partnerMonsterId
-          ? {
-              message: generateMonsterExecutionMessage(executioner, loser, monCtx),
-              causeOfDeath: monCtx
-                ? `executed by ${executioner.name}'s ${monCtx.attackerMonName} (${monCtx.moveName}) after ${monCtx.defenderMonName} fell`
-                : `executed by ${executioner.name}'s ${getTributeMonsterContext(executioner).displayName} after ${getTributeMonsterContext(loser).displayName} fell`,
-            }
-          : generateKillBlowMessage(executioner, loser, wep, {
-              finalEventType: state.finalEventType,
-              arenaThemeId: state.config.arenaThemeId,
-            });
+      const useMonsterExecution =
+        Boolean(monCtx) ||
+        (state.config.arenaThemeId === 'monster_tamer' && !isHybridMonsterTamerMode(state)) ||
+        hasStandingMonsters(executioner);
+      const blow = useMonsterExecution
+        ? {
+            message: generateMonsterExecutionMessage(executioner, loser, monCtx),
+            causeOfDeath: monCtx
+              ? `executed by ${executioner.name}'s ${monCtx.attackerMonName} (${monCtx.moveName}) after ${monCtx.defenderMonName} fell`
+              : `executed by ${executioner.name}'s ${getTributeMonsterContext(executioner).displayName} after ${getTributeMonsterContext(loser).displayName} fell`,
+          }
+        : generateKillBlowMessage(executioner, loser, wep, {
+            finalEventType: state.finalEventType,
+            arenaThemeId: state.config.arenaThemeId,
+          });
       maybeRecordGruesomeKillBadDeed(executioner, loser, blow);
       const executionerHatesLoser =
         avengingWidow?.id === executioner.id ||
@@ -4317,7 +4326,103 @@ export function resolveOneOnOneExchange(
       });
     }
   }
-  if (state.config.arenaThemeId === 'monster_tamer') {
+  const hybridMonsterMode = isHybridMonsterTamerMode(state);
+  if (hybridMonsterMode && (hasStandingMonsters(tA) || hasStandingMonsters(tB))) {
+    const hybridRes = resolveHybridMonsterVanguard1v1(
+      state,
+      tA,
+      tB,
+      logs,
+      () => nextId('log'),
+      oathBonusA,
+      oathBonusB,
+      (t) => getCombatScore(t)
+    );
+    if (hybridRes.outcome === 'monster_defeated_tribute') {
+      const seq = hybridRes.battle;
+      const winner = seq.winner;
+      const loser = seq.loser;
+      const woundProb = getWoundProbability(seq.powerDiff);
+      const takesCollateralWound = woundProb > 0 && rollChance(woundProb * 0.75);
+      const finishContext = {
+        attackerMonName: seq.winningMonName,
+        attackerSpecies: seq.winningSpecies,
+        defenderMonName: seq.losingLastMonName,
+        moveName: seq.finishingMoveName,
+        attackElement: seq.finishingElement,
+      };
+
+      if (takesCollateralWound) {
+        const bodyPart = chooseWoundBodyPart(loser);
+        const wInfo = generateMonsterElementWoundMessage({
+          attackerMonName: seq.winningMonName,
+          attackerSpecies: seq.winningSpecies,
+          attackerOwner: winner.name,
+          defenderMonName: seq.losingLastMonName,
+          victim: loser,
+          bodyPart,
+          moveName: seq.finishingMoveName,
+          attackElement: seq.finishingElement,
+        });
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `${wInfo.message} Overwhelmed by ${winner.name}'s ${seq.winningMonName}, ${loser.name} collapses at ${winner.name}'s mercy!`,
+          involvedIds: [winner.id, loser.id],
+        });
+        const inj: CriticalInjury = {
+          id: nextId('inj'),
+          kind: 'wound',
+          bodyPart,
+          woundType: wInfo.woundType,
+          isBlunt: wInfo.isBlunt,
+          isBandaged: false,
+          halfDaysUnbandaged: 0,
+          daysRemaining: getWoundDuration(loser.initialStr),
+          causedById: winner.id,
+        };
+        applyCriticalInjury(state, loser, inj, logs, phaseLabel, undefined, true);
+        if (loser.alive) {
+          pendingSpares.push({
+            loser,
+            winner,
+            winnerTeamIdAtFight: winner.teamId,
+            winnerPartyMemberIdsAtFight:
+              winner.teamId && state.teams[winner.teamId]
+                ? [...state.teams[winner.teamId].memberIds]
+                : [winner.id],
+            weaponId: winner.weaponId,
+            monsterFinishContext: finishContext,
+          });
+        } else {
+          deadLosersCollector.push(loser);
+        }
+      } else {
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `${winner.name}'s ${seq.winningMonName} overwhelms ${loser.name} in direct combat, pinning ${loser.name} at ${winner.name}'s mercy!`,
+          involvedIds: [winner.id, loser.id],
+        });
+        pendingSpares.push({
+          loser,
+          winner,
+          winnerTeamIdAtFight: winner.teamId,
+          winnerPartyMemberIdsAtFight:
+            winner.teamId && state.teams[winner.teamId]
+              ? [...state.teams[winner.teamId].memberIds]
+              : [winner.id],
+          weaponId: winner.weaponId,
+          monsterFinishContext: finishContext,
+          isMonsterTamerUnwounded: true,
+        });
+      }
+
+      evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
+      return { winner, loser, loserSurvivedWounded: loser.alive };
+    }
+    // Otherwise outcome === 'continue_to_tribute_pvp': fall seamlessly into direct tribute-vs-tribute combat below!
+  } else if (state.config.arenaThemeId === 'monster_tamer' && !hybridMonsterMode) {
     const seq = resolveMonsterTamerPvP1v1Battle(
       state,
       tA,
@@ -5669,86 +5774,66 @@ export function resolveOutnumberedExchange(
     return;
   }
 
-  // Monster-Tamer Wilderness: Outnumbered fights (2v1, 3v1, etc.) deploy 1 monster per tribute simultaneously!
-  // Each monster downed is logged individually and replaced by its owner's next non-downed monster;
-  // a tribute is ONLY defeated/killed after their OWN last standing monster falls.
-  if (state.config.arenaThemeId === 'monster_tamer') {
-    const outRes = resolveMonsterTamerPvPOutnumberedBattle(
-      state,
-      remainingMajority,
-      defender,
-      logs,
-      () => nextId('log')
-    );
+  // Monster-Tamer Wilderness & Hybrid Multi-Gimmick Outnumbered Fights:
+  const hybridOutnumberedMode = isHybridMonsterTamerMode(state);
+  const anyOutnumberedMonsters =
+    hasStandingMonsters(defender) || remainingMajority.some((m) => hasStandingMonsters(m));
 
-    const resolveDefeatedTamer = (
-      defeat: NonNullable<typeof outRes.defenderDefeatInfo>
-    ) => {
-      const { victim, killer, killerMonName, killerSpecies, victimLastMonName, moveName, element, powerDiff } = defeat;
-      if (!victim.alive) return;
-      const woundProb = getWoundProbability(powerDiff);
-      const takesCollateralWound = woundProb > 0 && rollChance(woundProb * 0.65);
-      const finishContext = {
+  const resolveMonsterOutnumberedDefeat = (
+    defeat: {
+      victim: TributeState;
+      killer: TributeState;
+      killerMonName: string;
+      killerSpecies: DarkMonsterSpecies | null;
+      victimLastMonName: string;
+      moveName: string;
+      element: MonsterElement;
+      powerDiff: number;
+    }
+  ) => {
+    const { victim, killer, killerMonName, killerSpecies, victimLastMonName, moveName, element, powerDiff } = defeat;
+    if (!victim.alive) return;
+    const woundProb = getWoundProbability(powerDiff);
+    const takesCollateralWound = woundProb > 0 && rollChance(woundProb * 0.65);
+    const finishContext = {
+      attackerMonName: killerMonName,
+      attackerSpecies: killerSpecies,
+      defenderMonName: victimLastMonName,
+      moveName,
+      attackElement: element,
+    };
+
+    if (takesCollateralWound) {
+      const bodyPart = chooseWoundBodyPart(victim);
+      const wInfo = generateMonsterElementWoundMessage({
         attackerMonName: killerMonName,
         attackerSpecies: killerSpecies,
+        attackerOwner: killer.name,
         defenderMonName: victimLastMonName,
+        victim,
+        bodyPart,
         moveName,
         attackElement: element,
+      });
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: `${wInfo.message} Badly hurt by ${killer.name}'s ${killerMonName}, ${victim.name} drops to the ground at ${killer.name}'s mercy!`,
+        involvedIds: [killer.id, victim.id],
+      });
+      const inj: CriticalInjury = {
+        id: nextId('inj'),
+        kind: 'wound',
+        bodyPart,
+        woundType: wInfo.woundType,
+        isBlunt: wInfo.isBlunt,
+        isBandaged: false,
+        halfDaysUnbandaged: 0,
+        daysRemaining: getWoundDuration(victim.initialStr),
+        causedById: killer.id,
       };
-
-      if (takesCollateralWound) {
-        const bodyPart = chooseWoundBodyPart(victim);
-        const wInfo = generateMonsterElementWoundMessage({
-          attackerMonName: killerMonName,
-          attackerSpecies: killerSpecies,
-          attackerOwner: killer.name,
-          defenderMonName: victimLastMonName,
-          victim,
-          bodyPart,
-          moveName,
-          attackElement: element,
-        });
-        logs.push({
-          id: nextId('log'),
-          category: 'combat',
-          text: `${wInfo.message} Out of standing monsters and badly hurt, ${victim.name} drops to the ground at ${killer.name}'s mercy!`,
-          involvedIds: [killer.id, victim.id],
-        });
-        const inj: CriticalInjury = {
-          id: nextId('inj'),
-          kind: 'wound',
-          bodyPart,
-          woundType: wInfo.woundType,
-          isBlunt: wInfo.isBlunt,
-          isBandaged: false,
-          halfDaysUnbandaged: 0,
-          daysRemaining: getWoundDuration(victim.initialStr),
-          causedById: killer.id,
-        };
-        applyCriticalInjury(state, victim, inj, logs, phaseLabel, undefined, true);
-        if (victim.alive) {
-          pendingSpares.push({
-            loser: victim,
-            winner: killer,
-            winnerTeamIdAtFight: killer.teamId,
-            winnerPartyMemberIdsAtFight:
-              killer.teamId && state.teams[killer.teamId]
-                ? [...state.teams[killer.teamId].memberIds]
-                : [killer.id],
-            weaponId: killer.weaponId,
-            monsterFinishContext: finishContext,
-          });
-        } else {
-          deadLosersCollector.push(victim);
-        }
-      } else {
-        // All of victim's monsters are defeated — give the victor(s) the choice to spare or execute them!
-        logs.push({
-          id: nextId('log'),
-          category: 'combat',
-          text: `With ${victim.name}'s last standing monster (${victimLastMonName}) knocked out by ${killer.name}'s ${killerMonName}, ${victim.name} is left defenseless at ${killer.name}'s mercy!`,
-          involvedIds: [killer.id, victim.id],
-        });
+      applyCriticalInjury(state, victim, inj, logs, phaseLabel, undefined, true);
+      if (victim.alive) {
         pendingSpares.push({
           loser: victim,
           winner: killer,
@@ -5759,17 +5844,72 @@ export function resolveOutnumberedExchange(
               : [killer.id],
           weaponId: killer.weaponId,
           monsterFinishContext: finishContext,
-          isMonsterTamerUnwounded: true,
         });
+      } else {
+        deadLosersCollector.push(victim);
       }
-      evaluateEvolvingTraitsAfterCombat(state, killer, victim, !victim.alive, logs);
-    };
+    } else {
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: `${killer.name}'s ${killerMonName} overwhelms ${victim.name}, leaving ${victim.name} at ${killer.name}'s mercy!`,
+        involvedIds: [killer.id, victim.id],
+      });
+      pendingSpares.push({
+        loser: victim,
+        winner: killer,
+        winnerTeamIdAtFight: killer.teamId,
+        winnerPartyMemberIdsAtFight:
+          killer.teamId && state.teams[killer.teamId]
+            ? [...state.teams[killer.teamId].memberIds]
+            : [killer.id],
+        weaponId: killer.weaponId,
+        monsterFinishContext: finishContext,
+        isMonsterTamerUnwounded: true,
+      });
+    }
+    evaluateEvolvingTraitsAfterCombat(state, killer, victim, !victim.alive, logs);
+  };
 
+  if (hybridOutnumberedMode && anyOutnumberedMonsters) {
+    const outRes = resolveHybridMonsterVanguardOutnumbered(
+      state,
+      remainingMajority,
+      defender,
+      logs,
+      () => nextId('log'),
+      (t) => getCombatScore(t)
+    );
     for (const majDef of outRes.defeatedMajority) {
-      resolveDefeatedTamer(majDef);
+      resolveMonsterOutnumberedDefeat(majDef);
     }
     if (outRes.defenderDefeated && outRes.defenderDefeatInfo) {
-      resolveDefeatedTamer(outRes.defenderDefeatInfo);
+      resolveMonsterOutnumberedDefeat(outRes.defenderDefeatInfo);
+      return;
+    }
+    if (!outRes.continueToTributePvP || outRes.survivingMajority.length === 0) {
+      return;
+    }
+    // Update remainingMajority to those still standing and fall seamlessly into normal tribute-vs-tribute outnumbered combat!
+    remainingMajority.length = 0;
+    remainingMajority.push(...outRes.survivingMajority.filter((m) => m.alive));
+    if (remainingMajority.length === 0 || !defender.alive) {
+      return;
+    }
+  } else if (state.config.arenaThemeId === 'monster_tamer' && !hybridOutnumberedMode) {
+    const outRes = resolveMonsterTamerPvPOutnumberedBattle(
+      state,
+      remainingMajority,
+      defender,
+      logs,
+      () => nextId('log')
+    );
+
+    for (const majDef of outRes.defeatedMajority) {
+      resolveMonsterOutnumberedDefeat(majDef);
+    }
+    if (outRes.defenderDefeated && outRes.defenderDefeatInfo) {
+      resolveMonsterOutnumberedDefeat(outRes.defenderDefeatInfo);
     }
     return;
   }
