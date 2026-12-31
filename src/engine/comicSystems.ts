@@ -1932,6 +1932,7 @@ export function tryGothamNoKillArkhamCapture(
   killerId?: string
 ): { captured: boolean; causeOfDeath: string; breakoutMeter: number; captorName: string } | null {
   if (state.config.arenaThemeId !== 'batman_gotham') return null;
+  if (state.config.batmanNoKillArkhamEnabled === false) return null;
   if (!killerId || killerId === victim.id) return null;
   const killer = state.tributes[killerId];
   if (!killer || !killer.alive) return null;
@@ -4090,7 +4091,13 @@ export function processComicUniversePhase(
   // --- 4. ROAMING SUPERVILLAIN CAMEOS / CRISIS BOSSES ---
   if (!world.activeCrisisBoss) {
     const availableBosses = COMIC_CRISIS_BOSSES.filter(
-      (b) => b.universe === universe && !world.defeatedBossIds.includes(b.id)
+      (b) =>
+        b.universe === universe &&
+        !world.defeatedBossIds.includes(b.id) &&
+        !(
+          state.config.xmenSentinelCrisisEnabled === false &&
+          /sentinel|master_mold/i.test(b.id)
+        )
     );
     const spawnChance = world.blackestNightActive ? 0.22 : 0.26;
     if (
@@ -4957,7 +4964,12 @@ export function processComicUniversePhase(
 
     const leaksSoFar = world.secretIdLeaksCount ?? 0;
     const protectedHeroes = currentLiving.filter((m) => m.secretIdentityStatus === 'protected');
-    if (leaksSoFar < 2 && protectedHeroes.length > 0 && rng() < 0.10) {
+    if (
+      state.config.comicSecretIdentityEnabled !== false &&
+      leaksSoFar < 2 &&
+      protectedHeroes.length > 0 &&
+      rng() < 0.10
+    ) {
       const target = protectedHeroes[Math.floor(rng() * protectedHeroes.length)];
       const leaker = currentLiving.find(
         (o) =>
@@ -6542,7 +6554,12 @@ export function processComicUniversePhase(
 
     const leaksSoFar = world.secretIdLeaksCount ?? 0;
     const protectedVigilantes = currentLiving.filter((m) => m.secretIdentityStatus === 'protected');
-    if (leaksSoFar < 2 && protectedVigilantes.length > 0 && rng() < 0.11) {
+    if (
+      state.config.comicSecretIdentityEnabled !== false &&
+      leaksSoFar < 2 &&
+      protectedVigilantes.length > 0 &&
+      rng() < 0.11
+    ) {
       const target = protectedVigilantes[Math.floor(rng() * protectedVigilantes.length)];
       const leaker = currentLiving.find(
         (o) =>
@@ -7010,7 +7027,12 @@ export function processComicUniversePhase(
     world.lazarusPitLocation = pitLoc;
 
     // Step 0: Rare subterranean discovery roll while the Lazarus Pit remains hidden
-    if (!world.lazarusPitDiscovered && state.dayNumber >= 2 && currentLiving.length >= 2) {
+    if (
+      state.config.batmanLazarusPitEnabled !== false &&
+      !world.lazarusPitDiscovered &&
+      state.dayNumber >= 2 &&
+      currentLiving.length >= 2
+    ) {
       const explorersAtPit = currentLiving.filter((m) => m.location === pitLoc);
       if (explorersAtPit.length > 0) {
         const isLazarusSavvy = (t: TributeState): boolean => {
@@ -7061,7 +7083,12 @@ export function processComicUniversePhase(
     const revivalsSoFar = world.lazarusResurrectionsCount ?? 0;
     const maxLazarusRevivals = state.tributeOrder.length >= 36 ? 2 : 1;
 
-    if (world.lazarusPitDiscovered && revivalsSoFar < maxLazarusRevivals && currentLiving.length >= 2) {
+    if (
+      state.config.batmanLazarusPitEnabled !== false &&
+      world.lazarusPitDiscovered &&
+      revivalsSoFar < maxLazarusRevivals &&
+      currentLiving.length >= 2
+    ) {
       const performLazarusResurrection = (
         ally: TributeState,
         dead: TributeState
@@ -7592,7 +7619,10 @@ export function startBlackestNightEvent(
 }
 
 /**
- * Ends Blackest Night and cleanly restores pre-Blackest Night alliances (pruning dead members and 1-person ghost teams).
+ * Ends Blackest Night and reforms alliances dynamically based on current social bonds:
+ * - Romances and Blood Oaths / Protective Pacts are ALWAYS placed together on the same team.
+ * - Tributes who now hate someone on their pre-Blackest Night team are strongly inclined to leave instead of rejoining.
+ * - Tributes who grew to like someone (good deeds / spared / shared crisis bond) are much more likely to form or join a team with them.
  */
 export function endBlackestNightAndRestoreAlliances(state: EngineState): void {
   const world = ensureComicWorldState(state);
@@ -7601,36 +7631,16 @@ export function endBlackestNightAndRestoreAlliances(state: EngineState): void {
   const savedTeams = world.preBlackestNightTeams ?? {};
   const savedTeamIds = world.preBlackestNightTributeTeamIds ?? {};
 
-  const restoredTeams: Record<string, (typeof state.teams)[string]> = {};
-  for (const [tid, tm] of Object.entries(savedTeams)) {
-    if (tid === 'coalition_of_light') continue;
-    const aliveMembers = tm.memberIds.filter((mid) => state.tributes[mid]?.alive);
-    if (aliveMembers.length >= 2) {
-      const nextLeader = aliveMembers.includes(tm.leaderId) ? tm.leaderId : aliveMembers[0];
-      restoredTeams[tid] = {
-        ...tm,
-        leaderId: nextLeader,
-        memberIds: aliveMembers,
-        location: state.tributes[nextLeader]?.location ?? tm.location,
-      };
-    }
-  }
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
 
-  state.teams = restoredTeams;
+  // Clear dead tributes & expired White Lantern buffs
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
     if (!t) continue;
-    if (!t.alive) {
-      t.teamId = null;
-      continue;
-    }
-    const prevTid = savedTeamIds[id] ?? null;
-    if (prevTid && restoredTeams[prevTid] && restoredTeams[prevTid].memberIds.includes(id)) {
-      t.teamId = prevTid;
-    } else {
-      t.teamId = null;
-    }
-    if (t.whiteLanternAscended && t.lanternColor !== 'White') {
+    t.teamId = null;
+    if (t.alive && t.whiteLanternAscended && t.lanternColor !== 'White') {
       t.whiteLanternAscended = false;
       t.whiteLanternAscendedTurns = 0;
     }
@@ -7640,9 +7650,220 @@ export function endBlackestNightAndRestoreAlliances(state: EngineState): void {
   world.preBlackestNightTributeTeamIds = undefined;
 
   if (isGreenLanternCorpsTeamsMode(state)) {
+    state.teams = {};
     world.corpsTeamsInitialized = true;
     syncGreenLanternCorpsTeams(state);
+    return;
   }
+
+  const livingIdSet = new Set(living.map((t) => t.id));
+
+  const hatesOther = (a: TributeState, bId: string): boolean =>
+    Boolean(
+      a.hatedTributes?.some((h) => h.targetId === bId) ||
+        a.formerBetrayedIds?.includes(bId) ||
+        a.killedLoverOfIds?.includes(bId) ||
+        a.killedAllyGrudges?.some((g) => g.killerId === bId) ||
+        a.pactVengefulTargetIds?.includes(bId)
+    );
+
+  const pairHates = (a: TributeState, b: TributeState): boolean =>
+    hatesOther(a, b.id) || hatesOther(b, a.id);
+
+  const pairLikeScore = (a: TributeState, b: TributeState): number => {
+    let score = 0;
+    score += (a.goodDeedsToward?.[b.id] ?? 0) + (b.goodDeedsToward?.[a.id] ?? 0);
+    score +=
+      Math.min(2, a.permanentGoodDeedsToward?.[b.id] ?? 0) +
+      Math.min(2, b.permanentGoodDeedsToward?.[a.id] ?? 0);
+    if (a.sparedByIds?.includes(b.id)) score += 2;
+    if (b.sparedByIds?.includes(a.id)) score += 2;
+    return score;
+  };
+
+  const isHardBonded = (a: TributeState, b: TributeState): boolean =>
+    a.loverId === b.id ||
+    b.loverId === a.id ||
+    Boolean(a.loverIds?.includes(b.id)) ||
+    Boolean(b.loverIds?.includes(a.id)) ||
+    a.bloodOathPartnerId === b.id ||
+    b.bloodOathPartnerId === a.id;
+
+  // 1. Build guaranteed hard-bonded clusters (Union-Find over Romances & Blood Oaths / Protective Pacts)
+  const parent = new Map<string, string>();
+  for (const t of living) parent.set(t.id, t.id);
+  const find = (x: string): string => {
+    let cur = x;
+    while (parent.get(cur) !== cur) {
+      cur = parent.get(cur)!;
+    }
+    let walk = x;
+    while (walk !== cur) {
+      const nxt = parent.get(walk)!;
+      parent.set(walk, cur);
+      walk = nxt;
+    }
+    return cur;
+  };
+  const unite = (x: string, y: string) => {
+    const rx = find(x);
+    const ry = find(y);
+    if (rx !== ry) parent.set(ry, rx);
+  };
+
+  for (let i = 0; i < living.length; i++) {
+    for (let j = i + 1; j < living.length; j++) {
+      if (isHardBonded(living[i], living[j])) {
+        unite(living[i].id, living[j].id);
+      }
+    }
+  }
+
+  const hardClustersMap = new Map<string, TributeState[]>();
+  for (const t of living) {
+    const root = find(t.id);
+    const list = hardClustersMap.get(root) ?? [];
+    list.push(t);
+    hardClustersMap.set(root, list);
+  }
+
+  // 2. Assign each hard cluster to a reformed group:
+  //    - Check whether members want to return to their pre-crisis team (avoiding hated former teammates)
+  //    - Otherwise keep as an independent group (to be merged with liked allies next)
+  let reformedSeq = 0;
+  const nextReformedId = () => `reformed_team_${state.dayNumber}_${++reformedSeq}`;
+  const groups: { id: string; members: TributeState[] }[] = [];
+  const groupByOldTeamId = new Map<string, { id: string; members: TributeState[] }>();
+
+  const clusterList = Array.from(hardClustersMap.values());
+  for (const cluster of clusterList) {
+    // Check most common pre-crisis team among members of this cluster
+    const oldCounts = new Map<string, number>();
+    for (const m of cluster) {
+      const oldTid = savedTeamIds[m.id];
+      if (oldTid && oldTid !== 'coalition_of_light' && savedTeams[oldTid]) {
+        oldCounts.set(oldTid, (oldCounts.get(oldTid) ?? 0) + 1);
+      }
+    }
+    let bestOldTid: string | null = null;
+    let bestOldCount = 0;
+    for (const [oldTid, cnt] of oldCounts.entries()) {
+      if (cnt > bestOldCount) {
+        bestOldCount = cnt;
+        bestOldTid = oldTid;
+      }
+    }
+
+    let rejoinOldTeam = false;
+    if (bestOldTid && savedTeams[bestOldTid]) {
+      const oldPeers = savedTeams[bestOldTid].memberIds
+        .filter((mid) => livingIdSet.has(mid) && !cluster.some((c) => c.id === mid))
+        .map((mid) => state.tributes[mid])
+        .filter((p): p is TributeState => Boolean(p && p.alive));
+
+      if (oldPeers.length > 0) {
+        const hasHateWithOldPeer = cluster.some((m) =>
+          oldPeers.some((p) => pairHates(m, p))
+        );
+        const totalLikeWithOldPeer = cluster.reduce(
+          (sum, m) => sum + oldPeers.reduce((s, p) => s + pairLikeScore(m, p), 0),
+          0
+        );
+        // Much less likely to return if anyone hates an old teammate (12%); otherwise high chance boosted by likes
+        const rejoinChance = hasHateWithOldPeer
+          ? 0.12
+          : Math.min(0.95, 0.72 + totalLikeWithOldPeer * 0.08);
+        rejoinOldTeam = Math.random() < rejoinChance;
+      }
+    }
+
+    if (rejoinOldTeam && bestOldTid) {
+      let existingGroup = groupByOldTeamId.get(bestOldTid);
+      if (!existingGroup) {
+        existingGroup = {
+          id: bestOldTid,
+          members: [],
+        };
+        groupByOldTeamId.set(bestOldTid, existingGroup);
+        groups.push(existingGroup);
+      }
+      // Double-check hatred against already-placed members of this restored group
+      const conflictWithPlaced = existingGroup.members.some((placed) =>
+        cluster.some((m) => pairHates(m, placed))
+      );
+      if (!conflictWithPlaced || Math.random() < 0.15) {
+        existingGroup.members.push(...cluster);
+      } else {
+        groups.push({ id: nextReformedId(), members: [...cluster] });
+      }
+    } else {
+      groups.push({ id: nextReformedId(), members: [...cluster] });
+    }
+  }
+
+  // 3. Merge solo tributes or small groups with tributes they now LIKE (unless either side hates someone in the target group)
+  const MAX_REFORMED_SIZE = 5;
+  let mergedAny = true;
+  let guard = 0;
+  while (mergedAny && guard < 24) {
+    mergedAny = false;
+    guard++;
+    for (let i = 0; i < groups.length; i++) {
+      const gA = groups[i];
+      if (gA.members.length === 0 || gA.members.length >= MAX_REFORMED_SIZE) continue;
+      let bestIdx = -1;
+      let bestLike = 0;
+      for (let j = 0; j < groups.length; j++) {
+        if (i === j) continue;
+        const gB = groups[j];
+        if (gB.members.length === 0) continue;
+        if (gA.members.length + gB.members.length > MAX_REFORMED_SIZE) continue;
+        const anyHate = gA.members.some((a) => gB.members.some((b) => pairHates(a, b)));
+        if (anyHate) continue;
+        const likeSum = gA.members.reduce(
+          (sum, a) => sum + gB.members.reduce((s, b) => s + pairLikeScore(a, b), 0),
+          0
+        );
+        if (likeSum > bestLike) {
+          bestLike = likeSum;
+          bestIdx = j;
+        }
+      }
+      if (bestIdx >= 0 && bestLike > 0) {
+        const joinChance = Math.min(0.85, 0.42 + bestLike * 0.14);
+        if (Math.random() < joinChance) {
+          groups[bestIdx].members.push(...gA.members);
+          gA.members = [];
+          mergedAny = true;
+        }
+      }
+    }
+  }
+
+  // 4. Commit all groups with >= 2 members into state.teams
+  const restoredTeams: Record<string, (typeof state.teams)[string]> = {};
+
+  for (const g of groups) {
+    if (g.members.length < 2) continue;
+    const leader =
+      [...g.members].sort((a, b) => b.cha - a.cha || b.str - a.str)[0] ?? g.members[0];
+    const teamId = restoredTeams[g.id] ? nextReformedId() : g.id;
+    const teamLoc = leader.location;
+    restoredTeams[teamId] = {
+      id: teamId,
+      leaderId: leader.id,
+      memberIds: g.members.map((m) => m.id),
+      location: teamLoc,
+      trap: null,
+      orgyOccurred: false,
+    };
+    for (const m of g.members) {
+      m.teamId = teamId;
+      m.location = teamLoc;
+    }
+  }
+
+  state.teams = restoredTeams;
 }
 
 /**

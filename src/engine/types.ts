@@ -1594,6 +1594,29 @@ export interface BiomeTributeState {
   giantCrumbTrail?: boolean;
   giantMousetrapArmed?: boolean;
   giantElevation?: 'floor' | 'elevated';
+  // Escher's Impossible Mirror Citadel
+  mirrorSightCompass?: boolean;
+  mirrorReflectionDecoys?: number;
+  mirrorQuicksilverExposure?: number;
+  mirrorSpyTargetId?: string | null;
+  // Starlight Elven & Fae Wood
+  faeBargainPatron?: 'Seelie Court' | 'Unseelie Court' | null;
+  faeGeasActive?: boolean;
+  faeGlamourTurns?: number;
+  faeWaybreadCount?: number;
+  faeColdIronWard?: boolean;
+  // Giant Mycelium & Toadstool Forest
+  mushroomSporeExposure?: number; // 0..3 escalating spore sickness / cordyceps risk
+  mushroomCordycepsInfected?: boolean;
+  mushroomTremorSense?: boolean;
+  mushroomPuffballBombs?: number;
+  mushroomGlowCap?: boolean;
+  // Grimm's Fairytale Woods
+  grimmRelic?: 'red_cloak' | 'glass_slipper' | 'magic_mirror_shard' | 'seven_league_boots' | null;
+  grimmSleepingCurseTurns?: number;
+  grimmBreadcrumbTrail?: boolean;
+  grimmPondBoonActive?: boolean;
+  grimmRumpelDebt?: boolean;
   // Mortal Kombat: Outworld
   mkFatalBlowReady?: boolean;
   mkFatalBlowUsed?: boolean;
@@ -1892,6 +1915,38 @@ export interface ArenaBiomeSystemState {
   giantKills?: number;
   giantCatKills?: number;
   giantRoombaKills?: number;
+  // Escher's Impossible Mirror Citadel
+  mirrorGravityAxis?: 'normal' | 'inverted' | 'west' | 'east';
+  mirrorDoubleLocation?: LocationId | null;
+  mirrorDoubleAlive?: boolean;
+  mirrorDoubleHp?: number;
+  mirrorDoubleMimicName?: string | null;
+  mirrorDoubleKills?: number;
+  mirrorPortalCooldown?: number;
+  // Starlight Elven & Fae Wood
+  faeWildHuntLocation?: LocationId | null;
+  faeWildHuntActive?: boolean;
+  faeWildHuntHp?: number;
+  faeWildHuntKills?: number;
+  faeCourtFavor?: 'seelie' | 'unseelie' | 'balanced';
+  // Giant Mycelium & Toadstool Forest
+  mushroomHuskLocation?: LocationId | null;
+  mushroomHuskAlive?: boolean;
+  mushroomHuskHp?: number;
+  mushroomHuskCount?: number;
+  mushroomHuskKills?: number;
+  mushroomBioluminescence?: boolean;
+  // Grimm's Fairytale Woods
+  grimmWolfLocation?: LocationId | null;
+  grimmWolfAlive?: boolean;
+  grimmWolfHp?: number;
+  grimmWolfKills?: number;
+  grimmWitchLocation?: LocationId | null;
+  grimmWitchAlive?: boolean;
+  grimmWitchHp?: number;
+  grimmWitchKills?: number;
+  grimmRumpelLocation?: LocationId | null;
+  grimmRumpelDeals?: number;
   trexLocation?: LocationId | null;
   mouseKingLocation?: LocationId | null;
   krampusLocation?: LocationId | null;
@@ -2859,6 +2914,43 @@ export interface SimulationConfig {
   giantHouseHousecatEnabled?: boolean;
   giantHouseRoombaEnabled?: boolean;
   giantHouseApplianceChaos?: boolean;
+
+  // Escape-to-Win & Individual Biome-Specific Options
+  requireEscapeToWin?: boolean; // Alcatraz & Shifting Labyrinth: non-escaped survivors after Final Event stay Alive but are NOT Victors
+  xmenFactionTeamsEnabled?: boolean; // X-Men Mansion: Xavier's School vs Brotherhood starting teams
+  xmenFactionAutoWinEnabled?: boolean; // X-Men Mansion: shared victory if all survivors belong to one faction
+  xmenSentinelCrisisEnabled?: boolean; // X-Men Mansion: toggle Sentinel Crisis & Master Mold (default true)
+  batmanNoKillArkhamEnabled?: boolean; // Batman Gotham: toggle No-Kill / Arkham Capture rule (default true)
+  batmanLazarusPitEnabled?: boolean; // Batman Gotham: toggle Lazarus Pit revivals (default true)
+  batmanPowerGrounding?: 'include_meta' | 'grounded_only'; // Batman Gotham: Include Metahumans vs Grounded Gadgets/Martial Arts Only
+  comicAlignmentTeamsEnabled?: boolean; // Marvel / DC / Spider-Man: Hero vs Villain starting faction teams
+  comicSecretIdentityEnabled?: boolean; // Marvel / DC / Spider-Man: toggle Secret Identity exposure drama (default true)
+  comicRookieTierMode?: 'standard' | 'serious_only' | 'all_underdogs'; // Marvel / DC / Spider-Man: power tier filter
+  wizardHouseTeamsEnabled?: boolean; // Wizard School: 4 House starting teams
+  wizardHouseAutoWinEnabled?: boolean; // Wizard School: shared victory when all remaining wizards share one House
+  wizardUnforgivableCursesEnabled?: boolean; // Wizard School: toggle Unforgivable Curses (default true)
+  elementalNationTeamsEnabled?: boolean; // Elemental Kingdom: Nation starting teams
+  elementalNationAutoWinEnabled?: boolean; // Elemental Kingdom: shared victory when all remaining tributes share one Nation
+  elementalAvatarCycleEnabled?: boolean; // Elemental Kingdom: toggle Avatar & Avatar State awakening (default true)
+  elementalChiBlockersEnabled?: boolean; // Elemental Kingdom: toggle Chi-Blocking non-bender specialists (default true)
+  godzillaKaijuEra?: 'all' | 'classic_toho' | 'monsterverse'; // Godzilla Tokyo: Kaiju roster era filter
+  godzillaAlignment?: 'neutral' | 'protector' | 'destroyer'; // Godzilla Tokyo: Godzilla behavior alignment
+  godzillaMeltdownEnabled?: boolean; // Godzilla Tokyo: toggle Burning Godzilla Nuclear Meltdown finale (default true)
+  arcticStartingThingCount?: 'random' | '1' | '2' | '3'; // Outpost 31: starting assimilated Thing count
+  arcticBloodTestLedgerEnabled?: boolean; // Outpost 31: toggle copper-wire Blood Test & suspicion ledger (default true)
+  companionStartingTier?: 'mixed' | 'hatchlings' | 'apex'; // Dragon Rider & Monster Tamer: starting companion tier
+  companionMortalityMode?: 'bond_linked' | 'replaceable'; // Dragon Rider & Monster Tamer: companion loss impact
+  companionLegendaryEncountersEnabled?: boolean; // Dragon Rider & Monster Tamer: toggle Elder Dragon / Mythic encounters (default true)
+  xenoStartingHostEnabled?: boolean; // Alien / Aliens / AvP: start with a hidden Chestburster host
+  yautjaHonorCode?: 'strict' | 'bad_blood'; // Predator / AvP: Strict Honor Code vs Bad Blood
+  xenoQueenPresentEnabled?: boolean; // Aliens / AvP: toggle Xenomorph Queen boss (default true)
+  duneProphecyEnabled?: boolean; // Dune Arrakis: toggle Kwisatz Haderach / Prophecy Awakening (default true)
+  duneSandwormRidingEnabled?: boolean; // Dune Arrakis: toggle Sandworm Riding (default true)
+  falloutGhoulificationEnabled?: boolean; // Fallout Wasteland: toggle radiation Ghoulification (default true)
+  falloutPowerArmorEnabled?: boolean; // Fallout Wasteland: toggle Brotherhood Power Armor drops (default true)
+  lotrOneRingEnabled?: boolean; // Lord of the Rings biomes: toggle the One Ring (default true)
+  lotrFellowshipModeEnabled?: boolean; // Lord of the Rings biomes: Good tributes start allied as a Fellowship
+  mushroomCordycepsHusksEnabled?: boolean; // Giant Mycelium: toggle roaming Cordyceps Spore-Husks (default true)
 }
 
 export type CrossBiomeGimmickId =
@@ -3078,6 +3170,41 @@ export function getDefaultSimulationConfig(
     giantHouseHousecatEnabled: true,
     giantHouseRoombaEnabled: true,
     giantHouseApplianceChaos: true,
+    requireEscapeToWin: false,
+    xmenFactionTeamsEnabled: false,
+    xmenFactionAutoWinEnabled: false,
+    xmenSentinelCrisisEnabled: true,
+    batmanNoKillArkhamEnabled: true,
+    batmanLazarusPitEnabled: true,
+    batmanPowerGrounding: 'include_meta',
+    comicAlignmentTeamsEnabled: false,
+    comicSecretIdentityEnabled: true,
+    comicRookieTierMode: 'standard',
+    wizardHouseTeamsEnabled: false,
+    wizardHouseAutoWinEnabled: false,
+    wizardUnforgivableCursesEnabled: true,
+    elementalNationTeamsEnabled: false,
+    elementalNationAutoWinEnabled: false,
+    elementalAvatarCycleEnabled: true,
+    elementalChiBlockersEnabled: true,
+    godzillaKaijuEra: 'all',
+    godzillaAlignment: 'neutral',
+    godzillaMeltdownEnabled: true,
+    arcticStartingThingCount: 'random',
+    arcticBloodTestLedgerEnabled: true,
+    companionStartingTier: 'mixed',
+    companionMortalityMode: 'bond_linked',
+    companionLegendaryEncountersEnabled: true,
+    xenoStartingHostEnabled: false,
+    yautjaHonorCode: 'strict',
+    xenoQueenPresentEnabled: true,
+    duneProphecyEnabled: true,
+    duneSandwormRidingEnabled: true,
+    falloutGhoulificationEnabled: true,
+    falloutPowerArmorEnabled: true,
+    lotrOneRingEnabled: true,
+    lotrFellowshipModeEnabled: false,
+    mushroomCordycepsHusksEnabled: true,
   };
 }
 

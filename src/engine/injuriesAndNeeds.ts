@@ -444,17 +444,49 @@ function resolvePayingRespectsForEntry(
     if (m.hatedTributes?.some((h) => h.targetId === entry.victimId)) return;
 
     const eff = getEffectiveMorality(m);
-    const honorChance = isLover
-      ? eff === 'good'
-        ? 1.0
-        : eff === 'neutral'
-        ? 0.5
-        : 0
-      : eff === 'good'
-      ? 0.5
-      : eff === 'neutral'
-      ? 0.25
-      : 0;
+    const isRomanceBond =
+      isLover ||
+      m.loverId === victim.id ||
+      Boolean(m.loverIds?.includes(victim.id));
+    const hasPactBond =
+      m.bloodOathPartnerId === victim.id || victim.bloodOathPartnerId === m.id;
+    const likesVictim =
+      (m.goodDeedsToward?.[victim.id] ?? 0) > 0 ||
+      (m.permanentGoodDeedsToward?.[victim.id] ?? 0) > 0 ||
+      (victim.goodDeedsToward?.[m.id] ?? 0) > 0 ||
+      (victim.permanentGoodDeedsToward?.[m.id] ?? 0) > 0 ||
+      m.sparedByIds.includes(victim.id) ||
+      victim.sparedByIds.includes(m.id);
+    const isTempCrisisTeam =
+      Boolean(state.comicWorldState?.blackestNightActive) ||
+      m.teamId === 'coalition_of_light' ||
+      m.teamId === 'star_squad_rebellion' ||
+      victim.teamId === 'coalition_of_light' ||
+      victim.teamId === 'star_squad_rebellion';
+
+    let honorChance = 0;
+    if (isRomanceBond) {
+      honorChance = eff === 'good' ? 0.98 : eff === 'neutral' ? 0.68 : 0.18;
+    } else if (hasPactBond) {
+      honorChance = eff === 'good' ? 0.92 : eff === 'neutral' ? 0.62 : 0.15;
+    } else if (likesVictim) {
+      honorChance = eff === 'good' ? 0.72 : eff === 'neutral' ? 0.42 : 0.08;
+    } else {
+      // Unbonded teammate (merely on the same team without romance, pact, or kindness)
+      honorChance = eff === 'good' ? 0.28 : eff === 'neutral' ? 0.12 : 0;
+    }
+
+    if (isTempCrisisTeam) {
+      if (isRomanceBond || hasPactBond) {
+        honorChance *= 0.85;
+      } else if (likesVictim) {
+        honorChance *= 0.35;
+      } else {
+        // Much rarer for unbonded strangers temporarily thrown onto the same crisis team
+        honorChance *= 0.12;
+      }
+    }
+
     if (honorChance > 0 && rollChance(honorChance)) {
       honoredPairs?.add(pairKey);
       const hasBodyAccess =
@@ -463,10 +495,10 @@ function resolvePayingRespectsForEntry(
         !excludedSet?.has(id) &&
         m.location === entry.victimLocation;
       if (hasBodyAccess) {
-        bodyMourners.push({ tribute: m, isLover });
+        bodyMourners.push({ tribute: m, isLover: isRomanceBond });
       } else {
         const list = noBodyMournersByLoc.get(m.location) ?? [];
-        list.push({ tribute: m, isLover });
+        list.push({ tribute: m, isLover: isRomanceBond });
         noBodyMournersByLoc.set(m.location, list);
       }
     }

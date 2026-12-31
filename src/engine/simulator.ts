@@ -1027,6 +1027,8 @@ export function createInitialSimulation(
           )) ??
       biomeCeremonyPage;
 
+    applyBiomeFactionStartingTeams(state);
+
     if (resolvedConfig.preGameTrainingEnabled) {
       const trainingPage = runPreGameTrainingPhase(state, {
         buildRosterSnapshot,
@@ -2097,6 +2099,175 @@ function resolveMordorMountDoomEnding(
   return false;
 }
 
+function isRequireEscapeToWinActive(state: EngineState): boolean {
+  if (!state.config.requireEscapeToWin) return false;
+  if (
+    state.config.arenaThemeId === 'alcatraz_prison' &&
+    (state.config.alcatrazBreakoutMode ?? 'activated') !== 'off'
+  ) {
+    return true;
+  }
+  if (
+    state.config.arenaThemeId === 'labyrinth_maze' &&
+    (state.config.labyrinthEscapeMode ?? 'activated') !== 'off'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function applyBiomeFactionStartingTeams(state: EngineState): void {
+  const biomeId = state.config.arenaThemeId;
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+  if (living.length < 2) return;
+
+  const createGroupedTeams = (
+    groups: Map<string, { label: string; color: string; members: TributeState[] }>
+  ) => {
+    for (const [key, g] of groups.entries()) {
+      if (g.members.length < 2) continue;
+      const leader =
+        [...g.members].sort((a, b) => b.cha - a.cha || b.str - a.str)[0] ?? g.members[0];
+      const teamId = `faction_${key}`;
+      state.teams[teamId] = {
+        id: teamId,
+        leaderId: leader.id,
+        memberIds: g.members.map((m) => m.id),
+        location: leader.location,
+        trap: null,
+        orgyOccurred: false,
+      };
+      for (const m of g.members) {
+        m.teamId = teamId;
+        m.location = leader.location;
+      }
+    }
+  };
+
+  // X-Men: Xavier's School vs Brotherhood of Mutants
+  if (biomeId === 'xmen_mansion' && state.config.xmenFactionTeamsEnabled) {
+    const groups = new Map<string, { label: string; color: string; members: TributeState[] }>();
+    for (const t of living) {
+      const isBro = t.mutantFaction === 'brotherhood' || t.comicAlignment === 'villain';
+      const key = isBro ? 'xmen_brotherhood' : 'xmen_xavier';
+      const existing = groups.get(key) ?? {
+        label: isBro ? 'Brotherhood of Mutants' : "Xavier's School",
+        color: isBro ? '#EF4444' : '#38BDF8',
+        members: [],
+      };
+      existing.members.push(t);
+      groups.set(key, existing);
+    }
+    createGroupedTeams(groups);
+    return;
+  }
+
+  // Marvel / DC / Spider-Man: Hero vs Villain starting faction teams
+  if (
+    (biomeId === 'marvel_universe' ||
+      biomeId === 'dc_universe' ||
+      biomeId === 'spiderman_nyc') &&
+    state.config.comicAlignmentTeamsEnabled
+  ) {
+    const groups = new Map<string, { label: string; color: string; members: TributeState[] }>();
+    for (const t of living) {
+      const isVillain = t.comicAlignment === 'villain';
+      const key = isVillain ? 'comic_villains' : 'comic_heroes';
+      const existing = groups.get(key) ?? {
+        label: isVillain ? 'Villain Syndicate' : 'Hero Alliance',
+        color: isVillain ? '#DC2626' : '#3B82F6',
+        members: [],
+      };
+      existing.members.push(t);
+      groups.set(key, existing);
+    }
+    createGroupedTeams(groups);
+    return;
+  }
+
+  // Wizard School: Sort into 4 House teams
+  if (biomeId === 'wizard_school' && state.config.wizardHouseTeamsEnabled) {
+    const houses: {
+      key: string;
+      house: 'Gryffindor' | 'Hufflepuff' | 'Ravenclaw' | 'Slytherin';
+      label: string;
+      color: string;
+    }[] = [
+      { key: 'gryffindor', house: 'Gryffindor', label: 'House Gryffindor', color: '#EF4444' },
+      { key: 'slytherin', house: 'Slytherin', label: 'House Slytherin', color: '#10B981' },
+      { key: 'ravenclaw', house: 'Ravenclaw', label: 'House Ravenclaw', color: '#38BDF8' },
+      { key: 'hufflepuff', house: 'Hufflepuff', label: 'House Hufflepuff', color: '#F59E0B' },
+    ];
+    const groups = new Map<string, { label: string; color: string; members: TributeState[] }>();
+    living.forEach((t, idx) => {
+      if (!t.biomeState) t.biomeState = {};
+      const existingHouse = t.biomeState.wizardHouse;
+      const chosen =
+        houses.find((h) => h.house === existingHouse) ??
+        houses[
+          t.courage === 'brave'
+            ? 0
+            : t.morality === 'evil'
+            ? 1
+            : t.int >= 3
+            ? 2
+            : idx % 4
+        ];
+      t.biomeState.wizardHouse = chosen.house;
+      const grp = groups.get(chosen.key) ?? {
+        label: chosen.label,
+        color: chosen.color,
+        members: [],
+      };
+      grp.members.push(t);
+      groups.set(chosen.key, grp);
+    });
+    createGroupedTeams(groups);
+    return;
+  }
+
+  // Elemental Kingdom: Group by Bending Nation
+  if (biomeId === 'elemental_kingdom' && state.config.elementalNationTeamsEnabled) {
+    const nationColors: Record<string, string> = {
+      Fire: '#F97316',
+      Water: '#38BDF8',
+      Earth: '#84CC16',
+      Air: '#E2E8F0',
+      Chi: '#C084FC',
+    };
+    const groups = new Map<string, { label: string; color: string; members: TributeState[] }>();
+    for (const t of living) {
+      const el = t.elementType || 'Earth';
+      const key = `nation_${el.toLowerCase()}`;
+      const grp = groups.get(key) ?? {
+        label: `${el} Nation`,
+        color: nationColors[el] ?? '#D4AF37',
+        members: [],
+      };
+      grp.members.push(t);
+      groups.set(key, grp);
+    }
+    createGroupedTeams(groups);
+    return;
+  }
+
+  // Lord of the Rings Biomes: Fellowship Mode (Good tributes start allied as the Fellowship)
+  if (biomeId?.startsWith('lotr_') && state.config.lotrFellowshipModeEnabled) {
+    const goodTributes = living.filter((t) => t.morality === 'good');
+    if (goodTributes.length >= 2) {
+      const groups = new Map<string, { label: string; color: string; members: TributeState[] }>();
+      groups.set('lotr_fellowship', {
+        label: 'The Fellowship',
+        color: '#D4AF37',
+        members: goodTributes,
+      });
+      createGroupedTeams(groups);
+    }
+  }
+}
+
 function ensureVictorAnnouncementLogged(
   state: EngineState,
   logs: LogEntry[],
@@ -2124,7 +2295,32 @@ function ensureVictorAnnouncementLogged(
   const isHadleysEscapeMerge = state.config.arenaThemeId === 'hadleys_hope';
   const isPredatorChopperMerge = state.config.arenaThemeId === 'predator_jungle';
   let mergedAlcatrazAdditionalVictors = false;
-  if (alcatrazEscapedIds.length > 0) {
+  const requireEscape = isRequireEscapeToWinActive(state);
+  if (requireEscape) {
+    const escapedSet = new Set(alcatrazEscapedIds);
+    const nonEscapedLiving = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t): t is TributeState => Boolean(t && t.alive && !escapedSet.has(t.id)));
+    const escapedTributes = alcatrazEscapedIds
+      .map((eid) => state.tributes[eid])
+      .filter((t): t is TributeState => Boolean(t));
+    for (const et of escapedTributes) {
+      et.alive = true;
+    }
+    // Keep non-escaped survivors alive on the results standings, but exclude them from victorIds
+    state.victorIds = escapedTributes.map((et) => et.id);
+    const arenaWord = isLabyrinthEscapeMerge ? 'the Shifting Labyrinth' : 'Alcatraz Island';
+    if (escapedTributes.length === 0) {
+      state.victoryMessage =
+        nonEscapedLiving.length > 0
+          ? `ESCAPE REQUIRED! Although ${formatTributeNames(nonEscapedLiving)} survived the final collapse inside ${arenaWord}, no tribute escaped — there is no Victor!`
+          : `ESCAPE REQUIRED! No tribute escaped ${arenaWord} before the final collapse — there is no Victor!`;
+    } else if (nonEscapedLiving.length > 0) {
+      state.victoryMessage = `${isLabyrinthEscapeMerge ? 'LABYRINTH ESCAPE VICTORY!' : 'ALCATRAZ BREAKOUT VICTORY!'} ${formatTributeNames(escapedTributes)} escaped ${arenaWord} and ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}! ${formatTributeNames(nonEscapedLiving)} survived inside without escaping and ${nonEscapedLiving.length === 1 ? 'remains' : 'remain'} Alive (not crowned Victor).`;
+    } else {
+      state.victoryMessage = `${isLabyrinthEscapeMerge ? 'LABYRINTH ESCAPE VICTORY!' : 'ALCATRAZ BREAKOUT VICTORY!'} ${formatTributeNames(escapedTributes)} escaped ${arenaWord} and ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+    }
+  } else if (alcatrazEscapedIds.length > 0) {
     const escapedTributes: TributeState[] = [];
     for (const eid of alcatrazEscapedIds) {
       const et = state.tributes[eid];
@@ -2194,6 +2390,7 @@ function ensureVictorAnnouncementLogged(
   }
 
   if (state.victorIds.length === 0) {
+    state.victorAnnouncementLogged = true;
     return;
   }
   if (
@@ -3114,6 +3311,11 @@ function checkSameTeamOrEndgame(
     return true;
   }
 
+  // Alcatraz & Shifting Labyrinth: Require Escape to Win keeps the game running while >= 1 non-escaped tribute is alive until the Final Event occurs!
+  if (isRequireEscapeToWinActive(state) && living.length > 0 && !state.finalEventOccurred) {
+    return false;
+  }
+
   if (living.length === 1) {
     const sole = living[0];
     const injLimit = state.config.criticalInjuryLimit;
@@ -3133,6 +3335,52 @@ function checkSameTeamOrEndgame(
     state.gameOver = true;
     state.victorIds = [sole.id];
     state.victoryMessage = `${sole.name} of District ${sole.district} is the sole survivor and Victor of the Hunger Games!`;
+    return true;
+  }
+
+  // X-Men Faction Shared Victory (Xavier's School vs Brotherhood)
+  if (
+    state.config.arenaThemeId === 'xmen_mansion' &&
+    state.config.xmenFactionAutoWinEnabled &&
+    living.length >= 2 &&
+    living.every(
+      (t) =>
+        Boolean(t.mutantFaction) && t.mutantFaction === living[0].mutantFaction
+    )
+  ) {
+    const fac = living[0].mutantFaction;
+    const factionLabel = fac === 'brotherhood' ? 'Brotherhood of Mutants' : "Xavier's School";
+    state.gameOver = true;
+    state.victorIds = living.map((t) => t.id);
+    state.victoryMessage = `${factionLabel.toUpperCase()} VICTORY! All ${living.length} surviving mutants (${formatTributeNames(living)}) belong to ${factionLabel} and claim automatic shared Victory!`;
+    return true;
+  }
+
+  // Wizard School House Shared Victory
+  if (
+    state.config.arenaThemeId === 'wizard_school' &&
+    state.config.wizardHouseAutoWinEnabled &&
+    living.length >= 2 &&
+    living.every((t) => Boolean(t.biomeState?.wizardHouse) && t.biomeState?.wizardHouse === living[0].biomeState?.wizardHouse)
+  ) {
+    const house = living[0].biomeState!.wizardHouse!;
+    state.gameOver = true;
+    state.victorIds = living.map((t) => t.id);
+    state.victoryMessage = `HOUSE ${house.toUpperCase()} VICTORY! All ${living.length} remaining wizards (${formatTributeNames(living)}) belong to House ${house} and claim the House Cup & shared Victory!`;
+    return true;
+  }
+
+  // Elemental Kingdom Nation Shared Victory
+  if (
+    state.config.arenaThemeId === 'elemental_kingdom' &&
+    state.config.elementalNationAutoWinEnabled &&
+    living.length >= 2 &&
+    living.every((t) => Boolean(t.elementType) && t.elementType === living[0].elementType)
+  ) {
+    const nation = living[0].elementType!;
+    state.gameOver = true;
+    state.victorIds = living.map((t) => t.id);
+    state.victoryMessage = `${nation.toUpperCase()} NATION VICTORY! All ${living.length} surviving benders (${formatTributeNames(living)}) hail from the ${nation} Nation and claim shared Victory!`;
     return true;
   }
 
@@ -9792,6 +10040,7 @@ export function advanceSimulation(prevState: EngineState): {
     // Godzilla Biome: Rare EARLY Burning Godzilla Final Event when Godzilla's nuclear meltdown meter hits 100%!
     if (
       state.config.arenaThemeId === 'godzilla_tokyo' &&
+      state.config.godzillaMeltdownEnabled !== false &&
       !state.finalEventOccurred &&
       state.godzillaMeltdownTriggered &&
       state.godzillaAlive !== false
@@ -10138,6 +10387,16 @@ export function advanceSimulation(prevState: EngineState): {
             ? pickRandom([
                 `INDOOR CLIMATE — KITCHEN BOILING STEAM FOG! Dense white vapor billows from a simmering stockpot across the kitchen and dining room, cutting visibility and halving encounter odds.`,
                 `INDOOR CLIMATE — KITCHEN BOILING STEAM FOG! Thick kettle steam blankets the tabletops and carpet fibers, making inch-tall tributes half as likely to cross paths.`,
+              ])
+            : theme.id === 'mirror_citadel'
+            ? pickRandom([
+                `PRISMATIC VERTIGO MIST — Swirling violet reflection-haze fills the Mirror Citadel’s corridors, scrambling sightlines and halving encounter odds.`,
+                `OPTICAL MIRAGE HAZE — Shimmering silver mist drifts across the inverted staircases, distorting every reflection and halving encounter odds.`,
+              ])
+            : theme.id === 'mushroom_forest'
+            ? pickRandom([
+                `BIOLUMINESCENT SPORE-HAZE — Dense neon-magenta spore mist hangs beneath the skyscraper toadstools, cloaking tracks and halving encounter odds.`,
+                `LUMINOUS MYCELIUM FOG — Thick glowing spore-clouds roll through the gill-bridges, cutting visibility and halving encounter and hunting odds.`,
               ])
             : pickRandom([
                 `A dense, ghostly fog blankets the arena, reducing visibility and cutting tribute encounter and hunting odds in half.`,
@@ -12164,7 +12423,9 @@ export function advanceSimulation(prevState: EngineState): {
       ? 0
       : Math.min(1, nightWeatherEventBase * 0.5 * nightTheme.weatherMultipliers.fog);
   const baseBloodMoonProb =
-    isEnclosedNightNoWeather || nightTheme.id === 'giant_house'
+    isEnclosedNightNoWeather ||
+    nightTheme.id === 'giant_house' ||
+    nightTheme.id === 'mirror_citadel'
       ? 0
       : Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
   const bloodMoonProb =

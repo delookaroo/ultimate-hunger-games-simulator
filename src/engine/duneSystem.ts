@@ -537,7 +537,11 @@ export function runDuneArrakisPhase(
           )
         : undefined;
 
-      if (lisanCandidate && rng() < 0.58) {
+      if (
+        state.config.duneProphecyEnabled !== false &&
+        lisanCandidate &&
+        rng() < 0.58
+      ) {
         const lBs = ensureBiome(lisanCandidate);
         const surviveChance = Math.min(
           0.78,
@@ -920,7 +924,11 @@ export function runDuneArrakisPhase(
           (t.dex >= 4 && (t.biomeState?.spiceLevel ?? 0) >= 45)
       );
 
-      if (rider && rng() < (rider.biomeState?.duneIsLisanAlGaib ? 0.85 : 0.62)) {
+      if (
+        state.config.duneSandwormRidingEnabled !== false &&
+        rider &&
+        rng() < (rider.biomeState?.duneIsLisanAlGaib ? 0.85 : 0.62)
+      ) {
         sys.duneWormRidesCount = (sys.duneWormRidesCount ?? 0) + 1;
         const rivalTargets = aliveNow.filter(
           (t) =>

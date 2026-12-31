@@ -808,10 +808,16 @@ import capitolFinHovercraftSiegeImg from '../../assets/images/capitol_fin_hoverc
 import capitolFinMansionInfernoImg from '../../assets/images/capitol_fin_inferno_1798741116118.jpg';
 import capitolFinPeacekeeperBarrageImg from '../../assets/images/capitol_fin_crossfire_1798741117093.jpg';
 
-// Star Wars: Tatooine — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+// Star Wars: Tatooine — Locations (4/4), Events (5/6), Finals (0/4) (9/14)
 import tatooineLocMosEisleyImg from '../../assets/images/tatooine_loc_spaceport_1798741117074.jpg';
 import tatooineLocBeggarsCanyonImg from '../../assets/images/tatooine_loc_canyon_1798741117876.jpg';
 import tatooineLocDuneSeaImg from '../../assets/images/tatooine_loc_dunes_1798741117529.jpg';
+import tatooineLocJabbasPalaceImg from '../../assets/images/tatooine_loc_palace_1798742542480.jpg';
+import tatooineEvDuneSandstormImg from '../../assets/images/tatooine_ev_sandstorm_1798742542030.jpg';
+import tatooineEvSarlaccImg from '../../assets/images/tatooine_ev_sarlacc_1798742544070.jpg';
+import tatooineEvTuskenRaidImg from '../../assets/images/tatooine_ev_tusken_1798742543317.jpg';
+import tatooineEvPodracerCrashImg from '../../assets/images/tatooine_ev_podracer_1798742543747.jpg';
+import tatooineEvBountyRaidImg from '../../assets/images/tatooine_ev_bountyraid_1798742545192.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1759,10 +1765,16 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_capitol_city_fin_mansion_inferno: { src: capitolFinMansionInfernoImg },
   mb_capitol_city_fin_peacekeeper_barrage: { src: capitolFinPeacekeeperBarrageImg },
 
-  // Star Wars: Tatooine — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+  // Star Wars: Tatooine — Locations (4/4), Events (5/6), Finals (0/4) (9/14)
   mb_star_wars_tatooine_mos_eisley: { src: tatooineLocMosEisleyImg, nightVeilClass: 'bg-[#140C06]/52' },
   mb_star_wars_tatooine_beggars_canyon: { src: tatooineLocBeggarsCanyonImg, nightVeilClass: 'bg-[#160B05]/52' },
   mb_star_wars_tatooine_dune_sea: { src: tatooineLocDuneSeaImg, nightVeilClass: 'bg-[#140C06]/50' },
+  mb_star_wars_tatooine_moisture_farms: { src: tatooineLocJabbasPalaceImg, nightVeilClass: 'bg-[#120A06]/50' },
+  mb_star_wars_tatooine_ev_dune_sandstorm: { src: tatooineEvDuneSandstormImg },
+  mb_star_wars_tatooine_ev_sarlacc_awakening: { src: tatooineEvSarlaccImg },
+  mb_star_wars_tatooine_ev_tusken_raid: { src: tatooineEvTuskenRaidImg },
+  mb_star_wars_tatooine_ev_podracer_crash: { src: tatooineEvPodracerCrashImg },
+  mb_star_wars_tatooine_ev_imperial_sweep: { src: tatooineEvBountyRaidImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

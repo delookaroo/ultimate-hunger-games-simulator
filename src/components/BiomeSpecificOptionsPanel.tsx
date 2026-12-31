@@ -1,0 +1,720 @@
+import React from 'react';
+import { ArenaThemeId, SimulationConfig } from '../engine/types';
+
+interface BiomeSpecificOptionsPanelProps {
+  activeBiomeId: ArenaThemeId;
+  simConfig: SimulationConfig;
+  onChangeSimConfig: (next: SimulationConfig) => void;
+}
+
+const ToggleChip: React.FC<{
+  label: string;
+  enabled: boolean;
+  activeClass: string;
+  onClick: () => void;
+}> = ({ label, enabled, activeClass, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={enabled}
+    className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+      enabled
+        ? `${activeClass} border-transparent`
+        : 'bg-[#0F1419] text-[#94A3B8] border-[#2A3441] hover:text-white'
+    }`}
+  >
+    {enabled ? '✓ ' : ''}
+    {label}
+  </button>
+);
+
+export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps> = ({
+  activeBiomeId,
+  simConfig,
+  onChangeSimConfig,
+}) => {
+  // Alcatraz & Shifting Labyrinth: Require Escape to Win toggle (shown when escapes aren't 'off')
+  if (
+    (activeBiomeId === 'alcatraz_prison' && (simConfig.alcatrazBreakoutMode ?? 'activated') !== 'off') ||
+    (activeBiomeId === 'labyrinth_maze' && (simConfig.labyrinthEscapeMode ?? 'activated') !== 'off')
+  ) {
+    const reqOn = Boolean(simConfig.requireEscapeToWin);
+    return (
+      <div className="pt-1.5 space-y-1.5">
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="Require Escape to Win"
+            enabled={reqOn}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onClick={() =>
+              onChangeSimConfig({ ...simConfig, requireEscapeToWin: !reqOn })
+            }
+          />
+        </div>
+        <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+          {reqOn
+            ? 'Strict Escape Victory ON: as long as any non-escaped tribute remains alive inside, the Games continue until the Final Event. Any 1–2 survivors left inside afterward remain Alive on the results screen, but only escaped tributes are crowned Victors.'
+            : 'Optional: enable to require escaping the arena to be crowned Victor (non-escaped survivors stay Alive without a Victor crown).'}
+        </p>
+      </div>
+    );
+  }
+
+  // X-Men: Xavier's Mansion
+  if (activeBiomeId === 'xmen_mansion') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7DD3FC]">
+          X-Men Mutant Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="Xavier vs. Brotherhood Starting Teams"
+            enabled={Boolean(simConfig.xmenFactionTeamsEnabled)}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                xmenFactionTeamsEnabled: !simConfig.xmenFactionTeamsEnabled,
+              })
+            }
+          />
+          <ToggleChip
+            label="Same-Faction Shared Victory"
+            enabled={Boolean(simConfig.xmenFactionAutoWinEnabled)}
+            activeClass="bg-[#D4AF37] text-[#0F1419]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                xmenFactionAutoWinEnabled: !simConfig.xmenFactionAutoWinEnabled,
+              })
+            }
+          />
+          <ToggleChip
+            label="Sentinel Crisis & Master Mold"
+            enabled={simConfig.xmenSentinelCrisisEnabled !== false}
+            activeClass="bg-[#A855F7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                xmenSentinelCrisisEnabled: simConfig.xmenSentinelCrisisEnabled === false,
+              })
+            }
+          />
+        </div>
+        <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+          Configure starting Mutant faction teams, automatic shared victory if only one faction survives, and Sentinel Crisis bosses.
+        </p>
+      </div>
+    );
+  }
+
+  // Batman: Gotham City
+  if (activeBiomeId === 'batman_gotham') {
+    const grounding = simConfig.batmanPowerGrounding ?? 'include_meta';
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
+          Gotham City Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <ToggleChip
+            label="No-Kill Code & Arkham Capture"
+            enabled={simConfig.batmanNoKillArkhamEnabled !== false}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                batmanNoKillArkhamEnabled: simConfig.batmanNoKillArkhamEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Hidden Lazarus Pit Revivals"
+            enabled={simConfig.batmanLazarusPitEnabled !== false}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                batmanLazarusPitEnabled: simConfig.batmanLazarusPitEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Secret Identity Drama"
+            enabled={simConfig.comicSecretIdentityEnabled !== false}
+            activeClass="bg-[#A855F7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                comicSecretIdentityEnabled: simConfig.comicSecretIdentityEnabled === false,
+              })
+            }
+          />
+        </div>
+        <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+          {([
+            { id: 'include_meta', label: 'Include Metahumans & Rogues' },
+            { id: 'grounded_only', label: 'Grounded Gadgets & Martial Arts Only' },
+          ] as const).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onChangeSimConfig({ ...simConfig, batmanPowerGrounding: opt.id })}
+              aria-pressed={grounding === opt.id}
+              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                grounding === opt.id
+                  ? 'bg-[#D4AF37] text-[#0F1419]'
+                  : 'text-[#CBD5E1] hover:text-white'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // Marvel / DC / Spider-Man
+  if (
+    activeBiomeId === 'marvel_universe' ||
+    activeBiomeId === 'dc_universe' ||
+    activeBiomeId === 'spiderman_nyc'
+  ) {
+    const rookieMode = simConfig.comicRookieTierMode ?? 'standard';
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FCA5A5]">
+          Comic Universe Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="Hero vs. Villain Starting Teams"
+            enabled={Boolean(simConfig.comicAlignmentTeamsEnabled)}
+            activeClass="bg-[#3B82F6] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                comicAlignmentTeamsEnabled: !simConfig.comicAlignmentTeamsEnabled,
+              })
+            }
+          />
+          <ToggleChip
+            label="Secret Identity Exposure Drama"
+            enabled={simConfig.comicSecretIdentityEnabled !== false}
+            activeClass="bg-[#A855F7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                comicSecretIdentityEnabled: simConfig.comicSecretIdentityEnabled === false,
+              })
+            }
+          />
+        </div>
+        <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+          {([
+            { id: 'standard', label: 'Standard Power Mix' },
+            { id: 'serious_only', label: 'Serious Powers Only' },
+            { id: 'all_underdogs', label: 'All Underdogs / Street-Level' },
+          ] as const).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onChangeSimConfig({ ...simConfig, comicRookieTierMode: opt.id })}
+              aria-pressed={rookieMode === opt.id}
+              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                rookieMode === opt.id
+                  ? 'bg-[#D4AF37] text-[#0F1419]'
+                  : 'text-[#CBD5E1] hover:text-white'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // Wizard School
+  if (activeBiomeId === 'wizard_school') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#C4B5FD]">
+          Wizard School Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="4-House Starting Teams"
+            enabled={Boolean(simConfig.wizardHouseTeamsEnabled)}
+            activeClass="bg-[#A855F7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                wizardHouseTeamsEnabled: !simConfig.wizardHouseTeamsEnabled,
+              })
+            }
+          />
+          <ToggleChip
+            label="Same-House Shared Victory"
+            enabled={Boolean(simConfig.wizardHouseAutoWinEnabled)}
+            activeClass="bg-[#D4AF37] text-[#0F1419]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                wizardHouseAutoWinEnabled: !simConfig.wizardHouseAutoWinEnabled,
+              })
+            }
+          />
+          <ToggleChip
+            label="Unforgivable Curses"
+            enabled={simConfig.wizardUnforgivableCursesEnabled !== false}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                wizardUnforgivableCursesEnabled: simConfig.wizardUnforgivableCursesEnabled === false,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Elemental Kingdom
+  if (activeBiomeId === 'elemental_kingdom') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDBA74]">
+          Elemental Kingdom Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="Elemental Nation Starting Teams"
+            enabled={Boolean(simConfig.elementalNationTeamsEnabled)}
+            activeClass="bg-[#F97316] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                elementalNationTeamsEnabled: !simConfig.elementalNationTeamsEnabled,
+              })
+            }
+          />
+          <ToggleChip
+            label="Same-Nation Shared Victory"
+            enabled={Boolean(simConfig.elementalNationAutoWinEnabled)}
+            activeClass="bg-[#D4AF37] text-[#0F1419]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                elementalNationAutoWinEnabled: !simConfig.elementalNationAutoWinEnabled,
+              })
+            }
+          />
+          <ToggleChip
+            label="Avatar Cycle"
+            enabled={simConfig.elementalAvatarCycleEnabled !== false}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                elementalAvatarCycleEnabled: simConfig.elementalAvatarCycleEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Chi-Blockers"
+            enabled={simConfig.elementalChiBlockersEnabled !== false}
+            activeClass="bg-[#A855F7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                elementalChiBlockersEnabled: simConfig.elementalChiBlockersEnabled === false,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Godzilla: Ruined Tokyo
+  if (activeBiomeId === 'godzilla_tokyo') {
+    const era = simConfig.godzillaKaijuEra ?? 'all';
+    const align = simConfig.godzillaAlignment ?? 'neutral';
+    return (
+      <div className="pt-2 space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7DD3FC]">
+          Godzilla &amp; Kaiju Modifiers
+        </div>
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+            {([
+              { id: 'all', label: 'All Kaiju Eras' },
+              { id: 'classic_toho', label: 'Classic Toho' },
+              { id: 'monsterverse', label: 'MonsterVerse' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangeSimConfig({ ...simConfig, godzillaKaijuEra: opt.id })}
+                aria-pressed={era === opt.id}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  era === opt.id
+                    ? 'bg-[#38BDF8] text-[#082F49]'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+            {([
+              { id: 'protector', label: 'Protector' },
+              { id: 'neutral', label: 'Neutral Force' },
+              { id: 'destroyer', label: 'Destroyer' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangeSimConfig({ ...simConfig, godzillaAlignment: opt.id })}
+                aria-pressed={align === opt.id}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  align === opt.id
+                    ? 'bg-[#F59E0B] text-[#0F172A]'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <ToggleChip
+            label="Burning Meltdown Finale"
+            enabled={simConfig.godzillaMeltdownEnabled !== false}
+            activeClass="bg-[#EF4444] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                godzillaMeltdownEnabled: simConfig.godzillaMeltdownEnabled === false,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Outpost 31 (The Thing)
+  if (activeBiomeId === 'arctic_station') {
+    const thingCount = simConfig.arcticStartingThingCount ?? 'random';
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F0ABFC]">
+          Outpost 31 Infection Modifiers
+        </div>
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+            {([
+              { id: 'random', label: 'Auto Patient Zeros' },
+              { id: '1', label: '1 Starting Thing' },
+              { id: '2', label: '2 Starting Things' },
+              { id: '3', label: '3 Starting Things' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangeSimConfig({ ...simConfig, arcticStartingThingCount: opt.id })}
+                aria-pressed={thingCount === opt.id}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  thingCount === opt.id
+                    ? 'bg-[#D946EF] text-white'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <ToggleChip
+            label="Copper-Wire Blood Tests"
+            enabled={simConfig.arcticBloodTestLedgerEnabled !== false}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                arcticBloodTestLedgerEnabled: simConfig.arcticBloodTestLedgerEnabled === false,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Dragon Rider Peaks & Monster Tamer
+  if (activeBiomeId === 'dragon_rider_peaks' || activeBiomeId === 'monster_tamer') {
+    const tier = simConfig.companionStartingTier ?? 'mixed';
+    const mort = simConfig.companionMortalityMode ?? 'bond_linked';
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
+          {activeBiomeId === 'dragon_rider_peaks' ? 'Dragon Rider Modifiers' : 'Monster Tamer Modifiers'}
+        </div>
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+            {([
+              { id: 'hatchlings', label: 'Hatchlings / Starters' },
+              { id: 'mixed', label: 'Mixed Tiers' },
+              { id: 'apex', label: 'Apex / Evolved' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangeSimConfig({ ...simConfig, companionStartingTier: opt.id })}
+                aria-pressed={tier === opt.id}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  tier === opt.id
+                    ? 'bg-[#D4AF37] text-[#0F1419]'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <ToggleChip
+            label={mort === 'bond_linked' ? 'Mortality: Bond-Linked' : 'Mortality: Replaceable'}
+            enabled={mort === 'bond_linked'}
+            activeClass="bg-[#F97316] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                companionMortalityMode: mort === 'bond_linked' ? 'replaceable' : 'bond_linked',
+              })
+            }
+          />
+          <ToggleChip
+            label="Legendary Encounters"
+            enabled={simConfig.companionLegendaryEncountersEnabled !== false}
+            activeClass="bg-[#A855F7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                companionLegendaryEncountersEnabled:
+                  simConfig.companionLegendaryEncountersEnabled === false,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Alien / Aliens / Predator / AvP
+  if (
+    activeBiomeId === 'orbital_station' ||
+    activeBiomeId === 'hadleys_hope' ||
+    activeBiomeId === 'predator_jungle' ||
+    activeBiomeId === 'avp_pyramid'
+  ) {
+    const hasXeno = activeBiomeId !== 'predator_jungle';
+    const hasQueen = activeBiomeId === 'hadleys_hope' || activeBiomeId === 'avp_pyramid';
+    const hasPred = activeBiomeId === 'predator_jungle' || activeBiomeId === 'avp_pyramid';
+    const honor = simConfig.yautjaHonorCode ?? 'strict';
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6EE7B7]">
+          Alien / Predator Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          {hasXeno && (
+            <ToggleChip
+              label="Hidden Starting Chestburster Host"
+              enabled={Boolean(simConfig.xenoStartingHostEnabled)}
+              activeClass="bg-[#10B981] text-[#042F2E]"
+              onClick={() =>
+                onChangeSimConfig({
+                  ...simConfig,
+                  xenoStartingHostEnabled: !simConfig.xenoStartingHostEnabled,
+                })
+              }
+            />
+          )}
+          {hasQueen && (
+            <ToggleChip
+              label="Xenomorph Queen Boss"
+              enabled={simConfig.xenoQueenPresentEnabled !== false}
+              activeClass="bg-[#EF4444] text-white"
+              onClick={() =>
+                onChangeSimConfig({
+                  ...simConfig,
+                  xenoQueenPresentEnabled: simConfig.xenoQueenPresentEnabled === false,
+                })
+              }
+            />
+          )}
+          {hasPred && (
+            <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+              {([
+                { id: 'strict', label: 'Yautja Honor Code (Strict)' },
+                { id: 'bad_blood', label: 'Bad Blood (Hunts All)' },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeSimConfig({ ...simConfig, yautjaHonorCode: opt.id })}
+                  aria-pressed={honor === opt.id}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    honor === opt.id
+                      ? 'bg-[#F59E0B] text-[#0F172A]'
+                      : 'text-[#CBD5E1] hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Dune: Arrakis
+  if (activeBiomeId === 'dune_arrakis') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
+          Arrakis Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="Lisan al-Gaib Prophecy"
+            enabled={simConfig.duneProphecyEnabled !== false}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                duneProphecyEnabled: simConfig.duneProphecyEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Shai-Hulud Sandworm Riding"
+            enabled={simConfig.duneSandwormRidingEnabled !== false}
+            activeClass="bg-[#D4AF37] text-[#0F1419]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                duneSandwormRidingEnabled: simConfig.duneSandwormRidingEnabled === false,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Fallout: Capital Wasteland
+  if (activeBiomeId === 'fallout_wasteland') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86EFAC]">
+          Wasteland Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="Radiation Ghoulification"
+            enabled={simConfig.falloutGhoulificationEnabled !== false}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                falloutGhoulificationEnabled: simConfig.falloutGhoulificationEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Brotherhood Power Armor Drops"
+            enabled={simConfig.falloutPowerArmorEnabled !== false}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                falloutPowerArmorEnabled: simConfig.falloutPowerArmorEnabled === false,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Lord of the Rings Biomes
+  if (activeBiomeId.startsWith('lotr_')) {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
+          Middle-earth Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="The One Ring & Nazgûl"
+            enabled={simConfig.lotrOneRingEnabled !== false}
+            activeClass="bg-[#D4AF37] text-[#0F1419]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                lotrOneRingEnabled: simConfig.lotrOneRingEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Fellowship Mode (Good Tributes Allied)"
+            enabled={Boolean(simConfig.lotrFellowshipModeEnabled)}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                lotrFellowshipModeEnabled: !simConfig.lotrFellowshipModeEnabled,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Giant Mycelium & Toadstool Forest
+  if (activeBiomeId === 'mushroom_forest') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86EFAC]">
+          Giant Mycelium Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="Cordyceps Spore-Husk Shamblers"
+            enabled={simConfig.mushroomCordycepsHusksEnabled !== false}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                mushroomCordycepsHusksEnabled: simConfig.mushroomCordycepsHusksEnabled === false,
+              })
+            }
+          />
+        </div>
+        <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+          Toggle roaming fungal-possessed Cordyceps Spore-Husks on or off while keeping Spore Exposure, Wood-Wide Web tremor sense, and Puffball bombs active.
+        </p>
+      </div>
+    );
+  }
+
+  return null;
+};

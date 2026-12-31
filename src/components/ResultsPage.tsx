@@ -2454,7 +2454,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                               {isVictor ? (
                                 <span className="text-[#D4AF37] font-semibold">Victor</span>
                               ) : r.alive ? (
-                                <span className="text-[#10B981]">Survived</span>
+                                <span className="text-[#10B981] font-semibold">Alive</span>
                               ) : (
                                 <span className="text-[#F87171]">Fallen</span>
                               )}
@@ -2798,7 +2798,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                           Escaped Labyrinth
                         </span>
                       ) : r.alive ? (
-                        <span className="text-[#10B981]">Survived</span>
+                        <span className="text-[#10B981] font-semibold">Alive</span>
                       ) : (
                         <span className="text-[#EF4444]">Fallen</span>
                       )}

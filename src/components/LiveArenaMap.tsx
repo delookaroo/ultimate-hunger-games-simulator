@@ -1069,8 +1069,31 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
             const isSingleLocationBiome = arenaThemeId === 'original_capitol_arena';
             const isMatrixZionBiome = arenaThemeId === 'matrix_construct';
             const displayedRegions = isSingleLocationBiome ? [REGION_ORDER[0]] : REGION_ORDER;
+            const teamByTributeId = new Map<string, TeamSnapshot>();
+            for (const tm of activeTeams) {
+              for (const mid of tm.memberIds ?? []) {
+                teamByTributeId.set(mid, tm);
+              }
+            }
+            const sortByTeamGrouping = (list: TributeSnapshot[]): TributeSnapshot[] => {
+              const teamCounts = new Map<string, number>();
+              for (const t of list) {
+                const key = teamByTributeId.get(t.id)?.id ?? t.teamId ?? t.teamLeaderName ?? '';
+                if (key) teamCounts.set(key, (teamCounts.get(key) ?? 0) + 1);
+              }
+              return [...list].sort((a, b) => {
+                const ka = teamByTributeId.get(a.id)?.id ?? a.teamId ?? a.teamLeaderName ?? '';
+                const kb = teamByTributeId.get(b.id)?.id ?? b.teamId ?? b.teamLeaderName ?? '';
+                const ca = ka ? teamCounts.get(ka) ?? 0 : 0;
+                const cb = kb ? teamCounts.get(kb) ?? 0 : 0;
+                if ((ca >= 2) !== (cb >= 2)) return ca >= 2 ? -1 : 1;
+                if (ca !== cb) return cb - ca;
+                if (ka !== kb) return ka.localeCompare(kb);
+                return a.district - b.district || a.name.localeCompare(b.name);
+              });
+            };
             const zionTributes = isMatrixZionBiome
-              ? living.filter((t) => Boolean(t.matrixInZion))
+              ? sortByTeamGrouping(living.filter((t) => Boolean(t.matrixInZion)))
               : [];
             const zionSmithInfiltrator = zionTributes.find((t) => Boolean(t.matrixSmithInRealWorld));
             const gridColsClass = isSingleLocationBiome
@@ -1083,11 +1106,12 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
             return (
           <div className={`grid gap-2.5 ${gridColsClass}`}>
             {displayedRegions.map((reg) => {
-              const inRegion = isSingleLocationBiome
+              const rawInRegion = isSingleLocationBiome
                 ? living
                 : isMatrixZionBiome
                 ? living.filter((t) => !t.matrixInZion && t.location === reg.id)
                 : living.filter((t) => t.location === reg.id);
+              const inRegion = sortByTeamGrouping(rawInRegion);
               const displayedTributes =
                 showAllTributes || isSingleLocationBiome
                   ? inRegion
@@ -1099,7 +1123,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               const teamsInRegion = isSingleLocationBiome
                 ? activeTeams
                 : activeTeams.filter((tm) => tm.location === reg.id);
-              const solosInRegion = inRegion.filter((t) => !t.teamLeaderName);
+              const solosInRegion = inRegion.filter((t) => !t.teamLeaderName && !t.teamId);
               const isFinalOuterHazard =
                 !isSingleLocationBiome &&
                 Boolean(effectiveWeather?.isFinalEvent) &&
@@ -1525,103 +1549,150 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                     )}
                   </div>
 
-                  {inRegion.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {displayedTributes.map((t) => {
-                        const baseGlowColors = activeGlowsById?.get(t.id) ?? [];
-                        const glowColors: TributeGlowColor[] =
-                          t.isAssimilatedThing && t.alive && !baseGlowColors.includes('thing')
-                            ? ['thing', ...baseGlowColors]
-                            : baseGlowColors;
-                        const activeColor = t.teamColor ?? t.nameColor;
-                        const movedFrom = movedFromById.get(t.id);
-                        const movedFromLabel = movedFrom
-                          ? theme.locationLabels[movedFrom]
-                          : null;
-                        const cardGlow = getCardGlowPresentation(glowColors, {
-                          neutralClass: movedFrom
-                            ? 'border-[#10B981]/55 bg-[#10B981]/[0.08]'
-                            : 'border-[#2A3441]/80 bg-[#131920]/85',
-                          tributeColor: activeColor,
-                        });
-                        const avatarGlow = getAvatarGlowPresentation(glowColors, {
-                          tributeColor: activeColor,
-                        });
-                        const baseTooltip = formatGlowTooltip(
-                          t.name,
-                          t.district,
-                          glowColors,
-                          false
-                        );
-                        const tooltip = movedFromLabel
-                          ? `${baseTooltip} · Moved from ${movedFromLabel}`
-                          : baseTooltip;
-                        return (
-                          <span
-                            key={t.id}
-                            role={onInspectTribute ? 'button' : undefined}
-                            tabIndex={onInspectTribute ? 0 : undefined}
-                            title={tooltip}
-                            style={cardGlow.style}
-                            onClick={(e) => {
-                              if (!onInspectTribute) return;
+                  {inRegion.length > 0 && (() => {
+                    const clusters: { key: string; teamColor?: string; teamLabel?: string; members: TributeSnapshot[] }[] = [];
+                    const clusterIdxByTeam = new Map<string, number>();
+                    for (const t of displayedTributes) {
+                      const tm = teamByTributeId.get(t.id);
+                      const tKey = tm?.id ?? t.teamId ?? t.teamLeaderName ?? '';
+                      if (tKey) {
+                        const existing = clusterIdxByTeam.get(tKey);
+                        if (existing !== undefined) {
+                          clusters[existing].members.push(t);
+                        } else {
+                          clusterIdxByTeam.set(tKey, clusters.length);
+                          clusters.push({
+                            key: `team_${tKey}`,
+                            teamColor: t.teamColor ?? undefined,
+                            teamLabel: tm?.leaderName
+                              ? `${tm.leaderName}'s Team`
+                              : t.teamLeaderName
+                              ? `${t.teamLeaderName}'s Team`
+                              : 'Team',
+                            members: [t],
+                          });
+                        }
+                      } else {
+                        clusters.push({ key: `solo_${t.id}`, members: [t] });
+                      }
+                    }
+
+                    const renderTributeChip = (t: TributeSnapshot) => {
+                      const baseGlowColors = activeGlowsById?.get(t.id) ?? [];
+                      const glowColors: TributeGlowColor[] =
+                        t.isAssimilatedThing && t.alive && !baseGlowColors.includes('thing')
+                          ? ['thing', ...baseGlowColors]
+                          : baseGlowColors;
+                      const activeColor = t.teamColor ?? t.nameColor;
+                      const movedFrom = movedFromById.get(t.id);
+                      const movedFromLabel = movedFrom
+                        ? theme.locationLabels[movedFrom]
+                        : null;
+                      const cardGlow = getCardGlowPresentation(glowColors, {
+                        neutralClass: movedFrom
+                          ? 'border-[#10B981]/55 bg-[#10B981]/[0.08]'
+                          : 'border-[#2A3441]/80 bg-[#131920]/85',
+                        tributeColor: activeColor,
+                      });
+                      const avatarGlow = getAvatarGlowPresentation(glowColors, {
+                        tributeColor: activeColor,
+                      });
+                      const baseTooltip = formatGlowTooltip(
+                        t.name,
+                        t.district,
+                        glowColors,
+                        false
+                      );
+                      const tooltip = movedFromLabel
+                        ? `${baseTooltip} · Moved from ${movedFromLabel}`
+                        : baseTooltip;
+                      return (
+                        <span
+                          key={t.id}
+                          role={onInspectTribute ? 'button' : undefined}
+                          tabIndex={onInspectTribute ? 0 : undefined}
+                          title={tooltip}
+                          style={cardGlow.style}
+                          onClick={(e) => {
+                            if (!onInspectTribute) return;
+                            e.stopPropagation();
+                            onInspectTribute(t.id, t);
+                          }}
+                          onKeyDown={(e) => {
+                            if (!onInspectTribute) return;
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
                               e.stopPropagation();
                               onInspectTribute(t.id, t);
-                            }}
-                            onKeyDown={(e) => {
-                              if (!onInspectTribute) return;
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                onInspectTribute(t.id, t);
-                              }
-                            }}
-                            className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] text-[#E6ECF2] transition-colors max-w-full ${cardGlow.className} ${
-                              onInspectTribute
-                                ? 'hover:brightness-110 cursor-pointer'
-                                : ''
-                            }`}
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] text-[#E6ECF2] transition-colors max-w-full ${cardGlow.className} ${
+                            onInspectTribute
+                              ? 'hover:brightness-110 cursor-pointer'
+                              : ''
+                          }`}
+                        >
+                          <TributeAvatar
+                            src={t.avatarUrl}
+                            name={t.name}
+                            nameColor={activeColor}
+                            size="xs"
+                            showFallback
+                            style={avatarGlow.style}
+                            className={`!w-4 !h-4 !text-[8px] ${avatarGlow.className}`}
+                          />
+                          <span
+                            className={`truncate font-semibold ${
+                              activeColor ? 'tribute-ink' : ''
+                            } ${showAllTributes ? 'max-w-[140px]' : 'max-w-[92px]'}`}
+                            style={
+                              activeColor
+                                ? (getTributeInkStyle(activeColor) as React.CSSProperties)
+                                : undefined
+                            }
                           >
-                            <TributeAvatar
-                              src={t.avatarUrl}
-                              name={t.name}
-                              nameColor={activeColor}
-                              size="xs"
-                              showFallback
-                              style={avatarGlow.style}
-                              className={`!w-4 !h-4 !text-[8px] ${avatarGlow.className}`}
-                            />
-                            <span
-                              className={`truncate font-semibold ${
-                                activeColor ? 'tribute-ink' : ''
-                              } ${showAllTributes ? 'max-w-[140px]' : 'max-w-[92px]'}`}
-                              style={
-                                activeColor
-                                  ? (getTributeInkStyle(activeColor) as React.CSSProperties)
-                                  : undefined
-                              }
-                            >
-                              {t.name}
-                            </span>
-                            {movedFromLabel && (
-                              <span
-                                className="inline-flex items-center gap-0.5 text-[9px] font-mono text-[#6EE7B7] shrink-0"
-                                aria-label={`Arrived from ${movedFromLabel}`}
-                              >
-                                <ArrowRight className="w-2.5 h-2.5" />
-                              </span>
-                            )}
-                            {showAllTributes && (
-                              <span className="text-[9px] font-mono text-[#94A3B8] shrink-0">
-                                D{t.district}
-                              </span>
-                            )}
-                            {glowColors.map((c) => (
-                              <MapGlowIcon key={c} color={c} />
-                            ))}
+                            {t.name}
                           </span>
-                        );
-                      })}
+                          {movedFromLabel && (
+                            <span
+                              className="inline-flex items-center gap-0.5 text-[9px] font-mono text-[#6EE7B7] shrink-0"
+                              aria-label={`Arrived from ${movedFromLabel}`}
+                            >
+                              <ArrowRight className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                          {showAllTributes && (
+                            <span className="text-[9px] font-mono text-[#94A3B8] shrink-0">
+                              D{t.district}
+                            </span>
+                          )}
+                          {glowColors.map((c) => (
+                            <MapGlowIcon key={c} color={c} />
+                          ))}
+                        </span>
+                      );
+                    };
+
+                    return (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {clusters.map((cluster) =>
+                        cluster.members.length >= 2 ? (
+                          <div
+                            key={cluster.key}
+                            title={cluster.teamLabel}
+                            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg border bg-[#0B1016]/75 max-w-full"
+                            style={{
+                              borderColor: cluster.teamColor
+                                ? `${cluster.teamColor}66`
+                                : 'rgba(148,163,184,0.32)',
+                            }}
+                          >
+                            {cluster.members.map((m) => renderTributeChip(m))}
+                          </div>
+                        ) : (
+                          renderTributeChip(cluster.members[0])
+                        )
+                      )}
                       {hiddenInRegion > 0 && (
                         <span
                           role="button"
@@ -1645,7 +1716,8 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                         </span>
                       )}
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Sector Kill Markers */}
                   {showKillMarkers && sectorKills.length > 0 && (() => {

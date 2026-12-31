@@ -1088,6 +1088,179 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
     },
   },
   {
+    id: 'mirror_double',
+    biomes: ['mirror_citadel'],
+    pattern: /\bMirror-Double\b|\bMirror Doppelgänger\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const alive = bs?.mirrorDoubleAlive !== false;
+      const ks = countBossKills(state, /mirror-double|mirror doppelgänger|mirror reflection/i);
+      const mimic = bs?.mirrorDoubleMimicName ? `Mimicking ${bs.mirrorDoubleMimicName}` : 'Silver-Eyed Reflection';
+      return {
+        id: 'boss_mirror_double',
+        name: 'Mirror-Double Doppelgänger',
+        title: mimic,
+        biomeId: getThemeId(state),
+        accentHex: '#A855F7',
+        iconKind: 'villain',
+        status: alive ? 'active' : 'defeated',
+        kills: Math.max(ks.kills, bs?.mirrorDoubleKills ?? 0),
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.mirrorDoubleLocation),
+        threatLevel: alive ? `HP ${bs?.mirrorDoubleHp ?? 3}/3 · REFLECTION ASSASSIN` : 'SHATTERED',
+        traits: [
+          'Mimics Tribute Faces & Combat Style',
+          'Steps Through Wall Mirrors',
+          'Weak to Prismatic Sight-Compass',
+        ],
+        loreNote: 'A silver-eyed reflection peeled loose from the infinite colonnade, hunting with twin prism blades.',
+      };
+    },
+  },
+  {
+    id: 'fae_wild_hunt',
+    biomes: ['elven_forest'],
+    pattern: /\bUnseelie Wild Hunt\b|\bWild Hunt\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const hp = bs?.faeWildHuntHp ?? 3;
+      const ks = countBossKills(state, /unseelie wild hunt|wild hunt/i);
+      return {
+        id: 'boss_fae_wild_hunt',
+        name: 'The Unseelie Wild Hunt',
+        title: 'Nocturnal Fae Cavalry & Hounds',
+        biomeId: getThemeId(state),
+        accentHex: '#C084FC',
+        iconKind: 'mutt',
+        status: hp <= 0 ? 'defeated' : bs?.faeWildHuntActive ? 'active' : 'dormant',
+        kills: Math.max(ks.kills, bs?.faeWildHuntKills ?? 0),
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.faeWildHuntLocation),
+        threatLevel: hp <= 0 ? 'BANISHED' : bs?.faeWildHuntActive ? `HP ${hp}/3 · RIDING` : 'DORMANT UNTIL DUSK',
+        traits: [
+          'Rides Under Starlight & Night',
+          'Ignores Woodland Camouflage',
+          'Vulnerable to Cold-Iron Blades & Wards',
+        ],
+        loreNote: 'Horned shadow-court riders and silver-fanged hounds sweeping through the mallorn glades after dusk.',
+      };
+    },
+  },
+  {
+    id: 'cordyceps_husk',
+    biomes: ['mushroom_forest'],
+    pattern: /\bCordyceps Spore-Husk\b|\bSpore-Husk\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const alive = Boolean(bs?.mushroomHuskAlive);
+      const ks = countBossKills(state, /cordyceps spore-husk|cordyceps fungal/i);
+      return {
+        id: 'boss_cordyceps_husk',
+        name: 'Cordyceps Spore-Husk',
+        title: `Parasitic Fungal Shambler (${bs?.mushroomHuskCount ?? 1} Active)`,
+        biomeId: getThemeId(state),
+        accentHex: '#EC4899',
+        iconKind: 'flood',
+        status: alive ? 'active' : 'defeated',
+        kills: Math.max(ks.kills, bs?.mushroomHuskKills ?? 0),
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.mushroomHuskLocation),
+        threatLevel: alive ? `HP ${bs?.mushroomHuskHp ?? 3}/3 · SPORE VECTOR` : 'CLEARED',
+        traits: [
+          'Spreads Contagious Spore Exposure',
+          'Assimilates Stage-3 Victims into New Husks',
+          'Tracked Early by Wood-Wide Tremor Sense',
+        ],
+        loreNote: 'A glowing, spore-crowned host driven solely by the underground mycelium network.',
+      };
+    },
+  },
+  {
+    id: 'grimm_big_bad_wolf',
+    biomes: ['grimm_fairytale'],
+    pattern: /\bBig Bad Wolf\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const alive = bs?.grimmWolfAlive !== false;
+      const ks = countBossKills(state, /big bad wolf/i);
+      return {
+        id: 'boss_big_bad_wolf',
+        name: 'The Big Bad Wolf',
+        title: 'Black-Forest Folklore Apex',
+        biomeId: getThemeId(state),
+        accentHex: '#DC2626',
+        iconKind: 'mutt',
+        status: alive ? 'active' : 'defeated',
+        kills: Math.max(ks.kills, bs?.grimmWolfKills ?? 0),
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.grimmWolfLocation),
+        threatLevel: alive ? `HP ${bs?.grimmWolfHp ?? 3}/3 · FOLKLORE PREDATOR` : 'SLAIN',
+        traits: [
+          'Stalks Pine Woods & Clearing',
+          'Deadlier After Dusk',
+          'Vulnerable to Huntsman Silver Weapons',
+        ],
+        loreNote: 'A towering black-furred wolf straight out of the darkest Grimm folktales.',
+      };
+    },
+  },
+  {
+    id: 'grimm_gingerbread_witch',
+    biomes: ['grimm_fairytale'],
+    pattern: /\bGingerbread Witch\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const alive = bs?.grimmWitchAlive !== false;
+      const ks = countBossKills(state, /gingerbread witch/i);
+      return {
+        id: 'boss_gingerbread_witch',
+        name: 'The Gingerbread Witch',
+        title: 'Mistress of Hearth & Hex',
+        biomeId: getThemeId(state),
+        accentHex: '#10B981',
+        iconKind: 'villain',
+        status: alive ? 'active' : 'defeated',
+        kills: Math.max(ks.kills, bs?.grimmWitchKills ?? 0),
+        killedNames: ks.killedNames,
+        locationLabel: safeLocLabel(state, bs?.grimmWitchLocation),
+        threatLevel: alive ? `HP ${bs?.grimmWitchHp ?? 3}/3 · HEX CASTER` : 'VANQUISHED',
+        traits: [
+          'Casts Frog Curses & Hearth-Fire Hexes',
+          'Guards the Gingerbread Clearing',
+          'Can Be Outsmarted by High-INT Tributes',
+        ],
+        loreNote: 'Lures starving travelers to her frosted cottage with sweet aromas and scorching iron ovens.',
+      };
+    },
+  },
+  {
+    id: 'grimm_rumpelstiltskin',
+    biomes: ['grimm_fairytale'],
+    pattern: /\bRumpelstiltskin\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      return {
+        id: 'boss_rumpelstiltskin',
+        name: 'Rumpelstiltskin',
+        title: `Golden-Bargain Trickster (${bs?.grimmRumpelDeals ?? 0} Deals)`,
+        biomeId: getThemeId(state),
+        accentHex: '#F59E0B',
+        iconKind: 'villain',
+        status: 'active',
+        kills: 0,
+        killedNames: [],
+        locationLabel: safeLocLabel(state, bs?.grimmRumpelLocation),
+        threatLevel: 'DARK DEALMAKER',
+        traits: [
+          'Offers Instant Healing & Elite Armor',
+          'Binds Clients with Sanity-Draining Debt',
+          'Roams Seeking Desperate Tributes',
+        ],
+        loreNote: 'Spins straw into enchanted gold—for a price no sensible traveler ought to sign.',
+      };
+    },
+  },
+  {
     id: 'shrek_dragon',
     biomes: ['shreks_swamp'],
     pattern: /\b(?:Castle |Keep )?Dragon\b/i,

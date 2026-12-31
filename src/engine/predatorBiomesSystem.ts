@@ -825,15 +825,26 @@ export function initPredatorBiomesState(state: EngineState, rng: () => number): 
         slayerName: null,
       },
     ];
+    const queenEnabled = state.config.xenoQueenPresentEnabled !== false;
     sys.avpQueenAwakened = false;
-    sys.avpQueenAlive = true;
+    sys.avpQueenAlive = queenEnabled;
     sys.avpQueenUnchained = false;
     sys.avpQueenMaxHp = queenMaxHp;
-    sys.avpQueenHp = queenMaxHp;
+    sys.avpQueenHp = queenEnabled ? queenMaxHp : 0;
     sys.avpQueenLocation = 'lake';
     sys.avpQueenKills = 0;
     sys.avpQueenKilledNames = [];
     sys.avpQueenSlayerName = null;
+    if (state.config.xenoStartingHostEnabled) {
+      const candidates = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => Boolean(t && t.alive));
+      if (candidates.length > 0) {
+        const host = pick(candidates, rng);
+        if (!host.biomeState) host.biomeState = {};
+        host.biomeState.nostromoFacehuggerStage = 1;
+      }
+    }
     sys.avpGridAlive = true;
     sys.avpGridMaxHp = gridMaxHp;
     sys.avpGridHp = gridMaxHp;
@@ -1339,19 +1350,22 @@ function runPredatorJunglePhase(
     // Evaluate targets in targetLoc
     const inSector = activeLiving().filter((t) => t.location === targetLoc);
     const mudHidden = inSector.filter((t) => (t.biomeState?.predMudCamoPhases ?? 0) > 0);
-    const unarmedOrDowned = inSector.filter(
-      (t) => !isWorthyArmedPrey(state, t) && (t.biomeState?.predMudCamoPhases ?? 0) === 0
-    );
+    const isBadBlood = state.config.yautjaHonorCode === 'bad_blood';
+    const unarmedOrDowned = isBadBlood
+      ? []
+      : inSector.filter(
+          (t) => !isWorthyArmedPrey(state, t) && (t.biomeState?.predMudCamoPhases ?? 0) === 0
+        );
     const worthyArmed = inSector
       .filter(
         (t) =>
-          isWorthyArmedPrey(state, t) &&
+          (isBadBlood || isWorthyArmedPrey(state, t)) &&
           (t.biomeState?.predMudCamoPhases ?? 0) === 0
       )
       .sort((a, b) => (b.biomeState?.predHeatSignature ?? 0) - (a.biomeState?.predHeatSignature ?? 0));
 
     // Honor Code Moment: if unarmed/rock-wielding/gravely-wounded/downed tribute crosses the Hunter's sights, it explicitly spares them!
-    if (unarmedOrDowned.length > 0 && rng() < 0.62) {
+    if (!isBadBlood && unarmedOrDowned.length > 0 && rng() < 0.62) {
       const spared = pick(unarmedOrDowned, rng);
       sys.predHunterSparedCount = (sys.predHunterSparedCount ?? 0) + 1;
       const sBs = ensureTributeBiome(spared);

@@ -208,6 +208,21 @@ export const MEGA_BIOME_WEAPONS: Record<string, WeaponDef> = {
   chamois_longbow: w('chamois_longbow', 'Alpine Horn-Laminated Longbow', 4, 'dex', 'puncture', 'ranged', 'armor_pierce', 'Ridge Wind', 'High-altitude hunter bow engineered for thin mountain air'),
   ice_piton_daggers: w('ice_piton_daggers', 'Steel Ice-Piton Daggers', 3, 'dex', 'puncture', 'melee', 'chill', 'Cliff Grip', 'Twin forged climbing spikes that punch through cold-stiffened armor'),
   summit_halberd: w('summit_halberd', 'Alpine Guard Ice-Halberd', 4, 'strength', 'slash', 'melee', 'reach', 'Peak Sweep', 'Long steel mountain polearm built for narrow snowy ledges'),
+
+  // === FANTASY BIOME OVERHAUL WEAPONS (Mirror Citadel, Fae Wood, Mycelium, Grimm) ===
+  mirror_glass_rapier: w('mirror_glass_rapier', 'Silvered Mirror-Glass Rapier', 4, 'dex', 'puncture', 'melee', 'ambush', 'Refraction Lunge', 'Mirrored blade bends light to disguise the strike angle (+1 ambush)'),
+  mirror_prism_staff: w('mirror_prism_staff', 'Refracted Prism Quarterstaff', 4, 'either', 'blunt', 'melee', 'echo_disorient', 'Kaleidoscope Flash', 'Splits ceiling light into blinding rainbows that stagger and disorient foes'),
+  mirror_quicksilver_whip: w('mirror_quicksilver_whip', 'Quicksilver Chain-Whip', 4, 'dex', 'slash', 'melee', 'reach', 'Liquid-Mercury Lash', 'Heavy silvered links whip across impossible stairwell angles'),
+  fae_cold_iron_blade: w('fae_cold_iron_blade', 'Cold-Iron Fae-Bane Blade', 4, 'either', 'slash', 'melee', 'sunder', 'Cold-Iron Bane', 'Wrought cold iron shatters Fae Glamours and sears Unseelie hunters'),
+  fae_cold_iron_arrows: w('fae_cold_iron_arrows', 'Cold-Iron Fletcher’s Bow', 4, 'dex', 'puncture', 'ranged', 'armor_pierce', 'Fae-Bane Shafts', 'Cold-iron arrowheads pierce magical wards and wound the Wild Hunt'),
+  fae_starlight_glaive: w('fae_starlight_glaive', 'Starlight Mallorn Glaive', 5, 'dex', 'slash', 'melee', 'reach', 'Canopy Arc', 'Moon-forged silver poleblade carried by starlight woodland wardens'),
+  mushroom_mycelium_club: w('mushroom_mycelium_club', 'Petrified Mycelium War-Club', 4, 'strength', 'blunt', 'melee', 'stagger', 'Dense Stalk Smash', 'Calcified giant-fungus cudgel delivers bone-rattling impact'),
+  mushroom_chitin_spear: w('mushroom_chitin_spear', 'Giant Beetle-Chitin Spear', 4, 'either', 'puncture', 'melee', 'reach', 'Carapace Lance', 'Serrated iridescent beetle-horn spear keeps spore-husks at bay'),
+  mushroom_puffball_sling: w('mushroom_puffball_sling', 'Explosive Puffball War-Sling', 4, 'dex', 'blunt', 'ranged', 'echo_disorient', 'Choking Spore-Pop', 'Hurls miniature puffball pods that burst into blinding violet clouds'),
+  grimm_silver_dagger: w('grimm_silver_dagger', 'Huntsman’s Silver Wolf-Dagger', 3, 'dex', 'puncture', 'melee', 'ambush', 'Folklore Silver', 'Concealed silver hunting knife lethal against wolves and cursed beasts'),
+  grimm_witch_broom_staff: w('grimm_witch_broom_staff', 'Black-Ash Witch’s Hearth Staff', 4, 'either', 'blunt', 'melee', 'burn', 'Cinder Hex', 'Charred hearthwood staff sparks with green-gold cottage embers'),
+  grimm_thorny_briar_whip: w('grimm_thorny_briar_whip', 'Cursed Briar-Rose Whip', 4, 'dex', 'slash', 'melee', 'bleed', 'Sleeping Thorns', 'Barbed storybook rose-vines carve deep bleeding lashes'),
+  grimm_huntsman_crossbow: w('grimm_huntsman_crossbow', 'Black-Forest Silver Crossbow', 4, 'dex', 'puncture', 'ranged', 'armor_pierce', 'Silver Quarrel', 'Heavy oak huntsman crossbow loosing silver-tipped bolts through the pines'),
 };
 
 export const MEGA_BIOME_ARMORS: Record<string, ArmorDef> = {
@@ -299,4 +314,12 @@ export const MEGA_BIOME_ARMORS: Record<string, ArmorDef> = {
   bayou_gator_plate: { id: 'bayou_gator_plate', name: 'Dread-Gator Scute Plate', tier: 4 },
   diamond_quartz_plate: { id: 'diamond_quartz_plate', name: 'Faceted Diamond-Quartz Plate', tier: 4 },
   alpine_glacier_exorig: { id: 'alpine_glacier_exorig', name: 'Summit Titanium Alpine Rig', tier: 4 },
+  // Fantasy Biome Overhaul Armors
+  mirror_kaleidoscope_cloak: { id: 'mirror_kaleidoscope_cloak', name: 'Kaleidoscope Shimmer-Cloak', tier: 2 },
+  mirror_silvered_plate: { id: 'mirror_silvered_plate', name: 'Silvered Optical Half-Plate', tier: 4 },
+  fae_thornwood_mail: { id: 'fae_thornwood_mail', name: 'Woven Thornwood Bark-Mail', tier: 2 },
+  mushroom_shelf_buckler: { id: 'mushroom_shelf_buckler', name: 'Bracket-Fungus Spore Vest', tier: 2 },
+  mushroom_chitin_plate: { id: 'mushroom_chitin_plate', name: 'Iridescent Beetle-Chitin Plate', tier: 4 },
+  grimm_red_cloak_armor: { id: 'grimm_red_cloak_armor', name: 'Enchanted Crimson Riding Cloak', tier: 2 },
+  grimm_wolfskin_mantle: { id: 'grimm_wolfskin_mantle', name: 'Silver-Clasped Dire-Wolf Mantle', tier: 4 },
 };

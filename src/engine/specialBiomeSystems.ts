@@ -1148,13 +1148,41 @@ export function assignSuperpowersAndBuildPage(
     },
   ];
 
-  const pool = getPoolForMode(mode);
+  let pool = getPoolForMode(mode);
   const isComicUniverseMode =
     mode === 'marvel' ||
     mode === 'dc' ||
     mode === 'xmen' ||
     mode === 'spiderman' ||
     mode === 'batman';
+  if (mode === 'batman' && state.config.batmanPowerGrounding === 'grounded_only') {
+    const grounded = pool.filter(
+      (p) =>
+        !/Monster|Mutant|Supernatural|Venom|Clayface|Man-Bat|Grundy|Ivy|Freeze|Meta/i.test(
+          `${p.name} ${p.category}`
+        )
+    );
+    if (grounded.length >= 4) pool = grounded;
+  }
+  if (isComicUniverseMode) {
+    if (state.config.comicRookieTierMode === 'serious_only') {
+      const serious = pool.filter((p) => p.minLevel >= 3);
+      if (serious.length >= 4) pool = serious;
+    } else if (state.config.comicRookieTierMode === 'all_underdogs') {
+      const underdogs = pool.filter((p) => p.maxLevel <= 5 || p.minLevel <= 2);
+      if (underdogs.length >= 4) pool = underdogs;
+    }
+  }
+  if (mode === 'elemental') {
+    if (state.config.elementalChiBlockersEnabled === false) {
+      const noChi = pool.filter((p) => p.elementType !== 'Chi');
+      if (noChi.length >= 2) pool = noChi;
+    }
+    if (state.config.elementalAvatarCycleEnabled === false) {
+      const noAvatar = pool.filter((p) => !/avatar/i.test(p.name));
+      if (noAvatar.length >= 2) pool = noAvatar;
+    }
+  }
   const deck = isComicUniverseMode
     ? buildStratifiedPowerDeck(pool, state.tributeOrder.length, rng)
     : [...pool].sort(() => rng() - 0.5);
@@ -1292,7 +1320,10 @@ export function assignSuperpowersAndBuildPage(
         extraTag =
           t.mutantFaction === 'xavier' ? ' · Xavier’s School' : ' · Brotherhood of Mutants';
       } else if (mode === 'spiderman') {
-        if (t.comicAlignment === 'hero' || t.comicAlignment === 'antihero') {
+        if (
+          state.config.comicSecretIdentityEnabled !== false &&
+          (t.comicAlignment === 'hero' || t.comicAlignment === 'antihero')
+        ) {
           t.secretIdentityStatus = 'protected';
           extraTag += ' · Secret ID';
         }
@@ -1301,7 +1332,10 @@ export function assignSuperpowersAndBuildPage(
           extraTag += ' · Rooftop Agile';
         }
       } else if (mode === 'batman') {
-        if (t.comicAlignment === 'hero' || t.comicAlignment === 'antihero') {
+        if (
+          state.config.comicSecretIdentityEnabled !== false &&
+          (t.comicAlignment === 'hero' || t.comicAlignment === 'antihero')
+        ) {
           t.secretIdentityStatus = 'protected';
           extraTag += ' · Secret ID';
         }
@@ -2230,6 +2264,7 @@ export function isSoloUnexposedThing(t: TributeState | null | undefined): boolea
 }
 
 export function areArcticBloodTestsUnlocked(state: EngineState): boolean {
+  if (state.config.arcticBloodTestLedgerEnabled === false) return false;
   const initialCount = Math.max(2, state.tributeOrder.length);
   const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
   return livingCount <= Math.ceil(initialCount / 2);
@@ -2545,8 +2580,21 @@ export function initArcticThingIfNeeded(
   ];
   const scenarioPool = [...patientZeroScenarios];
 
+  const cfgThingCount = state.config.arcticStartingThingCount ?? 'random';
   const targetCount =
-    living.length >= 80 ? 5 : living.length >= 48 ? 4 : living.length >= 16 ? 2 : 1;
+    cfgThingCount === '1'
+      ? 1
+      : cfgThingCount === '2'
+      ? Math.min(2, Math.max(1, living.length - 1))
+      : cfgThingCount === '3'
+      ? Math.min(3, Math.max(1, living.length - 1))
+      : living.length >= 80
+      ? 5
+      : living.length >= 48
+      ? 4
+      : living.length >= 16
+      ? 2
+      : 1;
   const pool = [...living];
   for (let i = 0; i < targetCount && pool.length > 0; i++) {
     const pickIdx = Math.floor(rng() * pool.length);
@@ -6070,7 +6118,11 @@ export function addGodzillaNuclearCharge(
   const ledger = ensureKaijuLedger(state);
   ledger.godzillaNuclearCharge = nextPct;
 
-  if (nextRaw >= GODZILLA_NUCLEAR_THRESHOLD && !state.godzillaMeltdownTriggered) {
+  if (
+    state.config.godzillaMeltdownEnabled !== false &&
+    nextRaw >= GODZILLA_NUCLEAR_THRESHOLD &&
+    !state.godzillaMeltdownTriggered
+  ) {
     state.godzillaMeltdownTriggered = true;
     ledger.godzillaStatusNote = 'CRITICAL MELTDOWN (100% — Burning Godzilla Imminent!)';
     if (logs && makeEntryId) {
@@ -6256,7 +6308,16 @@ export function pickGodzillaKaijuArrival(
     chosen = GODZILLA_GUEST_KAIJU.find((k) => k.id === forcedKaijuId);
   }
   if (!chosen) {
-    const avail = GODZILLA_GUEST_KAIJU.filter((k) => !unavailable.has(k.id));
+    const era = state.config.godzillaKaijuEra ?? 'all';
+    const monsterverseIds = new Set(['ghidorah', 'mothra', 'rodan', 'mechagodzilla', 'kong', 'muto', 'shimo', 'skar_king']);
+    const classicTohoIds = new Set(['ghidorah', 'mothra', 'rodan', 'mechagodzilla', 'destoroyah', 'gigan', 'biollante', 'anguirus', 'spacegodzilla', 'hedorah']);
+    const eraFiltered = GODZILLA_GUEST_KAIJU.filter((k) => {
+      if (unavailable.has(k.id)) return false;
+      if (era === 'monsterverse') return monsterverseIds.has(k.id);
+      if (era === 'classic_toho') return classicTohoIds.has(k.id);
+      return true;
+    });
+    const avail = eraFiltered.length > 0 ? eraFiltered : GODZILLA_GUEST_KAIJU.filter((k) => !unavailable.has(k.id));
     if (avail.length === 0) return null;
     chosen = avail[Math.floor(rng() * avail.length)];
   }
@@ -6618,18 +6679,20 @@ export function runGodzillaSectorHazards(
     const gzLocLabel = arena.locationLabels[gzLoc];
     const inGzSector = living.filter((t) => t.alive && t.location === gzLoc);
     const gzOdds = getGuestTributeRampageOdds('moderate');
+    const gzAlign = state.config.godzillaAlignment ?? 'neutral';
+    const gzAlignMult = gzAlign === 'protector' ? 0.45 : gzAlign === 'destroyer' ? 1.45 : 1.0;
     for (const t of inGzSector) {
       const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
       if (stillAliveCount <= 1) break;
       const prot = getProtectionMultiplier(t);
-      if (rng() > gzOdds.checkChance * Math.min(1.2, Math.max(0.45, prot))) continue;
+      if (rng() > gzOdds.checkChance * gzAlignMult * Math.min(1.2, Math.max(0.45, prot))) continue;
 
       gzEntry.rampageChecks += 1;
       ledger.totalRampageChecks += 1;
       const tStat = getOrCreateTributeKaijuStat(ledger, t);
 
       const d = Math.max(-4, Math.min(4, t.dex));
-      const deathChance = Math.max(0.03, (gzOdds.deathBase - d * 0.03) * prot);
+      const deathChance = Math.max(0.02, (gzOdds.deathBase * gzAlignMult - d * 0.03) * prot);
       const injuryChance = Math.max(0.08, (gzOdds.injuryBase - d * 0.032) * prot);
       const roll = rng();
 

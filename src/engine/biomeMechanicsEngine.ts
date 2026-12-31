@@ -195,6 +195,15 @@ import {
   processGiantHousePhaseTick,
 } from './giantHouseSystem';
 import {
+  buildFantasyBiomeMapOverlay,
+  getFantasyBiomeCombatBonus,
+  getFantasyBiomeStatusTags,
+  initFantasyBiomesState,
+  isFantasyOverhaulBiome,
+  processFantasyBiomesPhaseTick,
+  tryFantasyBiomePreventDeath,
+} from './fantasyBiomesSystem';
+import {
   getShrekCombatBonus,
   getShrekMapOverlay,
   getShrekTributeTags,
@@ -600,6 +609,11 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.giantMousetrapArmed && t.alive) tags.push('Mousetrap Snare');
   if (bs.giantCrumbTrail && t.alive) tags.push('Crumb Trail');
 
+  // Fantasy Overhaul Biomes (Mirror Citadel, Elven Fae Wood, Mycelium Forest, Grimm Woods)
+  for (const ft of getFantasyBiomeStatusTags(t)) {
+    if (!tags.includes(ft)) tags.push(ft);
+  }
+
   // Cross-Biome Starting Gimmicks & Active Env Rule tags
   const cbTags = getCrossBiomeStatusTags(t);
   for (const ct of cbTags) {
@@ -709,8 +723,14 @@ export function initBiomeMechanics(
       biomeId === 'lotr_lothlorien' ||
       biomeId === 'lotr_mirkwood';
     const oneRingSpawnOdds =
-      isKingdomOfMen || isElvenOrWoodland ? 0.35 : biomeId === 'lotr_shire' ? 0.55 : 1;
-    sys.oneRingLocation = rng() < oneRingSpawnOdds ? pick(OUTER_LOCATIONS, rng) : null;
+      state.config.lotrOneRingEnabled === false
+        ? 0
+        : isKingdomOfMen || isElvenOrWoodland
+        ? 0.35
+        : biomeId === 'lotr_shire'
+        ? 0.55
+        : 1;
+    sys.oneRingLocation = oneRingSpawnOdds > 0 && rng() < oneRingSpawnOdds ? pick(OUTER_LOCATIONS, rng) : null;
     sys.oneRingHolderId = null;
     sys.nazgulLocation = sys.oneRingLocation ? pick(OUTER_LOCATIONS, rng) : null;
     if (biomeId === 'lotr_moria' || biomeId === 'lotr_erebor') {
@@ -808,9 +828,9 @@ export function initBiomeMechanics(
     sys.iceSmilodonDenLoc = rng() < 0.55 ? 'forest' : 'field';
   }
 
-  // 10. Mirror Citadel: Normal starting gravity
-  if (biomeId === 'mirror_citadel') {
-    sys.gravityDirection = 'Normal';
+  // 10. Fantasy Overhaul Biomes (Mirror Citadel, Elven Fae Wood, Mycelium Forest, Grimm Woods)
+  if (isFantasyOverhaulBiome(biomeId)) {
+    initFantasyBiomesState(state, rng);
   }
 
   // 11. Holiday Biomes (North Pole, Cursed Harvest Fairground, Rose-Thorn Château)
@@ -1124,8 +1144,11 @@ export function initBiomeMechanics(
       bs.partnerMonsterSecondaryElement = species.secondaryElement;
       bs.partnerMonsterMechanicId = species.mechanicId;
       bs.partnerMonsterKills = 0;
-      bs.partnerStage = 1;
-      const party = ensureTributeMonsterParty(t);
+      const startTier = state.config.companionStartingTier ?? 'mixed';
+      const hasStage2 = species.maxStage >= 2;
+      bs.partnerStage = startTier === 'apex' && hasStage2 ? 2 : 1;
+      const startLevel = startTier === 'apex' ? 5 : startTier === 'hatchlings' ? 1 : (rng() < 0.28 ? 2 : 1);
+      const party = ensureTributeMonsterParty(t, startLevel);
       const lead = party[0];
 
       // Mirror key details into standard power fields for seamless inspector & badge compatibility
@@ -1197,6 +1220,7 @@ export function getBiomeCombatBonus(
   bonus += getAlienBiomesCombatBonus(t);
   bonus += getPredatorBiomesCombatBonus(t);
   bonus += getGiantHouseCombatBonus(t);
+  bonus += getFantasyBiomeCombatBonus(t, state, isNight);
   if (bs.cyberware && bs.cyberware.length > 0) bonus += Math.min(3.5, bs.cyberware.length * 1.2);
   if (bs.isCyberpsycho) bonus += 2.0;
   if (bs.isTerminator) bonus += 2.5;
@@ -1758,6 +1782,14 @@ export function tryBiomePreventDeath(
   if (
     state.config.arenaThemeId === 'star_trek_enterprise' &&
     tryStarTrekPreventDeath(victim, cause, state, logs, rng, makeEntryId)
+  ) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+
+  if (
+    isFantasyOverhaulBiome(state.config.arenaThemeId) &&
+    tryFantasyBiomePreventDeath(victim, cause, state, logs, rng, makeEntryId)
   ) {
     refreshTributeBiomeTags(victim);
     return true;
@@ -5691,7 +5723,12 @@ export function processBiomePhaseEffects(
         text: `${caster.name} (${bs.wizardHouse ?? 'Student'}) masters a higher-tier incantation in the Restricted Section (Spell Mastery Lv.${bs.spellTier})!`,
         involvedIds: [caster.id],
       });
-    } else if (caster.morality === 'evil' && living.length > 1 && rng() < 0.35) {
+    } else if (
+      state.config.wizardUnforgivableCursesEnabled !== false &&
+      caster.morality === 'evil' &&
+      living.length > 1 &&
+      rng() < 0.35
+    ) {
       const target = pick(living.filter((t) => t.id !== caster.id), rng);
       bs.usedUnforgivable = true;
       addPopularity(caster, -2);
@@ -5780,51 +5817,18 @@ export function processBiomePhaseEffects(
     });
   }
 
-  // --- 20. GRIMM'S FAIRYTALE WOODS: Sleeping Curse & Frog Curse ---
-  if (biomeId === 'grimm_fairytale') {
-    for (const t of living) {
-      if (t.biomeState?.frogCurse) {
-        t.biomeState.frogCurse = false;
-        logs.push({
-          id: makeEntryId(),
-          category: 'arena',
-          text: `The witch’s spell finally fades, restoring ${t.name} from a croaking frog back to human form!`,
-          involvedIds: [t.id],
-        });
-      } else if (t.biomeState?.sleepingCurse) {
-        const rescuer = living.find((o) => o.id !== t.id && (o.loverId === t.id || (t.teamId && o.teamId === t.teamId)));
-        t.biomeState.sleepingCurse = false;
-        logs.push({
-          id: makeEntryId(),
-          category: 'romance',
-          text: rescuer
-            ? `${rescuer.name} breaks the poisoned-apple Sleeping Curse on ${t.name} with a desperate wake-up embrace!`
-            : `${t.name} finally jolts awake from the poisoned-apple Sleeping Curse, groggy and lucky to be alive.`,
-          involvedIds: rescuer ? [rescuer.id, t.id] : [t.id],
-        });
-      }
-    }
-    if (rng() < 0.45) {
-      const target = pick(living, rng);
-      const bs = ensureTributeBiome(target);
-      if (rng() < 0.5) {
-        bs.sleepingCurse = true;
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `${target.name} bites into a glossy crimson apple and falls into an enchanted Sleeping Curse!`,
-          involvedIds: [target.id],
-        });
-      } else {
-        bs.frogCurse = true;
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `${target.name} breaks a gingerbread witch’s pact and is transformed into a bewildered frog for the next phase!`,
-          involvedIds: [target.id],
-        });
-      }
-    }
+  // --- 20. FANTASY BIOMES OVERHAUL (Mirror Citadel, Elven Fae Wood, Mycelium Forest, Grimm Woods) ---
+  if (isFantasyOverhaulBiome(biomeId)) {
+    processFantasyBiomesPhaseTick(
+      state,
+      isNight,
+      dayNumber,
+      rng,
+      logs,
+      makeEntryId,
+      killTributeCb,
+      injureSimpleCb
+    );
   }
 
   // --- 21. GIANT'S HOUSE: Full Household Ecosystem, Gear, Appliances & Nocturnal Pests ---
@@ -5859,54 +5863,7 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 23. ESCHER'S IMPOSSIBLE MIRROR CITADEL: Gravity Flips & Mirror Clones ---
-  if (biomeId === 'mirror_citadel') {
-    const dirs = ['Normal', 'Inverted', 'Sideways (East)', 'Zero-G Spiral'] as const;
-    sys.gravityDirection = pick(dirs, rng);
-    const shifted = pick(living, rng);
-    const dest = pick(ALL_LOCATIONS.filter((l) => l !== shifted.location), rng);
-    shifted.location = dest;
-    logs.push({
-      id: makeEntryId(),
-      category: 'arena',
-      text: `GRAVITY FLIP (${sys.gravityDirection}): The impossible staircases rotate — tumbling ${shifted.name} sideways into ${locLabel(state, dest)}!`,
-      involvedIds: [shifted.id],
-    });
-    const uncloned = living.filter((t) => !t.biomeState?.mirrorCloneActive);
-    if (uncloned.length > 0 && rng() < 0.4) {
-      const target = pick(uncloned, rng);
-      ensureTributeBiome(target).mirrorCloneActive = true;
-      logs.push({
-        id: makeEntryId(),
-        category: 'arena',
-        text: `MIRROR DOPPELGÄNGER: ${target.name}’s reflection steps straight out of a silvered archway with identical stats and murderous intent!`,
-        involvedIds: [target.id],
-      });
-    } else {
-      const hunted = living.filter((t) => t.biomeState?.mirrorCloneActive);
-      if (hunted.length > 0 && rng() < 0.5) {
-        const target = pick(hunted, rng);
-        if (rng() < 0.65) {
-          target.biomeState!.mirrorCloneActive = false;
-          logs.push({
-            id: makeEntryId(),
-            category: 'combat',
-            text: `${target.name} shatters ${target.name}’s evil Mirror Reflection into a thousand silver shards!`,
-            involvedIds: [target.id],
-          });
-        } else {
-          logs.push({
-            id: makeEntryId(),
-            category: 'combat',
-            text: `${target.name}’s Mirror Reflection outmaneuvers and kills the original ${target.name} before dissolving back into glass!`,
-            involvedIds: [target.id],
-          });
-          target.biomeState!.mirrorCloneActive = false;
-          killTributeCb(target, `${target.name}’s own Mirror Reflection`, null, logs);
-        }
-      }
-    }
-  }
+  // (Mirror Citadel is now handled by processFantasyBiomesPhaseTick above)
 
   // --- 24. WILD WEST & ROARING TWENTIES: High Noon Quick-Draw Duels ---
   if ((biomeId === 'wild_west' || biomeId === 'roaring_twenties') && living.length >= 2 && rng() < 0.45) {
@@ -11348,6 +11305,9 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
   if (biomeId === 'giant_house') {
     return buildGiantHouseMapOverlay(state);
   }
+  if (isFantasyOverhaulBiome(biomeId)) {
+    return buildFantasyBiomeMapOverlay(state);
+  }
   if (biomeId === 'labyrinth_maze') {
     const sysLab = state.biomeSystemState;
     const minoCard = buildBossCardForMapEntity(
@@ -11956,23 +11916,7 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
   }
   // (Nutcracker Toy Kingdom map overlay is returned early via buildNutcrackerMapOverlay above)
 
-  // Mirror Citadel Gravity + Clones
-  if (biomeId === 'mirror_citadel') {
-    bannerTitle = `Gravity Orientation: ${sys.gravityDirection ?? 'Normal'}`;
-    bannerDetail = 'Staircases shift each cycle while evil Mirror Reflections hunt their originals.';
-    for (const t of getLiving(state)) {
-      if (t.biomeState?.mirrorCloneActive) {
-        entities.push({
-          id: `clone_${t.id}`,
-          name: `Clone of ${t.name}`,
-          location: t.location,
-          colorHex: '#38BDF8',
-          icon: 'clone',
-          detail: 'Mirror Doppelgänger',
-        });
-      }
-    }
-  }
+  // (Mirror Citadel map overlay is returned early via buildFantasyBiomeMapOverlay above)
 
   // Lovecraft Portals
   if (biomeId === 'lovecraft' && sys.eldritchPortals && sys.eldritchPortals.length > 0) {

@@ -607,7 +607,20 @@ export function assignDragonsAndBuildTamingPage(
     },
   ];
 
-  const deck = buildStratifiedDragonDeck(state.tributeOrder.length, rng);
+  const startTier = state.config.companionStartingTier ?? 'mixed';
+  const rawDeck = buildStratifiedDragonDeck(state.tributeOrder.length, rng);
+  const filteredPool =
+    startTier === 'hatchlings'
+      ? DRAGON_SPECIES_POOL.filter((d) => d.minLevel <= 4)
+      : startTier === 'apex'
+      ? DRAGON_SPECIES_POOL.filter((d) => d.maxLevel >= 8)
+      : [];
+  const deck =
+    filteredPool.length >= 2
+      ? Array.from({ length: Math.max(state.tributeOrder.length, filteredPool.length) }, (_, idx) =>
+          filteredPool[(idx + Math.floor(rng() * filteredPool.length)) % filteredPool.length]
+        )
+      : rawDeck;
   const namePool = [...DRAGON_PERSONAL_NAMES].sort(() => rng() - 0.5);
   let cursor = 0;
 
@@ -622,7 +635,12 @@ export function assignDragonsAndBuildTamingPage(
     const statAvg = (t.str + t.dex + t.int + t.cha) / 4;
     const tilt = statAvg >= 7.5 ? 1 : statAvg <= 3.5 ? -1 : 0;
     const rawLv = sp.minLevel + Math.floor(rng() * (sp.maxLevel - sp.minLevel + 1)) + (sp.maxLevel <= 3 ? 0 : tilt);
-    const level = Math.max(sp.minLevel, Math.min(sp.maxLevel, rawLv));
+    const level =
+      startTier === 'hatchlings'
+        ? Math.min(4, Math.max(1, rawLv))
+        : startTier === 'apex'
+        ? Math.min(12, Math.max(7, rawLv))
+        : Math.max(sp.minLevel, Math.min(sp.maxLevel, rawLv));
 
     t.dragonName = dragonName;
     t.dragonClass = sp.dragonClass;

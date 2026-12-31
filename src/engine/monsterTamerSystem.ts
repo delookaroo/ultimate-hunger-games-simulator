@@ -515,7 +515,7 @@ function markMonsterHistoryRemoved(
   if (reasonOrReplacement) entry.discardedFor = reasonOrReplacement;
 }
 
-export function ensureTributeMonsterParty(t: TributeState): OwnedMonster[] {
+export function ensureTributeMonsterParty(t: TributeState, initialLevel = 1): OwnedMonster[] {
   if (!t.biomeState) t.biomeState = {};
   if (!t.biomeState.captureOrbs) {
     t.biomeState.captureOrbs = {
@@ -530,7 +530,7 @@ export function ensureTributeMonsterParty(t: TributeState): OwnedMonster[] {
   if (!t.biomeState.monsterParty || t.biomeState.monsterParty.length === 0) {
     const sp = getMonsterById(t.biomeState.partnerMonsterId);
     if (sp) {
-      const starter = createOwnedMonster(sp, 1, t.biomeState.partnerStage ?? 1, 'starter', t);
+      const starter = createOwnedMonster(sp, Math.max(1, initialLevel), t.biomeState.partnerStage ?? 1, 'starter', t);
       t.biomeState.monsterParty = [starter];
       upsertMonsterHistoryEntry(t, starter, 'active', 'Starter Bond');
     } else {
@@ -1799,8 +1799,8 @@ export function spawnWildMonsterForEncounter(
     return true;
   });
 
-  // Rare chance (~3.2%) when exact Legendary conditions align!
-  if (eligibleLegendaries.length > 0 && Math.random() < 0.032) {
+  // Rare chance (~3.2%) when exact Legendary conditions align (unless disabled in options)!
+  if (state.config.companionLegendaryEncountersEnabled !== false && eligibleLegendaries.length > 0 && Math.random() < 0.032) {
     const leg = eligibleLegendaries[Math.floor(Math.random() * eligibleLegendaries.length)];
     if (!state.biomeSystemState) state.biomeSystemState = {};
     if (!state.biomeSystemState.legendariesEncounteredIds) {

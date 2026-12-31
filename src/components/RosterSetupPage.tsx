@@ -55,6 +55,7 @@ import {
 } from '../engine/gamePresets';
 import { BannerPreviewByKey } from './PhaseBannerVisual';
 import { BiomePickerModal } from './BiomePickerModal';
+import { BiomeSpecificOptionsPanel } from './BiomeSpecificOptionsPanel';
 import { SavedRosterLibraryModal } from './SavedRosterLibraryModal';
 import { loadSavedRosters, type SavedRosterEntry } from '../engine/savedRosters';
 import { useBannerExpanded } from '../engine/bannerStyle';
@@ -2685,6 +2686,13 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                 : 'Tributes who navigate all 5 rings and breach the Gate of Dawn escape as Victors, while the Games continue for everyone still trapped inside the maze.'}
                             </p>
                           </div>
+                        )}
+                        {!isRandomSelected && (
+                          <BiomeSpecificOptionsPanel
+                            activeBiomeId={activeBiomeId}
+                            simConfig={simConfig}
+                            onChangeSimConfig={onChangeSimConfig}
+                          />
                         )}
                       </div>
 

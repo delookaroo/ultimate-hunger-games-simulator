@@ -616,11 +616,45 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   mirror_citadel: {
-    systemTitle: 'Mirror-Double Reflections & Shifted Illusions',
+    systemTitle: 'Gravity Axis Shifts, Mirror-Double Assassin, Portals & Quicksilver',
     summary:
-      'Crystalline corridors spawn deceptive mirror-doubles that confuse trackers and ambush careless wanderers.',
+      'An enclosed non-Euclidean labyrinth where gravity rotates between floor, walls, and ceiling while a face-stealing Mirror-Double hunts through silvered arches.',
     mechanics: [
-      'Active mirror anomalies appear on the Live Arena Map, distorting stealth checks and ambush rolls.',
+      'Live Gravity Axis Shifts: Gravity rotates between Normal, Inverted, West, and East walls—tumbling unanchored tributes across sectors and favoring high-DEX fighters unless steadied by a Prismatic Sight-Compass.',
+      'Clickable Boss — Mirror-Double Doppelgänger (3 HP): Roams the Live Arena Map wearing a tribute’s face (and stealing the face of each victim!). Prismatic Sight-Compasses pierce its illusions for massive bonus damage.',
+      'Two-Way Mirrors, Portals, Decoys & Quicksilver: Spy on rivals through two-way panels for ambush intel, step through Mirror Portals to warp sectors, shatter Reflection Decoys to evade fatal strikes, and beware toxic Quicksilver exposure at the Paradox Waterfall Basin.',
+      'Enclosed Optical Climate: Outdoor rain, heatwaves, and Blood Moons are disabled indoors—replaced by Prismatic Vertigo Mist.',
+    ],
+  },
+  elven_forest: {
+    systemTitle: 'Seelie & Unseelie Fae Bargains, Fairy-Ring Time Slips, Cold Iron & The Wild Hunt',
+    summary:
+      'An enchanted twilight woodland governed by rival Fae Courts, shimmering Glamours, space-bending Fairy Rings, and the nocturnal ride of the Unseelie Wild Hunt.',
+    mechanics: [
+      'Seelie & Unseelie Bargains + Geas Oaths: Emissaries offer luminous healing and Waybread (Seelie) or ruthless nocturnal power and Glamours (Unseelie) bound by a Geas toll.',
+      'Fae Glamours vs Cold Iron: Woodland Glamours grant stealth and death-evasion illusions—unless shattered by Cold-Iron Fae-Bane Blades, Cold-Iron Arrows, or Cold-Iron Wards.',
+      'Fairy-Ring Time Slips & Elven Waybread: Stepping into glowing Fairy Rings warps tributes across sectors while bending time (restoring stamina or draining a sudden day’s hunger).',
+      'Clickable Boss — The Unseelie Wild Hunt (3 HP): Rides across the Live Arena Map after dusk with spectral stags and hounds; Cold Iron wielders can unhorse and banish the Hunt Leader.',
+    ],
+  },
+  mushroom_forest: {
+    systemTitle: 'Spore Exposure Escalation, Cordyceps Husks, Tremor Sense & Puffball Bombs',
+    summary:
+      'A humid, bioluminescent fungal canopy where cumulative Spore Exposure threatens Cordyceps parasitism while attuned survivors read footsteps through the Wood-Wide Web.',
+    mechanics: [
+      'Cumulative Spore Exposure (Stages 0–3): Drifting spore clouds escalate from mild dizziness (Stage 1) to psychedelic combat penalties (Stage 2) and Cordyceps Parasitism (Stage 3)—cleansable with Mycelium Antitoxin Salve or Glow-Caps.',
+      'Clickable Boss — Cordyceps Spore-Husk (Toggleable, 3 HP): Shambling infected hosts roam the Live Arena Map, spreading exposure and assimilating Stage-3 victims into reinforcements (can be toggled off in Biome Options).',
+      'Wood-Wide Web, Puffball Bombs & Glow-Caps: Attune to underground mycelium for Tremor Sense (+1.1 ambush awareness), harvest Puffball Spore-Bombs to blind attackers and escape death, and clip Bioluminescent Glow-Caps for night vision.',
+    ],
+  },
+  grimm_fairytale: {
+    systemTitle: 'Storybook Relics, Sleeping & Frog Curses, Big Bad Wolf, Gingerbread Witch & Rumpelstiltskin',
+    summary:
+      'A dark Black-Forest folklore arena stalked by three iconic storybook entities alongside enchanted relics, cursed spindles, poisoned apples, and Frog-Prince Pond boons.',
+    mechanics: [
+      'Storybook Relics & Breadcrumb Trails: Discover the Red Riding Hood Cloak (wolf stealth & death-save), Glass Slipper (+12 sponsor favor), Magic Mirror Shard (+1.4 rival insight), or Seven-League Boots (escape strides), plus fog-proof Breadcrumb Trails.',
+      'Sleeping & Frog Curses: Poisoned apples and Golden Spindles knock tributes into enchanted slumber (breakable by a lover or ally’s wake-up embrace!), while the Witch transforms rivals into frogs for a phase.',
+      'Three Clickable Storybook Entities: Hunt or flee the Big Bad Wolf (3 HP, weak to Huntsman Silver), outsmart the Gingerbread Witch (3 HP, hex caster), and weigh Rumpelstiltskin’s dark golden bargains (instant full heal + armor for a sanity-draining debt).',
     ],
   },
   wild_west: {

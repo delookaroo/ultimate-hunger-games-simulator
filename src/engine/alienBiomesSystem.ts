@@ -404,14 +404,25 @@ export function initAlienBiomesState(state: EngineState, rng: () => number): voi
     sys.nostromoSelfDestructArmedBy = null;
     sys.nostromoNarcissusEscapedIds = [];
     sys.nostromoHullRepairs = 0;
+    if (state.config.xenoStartingHostEnabled) {
+      const candidates = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => Boolean(t && t.alive));
+      if (candidates.length > 0) {
+        const host = pick(candidates, rng);
+        if (!host.biomeState) host.biomeState = {};
+        host.biomeState.nostromoFacehuggerStage = 1;
+      }
+    }
     return;
   }
 
   if (biomeId === 'hadleys_hope') {
+    const queenEnabled = state.config.xenoQueenPresentEnabled !== false;
     const queenMaxHp = rosterN >= 32 ? 480 : rosterN >= 18 ? 360 : 270;
-    sys.aliensQueenAlive = true;
+    sys.aliensQueenAlive = queenEnabled;
     sys.aliensQueenMaxHp = queenMaxHp;
-    sys.aliensQueenHp = queenMaxHp;
+    sys.aliensQueenHp = queenEnabled ? queenMaxHp : 0;
     sys.aliensQueenLocation = 'forest';
     sys.aliensQueenEnraged = false;
     sys.aliensQueenKills = 0;
@@ -441,6 +452,16 @@ export function initAlienBiomesState(state: EngineState, rng: () => number): voi
     sys.aliensDropshipEscapedIds = [];
     sys.aliensHiveRescues = 0;
     sys.aliensHiveCocoonsTotal = 0;
+    if (state.config.xenoStartingHostEnabled) {
+      const candidates = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => Boolean(t && t.alive));
+      if (candidates.length > 0) {
+        const host = pick(candidates, rng);
+        if (!host.biomeState) host.biomeState = {};
+        host.biomeState.nostromoFacehuggerStage = 1;
+      }
+    }
   }
 }
 

@@ -698,7 +698,8 @@ export function runFalloutWastelandPhase(
           });
         } else if (bs.rads >= 85) {
           const fateRoll = rng();
-          if (fateRoll < 0.42) {
+          const allowGhoul = state.config.falloutGhoulificationEnabled !== false;
+          if (allowGhoul && fateRoll < 0.42) {
             // Resilient Sentient Ghoul
             bs.isGhoulified = true;
             bs.foRadSickness = false;
@@ -709,7 +710,7 @@ export function runFalloutWastelandPhase(
               text: `GHOULIFICATION! At lethal Geiger levels in ${locLabel(state, t.location)}, ${t.name}’s body mutates into a resilient Wasteland Ghoul — scarred and raspy, but now completely immune to radiation and healed by Rad-Storms!`,
               involvedIds: [t.id],
             });
-          } else if (fateRoll < 0.72) {
+          } else if (allowGhoul && fateRoll < 0.72) {
             // Feral Ghoulification! Also rips out of Power Armor if wearing any!
             const hadPa = bs.hasPowerArmor;
             bs.isGhoulified = true;
@@ -906,7 +907,7 @@ export function runFalloutWastelandPhase(
     } else if (actor.location === 'field') {
       // Collapsed Highway Overpass — Red Rocket Fusion Cores, rarer Power Armor & rare Fat Man
       const roll = rng();
-      if (!bs.hasPowerArmor && roll < 0.20) {
+      if (state.config.falloutPowerArmorEnabled !== false && !bs.hasPowerArmor && roll < 0.20) {
         const isX01 = rng() < 0.28;
         bs.hasPowerArmor = true;
         bs.foPowerArmorModel = isX01 ? 'X-01' : 'T-51b';

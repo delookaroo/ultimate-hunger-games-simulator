@@ -32,6 +32,7 @@ import {
 } from './trophies';
 import { getPowerCombatProfile } from './specialBiomeSystems';
 import { getClassicHungerGamesUniqueItems } from './hungerGamesClassicBiomes';
+import { getFantasyBiomeUniqueItems } from './fantasyBiomesSystem';
 import { attachNpcAllyAndBossCards } from './entityCardBuilder';
 import {
   getMonsterById,
@@ -742,6 +743,7 @@ function buildBiomeUniqueItems(
   }
   if (bs.pheromoneDisguise) items.push({ label: 'Colony Pheromone Vial', tone: 'emerald' });
   items.push(...getClassicHungerGamesUniqueItems(t));
+  items.push(...getFantasyBiomeUniqueItems(t));
 
   // Reference state so TS never flags unused if future biomes read arena state
   void state;

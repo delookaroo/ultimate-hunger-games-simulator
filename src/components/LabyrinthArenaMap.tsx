@@ -96,6 +96,14 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
   const hazardRingSet = useMemo(() => {
     const set = new Set<number>();
     if (!activeWeather) return set;
+    if (
+      activeWeather.hazardEventId === 'bloodbath' ||
+      /bloodbath/i.test(activeWeather.hazardName ?? '')
+    ) {
+      // Tributes begin on Ring 0 (Outer Courtyard) during the Bloodbath
+      set.add(0);
+      return set;
+    }
     if (activeWeather.hazardRings && activeWeather.hazardRings.length > 0) {
       for (const r of activeWeather.hazardRings) {
         if (r >= 0 && r <= 4) set.add(r);
@@ -154,7 +162,18 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
     [roster]
   );
 
-  // Group tributes by Ring 0..5
+  // Map tributeId -> teamId for clean grouping on the ring map & ledger
+  const teamIdByTributeId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const tm of teams) {
+      for (const mid of tm.memberIds ?? []) {
+        map.set(mid, tm.id);
+      }
+    }
+    return map;
+  }, [teams]);
+
+  // Group tributes by Ring 0..5, keeping teammates grouped together
   const tributesByRing = useMemo(() => {
     const map: Record<number, TributeSnapshot[]> = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [] };
     for (const t of activeTributes) {
@@ -164,12 +183,26 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
       map[r].push(t);
     }
     for (let r = 0; r <= 5; r++) {
-      map[r].sort((a, b) => (b.labyrinthProgress ?? 0) - (a.labyrinthProgress ?? 0));
+      const teamCounts = new Map<string, number>();
+      for (const t of map[r]) {
+        const tid = teamIdByTributeId.get(t.id) ?? t.teamLeaderName ?? '';
+        if (tid) teamCounts.set(tid, (teamCounts.get(tid) ?? 0) + 1);
+      }
+      map[r].sort((a, b) => {
+        const ta = teamIdByTributeId.get(a.id) ?? a.teamLeaderName ?? '';
+        const tb = teamIdByTributeId.get(b.id) ?? b.teamLeaderName ?? '';
+        const ca = ta ? teamCounts.get(ta) ?? 0 : 0;
+        const cb = tb ? teamCounts.get(tb) ?? 0 : 0;
+        if ((ca >= 2) !== (cb >= 2)) return ca >= 2 ? -1 : 1;
+        if (ta !== tb) return ta.localeCompare(tb);
+        return (b.labyrinthProgress ?? 0) - (a.labyrinthProgress ?? 0);
+      });
     }
     return map;
-  }, [activeTributes]);
+  }, [activeTributes, teamIdByTributeId]);
 
   // Compute deterministic coordinates on the concentric SVG for every active/escaped tribute
+  // Teammates in the same ring cluster closely along adjacent angles
   const tributeNodes = useMemo(() => {
     const nodes: Array<{
       tribute: TributeSnapshot;
@@ -188,43 +221,67 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
       const inner = RING_INNER_R[r];
       const count = list.length;
 
-      list.forEach((t, idx) => {
-        const hash = hashString(t.id);
-        const baseSlotAngle = (hash % 8) * 45;
-        const jitter = ((hash >> 3) % 28) - 14;
-        const spreadStep = count > 1 ? (360 / Math.max(count, 6)) * idx : 0;
-        const angleDeg =
-          r === 5
-            ? -90 + (360 / Math.max(count, 1)) * idx
-            : (baseSlotAngle + jitter + spreadStep + wallShift * 14) % 360;
+      // Group list into team clusters + solo entries so teammates stand side-by-side on the ring
+      const clusters: TributeSnapshot[][] = [];
+      const seenClusterKey = new Map<string, number>();
+      for (const t of list) {
+        const tid = teamIdByTributeId.get(t.id) ?? t.teamLeaderName ?? '';
+        if (tid) {
+          const existingIdx = seenClusterKey.get(tid);
+          if (existingIdx !== undefined) {
+            clusters[existingIdx].push(t);
+          } else {
+            seenClusterKey.set(tid, clusters.length);
+            clusters.push([t]);
+          }
+        } else {
+          clusters.push([t]);
+        }
+      }
 
-        // Place slightly further inward within the ring based on sub-ring progress
-        const subProgress =
+      const clusterCount = clusters.length;
+      clusters.forEach((cluster, cIdx) => {
+        const anchorHash = hashString(
+          teamIdByTributeId.get(cluster[0].id) ?? cluster[0].id
+        );
+        const clusterBaseAngle =
           r === 5
-            ? 0.5
-            : Math.max(0.15, Math.min(0.85, ((t.labyrinthProgress ?? r * 20) - r * 20) / 20));
-        const bandWidth = outer - inner;
-        const radius =
-          r === 5
-            ? count === 1
-              ? 14
-              : 25
-            : outer - 11 - subProgress * Math.max(8, bandWidth - 22);
+            ? -90 + (360 / Math.max(clusterCount, 1)) * cIdx
+            : ((anchorHash % 8) * 45 + (360 / Math.max(clusterCount, 4)) * cIdx + wallShift * 14) % 360;
+        const memberStepDeg = r === 5 ? 18 : Math.min(13, Math.max(8, 22 - r * 2));
 
-        const pt = polarToCartesian(radius, angleDeg);
-        nodes.push({
-          tribute: t,
-          ring: r,
-          x: pt.x,
-          y: pt.y,
-          angleDeg,
-          radius,
-          color: t.teamColor ?? t.nameColor ?? '#CBD5E1',
+        cluster.forEach((t, mIdx) => {
+          const centeredOffset = (mIdx - (cluster.length - 1) / 2) * memberStepDeg;
+          const angleDeg = (clusterBaseAngle + centeredOffset + 360) % 360;
+
+          // Place slightly further inward within the ring based on sub-ring progress
+          const subProgress =
+            r === 5
+              ? 0.5
+              : Math.max(0.15, Math.min(0.85, ((t.labyrinthProgress ?? r * 20) - r * 20) / 20));
+          const bandWidth = outer - inner;
+          const radius =
+            r === 5
+              ? count === 1
+                ? 14
+                : 25
+              : outer - 11 - subProgress * Math.max(8, bandWidth - 22);
+
+          const pt = polarToCartesian(radius, angleDeg);
+          nodes.push({
+            tribute: t,
+            ring: r,
+            x: pt.x,
+            y: pt.y,
+            angleDeg,
+            radius,
+            color: t.teamColor ?? t.nameColor ?? '#CBD5E1',
+          });
         });
       });
     }
     return nodes;
-  }, [tributesByRing, wallShift]);
+  }, [tributesByRing, teamIdByTributeId, wallShift]);
 
   // Minotaur position on its current ring (1..4)
   const minotaurPos = useMemo(() => {
@@ -876,61 +933,98 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
                   </span>
                 </div>
 
-                {list.length > 0 ? (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {list.map((t) => {
-                      const ink = t.teamColor ?? t.nameColor;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onInspectTribute?.(t.id, t);
-                          }}
-                          className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border border-[#2A3441] bg-[#131920] hover:border-[#D4AF37]/70 text-[11px] text-[#E6ECF2] transition-colors cursor-pointer max-w-full"
-                          title={`${t.name} (D${t.district}) · ${
-                            t.labyrinthEscaped
-                              ? 'Escaped via Gate of Dawn'
-                              : `${t.labyrinthProgress ?? 0}% maze depth`
-                          }`}
+                {list.length > 0 ? (() => {
+                  const ledgerClusters: { key: string; color?: string; members: TributeSnapshot[] }[] = [];
+                  const idxByTeam = new Map<string, number>();
+                  for (const t of list) {
+                    const tid = teamIdByTributeId.get(t.id) ?? t.teamLeaderName ?? '';
+                    if (tid) {
+                      const existing = idxByTeam.get(tid);
+                      if (existing !== undefined) {
+                        ledgerClusters[existing].members.push(t);
+                      } else {
+                        idxByTeam.set(tid, ledgerClusters.length);
+                        ledgerClusters.push({
+                          key: `t_${tid}`,
+                          color: t.teamColor ?? undefined,
+                          members: [t],
+                        });
+                      }
+                    } else {
+                      ledgerClusters.push({ key: `s_${t.id}`, members: [t] });
+                    }
+                  }
+                  const renderLedgerBtn = (t: TributeSnapshot) => {
+                    const ink = t.teamColor ?? t.nameColor;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onInspectTribute?.(t.id, t);
+                        }}
+                        className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border border-[#2A3441] bg-[#131920] hover:border-[#D4AF37]/70 text-[11px] text-[#E6ECF2] transition-colors cursor-pointer max-w-full"
+                        title={`${t.name} (D${t.district}) · ${
+                          t.labyrinthEscaped
+                            ? 'Escaped via Gate of Dawn'
+                            : `${t.labyrinthProgress ?? 0}% maze depth`
+                        }`}
+                      >
+                        <TributeAvatar
+                          src={t.avatarUrl}
+                          name={t.name}
+                          nameColor={ink}
+                          size="xs"
+                          showFallback
+                          className="!w-4 !h-4 !text-[8px]"
+                        />
+                        <span
+                          className={`truncate max-w-[100px] font-semibold ${ink ? 'tribute-ink' : ''}`}
+                          style={ink ? (getTributeInkStyle(ink) as React.CSSProperties) : undefined}
                         >
-                          <TributeAvatar
-                            src={t.avatarUrl}
-                            name={t.name}
-                            nameColor={ink}
-                            size="xs"
-                            showFallback
-                            className="!w-4 !h-4 !text-[8px]"
-                          />
-                          <span
-                            className={`truncate max-w-[100px] font-semibold ${ink ? 'tribute-ink' : ''}`}
-                            style={ink ? (getTributeInkStyle(ink) as React.CSSProperties) : undefined}
+                          {t.name}
+                        </span>
+                        <span className="text-[10px] font-mono tabular-nums text-[#94A3B8]">
+                          {t.labyrinthEscaped ? 'EXIT' : `${t.labyrinthProgress ?? 0}%`}
+                        </span>
+                        {t.labyrinthEscaped && (
+                          <Crown className="w-3 h-3 text-[#34D399] shrink-0" />
+                        )}
+                        {t.labyrinthHasKey && !t.labyrinthEscaped && (
+                          <KeyRound className="w-3 h-3 text-[#FDE68A] shrink-0" />
+                        )}
+                        {t.labyrinthHasThread && !t.labyrinthEscaped && (
+                          <Sparkles className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                        )}
+                        {t.labyrinthHasSunstoneLantern ? (
+                          <Sun className="w-3 h-3 text-[#FBBF24] shrink-0" />
+                        ) : t.labyrinthHasTorch && !t.labyrinthEscaped ? (
+                          <Flame className="w-3 h-3 text-[#FB923C] shrink-0" />
+                        ) : null}
+                      </button>
+                    );
+                  };
+                  return (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {ledgerClusters.map((c) =>
+                        c.members.length >= 2 ? (
+                          <div
+                            key={c.key}
+                            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg border bg-[#0A0E14]/75 max-w-full"
+                            style={{
+                              borderColor: c.color ? `${c.color}66` : 'rgba(148,163,184,0.32)',
+                            }}
                           >
-                            {t.name}
-                          </span>
-                          <span className="text-[10px] font-mono tabular-nums text-[#94A3B8]">
-                            {t.labyrinthEscaped ? 'EXIT' : `${t.labyrinthProgress ?? 0}%`}
-                          </span>
-                          {t.labyrinthEscaped && (
-                            <Crown className="w-3 h-3 text-[#34D399] shrink-0" />
-                          )}
-                          {t.labyrinthHasKey && !t.labyrinthEscaped && (
-                            <KeyRound className="w-3 h-3 text-[#FDE68A] shrink-0" />
-                          )}
-                          {t.labyrinthHasThread && !t.labyrinthEscaped && (
-                            <Sparkles className="w-3 h-3 text-[#D4AF37] shrink-0" />
-                          )}
-                          {t.labyrinthHasSunstoneLantern ? (
-                            <Sun className="w-3 h-3 text-[#FBBF24] shrink-0" />
-                          ) : t.labyrinthHasTorch && !t.labyrinthEscaped ? (
-                            <Flame className="w-3 h-3 text-[#FB923C] shrink-0" />
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : (
+                            {c.members.map((m) => renderLedgerBtn(m))}
+                          </div>
+                        ) : (
+                          renderLedgerBtn(c.members[0])
+                        )
+                      )}
+                    </div>
+                  );
+                })() : (
                   <div className="mt-1 text-[11px] text-[#64748B]">
                     {ring === 5
                       ? state.escapeMode === 'off'

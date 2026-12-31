@@ -5455,6 +5455,11 @@ export function getSeductionProbabilityForPair(
   const trueLoveMult = hasPastBond(state, seducer.id, target.id, 'trueLoves') ? 2.5 : 1;
   const heartbrokenMult = hasEvolvingTrait(target, 'heartbroken') ? 0.22 : 1;
   const bloodMoonMult = state.isBloodMoon ? 2 : 1;
+  const tempAllianceMult =
+    isTemporaryCrisisAlliance(state, seducer.teamId) ||
+    isTemporaryCrisisAlliance(state, target.teamId)
+      ? 0.25
+      : 1;
   return Math.min(
     1,
     seduceBase *
@@ -5464,8 +5469,18 @@ export function getSeductionProbabilityForPair(
       pactVengefulMult *
       bloodMoonMult *
       trueLoveMult *
-      heartbrokenMult
+      heartbrokenMult *
+      tempAllianceMult
   );
+}
+
+export function isTemporaryCrisisAlliance(
+  state: EngineState,
+  teamId?: string | null
+): boolean {
+  if (state.comicWorldState?.blackestNightActive) return true;
+  if (!teamId) return false;
+  return teamId === 'coalition_of_light' || teamId === 'star_squad_rebellion';
 }
 
 export function getTeamOrgyProbability(
@@ -5473,6 +5488,9 @@ export function getTeamOrgyProbability(
   livingMembers: TributeState[]
 ): number {
   if (livingMembers.length <= 2) return 0;
+  if (team.id === 'coalition_of_light' || team.id === 'star_squad_rebellion') {
+    return 0;
+  }
   // No orgy if all living members of the team are already in the same relationship together
   const allInSameRomance = livingMembers.every((a) =>
     livingMembers.every((b) => a.id === b.id || isInRomanceWith(a, b))
