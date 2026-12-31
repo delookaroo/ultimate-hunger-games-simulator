@@ -520,6 +520,17 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Coastal exposure spreads the 3-stage Innsmouth Look (water immunity & Deep-One truce at social cost), while Miskatonic Investigators with Elder Signs or the Silver Key can seal portals and banish cosmic horrors.',
     ],
   },
+  infernal_hellscape: {
+    systemTitle: 'Faustian Demon Pacts, Deadly Sin Marks, Soul-Forges & Four Infernal Lords',
+    summary:
+      'Mephistopheles tempts desperate tributes into Soul-Debt bargains while Malphas the Balrog, Baelor the Iron Chain-Warden, and Abaddon the Fallen Seraph stalk the boiling underworld.',
+    mechanics: [
+      'Faustian Pacts & Soul Debt: Mephistopheles offers instant healing, Hellfire Might, or Hellforged steel for a Blood Tithe. Overdue debt summons Hellhound Debt-Collectors—unless repaid in blood, voided via a high-INT contract loophole, or cleansed by an Angelic Relic.',
+      'Deadly Sin Marks vs. Pure-Soul Seraphic Path: Slaughter, hoarding, pride, and betrayal brand tributes with Sin Marks (drawing Abaddon’s wrath), while pact-refusers can claim the fallen Halo Shard, Archangel’s Sun-Blade, or Consecrated Seraphic Aegis.',
+      'Obsidian Citadel Soul-Forges & Four Clickable Bosses: Temper weapons into burning Hellforged steel at the Citadel, battle Malphas the Arch-Demon Balrog (supercharged in Heatwaves/Blood Moons, drops the Balrog Ember-Core), break Baelor’s white-hot chains, or face Abaddon, Fallen Seraph of Ash.',
+      'Optional Ninth Circle Freeze: Toggle the Cocytus Frost-Rift twist in Biome Options for rare underworld flash-freezes that chill fire-geared tributes and briefly cool hellfire heatwaves.',
+    ],
+  },
   celestial_heavens: {
     systemTitle: 'Angelic Blessings vs. Fallen Grace',
     summary:

@@ -93,6 +93,16 @@ import {
   tryGothicEldritchPreventDeath,
 } from './gothicEldritchSystem';
 import {
+  buildInfernalHellscapeMapOverlay,
+  getInfernalHellscapeCombatBonus,
+  getInfernalHellscapeStatusTags,
+  handleInfernalHellscapeKillHook,
+  initInfernalHellscapeState,
+  isInfernalHellscapeBiome,
+  processInfernalHellscapePhaseTick,
+  tryInfernalHellscapePreventDeath,
+} from './infernalHellscapeSystem';
+import {
   getEvolutionLineLabel,
   getMonsterById,
   getMonsterStageName,
@@ -624,6 +634,11 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
     if (!tags.includes(gt)) tags.push(gt);
   }
 
+  // Infernal Brimstone Hellscape (Soul Debt, Sin Marks, Hellforged, Pure Soul, Halo Shard, Balrog Core)
+  for (const it of getInfernalHellscapeStatusTags(t)) {
+    if (!tags.includes(it)) tags.push(it);
+  }
+
   // Cross-Biome Starting Gimmicks & Active Env Rule tags
   const cbTags = getCrossBiomeStatusTags(t);
   for (const ct of cbTags) {
@@ -859,6 +874,11 @@ export function initBiomeMechanics(
   // 13. Transylvanian Haunted Castle & Eldritch Harbor of Innsmouth
   if (isGothicEldritchBiome(biomeId)) {
     initGothicEldritchState(state, rng);
+  }
+
+  // 14. Infernal Brimstone Hellscape (Faustian Pacts, Sin Marks, Soul-Forges & 4 Infernal Bosses)
+  if (isInfernalHellscapeBiome(biomeId)) {
+    initInfernalHellscapeState(state, rng);
   }
 
   // Wave 2 Biome Initializations
@@ -1277,6 +1297,7 @@ export function getBiomeCombatBonus(
   if ((bs.floodedPitSlowTurns ?? 0) > 0 && t.location === 'field') bonus -= 1.0;
   if ((bs.lidlessEyeMarkedTurns ?? 0) > 0) bonus -= 1.0;
   bonus += getGothicEldritchCombatBonus(state, t, isNight);
+  bonus += getInfernalHellscapeCombatBonus(state, t, isNight);
   if (bs.spellTier) bonus += bs.spellTier * 0.65;
   if (bs.usedUnforgivable) bonus += 1.5;
   if (bs.styxInvulnerable) bonus += 3.0;
@@ -1811,6 +1832,15 @@ export function tryBiomePreventDeath(
     return true;
   }
 
+  if (
+    (isInfernalHellscapeBiome(state.config.arenaThemeId) ||
+      Boolean(state.config.crossBiomeEnvRules?.includes('faustian_pacts'))) &&
+    tryInfernalHellscapePreventDeath(state, victim, cause, isNight, logs, makeEntryId)
+  ) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+
   return false;
 }
 
@@ -2044,6 +2074,16 @@ export function handleBiomeDeathHook(
   // 6. Haunted Castle & Eldritch Harbor: Vampiric feeding, siring & Silver Key drops
   if (isGothicEldritchBiome(biomeId) || killer?.biomeState?.isVampire) {
     handleGothicEldritchKillHook(state, killer, victim, logs, makeEntryId, rng);
+    if (killer?.alive) refreshTributeBiomeTags(killer);
+  }
+
+  // 6b. Infernal Brimstone Hellscape: Blood Tithe payoff, Wrath Sin Mark, Soul-Embers & relic looting
+  if (
+    isInfernalHellscapeBiome(biomeId) ||
+    Boolean(state.config.crossBiomeEnvRules?.includes('faustian_pacts')) ||
+    (killer?.biomeState?.infernalSoulDebt ?? 0) > 0
+  ) {
+    handleInfernalHellscapeKillHook(state, killer, victim, logs, makeEntryId, rng);
     if (killer?.alive) refreshTributeBiomeTags(killer);
   }
 
@@ -5651,6 +5691,20 @@ export function processBiomePhaseEffects(
   // --- 14 & 15. HAUNTED CASTLE & ELDITCH HARBOR OF INNSMOUTH (Full Overhaul) ---
   if (isGothicEldritchBiome(biomeId)) {
     processGothicEldritchPhaseTick(
+      state,
+      isNight,
+      dayNumber,
+      logs,
+      rng,
+      makeEntryId,
+      killTributeCb,
+      injureSimpleCb
+    );
+  }
+
+  // --- 15b. INFERNAL BRIMSTONE HELLSCAPE (Faustian Pacts, Sin Marks, Soul-Forges & 4 Bosses) ---
+  if (isInfernalHellscapeBiome(biomeId)) {
+    processInfernalHellscapePhaseTick(
       state,
       isNight,
       dayNumber,
@@ -11262,6 +11316,9 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
   }
   if (isGothicEldritchBiome(biomeId)) {
     return buildGothicEldritchMapOverlay(state) ?? undefined;
+  }
+  if (isInfernalHellscapeBiome(biomeId)) {
+    return buildInfernalHellscapeMapOverlay(state) ?? undefined;
   }
   if (biomeId === 'labyrinth_maze') {
     const sysLab = state.biomeSystemState;

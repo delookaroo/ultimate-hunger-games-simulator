@@ -3205,6 +3205,185 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
       };
     },
   },
+
+  // ---- INFERNAL HELLSCAPE: MEPHISTOPHELES, THE CONTRACT BROKER ----
+  {
+    id: 'infernal_mephistopheles',
+    biomes: ['infernal_hellscape'],
+    pattern: /\bMephistopheles\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /mephistopheles|debt-collector/i);
+      const kills = Math.max(ks.kills, bs?.infernalMephistophelesKills ?? 0);
+      const killedNames =
+        bs?.infernalMephistophelesKilledNames && bs.infernalMephistophelesKilledNames.length > 0
+          ? bs.infernalMephistophelesKilledNames
+          : ks.killedNames;
+      const alive = bs?.infernalMephistophelesAlive !== false;
+      const hp = bs?.infernalMephistophelesHp ?? (alive ? 5 : 0);
+      const pacts = bs?.infernalMephistophelesPactsSigned ?? 0;
+      const broken = bs?.infernalPactsBrokenCount ?? 0;
+      return {
+        id: 'boss_infernal_mephistopheles',
+        name: 'Mephistopheles, The Contract Broker',
+        title: 'Arch-Fiend of Faustian Bargains',
+        biomeId: getThemeId(state),
+        accentHex: '#EF4444',
+        iconKind: 'villain',
+        status: !alive ? 'defeated' : 'active',
+        hp,
+        maxHp: 5,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.infernalMephistophelesLocation ?? 'cornucopia'),
+        threatLevel: !alive
+          ? `BANISHED BY ${bs?.infernalMephistophelesSlayerName ?? 'A SLAYER'}`
+          : `HP ${hp}/5 · CONTRACTS: ${pacts}`,
+        traits: [
+          `Faustian Contracts Sealed: ${pacts}`,
+          ...(broken > 0 ? [`Loopholes Exploited: ${broken}`] : []),
+          'Countered by INT 3+ Contract Loopholes & Angelic Relics',
+          'Dispatches Hellhound Debt-Collectors on Unpaid Tithes',
+          ...(bs?.infernalMephistophelesSlayerName ? [`Banished by ${bs.infernalMephistophelesSlayerName}`] : []),
+        ],
+        loreNote:
+          'Velvet-tongued Arch-Fiend who tempts desperate tributes with instant healing and Hellfire power in exchange for Soul Debt and a Blood Tithe.',
+      };
+    },
+  },
+
+  // ---- INFERNAL HELLSCAPE: MALPHAS, ARCH-DEMON BALROG ----
+  {
+    id: 'infernal_balrog',
+    biomes: ['infernal_hellscape'],
+    pattern: /\b(Malphas|Arch-Demon Balrog)\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /malphas|balrog/i);
+      const kills = Math.max(ks.kills, bs?.infernalBalrogKills ?? 0);
+      const killedNames =
+        bs?.infernalBalrogKilledNames && bs.infernalBalrogKilledNames.length > 0
+          ? bs.infernalBalrogKilledNames
+          : ks.killedNames;
+      const alive = bs?.infernalBalrogAlive !== false;
+      const hp = bs?.infernalBalrogHp ?? (alive ? 6 : 0);
+      const empowered = Boolean(state.isHeatwaveDay || state.isBloodMoon);
+      return {
+        id: 'boss_infernal_balrog',
+        name: 'Malphas, Arch-Demon Balrog',
+        title: 'Winged Colossus of Shadow & Flame',
+        biomeId: getThemeId(state),
+        accentHex: '#F97316',
+        iconKind: 'dragon',
+        status: !alive ? 'defeated' : empowered ? 'enraged' : 'active',
+        hp,
+        maxHp: 6,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.infernalBalrogLocation ?? 'field'),
+        threatLevel: !alive
+          ? `SLAIN BY ${bs?.infernalBalrogSlayerName ?? 'A CHAMPION'}`
+          : `HP ${hp}/6 · ${empowered ? 'HELLFIRE SURGE' : 'APEX DEMON'}`,
+        traits: [
+          empowered ? 'Supercharged by Heatwave / Blood Moon' : 'Shadow & Flame Colossus',
+          'Flaming Many-Tailed Whip Blocks Escapes',
+          'Drops Mythic Balrog Ember-Core (+1.8 Combat)',
+          ...(bs?.infernalBalrogSlayerName ? [`Slain by ${bs.infernalBalrogSlayerName}`] : []),
+        ],
+        loreNote:
+          'A colossal shadow-and-flame demon stalking the Brimstone Plains whose fury surges during heatwaves and Blood Moons.',
+      };
+    },
+  },
+
+  // ---- INFERNAL HELLSCAPE: BAELOR, THE IRON CHAIN-WARDEN ----
+  {
+    id: 'infernal_warden',
+    biomes: ['infernal_hellscape'],
+    pattern: /\b(Baelor|Iron Chain-Warden)\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /baelor|chain-warden/i);
+      const kills = Math.max(ks.kills, bs?.infernalWardenKills ?? 0);
+      const killedNames =
+        bs?.infernalWardenKilledNames && bs.infernalWardenKilledNames.length > 0
+          ? bs.infernalWardenKilledNames
+          : ks.killedNames;
+      const alive = bs?.infernalWardenAlive !== false;
+      const hp = bs?.infernalWardenHp ?? (alive ? 4 : 0);
+      return {
+        id: 'boss_infernal_warden',
+        name: 'Baelor, The Iron Chain-Warden',
+        title: 'Hulking Jailer of the Boiling Lake',
+        biomeId: getThemeId(state),
+        accentHex: '#FB923C',
+        iconKind: 'ogre',
+        status: !alive ? 'defeated' : 'active',
+        hp,
+        maxHp: 4,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.infernalWardenLocation ?? 'lake'),
+        threatLevel: !alive
+          ? `SLAIN BY ${bs?.infernalWardenSlayerName ?? 'A CHAMPION'}`
+          : `HP ${hp}/4 · SHACKLE JAILER`,
+        traits: [
+          'White-Hot Chain Snare (−1.4 Combat for 2 Phases)',
+          'Guards Harvested Soul-Embers Along the Boiling Lake',
+          'Drops Infernal Iron Chain-Flail & 2 Soul-Embers',
+          ...(bs?.infernalWardenSlayerName ? [`Slain by ${bs.infernalWardenSlayerName}`] : []),
+        ],
+        loreNote:
+          'An iron-masked colossus dragging white-hot anchor chains across the Boiling Lake of Phlegethon.',
+      };
+    },
+  },
+
+  // ---- INFERNAL HELLSCAPE: ABADDON, FALLEN SERAPH OF ASH ----
+  {
+    id: 'infernal_seraph',
+    biomes: ['infernal_hellscape'],
+    pattern: /\b(Abaddon|Fallen Seraph of Ash)\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /abaddon|fallen seraph/i);
+      const kills = Math.max(ks.kills, bs?.infernalSeraphKills ?? 0);
+      const killedNames =
+        bs?.infernalSeraphKilledNames && bs.infernalSeraphKilledNames.length > 0
+          ? bs.infernalSeraphKilledNames
+          : ks.killedNames;
+      const manifested = Boolean(bs?.infernalSeraphManifested);
+      const alive = manifested && bs?.infernalSeraphAlive !== false;
+      const hp = bs?.infernalSeraphHp ?? (alive ? 5 : 0);
+      return {
+        id: 'boss_infernal_seraph',
+        name: 'Abaddon, Fallen Seraph of Ash',
+        title: 'Six-Winged Judge of Deadly Sins',
+        biomeId: getThemeId(state),
+        accentHex: '#FACC15',
+        iconKind: 'villain',
+        status: !manifested ? 'dormant' : !alive ? 'defeated' : 'active',
+        hp,
+        maxHp: 5,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.infernalSeraphLocation),
+        threatLevel: !manifested
+          ? 'DORMANT · WATCHING FOR SINS'
+          : !alive
+            ? `FELLED BY ${bs?.infernalSeraphSlayerName ?? 'A CHAMPION'}`
+            : `HP ${hp}/5 · SIN JUDGMENT`,
+        traits: [
+          'Hunts Sin-Marked & Soul-Indebted Tributes',
+          'Spares Pure-Soul Tributes (Bestows Healing Grace)',
+          'Drops Archangel’s Sun-Blade & Seraphic Aegis',
+          ...(bs?.infernalSeraphSlayerName ? [`Felled by ${bs.infernalSeraphSlayerName}`] : []),
+        ],
+        loreNote:
+          'A charred six-winged seraph wreathed in white-gold cinders who descends mid-game to punish Sin-Marked tributes and spare Pure Souls.',
+      };
+    },
+  },
 ];
 
 function buildBossCardsForEntry(state: EngineState, entry: LogEntry): BossEntitySnapshot[] {

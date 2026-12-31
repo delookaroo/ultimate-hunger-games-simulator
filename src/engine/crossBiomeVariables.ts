@@ -398,6 +398,14 @@ export const CROSS_BIOME_THREATS: CrossBiomeThreatDef[] = [
     kind: 'boss',
     description: 'A towering autonomous vacuum sweeps across the arena floor, battering low-agility tributes and clearing loose trails.',
   },
+  {
+    id: 'arch_demon_balrog',
+    label: 'Malphas, Arch-Demon Balrog',
+    accentHex: '#F97316',
+    sourceBiomeId: 'infernal_hellscape',
+    kind: 'boss',
+    description: 'A winged colossus of shadow and flame prowls the arena with a blazing fire-whip — supercharged during Heatwaves and Blood Moons.',
+  },
 ];
 
 export interface CrossBiomeEnvRuleDef {
@@ -485,6 +493,13 @@ export const CROSS_BIOME_ENV_RULES: CrossBiomeEnvRuleDef[] = [
     accentHex: '#14B8A6',
     sourceBiomeId: 'lovecraft',
     description: 'Waterlogged occult grimoires grant dark power at the cost of sanity — pushing broken minds to become Old One Cultists and tear open sanity-draining rifts.',
+  },
+  {
+    id: 'faustian_pacts',
+    label: 'Faustian Demon Pacts & Soul Debt',
+    accentHex: '#EF4444',
+    sourceBiomeId: 'infernal_hellscape',
+    description: 'Mephistopheles tempts desperate tributes with healing, Hellfire Might, and lethal-blow bargains — binding debtors to a Blood Tithe hunted by Hellhound Debt-Collectors.',
   },
 ];
 
@@ -609,6 +624,7 @@ const NATIVE_THREATS_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeThreatId[]
   candyland: ['candyland_bosses'],
   willy_wonka_factory: ['wonka_golden_tickets'],
   giant_house: ['giant_housecat', 'giant_roomba'],
+  infernal_hellscape: ['arch_demon_balrog'],
 };
 
 const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleId[]>> = {
@@ -624,6 +640,7 @@ const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleI
   giant_house: ['giant_appliance_chaos'],
   haunted_castle: ['gothic_curses'],
   lovecraft: ['eldritch_portals'],
+  infernal_hellscape: ['faustian_pacts'],
 };
 
 export function getNativeGimmickForBiome(biomeId: ArenaThemeId): CrossBiomeGimmickId | null {
@@ -1171,6 +1188,15 @@ export const CROSS_BIOME_THREAT_CANON_SPECS: Record<CrossBiomeThreatId, CrossBio
     canonEncounterRate: 0.44,
     canonTierLabel: 'Autonomous Floor Sweeper',
   },
+  arch_demon_balrog: {
+    balancedHp: 185,
+    canonHp: 310,
+    balancedPowerBonus: 3.8,
+    canonPowerBonus: 6.2,
+    balancedEncounterRate: 0.36,
+    canonEncounterRate: 0.24,
+    canonTierLabel: 'Underworld Shadow-and-Flame Colossus',
+  },
 };
 
 export function getMixedCrossBiomeWeaponPool(state: EngineState): string[] {
@@ -1704,6 +1730,22 @@ export function initCrossBiomeMechanics(
           alive: true,
           kills: 0,
           accentHex: '#EF4444',
+        });
+        break;
+      }
+      case 'arch_demon_balrog': {
+        const hp = bossHp(threatId);
+        sys.crossBiomeBosses.push({
+          id: 'cb_arch_demon_balrog',
+          threatId,
+          name: 'Malphas, Arch-Demon Balrog',
+          title: 'Shadow-and-Flame Colossus',
+          location: pickBossLoc(),
+          hp,
+          maxHp: hp,
+          alive: true,
+          kills: 0,
+          accentHex: '#F97316',
         });
         break;
       }
@@ -2706,6 +2748,83 @@ export function processCrossBiomePhaseTick(
         text: `FORBIDDEN TOME (${tomes}): ${reader.name} deciphers a waterlogged eldritch grimoire in ${theme.locationLabels[reader.location]}, gaining dark occult combat power as cosmic dread creeps in!`,
         involvedIds: [reader.id],
       });
+    }
+  }
+
+  // Env Rule: Faustian Demon Pacts & Soul Debt (from Infernal Brimstone Hellscape)
+  if (activeEnvRules.includes('faustian_pacts') && living.length > 1 && canLog()) {
+    // 1. Tick Blood Tithe timers on indebted tributes
+    for (const debtor of living) {
+      if (!debtor.alive || (debtor.biomeState?.infernalSoulDebt ?? 0) <= 0) continue;
+      const due = debtor.biomeState!.infernalPactTitheDue ?? 0;
+      if (due > 0) {
+        debtor.biomeState!.infernalPactTitheDue = due - 1;
+        if (debtor.biomeState!.infernalPactTitheDue === 0) {
+          if (debtor.int >= 3 && rng() < 0.45) {
+            debtor.biomeState!.infernalSoulDebt = 0;
+            logs.push({
+              id: makeEntryId(),
+              category: 'character',
+              locationId: debtor.location,
+              text: `CONTRACT LOOPHOLE! ${debtor.name} spots a hidden clause in Mephistopheles’s burning scroll—voiding ${debtor.name}’s Soul Debt while keeping the dark boon!`,
+              involvedIds: [debtor.id],
+            });
+          } else if (debtor.str + debtor.dex + rng() * 5 < 8.5) {
+            spendLog();
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: debtor.location,
+              text: `FAUSTIAN COLLECTION! ${debtor.name}’s Blood Tithe expires unpaid—flaming Hellhound Debt-Collectors burst from a brimstone rift in ${theme.locationLabels[debtor.location]} and drag ${debtor.name} down!`,
+              involvedIds: [debtor.id],
+            });
+            killTribute(debtor, "dragged down by Mephistopheles's Hellhound Debt-Collectors", null);
+          } else {
+            debtor.biomeState!.infernalPactTitheDue = 2;
+            spendLog();
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: debtor.location,
+              text: `FAUSTIAN COLLECTION! Flaming Hellhound Debt-Collectors corner ${debtor.name} over an unpaid Blood Tithe in ${theme.locationLabels[debtor.location]}, but ${debtor.name} fights the pack off—buying 2 more phases to spill blood!`,
+              involvedIds: [debtor.id],
+            });
+          }
+        }
+      }
+    }
+    // 2. Tempt a new tribute into a Faustian Pact
+    const stillAlivePact = living.filter((t) => t.alive && (t.biomeState?.infernalSoulDebt ?? 0) === 0);
+    if (stillAlivePact.length > 0 && rng() < 0.36 && canLog()) {
+      spendLog();
+      const tempted = pickRng(stillAlivePact, rng);
+      if (!tempted.biomeState) tempted.biomeState = {};
+      const accepts = tempted.morality === 'good' ? rng() < 0.25 : rng() < 0.72;
+      if (accepts) {
+        tempted.biomeState.infernalSoulDebt = 1;
+        tempted.biomeState.infernalPactBoon = tempted.criticalInjuries.length > 0 ? 'blood_vitality' : 'hellfire_might';
+        tempted.biomeState.infernalPactTitheDue = 3;
+        tempted.biomeState.infernalDemonTouched = true;
+        if (tempted.biomeState.infernalPactBoon === 'blood_vitality') {
+          tempted.criticalInjuries = [];
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: tempted.location,
+          text: `FAUSTIAN PACT! Mephistopheles steps from crimson smoke in ${theme.locationLabels[tempted.location]} and seals a blood contract with ${tempted.name}—granting ${tempted.biomeState.infernalPactBoon === 'blood_vitality' ? 'instant Blood Vitality healing' : 'blazing Hellfire Might (+1.5 combat)'} in exchange for Soul Debt ×1 (Blood Tithe due in 3 phases)!`,
+          involvedIds: [tempted.id],
+        });
+      } else {
+        tempted.biomeState.infernalPureSoul = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'character',
+          locationId: tempted.location,
+          text: `PURE SOUL! ${tempted.name} refuses Mephistopheles’s burning contract in ${theme.locationLabels[tempted.location]}, walking away with steadfast resolve (+0.6 combat).`,
+          involvedIds: [tempted.id],
+        });
+      }
     }
   }
 

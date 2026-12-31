@@ -34,6 +34,7 @@ import { getPowerCombatProfile } from './specialBiomeSystems';
 import { getClassicHungerGamesUniqueItems } from './hungerGamesClassicBiomes';
 import { getFantasyBiomeUniqueItems } from './fantasyBiomesSystem';
 import { getGothicEldritchUniqueItems } from './gothicEldritchSystem';
+import { getInfernalHellscapeUniqueItems } from './infernalHellscapeSystem';
 import { attachNpcAllyAndBossCards } from './entityCardBuilder';
 import {
   getMonsterById,
@@ -746,6 +747,7 @@ function buildBiomeUniqueItems(
   items.push(...getClassicHungerGamesUniqueItems(t));
   items.push(...getFantasyBiomeUniqueItems(t));
   items.push(...getGothicEldritchUniqueItems(t));
+  items.push(...getInfernalHellscapeUniqueItems(t));
 
   // Reference state so TS never flags unused if future biomes read arena state
   void state;

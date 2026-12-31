@@ -867,5 +867,92 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
     );
   }
 
+  // Infernal Brimstone Hellscape
+  if (activeBiomeId === 'infernal_hellscape') {
+    const pactMode = simConfig.infernalPactMode ?? 'standard';
+    const startMode = simConfig.infernalStartMode ?? 'organic';
+    return (
+      <div className="pt-2 space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F87171]">
+          Infernal Hellscape Modifiers
+        </div>
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+            {([
+              { id: 'standard', label: 'Faustian Pacts: Standard' },
+              { id: 'aggressive', label: 'Faustian Pacts: Aggressive' },
+              { id: 'off', label: 'Faustian Pacts: Off' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() =>
+                  onChangeSimConfig({ ...simConfig, infernalPactMode: opt.id })
+                }
+                aria-pressed={pactMode === opt.id}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  pactMode === opt.id
+                    ? 'bg-[#EF4444] text-white'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+            {([
+              { id: 'organic', label: 'Start: Organic Temptation' },
+              { id: 'seeded_paths', label: 'Start: Demon-Bound vs. Relic Slayers' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() =>
+                  onChangeSimConfig({ ...simConfig, infernalStartMode: opt.id })
+                }
+                aria-pressed={startMode === opt.id}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  startMode === opt.id
+                    ? 'bg-[#F97316] text-white'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="Infernal Bosses (Mephistopheles, Balrog, Chain-Warden & Abaddon)"
+            enabled={simConfig.infernalBossesEnabled !== false}
+            activeClass="bg-[#DC2626] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                infernalBossesEnabled: simConfig.infernalBossesEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Ninth Circle Cocytus Freeze Twist"
+            enabled={Boolean(simConfig.infernalNinthCircleFreezeEnabled)}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                infernalNinthCircleFreezeEnabled: !simConfig.infernalNinthCircleFreezeEnabled,
+              })
+            }
+          />
+        </div>
+        <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+          Control Mephistopheles’s Faustian Pact frequency, seed starting Demon-Touched champions against Relic-Bearing Slayers, toggle the 4 named Infernal Bosses, or enable rare Ninth Circle Cocytus Freeze anomalies.
+        </p>
+      </div>
+    );
+  }
+
   return null;
 };

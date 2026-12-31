@@ -1271,6 +1271,18 @@ export interface BiomeTributeState {
   isMiskatonicInvestigator?: boolean; // Sane Elder-Sign / Silver-Key investigator
   tindalosMarked?: boolean; // Hunted by the Hound of Tindalos
   kingInYellowMarked?: boolean; // Spreads memetic madness on contact
+  // Infernal Brimstone Hellscape
+  infernalSoulDebt?: number; // 0..3 Faustian Soul Debt marks owed to Mephistopheles
+  infernalPactBoon?: 'hellfire_might' | 'blood_vitality' | 'shadow_step' | null;
+  infernalPactTitheDue?: number; // Phases remaining to pay blood tithe before Hellhound Debt-Collectors hunt
+  infernalSinMarks?: string[]; // Active Deadly Sin Marks ('Wrath' | 'Greed' | 'Envy' | 'Pride')
+  infernalHellforgedWeapon?: boolean; // Weapon tempered in Obsidian Iron Citadel Soul-Forge
+  infernalSoulEmbers?: number; // 0..3 harvested soul ember charges
+  infernalHasHaloShard?: boolean; // Mythic angelic relic granting fatal save & anti-demon power
+  infernalHasBalrogCore?: boolean; // Mythic trophy looted from slaying Malphas the Balrog
+  infernalPureSoul?: boolean; // Refused Faustian pacts / virtuous grace
+  infernalDemonTouched?: boolean; // Embraced Hellfire / heatwave immunity
+  infernalChainedTurns?: number; // Snared by Baelor's white-hot iron chains
   // Wizard School
   wizardHouse?: 'Gryffindor' | 'Slytherin' | 'Ravenclaw' | 'Hufflepuff';
   spellTier?: number;
@@ -2107,6 +2119,38 @@ export interface ArenaBiomeSystemState {
   eldritchStarSpawnKilledNames?: string[];
   eldritchStarSpawnSlayerName?: string | null;
   eldritchSilverKeyHolderId?: string | null;
+  // Infernal Brimstone Hellscape (Mephistopheles, Malphas Balrog, Baelor Chain-Warden, Abaddon Fallen Seraph)
+  infernalMephistophelesAlive?: boolean;
+  infernalMephistophelesHp?: number;
+  infernalMephistophelesLocation?: LocationId | null;
+  infernalMephistophelesPactsSigned?: number;
+  infernalMephistophelesKills?: number;
+  infernalMephistophelesKilledNames?: string[];
+  infernalMephistophelesSlayerName?: string | null;
+  infernalBalrogAlive?: boolean;
+  infernalBalrogHp?: number;
+  infernalBalrogLocation?: LocationId | null;
+  infernalBalrogKills?: number;
+  infernalBalrogKilledNames?: string[];
+  infernalBalrogSlayerName?: string | null;
+  infernalWardenAlive?: boolean;
+  infernalWardenHp?: number;
+  infernalWardenLocation?: LocationId | null;
+  infernalWardenKills?: number;
+  infernalWardenKilledNames?: string[];
+  infernalWardenSlayerName?: string | null;
+  infernalSeraphManifested?: boolean;
+  infernalSeraphAlive?: boolean;
+  infernalSeraphHp?: number;
+  infernalSeraphLocation?: LocationId | null;
+  infernalSeraphKills?: number;
+  infernalSeraphKilledNames?: string[];
+  infernalSeraphSlayerName?: string | null;
+  infernalHaloShardHolderId?: string | null; // 'CONSUMED' once spent
+  infernalBalrogCoreHolderId?: string | null;
+  infernalCocytusFreezeActive?: boolean;
+  infernalHellforgedCount?: number;
+  infernalPactsBrokenCount?: number;
   // Mirror Citadel gravity orientation
   gravityDirection?: 'Normal' | 'Inverted' | 'Sideways (East)' | 'Zero-G Spiral';
   // Hades bargain tracking (once per game)
@@ -3032,6 +3076,11 @@ export interface SimulationConfig {
   lovecraftInnsmouthLookEnabled?: boolean; // Toggle 3-stage Innsmouth Look Deep-One hybridization (default true)
   lovecraftAwakeningEnabled?: boolean; // Toggle Cosmic Awakening meter & Star-Spawn manifestation (default true)
   lovecraftSanityRate?: 'standard' | 'relentless'; // Cosmic sanity erosion intensity
+  // Infernal Brimstone Hellscape Options
+  infernalPactMode?: 'standard' | 'aggressive' | 'off'; // Mephistopheles Faustian Pact intensity
+  infernalBossesEnabled?: boolean; // Toggle Mephistopheles, Malphas Balrog, Baelor Chain-Warden & Abaddon (default true)
+  infernalStartMode?: 'organic' | 'seeded_paths'; // Organic vs seeded Demon-Touched & Relic-Bearing Slayers
+  infernalNinthCircleFreezeEnabled?: boolean; // Optional rare Cocytus Frost-Rift freeze twist (default false)
 }
 
 export type CrossBiomeGimmickId =
@@ -3071,7 +3120,8 @@ export type CrossBiomeThreatId =
   | 'candyland_bosses'
   | 'wonka_golden_tickets'
   | 'giant_housecat'
-  | 'giant_roomba';
+  | 'giant_roomba'
+  | 'arch_demon_balrog';
 
 export type CrossBiomeEnvRuleId =
   | 'fallout_radiation'
@@ -3084,7 +3134,8 @@ export type CrossBiomeEnvRuleId =
   | 'rebel_breakout'
   | 'giant_appliance_chaos'
   | 'gothic_curses'
-  | 'eldritch_portals';
+  | 'eldritch_portals'
+  | 'faustian_pacts';
 
 export interface BiomeModeDefaultVars {
   finalEventWindowStart: number;
@@ -3296,6 +3347,10 @@ export function getDefaultSimulationConfig(
     lovecraftInnsmouthLookEnabled: true,
     lovecraftAwakeningEnabled: true,
     lovecraftSanityRate: 'standard',
+    infernalPactMode: 'standard',
+    infernalBossesEnabled: true,
+    infernalStartMode: 'organic',
+    infernalNinthCircleFreezeEnabled: false,
   };
 }
 
