@@ -2310,11 +2310,13 @@ export function killTribute(
                 oathPartner.pactVengefulTargetIds.push(killerObj.id);
               }
             }
+          if (state.config.moralityShiftsEnabled !== false) {
             if (oathPartner.morality === 'good') {
               oathPartner.morality = 'neutral';
             } else if (oathPartner.morality === 'neutral') {
               oathPartner.morality = 'evil';
             }
+          }
             if (!oathPartner.hatedTributes.some((h) => h.targetId === killerObj.id)) {
               oathPartner.hatedTributes.push({
                 targetId: killerObj.id,
@@ -4265,7 +4267,11 @@ export function addInsanityPoints(
   skipImmediateTreatment = false
 ): void {
   if (!t.alive || delta <= 0) return;
-  const effectiveDelta = state.isBloodMoon ? delta * 2 : delta;
+  const insanityRateSetting = state.config.insanityRate ?? 'normal';
+  if (insanityRateSetting === 'off') return;
+  const rateMult =
+    insanityRateSetting === 'low' ? 0.5 : insanityRateSetting === 'high' ? 1.8 : 1;
+  const effectiveDelta = (state.isBloodMoon ? delta * 2 : delta) * rateMult;
   t.insanityPoints += effectiveDelta;
 
   const existingInsanityCount = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
@@ -5742,7 +5748,10 @@ export function processHealingHalfDay(
             inj.daysRemaining = remaining;
             if (!inj.isBandaged) {
               const halfDays = inj.halfDaysUnbandaged ?? 0;
-              const infectionChance = halfDays * 0.01 * (hasFieldMedicSupport ? 0.5 : 1);
+              const infSev = state.config.infectionBleedingSeverity ?? 'normal';
+              const infMult =
+                infSev === 'off' ? 0 : infSev === 'mild' ? 0.5 : infSev === 'lethal' ? 2.0 : 1;
+              const infectionChance = halfDays * 0.01 * (hasFieldMedicSupport ? 0.5 : 1) * infMult;
               const alreadyInfected = t.criticalInjuries.some(
                 (c) => c.kind === 'infection' && c.sourceWoundId === inj.id
               );
@@ -5766,7 +5775,10 @@ export function processHealingHalfDay(
         } else if (!inj.isBandaged) {
           // Healing disabled: wounds never heal, but unbandaged wounds still risk infection
           const halfDays = inj.halfDaysUnbandaged ?? 0;
-          const infectionChance = halfDays * 0.01 * (hasFieldMedicSupport ? 0.5 : 1);
+          const infSev = state.config.infectionBleedingSeverity ?? 'normal';
+          const infMult =
+            infSev === 'off' ? 0 : infSev === 'mild' ? 0.5 : infSev === 'lethal' ? 2.0 : 1;
+          const infectionChance = halfDays * 0.01 * (hasFieldMedicSupport ? 0.5 : 1) * infMult;
           const alreadyInfected = t.criticalInjuries.some(
             (c) => c.kind === 'infection' && c.sourceWoundId === inj.id
           );

@@ -90,6 +90,11 @@ import {
   syncXavierTeamworkFlags,
 } from './comicSystems';
 import {
+  getMixedCrossBiomeWeaponPool,
+  hasCrossBiomeGimmickPool,
+  initCrossBiomeMechanics,
+} from './crossBiomeVariables';
+import {
   checkQuell50PoisonedForage,
   isOriginalCapitolArena,
 } from './hungerGamesClassicBiomes';
@@ -477,8 +482,13 @@ function spawnCornucopiaLoot(
     biomeId === 'halo_ring' && overrides?.armors === undefined
       ? Math.round(baseArmors * 1.5)
       : baseArmors;
+  const mixedWeaponPool = getMixedCrossBiomeWeaponPool(state);
   for (let i = 0; i < weaponCount; i++) {
-    state.cornucopiaWeapons.push(rollCornucopiaWeapon(biomeId));
+    if (mixedWeaponPool.length > 0 && rollChance(0.45)) {
+      state.cornucopiaWeapons.push(pickRandom(mixedWeaponPool));
+    } else {
+      state.cornucopiaWeapons.push(rollCornucopiaWeapon(biomeId));
+    }
   }
   for (let i = 0; i < armorCount; i++) {
     state.cornucopiaArmors.push(rollCornucopiaArmor(biomeId));
@@ -975,13 +985,24 @@ export function createInitialSimulation(
       () => nextId('log'),
       buildRosterSnapshot
     );
+    const hasMixedGimmicks = hasCrossBiomeGimmickPool(state);
+    const crossBiomePage = initCrossBiomeMechanics(
+      state,
+      Math.random,
+      () => nextId('log'),
+      buildRosterSnapshot
+    );
     const originPage =
-      assignSuperpowersAndBuildPage(
-        state,
-        Math.random,
-        () => nextId('log'),
-        buildRosterSnapshot
-      ) ?? biomeCeremonyPage;
+      crossBiomePage ??
+      (hasMixedGimmicks
+        ? null
+        : assignSuperpowersAndBuildPage(
+            state,
+            Math.random,
+            () => nextId('log'),
+            buildRosterSnapshot
+          )) ??
+      biomeCeremonyPage;
 
     if (resolvedConfig.preGameTrainingEnabled) {
       const trainingPage = runPreGameTrainingPhase(state, {
@@ -993,6 +1014,10 @@ export function createInitialSimulation(
         trainingPage.entries = [...originPage.entries, ...trainingPage.entries];
         trainingPage.title = `${originPage.title} & ${trainingPage.title}`;
         trainingPage.isOriginStoriesPage = true;
+        if (originPage.isMixedGimmicksPage) {
+          trainingPage.isMixedGimmicksPage = true;
+          trainingPage.gimmickRosterSummary = originPage.gimmickRosterSummary;
+        }
         if (originPage.isMonsterStarterPage) {
           trainingPage.isMonsterStarterPage = true;
         }
@@ -1717,15 +1742,19 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     const bbGearPart = state.config.noWeaponsOrArmor
       ? '5 days of rations'
       : 'the best weapons and armor, 5 days of rations';
-    const skipsMines = isOriginalCapitolArena(state) || (skipMinesChance > 0 && rollChance(skipMinesChance));
+    const skipsMines =
+      state.config.podiumMinesEnabled === false ||
+      isOriginalCapitolArena(state) ||
+      (skipMinesChance > 0 && rollChance(skipMinesChance));
     if (skipsMines) {
       state.pendingMineHolderId = null;
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: isOriginalCapitolArena(state)
-          ? `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} control of ${locText(state, 'cornucopia')}, seizing ${bbGearPart}, and bandages.`
-          : `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at ${locText(state, 'cornucopia')}, stocking up on ${bbGearPart}, and bandages (${mineHolder.name} thinks better of it and leaves the mines behind).`,
+        text:
+          state.config.podiumMinesEnabled === false || isOriginalCapitolArena(state)
+            ? `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} control of ${locText(state, 'cornucopia')}, seizing ${bbGearPart}, and bandages.`
+            : `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at ${locText(state, 'cornucopia')}, stocking up on ${bbGearPart}, and bandages (${mineHolder.name} thinks better of it and leaves the mines behind).`,
         involvedIds: ordered.map((w) => w.id),
       });
     } else {
@@ -3117,6 +3146,20 @@ function checkSameTeamOrEndgame(
     }
   }
 
+  // Cross-Biome Lantern Corps Teams modifier: if enabled alongside Lantern Rings gimmick and all survivors share one Corps, they win together!
+  if (
+    state.config.arenaThemeId !== 'green_lantern_oa' &&
+    state.config.greenLanternCorpsTeamsEnabled &&
+    living.length >= 2 &&
+    living.every((t) => Boolean(t.lanternColor) && t.lanternColor === living[0].lanternColor)
+  ) {
+    const corpColor = living[0].lanternColor!;
+    state.gameOver = true;
+    state.victorIds = living.map((t) => t.id);
+    state.victoryMessage = `${corpColor.toUpperCase()} LANTERN CORPS VICTORY! All ${living.length} remaining Lanterns (${formatTributeNames(living)}) wield the ${corpColor} light together and claim automatic shared Victory!`;
+    return true;
+  }
+
   if (living.length === 2) {
     if (checkSameDistrictRuleForFinalTwo(state, living[0], living[1], logs)) {
       return true;
@@ -3133,6 +3176,21 @@ function checkSameTeamOrEndgame(
   const allLivingInSameRomance = areAllInSameRomance(living);
 
   if (!allSameTeam && !allLivingInSameRomance) return false;
+
+  // Base-Game Variable: All-Same-Team Automatic Shared Victory
+  if (allSameTeam && state.config.allSameTeamAutoWin && living.length >= 2) {
+    logs.push({
+      id: nextId('log'),
+      category: 'gamemaker',
+      text: `ALLIANCE SHARED VICTORY! With no enemies left standing in the arena, allied teammates ${formatTributeNames(living)} lay down their weapons and claim shared Victory together!`,
+      involvedIds: living.map((t) => t.id),
+      victorIds: living.map((t) => t.id),
+    });
+    state.gameOver = true;
+    state.victorIds = living.map((t) => t.id);
+    state.victoryMessage = `ALLIANCE VICTORY! ${formatTributeNames(living)} stood united to the very end and won the Hunger Games together as a team!`;
+    return true;
+  }
   state.inFinalePhase = true;
   state.finalFightFormerAllyIds = living.map((t) => t.id);
   if (allLivingInSameRomance && living.length >= 3) {
@@ -3386,6 +3444,24 @@ function checkSameDistrictRuleForFinalTwo(
   logs: LogEntry[]
 ): boolean {
   if (state.gameOver) return true;
+  const sdRule = state.config.sameDistrictFinalTwoRule ?? 'standard';
+  if (sdRule === 'never_allowed') return false;
+  if (sdRule === 'always_honored' && tA.district === tB.district) {
+    tA.stats.starCrossedFinale = true;
+    tB.stats.starCrossedFinale = true;
+    state.achievementFlags.starCrossedVictors = true;
+    logs.push({
+      id: nextId('log'),
+      category: 'gamemaker',
+      text: `Trumpets ring out across the arena! Honoring the Same-District Two-Victor Rule, the Gamemakers crown ${tA.name} and ${tB.name} of District ${tA.district} as joint Victors!`,
+      involvedIds: [tA.id, tB.id],
+      victorIds: [tA.id, tB.id],
+    });
+    state.gameOver = true;
+    state.victorIds = [tA.id, tB.id];
+    state.victoryMessage = `${tA.name} and ${tB.name} of District ${tA.district} win the Hunger Games together under the Same-District Two-Victor Rule!`;
+    return true;
+  }
   if (
     !state.twoSameDistrictVictorsRuleActive ||
     state.sameDistrictRuleRevoked ||
@@ -4154,12 +4230,19 @@ function runArenaDisasterOrRestock(
     }
   }
 
+  const feastProb =
+    state.config.feastFrequency === 'off'
+      ? 0
+      : state.config.feastFrequency === 'frequent'
+      ? 0.55
+      : 0.25;
   if (
     godzillaChoseFeast ||
     forcedEvent === 'feast' ||
     (!forcedEvent &&
+      feastProb > 0 &&
       state.config.arenaThemeId !== 'labyrinth_maze' &&
-      rollChance(0.25))
+      rollChance(feastProb))
   ) {
     // THE FEAST (Cornucopia Restock)
     resetPhaseTransientFlags(state);
@@ -4768,6 +4851,7 @@ function runArenaDisasterOrRestock(
       arenaThemeId: state.config.arenaThemeId ?? 'classic',
       activeWeather: {
         hazardLocation: 'cornucopia',
+        ...(state.config.arenaThemeId === 'labyrinth_maze' ? { hazardRings: [4] } : {}),
         hazardName: 'The Feast',
       },
       entries: logs,
@@ -4878,13 +4962,41 @@ function runArenaDisasterOrRestock(
       injuryKind: he.injuryKind,
     };
   }
+  let chosenLabRing: number | undefined;
+  if (state.config.arenaThemeId === 'labyrinth_maze') {
+    const labCandidateRings: number[] =
+      chosenEvent.loc === 'forest'
+        ? [0, 1]
+        : chosenEvent.loc === 'lake'
+        ? [2]
+        : chosenEvent.loc === 'field'
+        ? [3]
+        : [4];
+    const occupiedLabRings = labCandidateRings.filter((r) =>
+      state.tributeOrder.some((id) => {
+        const t = state.tributes[id];
+        return t?.alive && !t.biomeState?.labyrinthEscaped && (t.biomeState?.labyrinthRing ?? 0) === r;
+      })
+    );
+    chosenLabRing =
+      occupiedLabRings.length > 0
+        ? pickRandom(occupiedLabRings)
+        : pickRandom(labCandidateRings);
+  }
   const victims = state.tributeOrder
     .map((id) => state.tributes[id])
-    .filter((t) => t.alive && t.location === chosenEvent.loc && !isTributeInZion(t));
+    .filter((t) => {
+      if (!t.alive || isTributeInZion(t)) return false;
+      if (state.config.arenaThemeId === 'labyrinth_maze' && chosenLabRing !== undefined) {
+        return !t.biomeState?.labyrinthEscaped && (t.biomeState?.labyrinthRing ?? 0) === chosenLabRing;
+      }
+      return t.location === chosenEvent.loc;
+    });
 
   state.activeArenaEventSuicideContext = chosenEvent.id as ArenaEventSuicideContext;
-  const chosenLocNarrative = holodeckDisplayOverride ?? locText(state, chosenEvent.loc);
-  const chosenLocDisplay = holodeckDisplayOverride ?? theme.locationLabels[chosenEvent.loc];
+  const labRingLabel = chosenLabRing !== undefined ? getLabyrinthRingLabel(chosenLabRing) : undefined;
+  const chosenLocNarrative = labRingLabel ?? holodeckDisplayOverride ?? locText(state, chosenEvent.loc);
+  const chosenLocDisplay = labRingLabel ?? holodeckDisplayOverride ?? theme.locationLabels[chosenEvent.loc];
   const targetedBreakoutVictims =
     archBreakoutStageForTarget >= 2
       ? victims.filter(
@@ -5930,6 +6042,7 @@ function runArenaDisasterOrRestock(
     ...(holodeckEventBannerKey ? { customBannerKey: holodeckEventBannerKey } : {}),
     activeWeather: {
       hazardLocation: chosenEvent.loc,
+      ...(chosenLabRing !== undefined ? { hazardRings: [chosenLabRing] } : {}),
       hazardName: chosenEvent.eventName,
       hazardEventId: chosenEvent.bannerKey,
     },

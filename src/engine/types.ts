@@ -679,10 +679,6 @@ export interface TributeState {
   dragonClass?: string;
   dragonStrengths?: string;
   dragonWeaknesses?: string;
-  assignedGimmickIds?: CrossBiomeGimmickId[];
-  assignedGimmickLabel?: string;
-  assignedGimmickSummary?: string;
-  assignedGimmickBadgeColor?: string;
   // Cross-biome starting gimmick assignment metadata
   assignedGimmickIds?: CrossBiomeGimmickId[];
   assignedGimmickLabel?: string;
@@ -1627,6 +1623,25 @@ export interface BiomeTributeState {
   labyrinthEscaped?: boolean; // Escaped through the Gate of Dawn!
   labyrinthEscapePhaseLabel?: string;
   labyrinthRiddlesSolved?: number;
+  // Cross-biome starting gimmick & environmental rule state
+  avatarElement?: 'fire' | 'water' | 'earth' | 'air';
+  avatarMastery?: number;
+  avatarChiBlocked?: boolean;
+  wizHouse?: 'gryffindor' | 'slytherin' | 'ravenclaw' | 'hufflepuff';
+  wizWandCore?: string;
+  wizSpellPoints?: number;
+  swForceSensitive?: boolean;
+  swForceAlignment?: 'light' | 'dark' | 'gray';
+  zeldaHeartContainers?: number;
+  zeldaHasFairy?: boolean;
+  zeldaRelicName?: string;
+  falloutRadLevel?: number;
+  falloutRadAway?: number;
+  falloutHasPipBoy?: boolean;
+  clockworkTension?: number;
+  crossBiomeSpiceBoostTurns?: number;
+  crossBiomeWonderlandSize?: number;
+  crossBiomeEscapeParts?: number;
 }
 
 export interface MonsterHistoryEntry {
@@ -1726,30 +1741,26 @@ export interface BiomeMapOverlayState {
 export interface ArenaBiomeSystemState {
   initialized?: boolean;
   /** Cross-biome active state for foreign threats/bosses/env rules enabled via Game Variables */
-  crossBiomeBosses?: Record<
-    string,
-    {
-      id: string;
-      name: string;
-      title: string;
-      location: LocationId;
-      hp: number;
-      maxHp: number;
-      alive: boolean;
-      kills: number;
-      killedNames: string[];
-      slayerName?: string | null;
-      accentHex: string;
-    }
-  >;
+  crossBiomeBosses?: Array<{
+    id: string;
+    threatId: CrossBiomeThreatId;
+    name: string;
+    title: string;
+    location: LocationId;
+    hp: number;
+    maxHp: number;
+    alive: boolean;
+    kills: number;
+    accentHex: string;
+  }>;
   crossBiomeEscapedIds?: string[];
   crossBiomeBreakoutStage?: number;
   crossBiomeBreakoutSucceeded?: boolean;
-  crossBiomeSmithClones?: string[];
+  crossBiomeSmithClones?: number;
   crossBiomeZombieCount?: number;
   crossBiomeXenoStage?: number;
   crossBiomeRingBearerId?: string | null;
-  crossBiomeWonkaTickets?: Record<string, number>;
+  crossBiomeWonkaTickets?: string[];
   // Capitol (Mockingjay) Holo Pods & Co-Op Rebellion Siege
   capitolPods?: Record<LocationId, { hidden: string[]; triggered: string[] }>;
   capitolSiegeStage?: 1 | 2 | 3 | 4 | 5;
@@ -2796,7 +2807,7 @@ export interface SimulationConfig {
   crossBiomePowerBalance?: 'balanced' | 'lore_chaos';
   crossBiomeThreats?: CrossBiomeThreatId[];
   crossBiomeEnvRules?: CrossBiomeEnvRuleId[];
-  crossBiomeWeaponPools?: ArenaThemeId[];
+  crossBiomeWeaponPools?: string[];
 
   // Expanded Base-Game Variables
   combatLethality?: 'low' | 'normal' | 'brutal';
@@ -2822,7 +2833,7 @@ export type CrossBiomeGimmickId =
   | 'marvel_powers'
   | 'dc_powers'
   | 'xmen_mutants'
-  | 'spiderverse_powers'
+  | 'spider_verse'
   | 'batman_tech'
   | 'mortal_kombat'
   | 'lantern_rings'
@@ -2831,8 +2842,8 @@ export type CrossBiomeGimmickId =
   | 'elemental_bending'
   | 'wizard_spells'
   | 'star_wars_force'
-  | 'matrix_red_pill'
-  | 'starfleet_divisions'
+  | 'matrix_awakened'
+  | 'starfleet_division'
   | 'hyrule_hero'
   | 'halo_spartan'
   | 'fallout_vault';
@@ -3422,6 +3433,12 @@ export interface TributeSnapshot {
   haloActiveCamoTurns?: number;
   gameBadgeStats?: TributeGameBadgeStats;
   earnedBadgesThisGame?: TributeBadgeId[];
+  matrixInZion?: boolean;
+  matrixSmithInRealWorld?: boolean;
+  assignedGimmickIds?: CrossBiomeGimmickId[];
+  assignedGimmickLabel?: string;
+  assignedGimmickSummary?: string;
+  assignedGimmickBadgeColor?: string;
 }
 
 export interface TeamSnapshot {
@@ -3599,6 +3616,7 @@ export interface PageWeatherState {
   isBloodMoon?: boolean;
   hazardLocation?: LocationId;
   hazardLocations?: LocationId[];
+  hazardRings?: number[];
   hazardName?: string;
   hazardEventId?: string;
   isFinalEvent?: boolean;

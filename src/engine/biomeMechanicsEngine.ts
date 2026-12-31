@@ -15,6 +15,13 @@ import {
   TributeState,
   WEAPONS,
 } from './types';
+import {
+  appendCrossBiomeMapEntities,
+  getCrossBiomeCombatBonus,
+  getCrossBiomeStatusTags,
+  processCrossBiomePhaseTick,
+  tryCrossBiomeFatalSave,
+} from './crossBiomeVariables';
 import { getArenaTheme } from './arenaThemes';
 import { getPronouns } from './weaponsAndText';
 import { createTrackedLogs } from './snapshotHelpers';
@@ -578,6 +585,12 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if ((bs.swBountyCredits ?? 0) >= 1000 && t.alive) tags.push(`${bs.swBountyCredits} Cr`);
   if ((bs.swBeskarIngots ?? 0) > 0 && t.alive) tags.push(`Beskar x${bs.swBeskarIngots}`);
   if ((bs.swThermalDetonators ?? 0) > 0 && t.alive) tags.push(`Detonator x${bs.swThermalDetonators}`);
+
+  // Cross-Biome Starting Gimmicks & Active Env Rule tags
+  const cbTags = getCrossBiomeStatusTags(t);
+  for (const ct of cbTags) {
+    if (!tags.includes(ct)) tags.push(ct);
+  }
 
   t.biomeTags = tags.length > 0 ? tags : undefined;
   return tags;
@@ -1264,6 +1277,9 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   // Star Trek: U.S.S. Enterprise (Divisions, Klingon Honor, Romulan Ale, De-Assimilated, Q Mark)
   bonus += getStarTrekCombatBonus(t, null);
 
+  // Cross-Biome Starting Gimmicks & Active Modifiers
+  bonus += getCrossBiomeCombatBonus(null, t, isNight);
+
   return bonus;
 }
 
@@ -1301,6 +1317,10 @@ export function tryBiomePreventDeath(
     return true;
   }
   if (tryNutcrackerFatalSave(state, victim, cause, logs, makeEntryId, rng)) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+  if (tryCrossBiomeFatalSave(state, victim, cause, logs, makeEntryId)) {
     refreshTributeBiomeTags(victim);
     return true;
   }
@@ -2142,6 +2162,42 @@ export function processBiomePhaseEffects(
     });
     enforceAllCriticalInjuryIncapacitations(state, logs, phaseLabelNow, [v.id]);
   };
+
+  // --- 0. CROSS-BIOME WORLD THREATS, BOSSES, ENV RULES & UNIVERSAL HALO SKULLS ---
+  processCrossBiomePhaseTick(
+    state,
+    isNight,
+    dayNumber,
+    logs,
+    phaseLabelNow,
+    (v, cause, killerId) => killTributeCb(v, cause, killerId ?? null, logs),
+    rng,
+    makeEntryId
+  );
+  // Universal Halo Skulls active in non-Halo biomes
+  const activeSkulls = state.config.haloSkulls ?? [];
+  if (biomeId !== 'halo_ring' && activeSkulls.length > 0 && !state.gameOver) {
+    if (activeSkulls.includes('famine')) {
+      for (const t of living) {
+        if (t.alive && t.treatedFood > 0 && rng() < 0.25) {
+          t.treatedFood = Math.max(0, t.treatedFood - 1);
+        }
+      }
+    }
+    if (activeSkulls.includes('black_eye')) {
+      for (const t of living) {
+        if (
+          t.alive &&
+          t.kills > 0 &&
+          t.criticalInjuries.length > 0 &&
+          typeof t.criticalInjuries[0].daysRemaining === 'number' &&
+          rng() < 0.2
+        ) {
+          t.criticalInjuries[0].daysRemaining = Math.max(0.5, t.criticalInjuries[0].daysRemaining - 0.5);
+        }
+      }
+    }
+  }
 
   // --- 1. THE CAPITOL (MOCKINGJAY): 76th Games Pods OR Co-Op Siege on Snow's Mansion ---
   if (biomeId === 'capitol_city') {
@@ -11215,7 +11271,7 @@ function enrichBiomeMapOverlay(
 }
 
 export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState | undefined {
-  return enrichBiomeMapOverlay(state, buildBiomeMapOverlayRaw(state));
+  return enrichBiomeMapOverlay(state, appendCrossBiomeMapEntities(state, buildBiomeMapOverlayRaw(state)));
 }
 
 function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | undefined {

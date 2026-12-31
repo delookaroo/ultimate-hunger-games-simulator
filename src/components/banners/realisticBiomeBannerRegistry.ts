@@ -784,12 +784,12 @@ import candylandLocMolassesSwampImg from '../../assets/images/candyland_loc_mola
 import candylandEvPeppermintShatterImg from '../../assets/images/candyland_ev_peppermint_shatter_1798669551826.jpg';
 import candylandEvLicoriceBramblesImg from '../../assets/images/candyland_ev_licorice_brambles_1798669552530.jpg';
 import candylandEvJawbreakerAvalancheImg from '../../assets/images/candyland_ev_jawbreaker_avalanche_1798669553374.jpg';
-import candylandEvSherbetFreezeImg from '../../assets/images/candyland_ev_sherbet_freeze_1798670359976.jpg';
-import candylandEvMolassesQuicksandImg from '../../assets/images/candyland_ev_molasses_quicksand_1798670360181.jpg';
-import candylandEvFudgeGeyserImg from '../../assets/images/candyland_ev_fudge_geyser_1798670360333.jpg';
-import candylandFinBoilingSyrupTideImg from '../../assets/images/candyland_fin_boiling_syrup_tide_1798670361795.jpg';
-import candylandFinGingerbreadArmyImg from '../../assets/images/candyland_fin_gingerbread_army_1798670363027.jpg';
-import candylandFinRainbowSugarDomeImg from '../../assets/images/candyland_fin_rainbow_sugar_dome_1798670363805.jpg';
+import candylandEvSherbetFreezeImg from '../../assets/images/candyland_ev_sherbet_freeze_1798704662657.jpg';
+import candylandEvMolassesQuicksandImg from '../../assets/images/candyland_ev_molasses_quicksand_1798704662918.jpg';
+import candylandEvFudgeGeyserImg from '../../assets/images/candyland_ev_fudge_geyser_1798704663278.jpg';
+import candylandFinBoilingSyrupTideImg from '../../assets/images/candyland_fin_boiling_syrup_tide_1798704664635.jpg';
+import candylandFinGingerbreadArmyImg from '../../assets/images/candyland_fin_gingerbread_army_1798704665004.jpg';
+import candylandFinRainbowSugarDomeImg from '../../assets/images/candyland_fin_rainbow_sugar_dome_1798704665867.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';

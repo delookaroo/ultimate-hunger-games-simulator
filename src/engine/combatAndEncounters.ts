@@ -388,7 +388,7 @@ export function trySelfSacrificeIntercept(
   deadLosersCollector: TributeState[],
   context: 'combat' | 'chase' = 'combat'
 ): TributeState | null {
-  if (!target.alive) return null;
+  if (!target.alive || state.config.lifeDebtsAndSacrificesEnabled === false) return null;
   const candidates = (
     allyPool ??
     (target.teamId ? getTeamMembers(state, target.teamId) : [])
@@ -3611,26 +3611,42 @@ export function resolvePendingSpares(
 
     const hateSpare = getTeamHateSpareMultiplier(state, winningSurvivors, [loser]);
     const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
-    const isLifeDebtRepayment = livingCount > 2 && lifeDebtRepayer !== null;
+    const isLifeDebtRepayment =
+      state.config.lifeDebtsAndSacrificesEnabled !== false &&
+      livingCount > 2 &&
+      lifeDebtRepayer !== null;
     const swDeciderAlign =
       state.config.arenaThemeId === 'star_wars_tatooine'
         ? decider.biomeState?.forceAlignment ?? null
         : null;
+    const spareRateSetting = state.config.spareRate ?? 'normal';
+    const spareRateMult =
+      spareRateSetting === 'off'
+        ? 0
+        : spareRateSetting === 'low'
+        ? 0.4
+        : spareRateSetting === 'high'
+        ? 2.0
+        : 1;
     const rawBaseSpareProb =
-      options?.disableSpares || livingCount <= 2
+      options?.disableSpares || livingCount <= 2 || spareRateMult === 0
         ? 0
         : isLifeDebtRepayment
         ? 1
-        : getSpareProbability(
-            getEffectiveMorality(decider),
-            loser.cha,
-            winnerTeamSize,
-            isSuperEvil(decider)
-          ) *
-          hateSpare.multiplier *
-          (loser.hasCapitolBounty ? 0.4 : 1);
+        : Math.min(
+            0.95,
+            getSpareProbability(
+              getEffectiveMorality(decider),
+              loser.cha,
+              winnerTeamSize,
+              isSuperEvil(decider)
+            ) *
+              hateSpare.multiplier *
+              (loser.hasCapitolBounty ? 0.4 : 1) *
+              spareRateMult
+          );
     const forceAdjustedSpareProb =
-      options?.disableSpares || livingCount <= 2 || isLifeDebtRepayment
+      options?.disableSpares || livingCount <= 2 || isLifeDebtRepayment || spareRateMult === 0
         ? rawBaseSpareProb
         : swDeciderAlign === 'light'
         ? Math.min(0.95, rawBaseSpareProb + 0.35)
@@ -3639,12 +3655,14 @@ export function resolvePendingSpares(
         : rawBaseSpareProb;
     const baseSpareProb = forceAdjustedSpareProb;
     const spareProb =
-      item.isStarTrekStunned &&
-      !options?.disableSpares &&
-      livingCount > 2 &&
-      avengingWidow === null &&
-      presentHater === null &&
-      hateSpare.multiplier >= 1
+      spareRateMult === 0
+        ? 0
+        : item.isStarTrekStunned &&
+          !options?.disableSpares &&
+          livingCount > 2 &&
+          avengingWidow === null &&
+          presentHater === null &&
+          hateSpare.multiplier >= 1
         ? Math.min(0.95, Math.max(baseSpareProb, 0.9))
         : baseSpareProb;
 
@@ -4805,7 +4823,14 @@ export function resolveOneOnOneExchange(
     const loser = aWins ? tB : tA;
     const loserAllyPool = aWins ? allyPoolB : allyPoolA;
     const winnerDiff = aWins ? diff : -diff;
-    const woundProb = getWoundProbability(winnerDiff);
+    const rawWoundProb = getWoundProbability(winnerDiff);
+    const lethalitySetting = state.config.combatLethality ?? 'normal';
+    const woundProb =
+      lethalitySetting === 'low'
+        ? Math.min(0.85, rawWoundProb * 1.65)
+        : lethalitySetting === 'brutal'
+        ? rawWoundProb * 0.35
+        : rawWoundProb;
 
     const winnerWeapon = WEAPONS[winner.weaponId] || WEAPONS.fists;
     const loserWeapon = WEAPONS[loser.weaponId] || WEAPONS.fists;
@@ -12555,12 +12580,14 @@ export function resolveChaseWithOptionalTrapLure(
   try {
 
   // Luring pursuers into a trap if runners possess one
-  const runnerTrap = getPartyTrap(state, livingRunners);
+  const runnerTrap =
+    state.config.trapsAndAmbushes === 'off' ? null : getPartyTrap(state, livingRunners);
   if (runnerTrap) {
     const rNames = formatTributeNames(livingRunners);
     const fNames = formatTributeNames(livingFighters);
+    const trapPerceptMult = state.config.trapsAndAmbushes === 'high' ? 0.55 : 1;
     const anyChaserNoticed = livingFighters.some((c) =>
-      rollChance(getPerceptionProbability(c.int))
+      rollChance(getPerceptionProbability(c.int) * trapPerceptMult)
     );
 
     if (anyChaserNoticed) {
@@ -12917,7 +12944,8 @@ export function resolveChaseWithOptionalTrapLure(
 
   const isClimbRichBiome =
     state.config.arenaThemeId === 'jungle' || state.config.arenaThemeId === 'ruins';
-  const disableTreeClimbs = isOriginalCapitolArena(state);
+  const disableTreeClimbs =
+    isOriginalCapitolArena(state) || state.config.treeStandoffsAndRaidsEnabled === false;
   for (const entry of caughtEntries) {
     if (!disableTreeClimbs && entry.runner.dex >= 2) {
       const r = Math.random();

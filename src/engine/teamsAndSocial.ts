@@ -1443,6 +1443,80 @@ export function formInitialTeams(state: EngineState): void {
     return;
   }
 
+  // Cross-Biome Lantern Corps Teams modifier (when Lantern Rings gimmick + Corps Teams enabled in another biome)
+  if (
+    state.config.arenaThemeId !== 'green_lantern_oa' &&
+    state.config.greenLanternCorpsTeamsEnabled &&
+    state.tributeOrder.some((id) => Boolean(state.tributes[id]?.lanternColor))
+  ) {
+    const byCorps = new Map<string, TributeState[]>();
+    for (const id of state.tributeOrder) {
+      const t = state.tributes[id];
+      if (!t || !t.alive || !t.lanternColor) continue;
+      const list = byCorps.get(t.lanternColor) ?? [];
+      list.push(t);
+      byCorps.set(t.lanternColor, list);
+    }
+    for (const [corps, members] of byCorps.entries()) {
+      if (members.length < 2) continue;
+      const leaderId = pickRandom(members).id;
+      const teamId = `cb_corps_${corps.toLowerCase()}`;
+      const team: TeamState = {
+        id: teamId,
+        leaderId,
+        memberIds: members.map((m) => m.id),
+        location: 'cornucopia',
+        trap: null,
+      };
+      state.teams[teamId] = team;
+      for (const m of members) m.teamId = teamId;
+      recordTeamFormed(state, team, 'Before the Games', `${corps} Lantern Corps alliance`);
+    }
+  }
+
+  // Base-Game Variable: Auto-District Teams ('start_paired' or 'permanent')
+  if (
+    state.config.autoDistrictTeamsMode === 'start_paired' ||
+    state.config.autoDistrictTeamsMode === 'permanent'
+  ) {
+    const byDistrict = new Map<number, TributeState[]>();
+    for (const id of state.tributeOrder) {
+      const t = state.tributes[id];
+      if (!t || !t.alive || t.teamId) continue;
+      const list = byDistrict.get(t.district) ?? [];
+      list.push(t);
+      byDistrict.set(t.district, list);
+    }
+    for (const [dist, members] of byDistrict.entries()) {
+      if (members.length < 2) continue;
+      const raffle: string[] = [];
+      for (const m of members) {
+        const entries = Math.max(1, m.initialCha + 1);
+        for (let i = 0; i < entries; i++) raffle.push(m.id);
+      }
+      const leaderId = pickRandom(raffle);
+      const teamId = nextId('team');
+      const team: TeamState = {
+        id: teamId,
+        leaderId,
+        memberIds: members.map((m) => m.id),
+        location: 'cornucopia',
+        trap: null,
+      };
+      state.teams[teamId] = team;
+      for (const m of members) m.teamId = teamId;
+      recordTeamFormed(
+        state,
+        team,
+        'Before the Games',
+        state.config.autoDistrictTeamsMode === 'permanent'
+          ? `Permanent District ${dist} Pact`
+          : `District ${dist} Starting Alliance`
+      );
+    }
+    return;
+  }
+
   const teamMult = state.config.teamOddsMultiplier;
   const teamCap = getEffectiveTeamSizeCap(state);
   if (teamMult <= 0 || teamCap <= 1) return;
@@ -6153,7 +6227,8 @@ export function processNightRomanceForTeam(
     }
     if (isWaitingToGoPublic(seducer.id)) continue;
     const seducerHasLivingLover = hasLivingPartner(state, seducer);
-    if (!cheatingEnabled && seducerHasLivingLover) continue;
+    const allowAffairsAndPolycules = state.config.secretAffairsAndPolyculesEnabled !== false;
+    if ((!cheatingEnabled || !allowAffairsAndPolycules) && seducerHasLivingLover) continue;
 
     const liveMembers = getTeamMembers(state, team.id);
     const candidates = liveMembers.filter((c) => {
@@ -6164,7 +6239,7 @@ export function processNightRomanceForTeam(
       if (resolvedAffairPairsTonight.has(pairKey(seducer.id, c.id))) return false;
       if (rejectedAdvancePairs.has(pairKey(seducer.id, c.id))) return false;
       const cHasLivingLover = hasLivingPartner(state, c);
-      if (!cheatingEnabled && cHasLivingLover) return false;
+      if ((!cheatingEnabled || !allowAffairsAndPolycules) && cHasLivingLover) return false;
       // Don't re-initiate an already active secret affair with the same partner
       const alreadySecret = state.secretAffairs.some((sa) => {
         const mIds = getSecretAffairMemberIds(sa);
@@ -9062,6 +9137,8 @@ export function processNightBetrayalForTeam(
       (m) => isValidConvinceTarget(m) && doesHate(actor, m.id)
     );
     const canMutiny =
+      state.config.teamMutiniesEnabled !== false &&
+      state.config.autoDistrictTeamsMode !== 'permanent' &&
       !isLeader &&
       !isProtectedFromActor(team.leaderId) &&
       !(teamLeaderObj && isTargetRomanticBlocMajority(teamLeaderObj));

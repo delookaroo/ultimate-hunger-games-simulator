@@ -1181,6 +1181,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const [watchlistFilterActive, setWatchlistFilterActive] = useState(false);
   const [watchlistPickerOpen, setWatchlistPickerOpen] = useState(false);
   const [flashEntryId, setFlashEntryId] = useState<string | null>(null);
+  const [gimmickFilter, setGimmickFilter] = useState<string>('all');
 
   const lastPlayedPageIdRef = useRef<string | null>(null);
   const prevPageIdForAutoPauseRef = useRef<string | null>(null);
@@ -2386,162 +2387,249 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
         />
       )}
 
-      {/* Superpower / Lantern Ring / Elemental Origin Stories / Dragon Taming / Starter Monster Manifest */}
-      {page.isOriginStoriesPage && page.rosterSnapshot.some((r) => r.powerName || r.partnerMonsterName) && (
-        <section className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#D4AF37]" />
-              <h2 className="text-base font-bold text-[#F8FAFC]">
-                {page.arenaThemeId === 'monster_tamer' || page.isMonsterStarterPage
-                  ? 'Containment Sanctuary — Starter Monster Manifest'
-                  : page.arenaThemeId === 'dragon_rider_peaks'
-                  ? 'Bonded Dragons & Taming Manifest'
-                  : 'Tribute Powers & Origin Manifest'}
-              </h2>
-            </div>
-            <span className="text-xs text-[#94A3B8]">
-              {page.arenaThemeId === 'monster_tamer' || page.isMonsterStarterPage
-                ? 'Starters match tribute stats, traits & type affinity — build up to 6 monsters, capture 96 species (incl. 12 Legendaries), challenge 4 Blood-Pit Gyms, and execute defeated tamers'
-                : page.arenaThemeId === 'dragon_rider_peaks'
-                ? 'Bonded dragons replace standard weapons, feature unique strengths & weaknesses, and evolve through battle'
-                : 'Power Levels (0–12) bolster combat and can awaken or evolve mid-game'}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-5">
-            {page.rosterSnapshot.map((r) => {
-              const elVis = r.partnerMonsterElement ? getElementVisual(r.partnerMonsterElement) : null;
-              const secVis = r.partnerMonsterSecondaryElement ? getElementVisual(r.partnerMonsterSecondaryElement) : null;
-              return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => handleInspectTribute(r.id, r)}
-                className="text-left p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37]/60 transition-colors cursor-pointer space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <TributeAvatar src={r.avatarUrl} name={r.name} size="xs" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#F8FAFC] truncate">{r.name}</div>
-                      <div className="text-[10px] font-mono text-[#94A3B8]">
-                        District {r.district}
-                        {r.partnerMonsterRarity
-                          ? ` · ${r.partnerMonsterRarity}`
-                          : r.dragonClass
-                          ? ` · ${r.dragonClass}`
-                          : r.comicAlignment
-                          ? ` · ${r.comicAlignment === 'hero' ? 'Hero' : r.comicAlignment === 'villain' ? 'Villain' : 'Anti-Hero'}`
-                          : ''}
-                      </div>
-                    </div>
-                  </div>
-                  {elVis ? (
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold ${elVis.pillClass}`}
-                        title={r.partnerMonsterElement}
+      {/* Superpower / Lantern Ring / Elemental Origin Stories / Dragon Taming / Starter Monster / Mixed Gimmicks Manifest */}
+      {page.isOriginStoriesPage &&
+        (page.isMixedGimmicksPage ||
+          page.rosterSnapshot.some((r) => r.powerName || r.partnerMonsterName || r.assignedGimmickLabel)) && (() => {
+          const isMixedRoster = Boolean(page.isMixedGimmicksPage || (page.gimmickRosterSummary && page.gimmickRosterSummary.length > 0));
+          const summaryBuckets = page.gimmickRosterSummary ?? [];
+          const activeGimmickFilter =
+            gimmickFilter === 'all' || summaryBuckets.some((b) => b.id === gimmickFilter)
+              ? gimmickFilter
+              : 'all';
+          const filteredTributes = page.rosterSnapshot.filter((r) => {
+            if (activeGimmickFilter === 'all') return true;
+            if (activeGimmickFilter === 'normal') {
+              return !r.assignedGimmickIds || r.assignedGimmickIds.length === 0;
+            }
+            return Boolean(r.assignedGimmickIds?.includes(activeGimmickFilter as never));
+          });
+          return (
+            <section className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+                  <h2 className="text-base font-bold text-[#F8FAFC]">
+                    {isMixedRoster
+                      ? 'Starting Gimmicks & Origins Roster'
+                      : page.arenaThemeId === 'monster_tamer' || page.isMonsterStarterPage
+                      ? 'Containment Sanctuary — Starter Monster Manifest'
+                      : page.arenaThemeId === 'dragon_rider_peaks'
+                      ? 'Bonded Dragons & Taming Manifest'
+                      : 'Tribute Powers & Origin Manifest'}
+                  </h2>
+                </div>
+                <span className="text-xs text-[#94A3B8]">
+                  {isMixedRoster
+                    ? 'Every tribute’s starting gimmick, power set, companion, or training assigned for this Games — click any card to inspect'
+                    : page.arenaThemeId === 'monster_tamer' || page.isMonsterStarterPage
+                    ? 'Starters match tribute stats, traits & type affinity — build up to 6 monsters, capture 96 species (incl. 12 Legendaries), challenge 4 Blood-Pit Gyms, and execute defeated tamers'
+                    : page.arenaThemeId === 'dragon_rider_peaks'
+                    ? 'Bonded dragons replace standard weapons, feature unique strengths & weaknesses, and evolve through battle'
+                    : 'Power Levels (0–12) bolster combat and can awaken or evolve mid-game'}
+                </span>
+              </div>
+
+              {isMixedRoster && summaryBuckets.length > 0 && (
+                <div className="px-5 py-3 border-b border-[#2A3441] bg-[#0F1419]/60 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setGimmickFilter('all')}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${
+                      activeGimmickFilter === 'all'
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#FDE68A]'
+                        : 'bg-[#181F26] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    <span>All Tributes</span>
+                    <span className="font-mono text-[10px] opacity-80">({page.rosterSnapshot.length})</span>
+                  </button>
+                  {summaryBuckets.map((bucket) => {
+                    const isSelected = activeGimmickFilter === bucket.id;
+                    return (
+                      <button
+                        key={bucket.id}
+                        type="button"
+                        onClick={() => setGimmickFilter(bucket.id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#1E293B] border-[#F8FAFC]/60 text-[#F8FAFC]'
+                            : 'bg-[#181F26] border-[#2A3441] text-[#CBD5E1] hover:border-[#475569]'
+                        }`}
                       >
-                        <MonsterElementIcon element={r.partnerMonsterElement!} className="w-3 h-3" />
-                        <span>{r.partnerMonsterElement}</span>
-                      </span>
-                      {secVis && (
                         <span
-                          className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded border text-[9px] font-mono font-bold ${secVis.pillClass}`}
-                          title={r.partnerMonsterSecondaryElement}
-                        >
-                          <MonsterElementIcon element={r.partnerMonsterSecondaryElement!} className="w-2.5 h-2.5" />
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[11px] font-mono font-bold text-[#F5D76E] shrink-0">
-                      Lv {r.powerLevel ?? 0}/12
-                    </span>
-                  )}
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: bucket.accentHex }}
+                        />
+                        <span>{bucket.label}</span>
+                        <span className="font-mono text-[10px] text-[#94A3B8]">({bucket.count})</span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="text-xs font-semibold text-[#38BDF8]">
-                  {r.partnerMonsterName ? (
-                    <>
-                      <span style={{ color: elVis?.color ?? '#F87171' }}>{r.partnerMonsterName}</span>
-                      {r.partnerMonsterEpithet && (
-                        <span className="text-[#94A3B8] font-normal"> — {r.partnerMonsterEpithet}</span>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-5">
+                {filteredTributes.map((r) => {
+                  const elVis = r.partnerMonsterElement ? getElementVisual(r.partnerMonsterElement) : null;
+                  const secVis = r.partnerMonsterSecondaryElement ? getElementVisual(r.partnerMonsterSecondaryElement) : null;
+                  const gimmickBadgeColor = r.assignedGimmickBadgeColor ?? '#64748B';
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => handleInspectTribute(r.id, r)}
+                      className="text-left p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37]/60 transition-colors cursor-pointer space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <TributeAvatar src={r.avatarUrl} name={r.name} size="xs" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-[#F8FAFC] truncate">{r.name}</div>
+                            <div className="text-[10px] font-mono text-[#94A3B8]">
+                              District {r.district}
+                              {r.partnerMonsterRarity
+                                ? ` · ${r.partnerMonsterRarity}`
+                                : r.dragonClass
+                                ? ` · ${r.dragonClass}`
+                                : r.comicAlignment
+                                ? ` · ${r.comicAlignment === 'hero' ? 'Hero' : r.comicAlignment === 'villain' ? 'Villain' : 'Anti-Hero'}`
+                                : ''}
+                            </div>
+                          </div>
+                        </div>
+                        {isMixedRoster && r.assignedGimmickLabel ? (
+                          <span
+                            className="px-2 py-0.5 rounded border text-[10px] font-semibold shrink-0 max-w-[140px] truncate"
+                            style={{
+                              borderColor: `${gimmickBadgeColor}80`,
+                              backgroundColor: `${gimmickBadgeColor}20`,
+                              color: '#F8FAFC',
+                            }}
+                            title={r.assignedGimmickLabel}
+                          >
+                            {r.assignedGimmickLabel}
+                          </span>
+                        ) : elVis ? (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold ${elVis.pillClass}`}
+                              title={r.partnerMonsterElement}
+                            >
+                              <MonsterElementIcon element={r.partnerMonsterElement!} className="w-3 h-3" />
+                              <span>{r.partnerMonsterElement}</span>
+                            </span>
+                            {secVis && (
+                              <span
+                                className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded border text-[9px] font-mono font-bold ${secVis.pillClass}`}
+                                title={r.partnerMonsterSecondaryElement}
+                              >
+                                <MonsterElementIcon element={r.partnerMonsterSecondaryElement!} className="w-2.5 h-2.5" />
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[11px] font-mono font-bold text-[#F5D76E] shrink-0">
+                            Lv {r.powerLevel ?? 0}/12
+                          </span>
+                        )}
+                      </div>
+
+                      {isMixedRoster && r.assignedGimmickSummary && (
+                        <p className="text-[11px] text-[#CBD5E1] leading-snug">
+                          {r.assignedGimmickSummary}
+                        </p>
                       )}
-                    </>
-                  ) : r.dragonName ? (
-                    <>
-                      <span className="text-[#F59E0B]">{r.dragonName}</span>
-                      <span className="text-[#94A3B8] font-normal"> — {r.powerName}</span>
-                    </>
-                  ) : (
-                    <>
-                      {r.powerName ?? 'Unpowered'}
-                      {r.secondaryPowerName ? (
-                        <span className="text-[#C084FC]"> + {r.secondaryPowerName}</span>
-                      ) : null}
-                    </>
-                  )}
-                </div>
-                {r.partnerMonsterStats ? (
-                  <div className="space-y-1 text-[10.5px] leading-snug">
-                    {(() => {
-                      const lead = r.monsterParty?.[0];
-                      const desc = lead ? getMonsterStageDescription(lead.speciesId, lead.stage) : null;
-                      return desc ? (
-                        <p className="text-[#94A3B8] italic line-clamp-2">{desc}</p>
-                      ) : null;
-                    })()}
-                    <div className="flex flex-wrap gap-1 font-mono text-[10px]">
-                      <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#FCA5A5]">ATK {r.partnerMonsterStats.atk}</span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#93C5FD]">DEF {r.partnerMonsterStats.def}</span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#6EE7B7]">SPD {r.partnerMonsterStats.spd}</span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#C4B5FD]">SPEC {r.partnerMonsterStats.spec}</span>
-                    </div>
-                    {r.partnerMonsterSignatureMove && (
-                      <p className="text-[#FDE68A]">
-                        <span className="font-semibold">Signature:</span> {r.partnerMonsterSignatureMove}
-                      </p>
-                    )}
-                    {r.partnerMonsterMechanicName && (
-                      <p className="text-[#CBD5E1] line-clamp-2">
-                        <span className="font-semibold text-[#38BDF8]">{r.partnerMonsterMechanicName}:</span> {r.partnerMonsterMechanicDesc}
-                      </p>
-                    )}
-                    {r.partnerMonsterStrengths && (
-                      <p className="text-[#6EE7B7] line-clamp-1">
-                        <span className="font-semibold">+</span> {r.partnerMonsterStrengths}
-                      </p>
-                    )}
-                    {r.partnerMonsterWeaknesses && (
-                      <p className="text-[#FCA5A5] line-clamp-1">
-                        <span className="font-semibold">−</span> {r.partnerMonsterWeaknesses}
-                      </p>
-                    )}
-                  </div>
-                ) : r.dragonStrengths ? (
-                  <div className="space-y-0.5 text-[10.5px] leading-snug">
-                    <p className="text-[#6EE7B7] line-clamp-2">
-                      <span className="font-semibold">Strengths:</span> {r.dragonStrengths}
-                    </p>
-                    {r.dragonWeaknesses && (
-                      <p className="text-[#FCA5A5] line-clamp-2">
-                        <span className="font-semibold">Weaknesses:</span> {r.dragonWeaknesses}
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  r.powerDescription && (
-                    <p className="text-[11px] text-[#94A3B8] leading-snug line-clamp-2">
-                      {r.powerDescription}
-                    </p>
-                  )
-                )}
-              </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
+
+                      {(r.partnerMonsterName || r.dragonName || r.powerName) && (
+                        <div className="text-xs font-semibold text-[#38BDF8]">
+                          {r.partnerMonsterName ? (
+                            <>
+                              <span style={{ color: elVis?.color ?? '#F87171' }}>{r.partnerMonsterName}</span>
+                              {r.partnerMonsterEpithet && (
+                                <span className="text-[#94A3B8] font-normal"> — {r.partnerMonsterEpithet}</span>
+                              )}
+                            </>
+                          ) : r.dragonName ? (
+                            <>
+                              <span className="text-[#F59E0B]">{r.dragonName}</span>
+                              <span className="text-[#94A3B8] font-normal"> — {r.powerName}</span>
+                            </>
+                          ) : (
+                            <>
+                              {r.powerName ?? 'Unpowered'}
+                              {r.powerLevel && r.powerLevel > 0 && isMixedRoster ? (
+                                <span className="text-[#F5D76E] font-mono text-[10px] ml-1.5">Lv {r.powerLevel}/12</span>
+                              ) : null}
+                              {r.secondaryPowerName ? (
+                                <span className="text-[#C084FC]"> + {r.secondaryPowerName}</span>
+                              ) : null}
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      {r.partnerMonsterStats ? (
+                        <div className="space-y-1 text-[10.5px] leading-snug">
+                          {(() => {
+                            const lead = r.monsterParty?.[0];
+                            const desc = lead ? getMonsterStageDescription(lead.speciesId, lead.stage) : null;
+                            return desc ? (
+                              <p className="text-[#94A3B8] italic line-clamp-2">{desc}</p>
+                            ) : null;
+                          })()}
+                          <div className="flex flex-wrap gap-1 font-mono text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#FCA5A5]">ATK {r.partnerMonsterStats.atk}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#93C5FD]">DEF {r.partnerMonsterStats.def}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#6EE7B7]">SPD {r.partnerMonsterStats.spd}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#C4B5FD]">SPEC {r.partnerMonsterStats.spec}</span>
+                          </div>
+                          {r.partnerMonsterSignatureMove && (
+                            <p className="text-[#FDE68A]">
+                              <span className="font-semibold">Signature:</span> {r.partnerMonsterSignatureMove}
+                            </p>
+                          )}
+                          {r.partnerMonsterMechanicName && (
+                            <p className="text-[#CBD5E1] line-clamp-2">
+                              <span className="font-semibold text-[#38BDF8]">{r.partnerMonsterMechanicName}:</span> {r.partnerMonsterMechanicDesc}
+                            </p>
+                          )}
+                          {r.partnerMonsterStrengths && (
+                            <p className="text-[#6EE7B7] line-clamp-1">
+                              <span className="font-semibold">+</span> {r.partnerMonsterStrengths}
+                            </p>
+                          )}
+                          {r.partnerMonsterWeaknesses && (
+                            <p className="text-[#FCA5A5] line-clamp-1">
+                              <span className="font-semibold">−</span> {r.partnerMonsterWeaknesses}
+                            </p>
+                          )}
+                        </div>
+                      ) : r.dragonStrengths ? (
+                        <div className="space-y-0.5 text-[10.5px] leading-snug">
+                          <p className="text-[#6EE7B7] line-clamp-2">
+                            <span className="font-semibold">Strengths:</span> {r.dragonStrengths}
+                          </p>
+                          {r.dragonWeaknesses && (
+                            <p className="text-[#FCA5A5] line-clamp-2">
+                              <span className="font-semibold">Weaknesses:</span> {r.dragonWeaknesses}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        r.powerDescription && !isMixedRoster && (
+                          <p className="text-[11px] text-[#94A3B8] leading-snug line-clamp-2">
+                            {r.powerDescription}
+                          </p>
+                        )
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
 
       {/* Pre-Game Training & Capitol Interviews Scoreboard */}
       {page.kind === 'training' &&

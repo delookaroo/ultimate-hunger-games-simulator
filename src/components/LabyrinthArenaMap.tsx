@@ -14,6 +14,7 @@ import {
   BossEntitySnapshot,
   LabyrinthMapState,
   LocationId,
+  PageWeatherState,
   TeamSnapshot,
   TributeSnapshot,
 } from '../engine/types';
@@ -25,6 +26,7 @@ interface LabyrinthArenaMapProps {
   roster: TributeSnapshot[];
   teams: TeamSnapshot[];
   labyrinthState?: LabyrinthMapState;
+  activeWeather?: PageWeatherState;
   onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
   onInspectBoss?: (boss: BossEntitySnapshot) => void;
 }
@@ -84,10 +86,43 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
   roster,
   teams,
   labyrinthState,
+  activeWeather,
   onInspectTribute,
   onInspectBoss,
 }) => {
   const [selectedRing, setSelectedRing] = useState<number | null>(null);
+
+  // Determine which Labyrinth Ring(s) (0..4) are currently under an Arena Event / Final Event
+  const hazardRingSet = useMemo(() => {
+    const set = new Set<number>();
+    if (!activeWeather) return set;
+    if (activeWeather.hazardRings && activeWeather.hazardRings.length > 0) {
+      for (const r of activeWeather.hazardRings) {
+        if (r >= 0 && r <= 4) set.add(r);
+      }
+      return set;
+    }
+    if (activeWeather.isFinalEvent) {
+      set.add(0);
+      set.add(1);
+      set.add(2);
+      set.add(3);
+      return set;
+    }
+    const locs = new Set<LocationId>();
+    if (activeWeather.hazardLocation) locs.add(activeWeather.hazardLocation);
+    if (activeWeather.hazardLocations) {
+      for (const l of activeWeather.hazardLocations) locs.add(l);
+    }
+    if (locs.has('forest')) {
+      set.add(0);
+      set.add(1);
+    }
+    if (locs.has('lake')) set.add(2);
+    if (locs.has('field')) set.add(3);
+    if (locs.has('cornucopia')) set.add(4);
+    return set;
+  }, [activeWeather]);
 
   const state: LabyrinthMapState = labyrinthState ?? {
     escapeMode: 'activated',
@@ -396,19 +431,34 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
           <div className="flex items-center justify-between gap-2 mb-2 text-[11px] text-[#94A3B8]">
             <span className="inline-flex items-center gap-1.5 font-semibold text-[#E6E1D6]">
               <Compass className="w-3.5 h-3.5 text-[#D4AF37]" />
-              Concentric Labyrinth Blueprint
+              Concentric Labyrinth Blueprint · 5 Ring Locations (R0–R4)
             </span>
             <span className="font-mono tabular-nums text-[10px]">
               {activeTributes.length} active · {teams.length} {teams.length === 1 ? 'team' : 'teams'}
             </span>
           </div>
 
+          {hazardRingSet.size > 0 && activeWeather?.hazardName && (
+            <div className="mb-2 px-2.5 py-1.5 rounded-lg border border-[#EF4444]/65 bg-[#EF4444]/15 flex items-center justify-between gap-2 text-[11px] text-[#FECACA]">
+              <span className="inline-flex items-center gap-1.5 font-semibold truncate">
+                <Flame className="w-3.5 h-3.5 text-[#EF4444] shrink-0" />
+                Active Arena Event: {activeWeather.hazardName}
+              </span>
+              <span className="font-mono text-[10px] font-bold text-[#FCA5A5] shrink-0">
+                {Array.from(hazardRingSet)
+                  .sort((a, b) => a - b)
+                  .map((r) => `R${r}`)
+                  .join(', ')}
+              </span>
+            </div>
+          )}
+
           <div className="w-full max-w-[500px] mx-auto aspect-square">
             <svg
               viewBox={`0 0 ${SVG_SIZE} ${SVG_SIZE}`}
               className="w-full h-full select-none"
               role="img"
-              aria-label="Concentric map of The Shifting Labyrinth showing Rings 0 through 5, walls, Minotaur, and tribute positions"
+              aria-label="Concentric map of The Shifting Labyrinth showing Rings 0 through 4 (5 arena locations), central Gate of Dawn exit, walls, Minotaur, and tribute positions"
             >
               <defs>
                 <radialGradient id="labCoreGlow" cx="50%" cy="50%" r="50%">
@@ -425,6 +475,13 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
                   />
                   <stop offset="100%" stopColor="#0B0E13" stopOpacity="0.05" />
                 </radialGradient>
+                <filter id="labHazardRedGlow" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
                 <pattern
                   id="labCollapsedHatch"
                   width="8"
@@ -443,6 +500,7 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
               {[0, 1, 2, 3, 4, 5].map((r) => {
                 const isCollapsed = r < state.collapsedOuterRings;
                 const isSelected = selectedRing === r;
+                const isEventRing = r <= 4 && hazardRingSet.has(r);
                 const fillPalette = [
                   '#141A24',
                   '#171E2A',
@@ -461,9 +519,9 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
                       cx={CX}
                       cy={CY}
                       r={RING_OUTER_R[r]}
-                      fill={fillPalette[r]}
-                      stroke={isSelected ? '#D4AF37' : '#263042'}
-                      strokeWidth={isSelected ? 2.2 : 1}
+                      fill={isEventRing ? '#3B0F17' : fillPalette[r]}
+                      stroke={isEventRing ? '#EF4444' : isSelected ? '#D4AF37' : '#263042'}
+                      strokeWidth={isEventRing ? 2.6 : isSelected ? 2.2 : 1}
                     />
                     {isCollapsed && (
                       <circle
@@ -477,16 +535,58 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
                 );
               })}
 
+              {/* Vivid Red Glow Annulus Overlay on Active Arena Event Ring(s) */}
+              {[0, 1, 2, 3, 4].map((r) => {
+                if (!hazardRingSet.has(r)) return null;
+                const midR = (RING_OUTER_R[r] + RING_INNER_R[r]) / 2;
+                const bandWidth = RING_OUTER_R[r] - RING_INNER_R[r];
+                return (
+                  <g key={`hazard_glow_${r}`} className="pointer-events-none">
+                    <circle
+                      cx={CX}
+                      cy={CY}
+                      r={midR}
+                      fill="none"
+                      stroke="#EF4444"
+                      strokeWidth={bandWidth - 2}
+                      strokeOpacity="0.28"
+                      filter="url(#labHazardRedGlow)"
+                    />
+                    <circle
+                      cx={CX}
+                      cy={CY}
+                      r={RING_OUTER_R[r] - 1.5}
+                      fill="none"
+                      stroke="#F87171"
+                      strokeWidth="2.5"
+                      strokeOpacity="0.92"
+                      filter="url(#labHazardRedGlow)"
+                    />
+                    <circle
+                      cx={CX}
+                      cy={CY}
+                      r={RING_INNER_R[r] + 1.5}
+                      fill="none"
+                      stroke="#F87171"
+                      strokeWidth="2"
+                      strokeOpacity="0.82"
+                      filter="url(#labHazardRedGlow)"
+                    />
+                  </g>
+                );
+              })}
+
               {/* Ring Number Labels along the northern axis */}
               {[0, 1, 2, 3, 4].map((r) => {
                 const midR = (RING_OUTER_R[r] + RING_INNER_R[r]) / 2;
+                const isEventRing = hazardRingSet.has(r);
                 return (
                   <text
                     key={`lbl_${r}`}
                     x={CX}
                     y={CY - midR + 3}
                     textAnchor="middle"
-                    fill={r < state.collapsedOuterRings ? '#FCA5A5' : '#64748B'}
+                    fill={isEventRing ? '#FEE2E2' : r < state.collapsedOuterRings ? '#FCA5A5' : '#64748B'}
                     fontSize="9"
                     fontFamily="ui-monospace, SFMono-Regular, monospace"
                     fontWeight="700"
@@ -717,6 +817,7 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
             const meta = LABYRINTH_RING_META[ring];
             const list = tributesByRing[ring] ?? [];
             const isCollapsed = ring < state.collapsedOuterRings;
+            const isEventRing = ring <= 4 && hazardRingSet.has(ring);
             const hasMinotaur = state.minotaur.alive && state.minotaur.ring === ring;
             const isSelected = selectedRing === ring;
 
@@ -725,7 +826,9 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
                 key={`ledger_${ring}`}
                 onClick={() => setSelectedRing((prev) => (prev === ring ? null : ring))}
                 className={`rounded-lg border px-3 py-2.5 transition-colors cursor-pointer ${
-                  isSelected
+                  isEventRing
+                    ? 'border-[#EF4444]/85 bg-[#EF4444]/15 shadow-[0_0_18px_rgba(239,68,68,0.28)]'
+                    : isSelected
                     ? 'border-[#D4AF37] bg-[#D4AF37]/[0.08]'
                     : isCollapsed
                     ? 'border-[#EF4444]/40 bg-[#EF4444]/[0.06]'
@@ -736,9 +839,18 @@ export const LabyrinthArenaMap: React.FC<LabyrinthArenaMapProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F8F5EE]">
-                      <span className="font-mono text-[10px] text-[#D4AF37]">R{ring}</span>
-                      <span className="truncate">{meta?.shortName ?? `Ring ${ring}`}</span>
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F8F5EE] flex-wrap">
+                      <span className="font-mono text-[10px] text-[#D4AF37]">
+                        {ring === 5 ? 'EXIT' : `R${ring}`}
+                      </span>
+                      <span className="truncate">
+                        {ring === 5 ? 'Gate of Dawn (Escaped)' : meta?.shortName ?? `Ring ${ring}`}
+                      </span>
+                      {isEventRing && (
+                        <span className="text-[9px] font-mono font-bold text-[#FEE2E2] bg-[#EF4444]/35 border border-[#EF4444]/70 px-1.5 py-0.2 rounded uppercase">
+                          Arena Event
+                        </span>
+                      )}
                       {isCollapsed && (
                         <span className="text-[10px] font-mono text-[#FCA5A5] uppercase">
                           Collapsed

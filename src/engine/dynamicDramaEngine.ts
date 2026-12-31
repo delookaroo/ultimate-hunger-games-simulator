@@ -3123,7 +3123,7 @@ export function runDynamicDramaPhaseEvents(
   outroLogs: LogEntry[],
   cb: DynamicDramaCallbacks
 ): void {
-  if (state.gameOver) return;
+  if (state.gameOver || state.config.dynamicDramaRate === 'off') return;
   const living = () =>
     state.tributeOrder
       .map((id) => state.tributes[id])
@@ -3343,13 +3343,15 @@ export function runDynamicDramaPhaseEvents(
       }
     }
 
-    if (candidatePairs.length > 0) {
+    const oathsRate = state.config.vengeanceAndOathsRate ?? 'normal';
+    if (candidatePairs.length > 0 && oathsRate !== 'off') {
       const totalStrength = candidatePairs.reduce((s, p) => s + p.strength, 0);
       const bestStrength = candidatePairs.reduce((m, p) => Math.max(m, p.strength), 0);
       // Scale phase trigger chance modestly by strongest eligible bond (not linearly with roster size!)
       const phaseBase = isNight ? 0.10 : 0.055;
       const bondScale = Math.min(3.0, 0.55 + bestStrength * 0.35);
-      const formationChance = Math.min(0.28, phaseBase * bondScale);
+      const rateMult = oathsRate === 'high' ? 1.8 : 1.0;
+      const formationChance = Math.min(0.45, phaseBase * bondScale * rateMult);
 
       if (rollChance(formationChance)) {
         let pickR = Math.random() * totalStrength;

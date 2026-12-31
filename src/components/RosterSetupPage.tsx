@@ -68,6 +68,9 @@ import {
   ArenaThemeId,
   CapitolBountyOdds,
   Courage,
+  CrossBiomeEnvRuleId,
+  CrossBiomeGimmickId,
+  CrossBiomeThreatId,
   CustomStartingTeam,
   HaloSkullId,
   Morality,
@@ -86,6 +89,14 @@ import {
   getDefaultWeaponSpawns,
 } from '../engine/types';
 import { HALO_SKULL_LIST } from '../engine/haloCatalog';
+import {
+  CROSS_BIOME_ENV_RULES,
+  CROSS_BIOME_GIMMICKS,
+  CROSS_BIOME_THREATS,
+  CROSS_BIOME_WEAPON_POOLS,
+  getBiomeMapLayoutMeta,
+  getCrossBiomeCompatibility,
+} from '../engine/crossBiomeVariables';
 import {
   SEASON_SORT_COLUMNS,
   SeasonSortKey,
@@ -866,6 +877,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const [openToolbarMenu, setOpenToolbarMenu] = useState<'import_export' | 'tools' | null>(null);
   const toolbarMenuRef = useRef<HTMLDivElement | null>(null);
   const [rulesSectionOpen, setRulesSectionOpen] = useState({
+    crossBiome: true,
+    expandedBase: true,
     weather: true,
     combat: true,
     social: true,
@@ -1011,11 +1024,37 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       'noWeaponsOrArmor',
       'victorQuellAutoRivalries',
       'herpesEnabled',
+      'crossBiomeGimmickDistribution',
+      'crossBiomePowerBalance',
+      'combatLethality',
+      'spareRate',
+      'feastFrequency',
+      'trapsAndAmbushes',
+      'podiumMinesEnabled',
+      'treeStandoffsAndRaidsEnabled',
+      'infectionBleedingSeverity',
+      'insanityRate',
+      'moralityShiftsEnabled',
+      'dynamicDramaRate',
+      'vengeanceAndOathsRate',
+      'secretAffairsAndPolyculesEnabled',
+      'lifeDebtsAndSacrificesEnabled',
+      'teamMutiniesEnabled',
+      'autoDistrictTeamsMode',
+      'sameDistrictFinalTwoRule',
+      'allSameTeamAutoWin',
     ];
     for (const k of keys) {
       if ((simConfig[k] ?? defaultRuleCfg[k]) !== defaultRuleCfg[k]) {
         count += 1;
       }
+    }
+    count += (simConfig.crossBiomeGimmicks?.length ?? 0);
+    count += (simConfig.crossBiomeThreats?.length ?? 0);
+    count += (simConfig.crossBiomeEnvRules?.length ?? 0);
+    count += (simConfig.crossBiomeWeaponPools?.length ?? 0);
+    if ((simConfig.arenaThemeId ?? 'classic') !== 'halo_ring') {
+      count += (simConfig.haloSkulls?.length ?? 0);
     }
     return count;
   })();
@@ -2779,6 +2818,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   type="button"
                   onClick={() =>
                     setRulesSectionOpen({
+                      crossBiome: true,
+                      expandedBase: true,
                       weather: true,
                       combat: true,
                       social: true,
@@ -2793,6 +2834,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   type="button"
                   onClick={() =>
                     setRulesSectionOpen({
+                      crossBiome: false,
+                      expandedBase: false,
                       weather: false,
                       combat: false,
                       social: false,
@@ -5252,6 +5295,833 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               </div>
             )}
           </div>
+
+          {/* Sub-Group 4: Expanded Base-Game Variables (17 Core Mechanics) */}
+          <div className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() =>
+                setRulesSectionOpen((s) => ({ ...s, expandedBase: !s.expandedBase }))
+              }
+              className="w-full px-6 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#1E2631]/40 transition-colors cursor-pointer"
+            >
+              <div>
+                <h2 className="text-sm font-bold text-[#F8FAFC]">
+                  Expanded Base-Game Variables
+                </h2>
+                <p className="text-[11px] text-[#94A3B8]">
+                  Fine-tune lethality, mercy, feasts, traps, podium mines, insanity, moral shifts, blood oaths, drama, and district/team win rules.
+                </p>
+              </div>
+              {rulesSectionOpen.expandedBase ? (
+                <ChevronUp className="w-4 h-4 text-[#94A3B8] shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-[#94A3B8] shrink-0" />
+              )}
+            </button>
+            {rulesSectionOpen.expandedBase && (
+              <div className="px-6 pb-6 pt-3 border-t border-[#2A3441] space-y-5">
+                {/* Dropdown Controls (10) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#F8FAFC]">
+                      Combat lethality
+                    </span>
+                    <span className="block text-[11px] text-[#94A3B8]">
+                      Controls direct kill vs. injury/retreat rates in clashes (default Normal)
+                    </span>
+                    <select
+                      value={simConfig.combatLethality ?? 'normal'}
+                      onChange={(e) =>
+                        updateConfig(
+                          'combatLethality',
+                          e.target.value as 'low' | 'normal' | 'brutal'
+                        )
+                      }
+                      className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="low">Low (More Wounds &amp; Escapes)</option>
+                      <option value="normal">Normal (Balanced Hunger Games)</option>
+                      <option value="brutal">Brutal (High Instant-Kill Lethality)</option>
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#F8FAFC]">
+                      Mercy &amp; spare rate
+                    </span>
+                    <span className="block text-[11px] text-[#94A3B8]">
+                      Odds victors spare defeated foes instead of executing them (default Normal)
+                    </span>
+                    <select
+                      value={simConfig.spareRate ?? 'normal'}
+                      onChange={(e) =>
+                        updateConfig(
+                          'spareRate',
+                          e.target.value as 'off' | 'low' | 'normal' | 'high'
+                        )
+                      }
+                      className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="off">Off (No Mercy — Always Execute)</option>
+                      <option value="low">Low (Rare Sparing)</option>
+                      <option value="normal">Normal (Default)</option>
+                      <option value="high">High (Frequent Sparing &amp; Grudges)</option>
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#F8FAFC]">
+                      The Feast frequency
+                    </span>
+                    <span className="block text-[11px] text-[#94A3B8]">
+                      Controls Cornucopia Feast arena events (default Normal)
+                    </span>
+                    <select
+                      value={simConfig.feastFrequency ?? 'normal'}
+                      onChange={(e) =>
+                        updateConfig(
+                          'feastFrequency',
+                          e.target.value as 'off' | 'normal' | 'frequent'
+                        )
+                      }
+                      className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="off">Off (No Feasts)</option>
+                      <option value="normal">Normal (Standard Event Pool)</option>
+                      <option value="frequent">Frequent (Double Feast Weight)</option>
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#F8FAFC]">
+                      Traps &amp; ambushes
+                    </span>
+                    <span className="block text-[11px] text-[#94A3B8]">
+                      Controls trap placement &amp; snare/mine ambush frequency (default Normal)
+                    </span>
+                    <select
+                      value={simConfig.trapsAndAmbushes ?? 'normal'}
+                      onChange={(e) =>
+                        updateConfig(
+                          'trapsAndAmbushes',
+                          e.target.value as 'off' | 'normal' | 'high'
+                        )
+                      }
+                      className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="off">Off (No Traps or Snares)</option>
+                      <option value="normal">Normal (Default)</option>
+                      <option value="high">High (Trap-Heavy Arena)</option>
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#F8FAFC]">
+                      Infection &amp; bleeding severity
+                    </span>
+                    <span className="block text-[11px] text-[#94A3B8]">
+                      Risk of untreated wounds turning septic or bleeding out (default Normal)
+                    </span>
+                    <select
+                      value={simConfig.infectionBleedingSeverity ?? 'normal'}
+                      onChange={(e) =>
+                        updateConfig(
+                          'infectionBleedingSeverity',
+                          e.target.value as 'off' | 'mild' | 'normal' | 'lethal'
+                        )
+                      }
+                      className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="off">Off (No Wound Infections / Bleed-Outs)</option>
+                      <option value="mild">Mild (Halved Risk)</option>
+                      <option value="normal">Normal (Default)</option>
+                      <option value="lethal">Lethal (Double Risk)</option>
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#F8FAFC]">
+                      Insanity &amp; psychological fracture rate
+                    </span>
+                    <span className="block text-[11px] text-[#94A3B8]">
+                      Odds of tributes snapping into insanity after trauma or kills (default Normal)
+                    </span>
+                    <select
+                      value={simConfig.insanityRate ?? 'normal'}
+                      onChange={(e) =>
+                        updateConfig(
+                          'insanityRate',
+                          e.target.value as 'off' | 'low' | 'normal' | 'high'
+                        )
+                      }
+                      className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="off">Off (No Insanity Breakdowns)</option>
+                      <option value="low">Low (Halved Odds)</option>
+                      <option value="normal">Normal (Default)</option>
+                      <option value="high">High (Doubled Trauma Breakdowns)</option>
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#F8FAFC]">
+                      Dynamic drama &amp; evolving traits
+                    </span>
+                    <span className="block text-[11px] text-[#94A3B8]">
+                      Controls emergent narrative arcs, rivalries, and earnable traits (default Normal)
+                    </span>
+                    <select
+                      value={simConfig.dynamicDramaRate ?? 'normal'}
+                      onChange={(e) =>
+                        updateConfig(
+                          'dynamicDramaRate',
+                          e.target.value as 'off' | 'normal' | 'high'
+                        )
+                      }
+                      className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="off">Off (Pure Classic Simulation)</option>
+                      <option value="normal">Normal (Default)</option>
+                      <option value="high">High (Heightened Storyline Arcs)</option>
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#F8FAFC]">
+                      Vengeance &amp; blood oaths
+                    </span>
+                    <span className="block text-[11px] text-[#94A3B8]">
+                      Frequency of Blood Oaths, Protective Pacts, and Whirlwind Romances (default Normal)
+                    </span>
+                    <select
+                      value={simConfig.vengeanceAndOathsRate ?? 'normal'}
+                      onChange={(e) =>
+                        updateConfig(
+                          'vengeanceAndOathsRate',
+                          e.target.value as 'off' | 'normal' | 'high'
+                        )
+                      }
+                      className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="off">Off (No Blood Oaths / Pacts)</option>
+                      <option value="normal">Normal (Default)</option>
+                      <option value="high">High (Frequent Sworn Oaths)</option>
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#F8FAFC]">
+                      Auto-District teams
+                    </span>
+                    <span className="block text-[11px] text-[#94A3B8]">
+                      Automatically pair tributes from the same District on Day 1 (default Off)
+                    </span>
+                    <select
+                      value={simConfig.autoDistrictTeamsMode ?? 'off'}
+                      onChange={(e) =>
+                        updateConfig(
+                          'autoDistrictTeamsMode',
+                          e.target.value as 'off' | 'start_paired' | 'permanent'
+                        )
+                      }
+                      className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="off">Off (Tributes Start Solo)</option>
+                      <option value="start_paired">Start Paired (Can Split Later)</option>
+                      <option value="permanent">Permanent District Teams (Unbreakable)</option>
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#F8FAFC]">
+                      Same-District Final Two rule
+                    </span>
+                    <span className="block text-[11px] text-[#94A3B8]">
+                      Controls Capitol dual-victor rule when the last two share a District (default Standard)
+                    </span>
+                    <select
+                      value={simConfig.sameDistrictFinalTwoRule ?? 'standard'}
+                      onChange={(e) =>
+                        updateConfig(
+                          'sameDistrictFinalTwoRule',
+                          e.target.value as 'standard' | 'always_honored' | 'never_allowed'
+                        )
+                      }
+                      className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="standard">Standard (Rule Announcement / Revocation)</option>
+                      <option value="always_honored">Always Honored (Guaranteed Dual Victory)</option>
+                      <option value="never_allowed">Never Allowed (Strictly 1 Sole Victor)</option>
+                    </select>
+                  </label>
+                </div>
+
+                {/* Toggle Controls (7) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pt-1">
+                  <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={simConfig.podiumMinesEnabled ?? true}
+                      onChange={(e) => updateConfig('podiumMinesEnabled', e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                    />
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-[#F8FAFC]">Podium mines at Bloodbath</div>
+                      <div className="text-[11px] text-[#94A3B8]">
+                        Allow clumsy tributes to step off launch plates early and detonate mines (default: On)
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={simConfig.treeStandoffsAndRaidsEnabled ?? true}
+                      onChange={(e) => updateConfig('treeStandoffsAndRaidsEnabled', e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                    />
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-[#F8FAFC]">Tree standoffs &amp; camp raids</div>
+                      <div className="text-[11px] text-[#94A3B8]">
+                        Enable tributes climbing trees to evade pursuers and nighttime stealth camp raids (default: On)
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={simConfig.moralityShiftsEnabled ?? true}
+                      onChange={(e) => updateConfig('moralityShiftsEnabled', e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                    />
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-[#F8FAFC]">Dynamic morality shifts</div>
+                      <div className="text-[11px] text-[#94A3B8]">
+                        Allow tributes&apos; morality (Good / Neutral / Evil) to drift based on arena deeds (default: On)
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={simConfig.secretAffairsAndPolyculesEnabled ?? true}
+                      onChange={(e) => updateConfig('secretAffairsAndPolyculesEnabled', e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                    />
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-[#F8FAFC]">Secret affairs &amp; polycules</div>
+                      <div className="text-[11px] text-[#94A3B8]">
+                        Enable hidden love triangles, jealous confrontations, and multi-partner polycules (default: On)
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={simConfig.lifeDebtsAndSacrificesEnabled ?? true}
+                      onChange={(e) => updateConfig('lifeDebtsAndSacrificesEnabled', e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                    />
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-[#F8FAFC]">Life debts &amp; heroic sacrifices</div>
+                      <div className="text-[11px] text-[#94A3B8]">
+                        Allow bonded allies and lovers to dive in front of fatal blows to save one another (default: On)
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={simConfig.teamMutiniesEnabled ?? true}
+                      onChange={(e) => updateConfig('teamMutiniesEnabled', e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                    />
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-[#F8FAFC]">Team mutinies &amp; coups</div>
+                      <div className="text-[11px] text-[#94A3B8]">
+                        Allow fractured alliances to exile or overthrow unpopular leaders mid-game (default: On)
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(simConfig.allSameTeamAutoWin)}
+                      onChange={(e) => updateConfig('allSameTeamAutoWin', e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                    />
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-[#FDE68A]">All-Same-Team Auto-Win</div>
+                      <div className="text-[11px] text-[#94A3B8]">
+                        If every surviving tribute belongs to the same team, crown the entire team shared victors immediately (default: Off)
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Sub-Group 5: Cross-Biome Mechanics & Modifiers (Toggleable in ANY Biome) */}
+          {(() => {
+            const isRandomBiome = simConfig.arenaThemeSelection === 'random';
+            const effectiveBiomeId: ArenaThemeId = simConfig.arenaThemeId ?? 'classic';
+            const mapLayout = getBiomeMapLayoutMeta(effectiveBiomeId);
+            const selectedGimmicks = simConfig.crossBiomeGimmicks ?? [];
+            const selectedThreats = simConfig.crossBiomeThreats ?? [];
+            const selectedEnvRules = simConfig.crossBiomeEnvRules ?? [];
+            const selectedWeaponPools = simConfig.crossBiomeWeaponPools ?? [];
+            const activeSkulls = simConfig.haloSkulls ?? [];
+            const crossBiomeTotalCount =
+              selectedGimmicks.length +
+              selectedThreats.length +
+              selectedEnvRules.length +
+              selectedWeaponPools.length +
+              (effectiveBiomeId !== 'halo_ring' ? activeSkulls.length : 0);
+
+            const toggleGimmick = (id: CrossBiomeGimmickId) => {
+              const next = selectedGimmicks.includes(id)
+                ? selectedGimmicks.filter((x) => x !== id)
+                : [...selectedGimmicks, id];
+              updateConfig('crossBiomeGimmicks', next);
+            };
+            const toggleThreat = (id: CrossBiomeThreatId) => {
+              const next = selectedThreats.includes(id)
+                ? selectedThreats.filter((x) => x !== id)
+                : [...selectedThreats, id];
+              updateConfig('crossBiomeThreats', next);
+            };
+            const toggleEnvRule = (id: CrossBiomeEnvRuleId) => {
+              const next = selectedEnvRules.includes(id)
+                ? selectedEnvRules.filter((x) => x !== id)
+                : [...selectedEnvRules, id];
+              updateConfig('crossBiomeEnvRules', next);
+            };
+            const toggleWeaponPool = (id: string) => {
+              const next = selectedWeaponPools.includes(id)
+                ? selectedWeaponPools.filter((x) => x !== id)
+                : [...selectedWeaponPools, id];
+              updateConfig('crossBiomeWeaponPools', next);
+            };
+            const toggleSkull = (id: HaloSkullId) => {
+              const next = activeSkulls.includes(id)
+                ? activeSkulls.filter((x) => x !== id)
+                : [...activeSkulls, id];
+              updateConfig('haloSkulls', next);
+            };
+            const runChaosMixer = () => {
+              const pickRandom = <T,>(arr: T[], count: number): T[] => {
+                const copy = [...arr];
+                for (let i = copy.length - 1; i > 0; i--) {
+                  const j = Math.floor(Math.random() * (i + 1));
+                  [copy[i], copy[j]] = [copy[j], copy[i]];
+                }
+                return copy.slice(0, count);
+              };
+              const compatGimmicks = CROSS_BIOME_GIMMICKS.filter((g) =>
+                isRandomBiome ? true : getCrossBiomeCompatibility(effectiveBiomeId, 'gimmick', g.id).compatible
+              );
+              const compatThreats = CROSS_BIOME_THREATS.filter((t) =>
+                isRandomBiome ? true : getCrossBiomeCompatibility(effectiveBiomeId, 'threat', t.id).compatible
+              );
+              const compatEnv = CROSS_BIOME_ENV_RULES.filter((e) =>
+                isRandomBiome ? true : getCrossBiomeCompatibility(effectiveBiomeId, 'env_rule', e.id).compatible
+              );
+              onChangeSimConfig({
+                ...simConfig,
+                crossBiomeGimmicks: pickRandom(compatGimmicks, 3).map((g) => g.id),
+                crossBiomeGimmickDistribution: 'random_one',
+                crossBiomeThreats: pickRandom(compatThreats, 2).map((t) => t.id),
+                crossBiomeEnvRules: pickRandom(compatEnv, 1).map((e) => e.id),
+                crossBiomeWeaponPools: pickRandom(CROSS_BIOME_WEAPON_POOLS, 1).map((w) => w.id),
+              });
+            };
+            const clearCrossBiome = () => {
+              onChangeSimConfig({
+                ...simConfig,
+                crossBiomeGimmicks: [],
+                crossBiomeGimmickDistribution: 'random_one',
+                crossBiomePowerBalance: 'balanced',
+                crossBiomeThreats: [],
+                crossBiomeEnvRules: [],
+                crossBiomeWeaponPools: [],
+                ...(effectiveBiomeId !== 'halo_ring' ? { haloSkulls: [] } : {}),
+              });
+            };
+
+            return (
+              <div className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRulesSectionOpen((s) => ({ ...s, crossBiome: !s.crossBiome }))
+                  }
+                  className="w-full px-6 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#1E2631]/40 transition-colors cursor-pointer"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                      <h2 className="text-sm font-bold text-[#F8FAFC]">
+                        Cross-Biome Mechanics &amp; Modifiers
+                      </h2>
+                      {crossBiomeTotalCount > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[10px] font-mono font-bold text-[#FDE68A]">
+                          {crossBiomeTotalCount} Active
+                        </span>
+                      )}
+                      <span className="px-2 py-0.5 rounded bg-[#0F1419] border border-[#2A3441] text-[10px] font-mono text-[#94A3B8]">
+                        {isRandomBiome ? 'Random Biome Map' : mapLayout.label}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#94A3B8]">
+                      Mix starting gimmicks, outbreaks, roaming bosses, environmental rules, armories, and Halo Skulls from any biome into your current arena. Incompatible options are grayed out.
+                    </p>
+                  </div>
+                  {rulesSectionOpen.crossBiome ? (
+                    <ChevronUp className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                  )}
+                </button>
+
+                {rulesSectionOpen.crossBiome && (
+                  <div className="px-6 pb-6 pt-4 border-t border-[#2A3441] space-y-6">
+                    {/* Quick Action Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#2A3441]/60">
+                      <p className="text-[11px] text-[#94A3B8]">
+                        When 2+ Starting Gimmicks are enabled, tributes randomly receive one (configurable below) and a dedicated <span className="text-[#F8FAFC] font-semibold">Starting Gimmicks &amp; Origins Roster</span> page appears before the Bloodbath.
+                      </p>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={runChaosMixer}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/60 hover:bg-[#D4AF37]/25 text-xs font-semibold text-[#FDE68A] transition-colors cursor-pointer"
+                        >
+                          <Dices className="w-3.5 h-3.5" />
+                          Chaos Mixer
+                        </button>
+                        {crossBiomeTotalCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={clearCrossBiome}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F1419] border border-[#2A3441] hover:border-[#64748B] text-xs text-[#CBD5E1] transition-colors cursor-pointer"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            Clear All
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* A. Starting Gimmicks (17) */}
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-[#F8FAFC]">
+                            1. Tribute Starting Gimmicks ({selectedGimmicks.length} selected)
+                          </h3>
+                          <p className="text-[11px] text-[#94A3B8]">
+                            Powers, companions, and class trainings that tributes spawn with at the start of the Games.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {CROSS_BIOME_GIMMICKS.map((g) => {
+                          const compat = isRandomBiome
+                            ? { compatible: true }
+                            : getCrossBiomeCompatibility(effectiveBiomeId, 'gimmick', g.id);
+                          const isSelected = compat.compatible && selectedGimmicks.includes(g.id);
+                          return (
+                            <button
+                              key={g.id}
+                              type="button"
+                              disabled={!compat.compatible}
+                              onClick={() => compat.compatible && toggleGimmick(g.id)}
+                              title={!compat.compatible ? compat.reason : g.description}
+                              className={`text-left p-3 rounded-lg border transition-colors flex flex-col gap-1 ${
+                                !compat.compatible
+                                  ? 'bg-[#0B0F14] border-[#1E293B] opacity-45 cursor-not-allowed'
+                                  : isSelected
+                                  ? 'bg-[#1E293B]/90 border-[#D4AF37] cursor-pointer'
+                                  : 'bg-[#0F1419] border-[#2A3441] hover:border-[#475569] cursor-pointer'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F8FAFC] min-w-0">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: g.accentHex }}
+                                  />
+                                  <span className="truncate">{g.label}</span>
+                                </span>
+                                {isSelected && (
+                                  <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#D4AF37]/20 text-[#FDE68A] shrink-0">
+                                    ON
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[10.5px] text-[#94A3B8] leading-snug line-clamp-2">
+                                {compat.compatible ? g.description : compat.reason}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Gimmick Distribution & Power Scaling Controls */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pt-2">
+                        <label className="block space-y-1">
+                          <span className="block text-xs font-semibold text-[#F8FAFC]">
+                            Gimmick distribution mode
+                          </span>
+                          <select
+                            value={simConfig.crossBiomeGimmickDistribution ?? 'random_one'}
+                            onChange={(e) =>
+                              updateConfig(
+                                'crossBiomeGimmickDistribution',
+                                e.target.value as 'random_one' | 'include_normals' | 'stack_all'
+                              )
+                            }
+                            className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                          >
+                            <option value="random_one">Random 1 Per Tribute (Default)</option>
+                            <option value="include_normals">Mix With Normal Tributes</option>
+                            <option value="stack_all">Stack All Selected Gimmicks</option>
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="block text-xs font-semibold text-[#F8FAFC]">
+                            Cross-biome power scaling
+                          </span>
+                          <select
+                            value={simConfig.crossBiomePowerBalance ?? 'balanced'}
+                            onChange={(e) =>
+                              updateConfig(
+                                'crossBiomePowerBalance',
+                                e.target.value as 'balanced' | 'lore_chaos'
+                              )
+                            }
+                            className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                          >
+                            <option value="balanced">Balanced Scaling (Fair Mixed Fights — Default)</option>
+                            <option value="lore_chaos">Full Lore Chaos (Unrestricted Power Gaps)</option>
+                          </select>
+                        </label>
+
+                        {selectedGimmicks.includes('lantern_rings') && effectiveBiomeId !== 'green_lantern_oa' && (
+                          <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#0F1419] border border-[#10B981]/40 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(simConfig.greenLanternCorpsTeamsEnabled)}
+                              onChange={(e) =>
+                                updateConfig('greenLanternCorpsTeamsEnabled', e.target.checked)
+                              }
+                              className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#10B981] cursor-pointer shrink-0"
+                            />
+                            <div className="space-y-0.5">
+                              <div className="text-xs font-semibold text-[#6EE7B7]">
+                                Lantern Corps Teams &amp; Shared Win
+                              </div>
+                              <div className="text-[10.5px] text-[#94A3B8]">
+                                Pair same-Corps ringbearers together &amp; auto-win if one Corps remains.
+                              </div>
+                            </div>
+                          </label>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* B. World Threats & Roaming Bosses (16) */}
+                    <div className="space-y-3 pt-3 border-t border-[#2A3441]/60">
+                      <div>
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-[#F8FAFC]">
+                          2. World Outbreaks &amp; Roaming Bosses ({selectedThreats.length} selected)
+                        </h3>
+                        <p className="text-[11px] text-[#94A3B8]">
+                          Inject hidden outbreaks (like The Thing layered atop gimmicks) and roaming bosses that patrol locations and clash with each other.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {CROSS_BIOME_THREATS.map((t) => {
+                          const compat = isRandomBiome
+                            ? { compatible: true }
+                            : getCrossBiomeCompatibility(effectiveBiomeId, 'threat', t.id);
+                          const isSelected = compat.compatible && selectedThreats.includes(t.id);
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              disabled={!compat.compatible}
+                              onClick={() => compat.compatible && toggleThreat(t.id)}
+                              title={!compat.compatible ? compat.reason : t.description}
+                              className={`text-left p-3 rounded-lg border transition-colors flex flex-col gap-1 ${
+                                !compat.compatible
+                                  ? 'bg-[#0B0F14] border-[#1E293B] opacity-45 cursor-not-allowed'
+                                  : isSelected
+                                  ? 'bg-[#1E293B]/90 border-[#EF4444]/80 cursor-pointer'
+                                  : 'bg-[#0F1419] border-[#2A3441] hover:border-[#475569] cursor-pointer'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F8FAFC] min-w-0">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: t.accentHex }}
+                                  />
+                                  <span className="truncate">{t.label}</span>
+                                </span>
+                                <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#94A3B8] shrink-0">
+                                  {isSelected ? 'ACTIVE' : t.kind === 'outbreak' ? 'Outbreak' : 'Boss'}
+                                </span>
+                              </div>
+                              <p className="text-[10.5px] text-[#94A3B8] leading-snug line-clamp-2">
+                                {compat.compatible ? t.description : compat.reason}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* C. Environmental Rules & Alternate Win Modes (8) */}
+                    <div className="space-y-3 pt-3 border-t border-[#2A3441]/60">
+                      <div>
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-[#F8FAFC]">
+                          3. Environmental Rules &amp; Alternate Win Conditions ({selectedEnvRules.length} selected)
+                        </h3>
+                        <p className="text-[11px] text-[#94A3B8]">
+                          Layer biome hazards, potions, traps, or escape/rebel breakout win conditions onto compatible maps.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {CROSS_BIOME_ENV_RULES.map((env) => {
+                          const compat = isRandomBiome
+                            ? { compatible: true }
+                            : getCrossBiomeCompatibility(effectiveBiomeId, 'env_rule', env.id);
+                          const isSelected = compat.compatible && selectedEnvRules.includes(env.id);
+                          return (
+                            <button
+                              key={env.id}
+                              type="button"
+                              disabled={!compat.compatible}
+                              onClick={() => compat.compatible && toggleEnvRule(env.id)}
+                              title={!compat.compatible ? compat.reason : env.description}
+                              className={`text-left p-3 rounded-lg border transition-colors flex flex-col gap-1 ${
+                                !compat.compatible
+                                  ? 'bg-[#0B0F14] border-[#1E293B] opacity-45 cursor-not-allowed'
+                                  : isSelected
+                                  ? 'bg-[#1E293B]/90 border-[#38BDF8] cursor-pointer'
+                                  : 'bg-[#0F1419] border-[#2A3441] hover:border-[#475569] cursor-pointer'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F8FAFC] min-w-0">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: env.accentHex }}
+                                  />
+                                  <span className="truncate">{env.label}</span>
+                                </span>
+                                {isSelected && (
+                                  <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#38BDF8]/20 text-[#BAE6FD] shrink-0">
+                                    ON
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[10.5px] text-[#94A3B8] leading-snug line-clamp-2">
+                                {compat.compatible ? env.description : compat.reason}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* D. Mixed Weapon Pools & Universal Halo Skulls */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-3 border-t border-[#2A3441]/60">
+                      <div className="space-y-2.5">
+                        <div>
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-[#F8FAFC]">
+                            4. Cross-Biome Armory Pools ({selectedWeaponPools.length} mixed)
+                          </h3>
+                          <p className="text-[11px] text-[#94A3B8]">
+                            Mix iconic weapons from other franchises into Cornucopia spawns.
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {CROSS_BIOME_WEAPON_POOLS.map((wp) => {
+                            const isSelected = selectedWeaponPools.includes(wp.id);
+                            return (
+                              <button
+                                key={wp.id}
+                                type="button"
+                                onClick={() => toggleWeaponPool(wp.id)}
+                                className={`text-left px-3 py-2 rounded-lg border text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-[#1E293B]/90 border-[#D4AF37] text-[#FDE68A] font-semibold'
+                                    : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#475569]'
+                                }`}
+                              >
+                                <span className="inline-flex items-center gap-1.5 truncate">
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: wp.accentHex }}
+                                  />
+                                  <span className="truncate">{wp.label}</span>
+                                </span>
+                                <span className="font-mono text-[10px] opacity-75 shrink-0">
+                                  {wp.weaponIds.length}w
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        <div>
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-[#F8FAFC]">
+                            5. Halo Gameplay Skulls — Any Biome ({activeSkulls.length}/{HALO_SKULL_LIST.length})
+                          </h3>
+                          <p className="text-[11px] text-[#94A3B8]">
+                            Activate Halo modifier skulls (Grunt Birthday Party, Catch, Famine, Mythic, etc.) in any arena.
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                          {HALO_SKULL_LIST.map((skull) => {
+                            const isSelected = activeSkulls.includes(skull.id);
+                            return (
+                              <button
+                                key={skull.id}
+                                type="button"
+                                onClick={() => toggleSkull(skull.id)}
+                                title={skull.description}
+                                className={`text-left px-2.5 py-1.5 rounded-lg border text-[11px] transition-colors cursor-pointer truncate ${
+                                  isSelected
+                                    ? 'bg-[#84CC16]/15 border-[#84CC16] text-[#D9F99D] font-semibold'
+                                    : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#475569]'
+                                }`}
+                              >
+                                {skull.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </section>
       )}
 

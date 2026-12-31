@@ -1061,42 +1061,65 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               roster={activeRoster}
               teams={activeTeams}
               labyrinthState={activeBiomeOverlay?.labyrinthMapState}
+              activeWeather={effectiveWeather}
               onInspectTribute={onInspectTribute}
               onInspectBoss={onInspectBoss}
             />
-          ) : (
-          <div
-            className={`grid gap-2.5 ${
-              showAllTributes
-                ? 'grid-cols-1 md:grid-cols-2 gap-3'
-                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
-            }`}
-          >
-            {REGION_ORDER.map((reg) => {
-              const inRegion = living.filter((t) => t.location === reg.id);
-              const displayedTributes = showAllTributes
-                ? inRegion
-                : inRegion.slice(0, COMPACT_TRIBUTE_LIMIT);
+          ) : (() => {
+            const isSingleLocationBiome = arenaThemeId === 'original_capitol_arena';
+            const isMatrixZionBiome = arenaThemeId === 'matrix_construct';
+            const displayedRegions = isSingleLocationBiome ? [REGION_ORDER[0]] : REGION_ORDER;
+            const zionTributes = isMatrixZionBiome
+              ? living.filter((t) => Boolean(t.matrixInZion))
+              : [];
+            const zionSmithInfiltrator = zionTributes.find((t) => Boolean(t.matrixSmithInRealWorld));
+            const gridColsClass = isSingleLocationBiome
+              ? 'grid-cols-1'
+              : showAllTributes
+              ? 'grid-cols-1 md:grid-cols-2 gap-3'
+              : isMatrixZionBiome
+              ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5'
+              : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
+            return (
+          <div className={`grid gap-2.5 ${gridColsClass}`}>
+            {displayedRegions.map((reg) => {
+              const inRegion = isSingleLocationBiome
+                ? living
+                : isMatrixZionBiome
+                ? living.filter((t) => !t.matrixInZion && t.location === reg.id)
+                : living.filter((t) => t.location === reg.id);
+              const displayedTributes =
+                showAllTributes || isSingleLocationBiome
+                  ? inRegion
+                  : inRegion.slice(0, COMPACT_TRIBUTE_LIMIT);
               const hiddenInRegion = Math.max(
                 0,
                 inRegion.length - displayedTributes.length
               );
-              const teamsInRegion = activeTeams.filter((tm) => tm.location === reg.id);
+              const teamsInRegion = isSingleLocationBiome
+                ? activeTeams
+                : activeTeams.filter((tm) => tm.location === reg.id);
               const solosInRegion = inRegion.filter((t) => !t.teamLeaderName);
               const isFinalOuterHazard =
-                Boolean(effectiveWeather?.isFinalEvent) && reg.id !== 'cornucopia';
+                !isSingleLocationBiome &&
+                Boolean(effectiveWeather?.isFinalEvent) &&
+                reg.id !== 'cornucopia';
               const isHazard =
                 isFinalOuterHazard ||
+                (isSingleLocationBiome && Boolean(effectiveWeather?.hazardLocation || effectiveWeather?.isFinalEvent)) ||
                 effectiveWeather?.hazardLocation === reg.id ||
                 Boolean(effectiveWeather?.hazardLocations?.includes(reg.id));
               const isSelected = selectedRegion === reg.id;
               const regionLabel = theme.locationLabels[reg.id];
-              const regionDesc = theme.locationDescriptions[reg.id];
+              const regionDesc = isSingleLocationBiome
+                ? 'Single-location arena floor · All tributes fight face-to-face on open sand'
+                : theme.locationDescriptions[reg.id];
               const Icon = BIOME_ICON_MAP[theme.locationIcons[reg.id]] ?? MapPin;
               const accentCls = palette.regionAccents[reg.id] ?? reg.accent;
 
               const hasGodzilla = Boolean(
-                effectiveKaijuState?.godzillaAlive && effectiveKaijuState.godzillaLocation === reg.id
+                effectiveKaijuState?.godzillaAlive &&
+                  (isSingleLocationBiome || effectiveKaijuState.godzillaLocation === reg.id)
               );
               const godzillaMovedFrom =
                 hasGodzilla &&
@@ -1328,9 +1351,9 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
 
                     {activeBiomeOverlay && (() => {
                       const secOverlay = activeBiomeOverlay.sectorOverlays[reg.id];
-                      const regEntities = activeBiomeOverlay.entities.filter(
-                        (e) => e.location === reg.id
-                      );
+                      const regEntities = isSingleLocationBiome
+                        ? activeBiomeOverlay.entities
+                        : activeBiomeOverlay.entities.filter((e) => e.location === reg.id);
                       if ((!secOverlay || secOverlay.badges.length === 0) && regEntities.length === 0) {
                         return null;
                       }
@@ -1715,8 +1738,122 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                 </div>
               );
             })}
+
+            {/* 5th Location for The Matrix: Zion (Real World) */}
+            {isMatrixZionBiome && (
+              <div
+                className={`relative overflow-hidden text-left p-3 rounded-lg border transition-colors ${
+                  zionSmithInfiltrator
+                    ? 'bg-[#1D0F18]/90 border-[#EF4444]/75 shadow-[0_0_18px_rgba(239,68,68,0.22)]'
+                    : zionTributes.length > 0
+                    ? 'bg-[#0B1722]/95 border-[#38BDF8]/65 hover:border-[#7DD3FC]'
+                    : 'bg-[#0C131A]/90 border-[#264663]/70 hover:border-[#38BDF8]/60'
+                }`}
+              >
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Radio className="w-3.5 h-3.5 shrink-0 text-[#38BDF8]" />
+                      <span className="text-xs font-bold text-[#F8FAFC] truncate">
+                        Zion (Real World)
+                      </span>
+                    </div>
+                    <span className="text-xs font-mono tabular-nums font-semibold text-[#38BDF8] shrink-0">
+                      {zionTributes.length}
+                    </span>
+                  </div>
+
+                  <div className="mt-0.5 text-[10px] text-[#7DD3FC]/75 truncate">
+                    Subterranean human docklands · Unplugged Red Pills &amp; APU rigs (no Matrix physics)
+                  </div>
+
+                  {zionSmithInfiltrator && (
+                    <div className="mt-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#EF4444]/20 border border-[#EF4444]/60 text-[10px] font-mono font-bold text-[#FCA5A5]">
+                      <Siren className="w-3 h-3 shrink-0" />
+                      BREACH: Smith in Real World ({zionSmithInfiltrator.name})
+                    </div>
+                  )}
+
+                  {zionTributes.length === 0 ? (
+                    <div className="mt-2.5 text-[11px] text-[#64748B] italic">
+                      No tributes currently jacked out to Zion.
+                    </div>
+                  ) : (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {(showAllTributes ? zionTributes : zionTributes.slice(0, COMPACT_TRIBUTE_LIMIT)).map((t) => {
+                        const activeColor = t.teamColor ?? t.nameColor;
+                        const isSmith = Boolean(t.matrixSmithInRealWorld);
+                        return (
+                          <span
+                            key={t.id}
+                            role={onInspectTribute ? 'button' : undefined}
+                            tabIndex={onInspectTribute ? 0 : undefined}
+                            title={`${t.name} (D${t.district}) · Unplugged in Zion (Real World)${isSmith ? ' · Agent Smith Infiltrator' : ''} — Click to inspect`}
+                            onClick={(e) => {
+                              if (!onInspectTribute) return;
+                              e.stopPropagation();
+                              onInspectTribute(t.id, t);
+                            }}
+                            onKeyDown={(e) => {
+                              if (!onInspectTribute) return;
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onInspectTribute(t.id, t);
+                              }
+                            }}
+                            className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] text-[#E6ECF2] transition-colors max-w-full ${
+                              isSmith
+                                ? 'border-[#EF4444]/75 bg-[#EF4444]/15'
+                                : 'border-[#38BDF8]/45 bg-[#0F2233]/85'
+                            } ${onInspectTribute ? 'hover:brightness-110 cursor-pointer' : ''}`}
+                          >
+                            <TributeAvatar
+                              src={t.avatarUrl}
+                              name={t.name}
+                              nameColor={activeColor}
+                              size="xs"
+                              showFallback
+                              className="!w-4 !h-4 !text-[8px]"
+                            />
+                            <span
+                              className={`truncate font-semibold ${activeColor ? 'tribute-ink' : ''} ${
+                                showAllTributes ? 'max-w-[140px]' : 'max-w-[92px]'
+                              }`}
+                              style={
+                                activeColor
+                                  ? (getTributeInkStyle(activeColor) as React.CSSProperties)
+                                  : undefined
+                              }
+                            >
+                              {t.name}
+                            </span>
+                            {isSmith && <Skull className="w-2.5 h-2.5 text-[#F87171] shrink-0" />}
+                          </span>
+                        );
+                      })}
+                      {!showAllTributes && zionTributes.length > COMPACT_TRIBUTE_LIMIT && (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowAllTributes(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#38BDF8]/40 bg-[#38BDF8]/10 text-[10px] font-mono font-semibold text-[#BAE6FD] hover:bg-[#38BDF8]/20 transition-colors cursor-pointer"
+                        >
+                          <Maximize2 className="w-2.5 h-2.5 shrink-0" />
+                          +{zionTributes.length - COMPACT_TRIBUTE_LIMIT} more
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
-          )}
+            );
+          })()}
         </div>
       )}
     </div>

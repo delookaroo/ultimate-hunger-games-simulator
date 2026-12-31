@@ -963,6 +963,8 @@ export function buildSingleTributeSnapshot(
     labyrinthEscaped: Boolean(t.biomeState?.labyrinthEscaped),
     labyrinthEscapePhaseLabel: t.biomeState?.labyrinthEscapePhaseLabel,
     labyrinthRiddlesSolved: t.biomeState?.labyrinthRiddlesSolved ?? 0,
+    matrixInZion: Boolean(t.biomeState?.matrixInZion),
+    matrixSmithInRealWorld: Boolean(t.biomeState?.matrixSmithInRealWorld),
     naughtyScore: t.biomeState?.naughtyScore,
     hasClockworkToySoldier: Boolean(t.biomeState?.hasClockworkToySoldier),
     clockworkToySoldierUses: t.biomeState?.clockworkToySoldierUses ?? 0,
