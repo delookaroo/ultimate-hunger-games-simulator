@@ -808,7 +808,7 @@ import capitolFinHovercraftSiegeImg from '../../assets/images/capitol_fin_hoverc
 import capitolFinMansionInfernoImg from '../../assets/images/capitol_fin_inferno_1798741116118.jpg';
 import capitolFinPeacekeeperBarrageImg from '../../assets/images/capitol_fin_crossfire_1798741117093.jpg';
 
-// Star Wars: Tatooine — Locations (4/4), Events (5/6), Finals (0/4) (9/14)
+// Star Wars: Tatooine — Locations (4/4), Events (6/6), Finals (4/4) (14/14 COMPLETE)
 import tatooineLocMosEisleyImg from '../../assets/images/tatooine_loc_spaceport_1798741117074.jpg';
 import tatooineLocBeggarsCanyonImg from '../../assets/images/tatooine_loc_canyon_1798741117876.jpg';
 import tatooineLocDuneSeaImg from '../../assets/images/tatooine_loc_dunes_1798741117529.jpg';
@@ -818,6 +818,26 @@ import tatooineEvSarlaccImg from '../../assets/images/tatooine_ev_sarlacc_179874
 import tatooineEvTuskenRaidImg from '../../assets/images/tatooine_ev_tusken_1798742543317.jpg';
 import tatooineEvPodracerCrashImg from '../../assets/images/tatooine_ev_podracer_1798742543747.jpg';
 import tatooineEvBountyRaidImg from '../../assets/images/tatooine_ev_bountyraid_1798742545192.jpg';
+import tatooineEvRancorImg from '../../assets/images/tatooine_ev_rancor_1798744697505.jpg';
+import tatooineFinOrbitalImg from '../../assets/images/tatooine_fin_orbital_1798744698555.jpg';
+import tatooineFinKraytImg from '../../assets/images/tatooine_fin_krayt_1798744700162.jpg';
+import tatooineFinTieImg from '../../assets/images/tatooine_fin_tie_1798744701379.jpg';
+import tatooineFinIonStormImg from '../../assets/images/tatooine_fin_ionstorm_1798744702219.jpg';
+
+// Star Trek: U.S.S. Enterprise — Locations (4/4), Events (6/6), Finals (3/4) (13/14)
+import trekLocMainBridgeImg from '../../assets/images/trek_loc_bridge_1798744702652.jpg';
+import trekLocHolodeckImg from '../../assets/images/trek_loc_holodeck_1798745029211.jpg';
+import trekLocEngineeringImg from '../../assets/images/trek_loc_engineering_1798745031690.jpg';
+import trekLocTenForwardImg from '../../assets/images/trek_loc_tenforward_1798745030657.jpg';
+import trekEvWarpPlasmaImg from '../../assets/images/trek_ev_warpplasma_1798745031796.jpg';
+import trekEvCoolantImg from '../../assets/images/trek_ev_coolant_1798745033062.jpg';
+import trekEvHolodeckImg from '../../assets/images/trek_ev_holodeck_1798745033115.jpg';
+import trekEvGravityImg from '../../assets/images/trek_ev_gravity_1798746084140.jpg';
+import trekEvTransporterImg from '../../assets/images/trek_ev_transporter_1798746085550.jpg';
+import trekEvPhasersImg from '../../assets/images/trek_ev_phasers_1798746085177.jpg';
+import trekFinBorgImg from '../../assets/images/trek_fin_borg_1798746086847.jpg';
+import trekFinDecompressionImg from '../../assets/images/trek_fin_decompression_1798746087077.jpg';
+import trekFinWarpBreachImg from '../../assets/images/trek_fin_warpbreach_1798746087284.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1765,7 +1785,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_capitol_city_fin_mansion_inferno: { src: capitolFinMansionInfernoImg },
   mb_capitol_city_fin_peacekeeper_barrage: { src: capitolFinPeacekeeperBarrageImg },
 
-  // Star Wars: Tatooine — Locations (4/4), Events (5/6), Finals (0/4) (9/14)
+  // Star Wars: Tatooine — Locations (4/4), Events (6/6), Finals (4/4) (14/14 COMPLETE)
   mb_star_wars_tatooine_mos_eisley: { src: tatooineLocMosEisleyImg, nightVeilClass: 'bg-[#140C06]/52' },
   mb_star_wars_tatooine_beggars_canyon: { src: tatooineLocBeggarsCanyonImg, nightVeilClass: 'bg-[#160B05]/52' },
   mb_star_wars_tatooine_dune_sea: { src: tatooineLocDuneSeaImg, nightVeilClass: 'bg-[#140C06]/50' },
@@ -1775,6 +1795,26 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_star_wars_tatooine_ev_tusken_raid: { src: tatooineEvTuskenRaidImg },
   mb_star_wars_tatooine_ev_podracer_crash: { src: tatooineEvPodracerCrashImg },
   mb_star_wars_tatooine_ev_imperial_sweep: { src: tatooineEvBountyRaidImg },
+  mb_star_wars_tatooine_ev_vaporator_rupture: { src: tatooineEvRancorImg },
+  mb_star_wars_tatooine_fin_orbital_blockade: { src: tatooineFinOrbitalImg },
+  mb_star_wars_tatooine_fin_krayt_stampede: { src: tatooineFinKraytImg },
+  mb_star_wars_tatooine_fin_tie_strafing: { src: tatooineFinTieImg },
+  mb_star_wars_tatooine_fin_twin_sun_flare: { src: tatooineFinIonStormImg },
+
+  // Star Trek: U.S.S. Enterprise — Locations (4/4), Events (6/6), Finals (3/4) (13/14)
+  mb_star_trek_enterprise_main_bridge: { src: trekLocMainBridgeImg, nightVeilClass: 'bg-[#040916]/46' },
+  mb_star_trek_enterprise_holodeck: { src: trekLocHolodeckImg, nightVeilClass: 'bg-[#040916]/46' },
+  mb_star_trek_enterprise_engineering: { src: trekLocEngineeringImg, nightVeilClass: 'bg-[#040916]/46' },
+  mb_star_trek_enterprise_ten_forward_sickbay: { src: trekLocTenForwardImg, nightVeilClass: 'bg-[#040916]/46' },
+  mb_star_trek_enterprise_ev_warp_plasma: { src: trekEvWarpPlasmaImg },
+  mb_star_trek_enterprise_ev_coolant_leak: { src: trekEvCoolantImg },
+  mb_star_trek_enterprise_ev_holodeck_glitches: { src: trekEvHolodeckImg },
+  mb_star_trek_enterprise_ev_gravity_failure: { src: trekEvGravityImg },
+  mb_star_trek_enterprise_ev_transporter_cascade: { src: trekEvTransporterImg },
+  mb_star_trek_enterprise_ev_phaser_turrets: { src: trekEvPhasersImg },
+  mb_star_trek_enterprise_fin_borg_assimilation: { src: trekFinBorgImg },
+  mb_star_trek_enterprise_fin_hull_decompression: { src: trekFinDecompressionImg },
+  mb_star_trek_enterprise_fin_warp_breach: { src: trekFinWarpBreachImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

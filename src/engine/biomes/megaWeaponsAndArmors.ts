@@ -223,6 +223,16 @@ export const MEGA_BIOME_WEAPONS: Record<string, WeaponDef> = {
   grimm_witch_broom_staff: w('grimm_witch_broom_staff', 'Black-Ash Witch’s Hearth Staff', 4, 'either', 'blunt', 'melee', 'burn', 'Cinder Hex', 'Charred hearthwood staff sparks with green-gold cottage embers'),
   grimm_thorny_briar_whip: w('grimm_thorny_briar_whip', 'Cursed Briar-Rose Whip', 4, 'dex', 'slash', 'melee', 'bleed', 'Sleeping Thorns', 'Barbed storybook rose-vines carve deep bleeding lashes'),
   grimm_huntsman_crossbow: w('grimm_huntsman_crossbow', 'Black-Forest Silver Crossbow', 4, 'dex', 'puncture', 'ranged', 'armor_pierce', 'Silver Quarrel', 'Heavy oak huntsman crossbow loosing silver-tipped bolts through the pines'),
+  // === TRANSYLVANIAN HAUNTED CASTLE EXPANSION WEAPONS ===
+  castle_ashwood_stake: w('castle_ashwood_stake', 'Ashwood Stake & Hunter Mallet', 4, 'strength', 'puncture', 'melee', 'ambush', 'Heart-Piercer', 'Consecrated ashwood stake devastating against Vampires and coffin-bound Lords'),
+  castle_silver_flintlock: w('castle_silver_flintlock', 'Blessed Silver Flintlock', 5, 'dex', 'puncture', 'ranged', 'armor_pierce', 'Silver Shot', 'Cast-silver musket ball bypasses werewolf regeneration and dark defenses'),
+  castle_garlic_censer: w('castle_garlic_censer', 'Garlic & Silver Censer', 3, 'strength', 'blunt', 'melee', 'echo_disorient', 'Sacred Ward', 'Swinging silver thurible breaks vampiric mesmerism and repels undead'),
+  castle_sun_bomb: w('castle_sun_bomb', 'Alchemical Sun-Bomb', 5, 'dex', 'slash', 'thrown', 'burn', 'Bottled Dawn', 'Rare alchemical grenade unleashing blinding solar fire fatal to Vampires and Mummies'),
+  // === ELDRITCH HARBOR OF INNSMOUTH EXPANSION WEAPONS ===
+  lovecraft_riot_shotgun: w('lovecraft_riot_shotgun', '1920s Pump-Action Riot Shotgun', 6, 'strength', 'puncture', 'ranged', 'stagger', 'Investigator Buckshot', 'Classic Miskatonic 12-gauge built to drop Deep-One ambushes in fog-choked alleys'),
+  lovecraft_dynamite: w('lovecraft_dynamite', "Whaler's Blasting-Dynamite", 5, 'dex', 'blunt', 'thrown', 'burn', 'Shoggoth-Buster', 'Nitroglycerin blasting sticks that sear and halt Protoplasmic Shoggoth regeneration'),
+  lovecraft_silver_knife: w('lovecraft_silver_knife', 'Miskatonic Silver-Etched Trench Knife', 4, 'dex', 'slash', 'melee', 'ambush', 'Elder-Etched Edge', 'Trench blade inscribed with miniature Elder Signs to wound cosmic horrors'),
+  lovecraft_necronomicon: w('lovecraft_necronomicon', 'Bound Necronomicon Grimoire', 5, 'either', 'slash', 'ranged', 'echo_disorient', 'Forbidden Focus', 'Leather-bound eldritch focus channeling mind-shattering spells at sanity cost'),
 };
 
 export const MEGA_BIOME_ARMORS: Record<string, ArmorDef> = {
@@ -322,4 +332,8 @@ export const MEGA_BIOME_ARMORS: Record<string, ArmorDef> = {
   mushroom_chitin_plate: { id: 'mushroom_chitin_plate', name: 'Iridescent Beetle-Chitin Plate', tier: 4 },
   grimm_red_cloak_armor: { id: 'grimm_red_cloak_armor', name: 'Enchanted Crimson Riding Cloak', tier: 2 },
   grimm_wolfskin_mantle: { id: 'grimm_wolfskin_mantle', name: 'Silver-Clasped Dire-Wolf Mantle', tier: 4 },
+  // Haunted Castle & Eldritch Harbor Overhaul Armors
+  castle_vampire_cloak: { id: 'castle_vampire_cloak', name: 'Hooded Velvet Vampire Cloak', tier: 2 },
+  castle_gargoyle_plate: { id: 'castle_gargoyle_plate', name: 'Cursed Gothic Gargoyle Plate', tier: 4 },
+  lovecraft_diving_armor: { id: 'lovecraft_diving_armor', name: 'Brass Diving-Bell Rig', tier: 4 },
 };

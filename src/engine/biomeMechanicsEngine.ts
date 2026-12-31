@@ -83,6 +83,16 @@ import {
   tryNutcrackerFatalSave,
 } from './nutcrackerSystem';
 import {
+  buildGothicEldritchMapOverlay,
+  getGothicEldritchCombatBonus,
+  getGothicEldritchStatusTags,
+  handleGothicEldritchKillHook,
+  initGothicEldritchState,
+  isGothicEldritchBiome,
+  processGothicEldritchPhaseTick,
+  tryGothicEldritchPreventDeath,
+} from './gothicEldritchSystem';
+import {
   getEvolutionLineLabel,
   getMonsterById,
   getMonsterStageName,
@@ -439,11 +449,6 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if ((bs.lidlessEyeMarkedTurns ?? 0) > 0 && t.alive) tags.push('Eye-Marked!');
   if ((bs.sarumanBewitchedTurns ?? 0) > 0 && t.alive) tags.push('Bewitched!');
   if (bs.whiteHandMark && t.alive) tags.push('White Hand');
-  if (bs.isVampire) tags.push('Vampire');
-  if (bs.werewolfTransformed) tags.push('Werewolf!');
-  else if (bs.isWerewolf) tags.push('Lycanthrope');
-  if ((bs.forbiddenTomes ?? 0) > 0) tags.push(`Tomes x${bs.forbiddenTomes}`);
-  if (bs.eldritchWorshipper) tags.push('Old One Cultist');
   if (bs.wizardHouse) tags.push(`${bs.wizardHouse}${bs.spellTier ? ` · Spells Lv.${bs.spellTier}` : ''}`);
   if (bs.styxInvulnerable) tags.push(`Styx (${bs.achillesHeel ?? 'heel'})`);
   if (bs.resurrectedByHades) tags.push('Escaped Hades');
@@ -612,6 +617,11 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   // Fantasy Overhaul Biomes (Mirror Citadel, Elven Fae Wood, Mycelium Forest, Grimm Woods)
   for (const ft of getFantasyBiomeStatusTags(t)) {
     if (!tags.includes(ft)) tags.push(ft);
+  }
+
+  // Gothic & Eldritch Horror Biomes (Haunted Castle & Innsmouth Harbor)
+  for (const gt of getGothicEldritchStatusTags(t)) {
+    if (!tags.includes(gt)) tags.push(gt);
   }
 
   // Cross-Biome Starting Gimmicks & Active Env Rule tags
@@ -846,9 +856,9 @@ export function initBiomeMechanics(
     initNutcrackerState(state, living, rng);
   }
 
-  // 13. Lovecraft: Start with 0 portals
-  if (biomeId === 'lovecraft') {
-    sys.eldritchPortals = [];
+  // 13. Transylvanian Haunted Castle & Eldritch Harbor of Innsmouth
+  if (isGothicEldritchBiome(biomeId)) {
+    initGothicEldritchState(state, rng);
   }
 
   // Wave 2 Biome Initializations
@@ -1266,9 +1276,7 @@ export function getBiomeCombatBonus(
   if ((bs.sarumanBewitchedTurns ?? 0) > 0) bonus -= 1.2;
   if ((bs.floodedPitSlowTurns ?? 0) > 0 && t.location === 'field') bonus -= 1.0;
   if ((bs.lidlessEyeMarkedTurns ?? 0) > 0) bonus -= 1.0;
-  if (bs.isVampire) bonus += isNight ? 3.5 : -1.5;
-  if (bs.werewolfTransformed) bonus += 4.5;
-  if ((bs.forbiddenTomes ?? 0) > 0) bonus += Math.min(3, bs.forbiddenTomes ?? 0);
+  bonus += getGothicEldritchCombatBonus(state, t, isNight);
   if (bs.spellTier) bonus += bs.spellTier * 0.65;
   if (bs.usedUnforgivable) bonus += 1.5;
   if (bs.styxInvulnerable) bonus += 3.0;
@@ -1795,6 +1803,14 @@ export function tryBiomePreventDeath(
     return true;
   }
 
+  if (
+    isGothicEldritchBiome(state.config.arenaThemeId) &&
+    tryGothicEldritchPreventDeath(state, victim, cause, isNight, logs, makeEntryId)
+  ) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+
   return false;
 }
 
@@ -2025,18 +2041,10 @@ export function handleBiomeDeathHook(
     }
   }
 
-  // 6. Haunted Castle: Vampire heals on kill
-  if (biomeId === 'haunted_castle' && killer?.biomeState?.isVampire && killer.alive) {
-    if (killer.criticalInjuries.length > 0) {
-      killer.criticalInjuries.shift();
-    }
-    killer.hunger = 0;
-    logs.push({
-      id: makeEntryId(),
-      category: 'medical',
-      text: `${killer.name} feeds upon the fallen, vampiric regeneration closing wounds and slaking ${killer.name}’s bloodlust.`,
-      involvedIds: [killer.id],
-    });
+  // 6. Haunted Castle & Eldritch Harbor: Vampiric feeding, siring & Silver Key drops
+  if (isGothicEldritchBiome(biomeId) || killer?.biomeState?.isVampire) {
+    handleGothicEldritchKillHook(state, killer, victim, logs, makeEntryId, rng);
+    if (killer?.alive) refreshTributeBiomeTags(killer);
   }
 
   // 7. Holiday Biomes (North Pole Naughty Score & Rose Château Unmasking / Scorned Fury)
@@ -5640,74 +5648,18 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 14. HAUNTED CASTLE: Vampirism & Lycanthropy ---
-  if (biomeId === 'haunted_castle') {
-    for (const t of living) {
-      if (t.biomeState?.isWerewolf) {
-        t.biomeState.werewolfTransformed = isNight && (isBloodMoon || dayNumber % 2 === 0);
-      }
-    }
-    const mortal = living.filter((t) => !t.biomeState?.isVampire && !t.biomeState?.isWerewolf);
-    if (mortal.length > 0 && rng() < 0.45) {
-      const t = pick(mortal, rng);
-      if (rng() < 0.5) {
-        ensureTributeBiome(t).isVampire = true;
-        logs.push({
-          id: makeEntryId(),
-          category: 'arena',
-          text: `Dracula’s crimson bite transforms ${t.name} into a Vampire — lethal under moonlight, healing from kills, yet seared by direct sun!`,
-          involvedIds: [t.id],
-        });
-      } else {
-        ensureTributeBiome(t).isWerewolf = true;
-        ensureTributeBiome(t).werewolfTransformed = isNight;
-        logs.push({
-          id: makeEntryId(),
-          category: 'arena',
-          text: `Mauled by a castle werewolf, ${t.name} contracts Lycanthropy — destined to transform into an unstoppable beast under full and blood moons!`,
-          involvedIds: [t.id],
-        });
-      }
-    }
-    const transformed = living.filter((t) => t.biomeState?.werewolfTransformed);
-    if (transformed.length > 0 && isNight) {
-      const wolf = pick(transformed, rng);
-      logs.push({
-        id: makeEntryId(),
-        category: 'wildlife',
-        text: `Under the pale castle moon, ${wolf.name} shifts into a towering Werewolf, howling across ${locLabel(state, wolf.location)} with zero memory of friend or foe!`,
-        involvedIds: [wolf.id],
-      });
-    }
-  }
-
-  // --- 15. LOVECRAFT: Forbidden Tomes & Eldritch Portals ---
-  if (biomeId === 'lovecraft') {
-    const reader = pick(living, rng);
-    if (rng() < 0.55) {
-      const bs = ensureTributeBiome(reader);
-      bs.forbiddenTomes = (bs.forbiddenTomes ?? 0) + 1;
-      addInsanity(reader, 28);
-      logs.push({
-        id: makeEntryId(),
-        category: 'arena',
-        text: `${reader.name} deciphers a waterlogged Necronomicon fragment (Tomes x${bs.forbiddenTomes}), gaining terrible occult power as sanity slips away!`,
-        involvedIds: [reader.id],
-      });
-      if ((reader.insanityPoints ?? 0) >= Math.max(2, (reader.insanityThreshold ?? 4) - 1) && !bs.eldritchWorshipper) {
-        bs.eldritchWorshipper = true;
-        if (!sys.eldritchPortals) sys.eldritchPortals = [];
-        if (!sys.eldritchPortals.includes(reader.location)) {
-          sys.eldritchPortals.push(reader.location);
-        }
-        logs.push({
-          id: makeEntryId(),
-          category: 'arena',
-          text: `ELDRITCH RIFT: Driven beyond sanity, ${reader.name} pledges allegiance to the Old Ones and tears open a writhing dimensional portal in ${locLabel(state, reader.location)}!`,
-          involvedIds: [reader.id],
-        });
-      }
-    }
+  // --- 14 & 15. HAUNTED CASTLE & ELDITCH HARBOR OF INNSMOUTH (Full Overhaul) ---
+  if (isGothicEldritchBiome(biomeId)) {
+    processGothicEldritchPhaseTick(
+      state,
+      isNight,
+      dayNumber,
+      logs,
+      rng,
+      makeEntryId,
+      killTributeCb,
+      injureSimpleCb
+    );
   }
 
   // --- 16. WIZARD SCHOOL: Spell Mastery Escalation & Unforgivable Curses ---
@@ -11308,6 +11260,9 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
   if (isFantasyOverhaulBiome(biomeId)) {
     return buildFantasyBiomeMapOverlay(state);
   }
+  if (isGothicEldritchBiome(biomeId)) {
+    return buildGothicEldritchMapOverlay(state) ?? undefined;
+  }
   if (biomeId === 'labyrinth_maze') {
     const sysLab = state.biomeSystemState;
     const minoCard = buildBossCardForMapEntity(
@@ -11918,13 +11873,7 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
 
   // (Mirror Citadel map overlay is returned early via buildFantasyBiomeMapOverlay above)
 
-  // Lovecraft Portals
-  if (biomeId === 'lovecraft' && sys.eldritchPortals && sys.eldritchPortals.length > 0) {
-    bannerTitle = `Eldritch Portals Open (${sys.eldritchPortals.length})`;
-    for (const loc of sys.eldritchPortals) {
-      pushSectorBadge(loc, 'Eldritch Portal', 'magic');
-    }
-  }
+  // (Haunted Castle & Lovecraft map overlays are returned early via buildGothicEldritchMapOverlay above)
 
   // (Wonderland map overlay is returned early via buildWonderlandMapOverlay above)
 

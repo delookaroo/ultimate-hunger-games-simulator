@@ -3384,6 +3384,44 @@ function checkSameTeamOrEndgame(
     return true;
   }
 
+  // Transylvanian Haunted Castle: Gothic Faction Shared Victory (Vampires / Werewolves / Monster Hunters)
+  if (
+    state.config.arenaThemeId === 'haunted_castle' &&
+    state.config.hauntedCastleCurseMode === 'factions' &&
+    state.config.hauntedCastleFactionAutoWinEnabled &&
+    living.length >= 2 &&
+    living.every(
+      (t) =>
+        Boolean(t.biomeState?.castleFaction) &&
+        t.biomeState?.castleFaction === living[0].biomeState?.castleFaction
+    )
+  ) {
+    const fac = living[0].biomeState!.castleFaction!;
+    const label =
+      fac === 'vampire'
+        ? 'VAMPIRE COVEN'
+        : fac === 'werewolf'
+        ? 'LYCANTHROPE PACK'
+        : 'VAN HELSING HUNTER ORDER';
+    state.gameOver = true;
+    state.victorIds = living.map((t) => t.id);
+    state.victoryMessage = `${label} VICTORY! All ${living.length} surviving tributes (${formatTributeNames(living)}) belong to the ${label} and claim shared dominion over the Transylvanian Castle!`;
+    return true;
+  }
+
+  // Eldritch Harbor of Innsmouth: Cult of the Old Ones Shared Victory
+  if (
+    state.config.arenaThemeId === 'lovecraft' &&
+    state.config.lovecraftCultAutoWinEnabled &&
+    living.length >= 2 &&
+    living.every((t) => Boolean(t.biomeState?.eldritchWorshipper))
+  ) {
+    state.gameOver = true;
+    state.victorIds = living.map((t) => t.id);
+    state.victoryMessage = `THE STARS ARE RIGHT — CULTIST ASCENSION! All ${living.length} remaining tributes (${formatTributeNames(living)}) are devoted Cultists of the Old Ones and claim shared cosmic Victory over Innsmouth Harbor!`;
+    return true;
+  }
+
   // Green Lantern: Black Lantern Power Battery Bearer wins immediately if ONLY their Black Lantern Minions remain alive!
   if (state.config.arenaThemeId === 'green_lantern_oa') {
     const batteryBearer = living.find((t) => t.hasBlackPowerBattery);

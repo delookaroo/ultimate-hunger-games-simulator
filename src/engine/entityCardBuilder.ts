@@ -2879,6 +2879,332 @@ const STATIC_BOSS_RULES: StaticBossRule[] = [
       };
     },
   },
+
+  // ---- HAUNTED CASTLE: COUNT DRACULA ----
+  {
+    id: 'castle_dracula',
+    biomes: ['haunted_castle'],
+    pattern: /\bCount Dracula\b|\bDracula\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /count dracula|dracula’s|dracula's/i);
+      const kills = Math.max(ks.kills, bs?.castleDraculaKills ?? 0);
+      const killedNames =
+        bs?.castleDraculaKilledNames && bs.castleDraculaKilledNames.length > 0
+          ? bs.castleDraculaKilledNames
+          : ks.killedNames;
+      const alive = bs?.castleDraculaAlive !== false;
+      const hp = bs?.castleDraculaHp ?? (alive ? 6 : 0);
+      return {
+        id: 'boss_count_dracula',
+        name: 'Count Dracula',
+        title: 'Vampire Lord of Transylvania',
+        biomeId: getThemeId(state),
+        accentHex: '#DC2626',
+        iconKind: 'villain',
+        status: !alive ? 'defeated' : state.isBloodMoon ? 'enraged' : 'active',
+        hp,
+        maxHp: 6,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.castleDraculaLocation),
+        threatLevel: !alive ? 'STAKED' : state.isBloodMoon ? 'BLOOD MOON SOVEREIGN' : 'NOCTURNAL LORD',
+        traits: [
+          'Hunts By Night · Sleeps in Coffin Sanctum By Day',
+          'Sires Vampires & Mesmerizes Thralls',
+          'Vulnerable to Ashwood Stakes, Silver & Sun-Bombs',
+          ...(bs?.castleDraculaSlayerName ? [`Staked by ${bs.castleDraculaSlayerName}`] : []),
+        ],
+        loreNote:
+          'The ancient crimson-cloaked lord of the Transylvanian castle — terrifying beneath moonlight, vulnerable in his hidden coffin by day.',
+      };
+    },
+  },
+
+  // ---- HAUNTED CASTLE: FRANKENSTEIN'S MONSTER ----
+  {
+    id: 'castle_frankenstein',
+    biomes: ['haunted_castle'],
+    pattern: /\bFrankenstein[’']s Monster\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /frankenstein/i);
+      const kills = Math.max(ks.kills, bs?.castleFrankensteinKills ?? 0);
+      const killedNames =
+        bs?.castleFrankensteinKilledNames && bs.castleFrankensteinKilledNames.length > 0
+          ? bs.castleFrankensteinKilledNames
+          : ks.killedNames;
+      const alive = bs?.castleFrankensteinAlive !== false;
+      const hp = bs?.castleFrankensteinHp ?? (alive ? 4 : 0);
+      return {
+        id: 'boss_frankenstein_monster',
+        name: "Frankenstein's Monster",
+        title: 'Lightning-Charged Flesh-Golem',
+        biomeId: getThemeId(state),
+        accentHex: '#38BDF8',
+        iconKind: 'ogre',
+        status: !alive ? 'defeated' : state.isThunderstormPhase ? 'enraged' : 'active',
+        hp,
+        maxHp: 4,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.castleFrankensteinLocation),
+        threatLevel: !alive ? 'DESTROYED' : 'CLOCKTOWER TITAN',
+        traits: [
+          'Supercharged by Rain & Lightning',
+          'Terrified & Repelled by Fire',
+          'Spares & Guards Kind Good-Aligned Tributes',
+          ...(bs?.castleFrankensteinSlayerName ? [`Defeated by ${bs.castleFrankensteinSlayerName}`] : []),
+        ],
+        loreNote:
+          'A towering stitched colossus awakened by clocktower lightning — unstoppable in storms, yet driven back by flame and softened by kindness.',
+      };
+    },
+  },
+
+  // ---- HAUNTED CASTLE: CRYPT MUMMY ----
+  {
+    id: 'castle_mummy',
+    biomes: ['haunted_castle'],
+    pattern: /\b(?:Ancient )?Crypt Mummy\b|\bImhotep\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /crypt mummy|imhotep/i);
+      const kills = Math.max(ks.kills, bs?.castleMummyKills ?? 0);
+      const killedNames =
+        bs?.castleMummyKilledNames && bs.castleMummyKilledNames.length > 0
+          ? bs.castleMummyKilledNames
+          : ks.killedNames;
+      const alive = bs?.castleMummyAlive !== false;
+      const hp = bs?.castleMummyHp ?? (alive ? 3 : 0);
+      return {
+        id: 'boss_crypt_mummy',
+        name: 'Imhotep, Crypt Mummy',
+        title: 'Cursed Catacomb Guardian',
+        biomeId: getThemeId(state),
+        accentHex: '#D97706',
+        iconKind: 'villain',
+        status: !alive ? 'defeated' : 'active',
+        hp,
+        maxHp: 3,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.castleMummyLocation),
+        threatLevel: !alive ? 'REDUCED TO ASH' : 'CURSED UNDEAD',
+        traits: [
+          'Inflicts Lingering Pharaoh Crypt Curse',
+          'Cleansed by Silver Amulet or Holy Water',
+          'Highly Vulnerable to Fire & Sun-Bombs',
+          ...(bs?.castleMummySlayerName ? [`Banished by ${bs.castleMummySlayerName}`] : []),
+        ],
+        loreNote:
+          'Linen-wrapped sorcerer guarding the flooded catacomb sarcophagi — dry bandages ignite swiftly against flame.',
+      };
+    },
+  },
+
+  // ---- HAUNTED CASTLE: THE INVISIBLE MAN ----
+  {
+    id: 'castle_invisible_man',
+    biomes: ['haunted_castle'],
+    pattern: /\bInvisible Man\b|\bDr\. Griffin\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /invisible man|dr\. griffin/i);
+      const kills = Math.max(ks.kills, bs?.castleInvisibleManKills ?? 0);
+      const killedNames =
+        bs?.castleInvisibleManKilledNames && bs.castleInvisibleManKilledNames.length > 0
+          ? bs.castleInvisibleManKilledNames
+          : ks.killedNames;
+      const alive = bs?.castleInvisibleManAlive !== false;
+      const hp = bs?.castleInvisibleManHp ?? (alive ? 2 : 0);
+      return {
+        id: 'boss_invisible_man',
+        name: 'The Invisible Man',
+        title: 'Dr. Griffin · Phantom Stalker',
+        biomeId: getThemeId(state),
+        accentHex: '#94A3B8',
+        iconKind: 'agent',
+        status: !alive ? 'defeated' : 'active',
+        hp,
+        maxHp: 2,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.castleInvisibleManLocation),
+        threatLevel: !alive ? 'UNMASKED & SLAIN' : 'STEALTH STALKER',
+        traits: [
+          'Pilfers Rations & Ambushes in Fog',
+          'Revealed by Rain Footprints, High INT & Hunters',
+          ...(bs?.castleInvisibleManSlayerName ? [`Slain by ${bs.castleInvisibleManSlayerName}`] : []),
+        ],
+        loreNote:
+          'Unseen chemist stalking the candlelit battlements — betrayed only by wet footprints in rain and sharp eyes.',
+      };
+    },
+  },
+
+  // ---- ELDITCH HARBOR: FATHER DAGON ----
+  {
+    id: 'lovecraft_dagon',
+    biomes: ['lovecraft'],
+    pattern: /\bFather Dagon\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /father dagon/i);
+      const kills = Math.max(ks.kills, bs?.eldritchDagonKills ?? 0);
+      const killedNames =
+        bs?.eldritchDagonKilledNames && bs.eldritchDagonKilledNames.length > 0
+          ? bs.eldritchDagonKilledNames
+          : ks.killedNames;
+      const alive = bs?.eldritchDagonAlive !== false;
+      const hp = bs?.eldritchDagonHp ?? (alive ? 4 : 0);
+      return {
+        id: 'boss_father_dagon',
+        name: 'Father Dagon',
+        title: 'Deep-One Sovereign of Devil’s Reef',
+        biomeId: getThemeId(state),
+        accentHex: '#10B981',
+        iconKind: 'kaiju',
+        status: !alive ? 'defeated' : state.isThunderstormPhase ? 'enraged' : 'active',
+        hp,
+        maxHp: 4,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.eldritchDagonLocation),
+        threatLevel: !alive ? 'DRIVEN BACK TO REEF' : 'ABYSSAL SOVEREIGN',
+        traits: [
+          'Empowered by Coastal Rain & Night Tides',
+          'Spares Cultists & Stage-3 Deep-One Hybrids',
+          'Vulnerable to Dynamite, Shotguns & Elder Wards',
+          ...(bs?.eldritchDagonSlayerName ? [`Repelled by ${bs.eldritchDagonSlayerName}`] : []),
+        ],
+        loreNote:
+          'Colossal gilled deity rising from Devil’s Reef to drag outsiders into the black Innsmouth surf.',
+      };
+    },
+  },
+
+  // ---- ELDITCH HARBOR: PROTOPLASMIC SHOGGOTH ----
+  {
+    id: 'lovecraft_shoggoth',
+    biomes: ['lovecraft'],
+    pattern: /\b(?:Protoplasmic )?Shoggoth\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /shoggoth/i);
+      const kills = Math.max(ks.kills, bs?.eldritchShoggothKills ?? 0);
+      const killedNames =
+        bs?.eldritchShoggothKilledNames && bs.eldritchShoggothKilledNames.length > 0
+          ? bs.eldritchShoggothKilledNames
+          : ks.killedNames;
+      const alive = bs?.eldritchShoggothAlive !== false;
+      const hp = bs?.eldritchShoggothHp ?? (alive ? 4 : 0);
+      return {
+        id: 'boss_shoggoth',
+        name: 'Protoplasmic Shoggoth',
+        title: 'Many-Eyed Abyssal Horror ("Tekeli-li!")',
+        biomeId: getThemeId(state),
+        accentHex: '#84CC16',
+        iconKind: 'flood',
+        status: !alive ? 'defeated' : 'active',
+        hp,
+        maxHp: 4,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.eldritchShoggothLocation),
+        threatLevel: !alive ? 'OBLITERATED' : 'REGENERATING HORROR',
+        traits: [
+          'Shrugs Off Mundane Blades & Bullets',
+          'Regenerates Unless Blasted w/ Dynamite or Fire',
+          ...(bs?.eldritchShoggothSlayerName ? [`Destroyed by ${bs.eldritchShoggothSlayerName}`] : []),
+        ],
+        loreNote:
+          'Rolling mass of iridescent black protoplasm piping "Tekeli-li!" as it engulfs everything in the harbor mist.',
+      };
+    },
+  },
+
+  // ---- ELDITCH HARBOR: HOUND OF TINDALOS ----
+  {
+    id: 'lovecraft_tindalos',
+    biomes: ['lovecraft'],
+    pattern: /\bHound of Tindalos\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /hound of tindalos/i);
+      const kills = Math.max(ks.kills, bs?.eldritchTindalosKills ?? 0);
+      const killedNames =
+        bs?.eldritchTindalosKilledNames && bs.eldritchTindalosKilledNames.length > 0
+          ? bs.eldritchTindalosKilledNames
+          : ks.killedNames;
+      const alive = bs?.eldritchTindalosAlive !== false;
+      const hp = bs?.eldritchTindalosHp ?? (alive ? 3 : 0);
+      return {
+        id: 'boss_hound_tindalos',
+        name: 'Hound of Tindalos',
+        title: 'Angular Time-Rift Stalker',
+        biomeId: getThemeId(state),
+        accentHex: '#A855F7',
+        iconKind: 'mutt',
+        status: !alive ? 'defeated' : 'active',
+        hp,
+        maxHp: 3,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.eldritchTindalosLocation),
+        threatLevel: !alive ? 'BANISHED' : 'DIMENSION HUNTER',
+        traits: [
+          'Tracks Readers of Forbidden Tomes',
+          'Lunges Out of Sharp Indoor Corners',
+          'Repelled by Elder Signs & Silver Key',
+          ...(bs?.eldritchTindalosSlayerName ? [`Banished by ${bs.eldritchTindalosSlayerName}`] : []),
+        ],
+        loreNote:
+          'Lean, blue-smoking dimensional hound that steps out of sharp architectural angles whenever mortals read forbidden books.',
+      };
+    },
+  },
+
+  // ---- ELDITCH HARBOR: STAR-SPAWN OF R'LYEH ----
+  {
+    id: 'lovecraft_star_spawn',
+    biomes: ['lovecraft'],
+    pattern: /\bStar-Spawn of R[’']lyeh\b/i,
+    build: (state) => {
+      const bs = state.biomeSystemState;
+      const ks = countBossKills(state, /star-spawn/i);
+      const kills = Math.max(ks.kills, bs?.eldritchStarSpawnKills ?? 0);
+      const killedNames =
+        bs?.eldritchStarSpawnKilledNames && bs.eldritchStarSpawnKilledNames.length > 0
+          ? bs.eldritchStarSpawnKilledNames
+          : ks.killedNames;
+      const alive = Boolean(bs?.eldritchStarSpawnAlive);
+      const hp = bs?.eldritchStarSpawnHp ?? (alive ? 5 : 0);
+      return {
+        id: 'boss_star_spawn',
+        name: "Star-Spawn of R'lyeh",
+        title: 'Awakened Herald of the Great Old One',
+        biomeId: getThemeId(state),
+        accentHex: '#2DD4BF',
+        iconKind: 'kaiju',
+        status: !alive ? 'defeated' : 'enraged',
+        hp,
+        maxHp: 5,
+        kills,
+        killedNames,
+        locationLabel: safeLocLabel(state, bs?.eldritchStarSpawnLocation),
+        threatLevel: !alive ? 'BANISHED TO R’LYEH' : 'COSMIC APEX',
+        traits: [
+          'Manifested When The Stars Are Right (100% Awakening)',
+          'Shatters Unwarded Minds on Sight',
+          'Banished Only by Elder Signs & Heavy Ordnance',
+          ...(bs?.eldritchStarSpawnSlayerName ? [`Banished by ${bs.eldritchStarSpawnSlayerName}`] : []),
+        ],
+        loreNote:
+          'A towering bat-winged avatar risen from sunken R’lyeh once open Eldritch Portals push Cosmic Awakening to 100%.',
+      };
+    },
+  },
 ];
 
 function buildBossCardsForEntry(state: EngineState, entry: LogEntry): BossEntitySnapshot[] {

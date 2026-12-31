@@ -716,5 +716,156 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
     );
   }
 
+  // Transylvanian Haunted Castle
+  if (activeBiomeId === 'haunted_castle') {
+    const curseMode = simConfig.hauntedCastleCurseMode ?? 'organic';
+    return (
+      <div className="pt-2 space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FCA5A5]">
+          Transylvanian Castle Modifiers
+        </div>
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+            {([
+              { id: 'organic', label: 'Organic Curses' },
+              { id: 'patient_zero', label: 'Patient Zero (1 Vamp + 1 Wolf)' },
+              { id: 'factions', label: 'Gothic Factions (Vamp / Wolf / Hunter)' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() =>
+                  onChangeSimConfig({ ...simConfig, hauntedCastleCurseMode: opt.id })
+                }
+                aria-pressed={curseMode === opt.id}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  curseMode === opt.id
+                    ? 'bg-[#DC2626] text-white'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="Classic Monster Bosses (Dracula / Frankenstein / Mummy / Invisible Man)"
+            enabled={simConfig.hauntedCastleBossesEnabled !== false}
+            activeClass="bg-[#A855F7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                hauntedCastleBossesEnabled: simConfig.hauntedCastleBossesEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Eternal Midnight (No Sunlight Burn)"
+            enabled={Boolean(simConfig.hauntedCastleEternalMidnight)}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                hauntedCastleEternalMidnight: !simConfig.hauntedCastleEternalMidnight,
+              })
+            }
+          />
+          {curseMode === 'factions' && (
+            <ToggleChip
+              label="Same-Faction Shared Victory"
+              enabled={Boolean(simConfig.hauntedCastleFactionAutoWinEnabled)}
+              activeClass="bg-[#D4AF37] text-[#0F1419]"
+              onClick={() =>
+                onChangeSimConfig({
+                  ...simConfig,
+                  hauntedCastleFactionAutoWinEnabled: !simConfig.hauntedCastleFactionAutoWinEnabled,
+                })
+              }
+            />
+          )}
+        </div>
+        <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+          Choose how Vampirism, Lycanthropy, and Van Helsing Hunters begin, toggle iconic Universal horror bosses, or blanket the castle in Eternal Midnight.
+        </p>
+      </div>
+    );
+  }
+
+  // Eldritch Harbor of Innsmouth
+  if (activeBiomeId === 'lovecraft') {
+    const sanityRate = simConfig.lovecraftSanityRate ?? 'standard';
+    return (
+      <div className="pt-2 space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5EEAD4]">
+          Eldritch Harbor Modifiers
+        </div>
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="inline-flex flex-wrap gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+            {([
+              { id: 'standard', label: 'Sanity Drain: Standard' },
+              { id: 'relentless', label: 'Sanity Drain: Relentless Cosmic Dread' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() =>
+                  onChangeSimConfig({ ...simConfig, lovecraftSanityRate: opt.id })
+                }
+                aria-pressed={sanityRate === opt.id}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  sanityRate === opt.id
+                    ? 'bg-[#14B8A6] text-[#042F2E]'
+                    : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <ToggleChip
+            label="Cultists Auto-Allied & Shared Victory"
+            enabled={Boolean(simConfig.lovecraftCultAutoWinEnabled)}
+            activeClass="bg-[#D4AF37] text-[#0F1419]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                lovecraftCultAutoWinEnabled: !simConfig.lovecraftCultAutoWinEnabled,
+              })
+            }
+          />
+          <ToggleChip
+            label="The Innsmouth Look (3-Stage Hybridization)"
+            enabled={simConfig.lovecraftInnsmouthLookEnabled !== false}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                lovecraftInnsmouthLookEnabled: simConfig.lovecraftInnsmouthLookEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Cosmic Awakening & Star-Spawn"
+            enabled={simConfig.lovecraftAwakeningEnabled !== false}
+            activeClass="bg-[#A855F7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                lovecraftAwakeningEnabled: simConfig.lovecraftAwakeningEnabled === false,
+              })
+            }
+          />
+        </div>
+        <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+          Tune cosmic madness pressure, allow Old One Cultists to automatically band together for a shared Ascension victory, or toggle Innsmouth Look mutations and the Star-Spawn of R’lyeh.
+        </p>
+      </div>
+    );
+  }
+
   return null;
 };

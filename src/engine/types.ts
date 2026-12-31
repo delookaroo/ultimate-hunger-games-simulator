@@ -1251,13 +1251,26 @@ export interface BiomeTributeState {
   sarumanBewitchedTurns?: number; // Voice of Saruman thrall/paranoia (-1.2 combat, betrayal risk)
   whiteHandMark?: boolean; // Uruk-hai pit conscription (+1.3 combat, targeted by Ents)
   floodedPitSlowTurns?: number; // Wading through flooded Isengard Smelting Caverns (-1.0 combat, fire suppressed)
-  // Haunted Castle
+  // Haunted Castle (Dracula & Classic Monsters)
   isVampire?: boolean;
   isWerewolf?: boolean;
   werewolfTransformed?: boolean;
-  // Lovecraft
+  vampireBloodThirst?: number; // 0..4 phases without feeding
+  vampireBatEscapeUsed?: boolean; // Resets each night
+  isMonsterHunter?: boolean; // Van Helsing hunter designation
+  draculaThrallTurns?: number; // Mesmerized by Count Dracula
+  castleCryptCurseTurns?: number; // Ancient Crypt Mummy curse
+  castleFaction?: 'vampire' | 'werewolf' | 'hunter' | null;
+  // Lovecraft (Eldritch Harbor of Innsmouth)
   forbiddenTomes?: number;
   eldritchWorshipper?: boolean;
+  eldritchTomeTitles?: string[]; // Distinct named grimoires read
+  eldritchSpell?: 'Shrivelling' | 'Wither Limb' | 'Portal Sight' | 'Hastur Whisper' | null;
+  innsmouthLookStage?: number; // 0..3 Deep-One hybridization stage
+  hasSilverKey?: boolean; // Mythic relic blocking Non-Euclidean Drift & sealing portals
+  isMiskatonicInvestigator?: boolean; // Sane Elder-Sign / Silver-Key investigator
+  tindalosMarked?: boolean; // Hunted by the Hound of Tindalos
+  kingInYellowMarked?: boolean; // Spreads memetic madness on contact
   // Wizard School
   wizardHouse?: 'Gryffindor' | 'Slytherin' | 'Ravenclaw' | 'Hufflepuff';
   spellTier?: number;
@@ -2034,8 +2047,66 @@ export interface ArenaBiomeSystemState {
   stHolodeckProgramChangedToday?: boolean;
   stHolodeckHistoryIds?: string[];
   stHolodeckSafetyOverrideBy?: string | null;
-  // Lovecraft portals
+  // Haunted Castle: Classic Monster Bosses & Nocturnal State
+  castleDraculaAlive?: boolean;
+  castleDraculaHp?: number;
+  castleDraculaLocation?: LocationId | null;
+  castleDraculaCoffinLoc?: LocationId | null;
+  castleDraculaKills?: number;
+  castleDraculaKilledNames?: string[];
+  castleDraculaSlayerName?: string | null;
+  castleFrankensteinAlive?: boolean;
+  castleFrankensteinHp?: number;
+  castleFrankensteinLocation?: LocationId | null;
+  castleFrankensteinProtectorId?: string | null;
+  castleFrankensteinKills?: number;
+  castleFrankensteinKilledNames?: string[];
+  castleFrankensteinSlayerName?: string | null;
+  castleMummyAlive?: boolean;
+  castleMummyHp?: number;
+  castleMummyLocation?: LocationId | null;
+  castleMummyKills?: number;
+  castleMummyKilledNames?: string[];
+  castleMummySlayerName?: string | null;
+  castleInvisibleManAlive?: boolean;
+  castleInvisibleManHp?: number;
+  castleInvisibleManLocation?: LocationId | null;
+  castleInvisibleManKills?: number;
+  castleInvisibleManKilledNames?: string[];
+  castleInvisibleManSlayerName?: string | null;
+  castleSiredCount?: number;
+  castleCuredCount?: number;
+  // Lovecraft: Active Eldritch Portals, Cosmic Awakening & Cosmic Horror Bosses
   eldritchPortals?: LocationId[];
+  eldritchAwakening?: number; // 0..100 ("The Stars Are Right")
+  eldritchPortalsSealed?: number;
+  eldritchDagonAlive?: boolean;
+  eldritchDagonHp?: number;
+  eldritchDagonLocation?: LocationId | null;
+  eldritchDagonKills?: number;
+  eldritchDagonKilledNames?: string[];
+  eldritchDagonSlayerName?: string | null;
+  eldritchShoggothAlive?: boolean;
+  eldritchShoggothHp?: number;
+  eldritchShoggothLocation?: LocationId | null;
+  eldritchShoggothKills?: number;
+  eldritchShoggothKilledNames?: string[];
+  eldritchShoggothSlayerName?: string | null;
+  eldritchTindalosAlive?: boolean;
+  eldritchTindalosHp?: number;
+  eldritchTindalosLocation?: LocationId | null;
+  eldritchTindalosTargetId?: string | null;
+  eldritchTindalosKills?: number;
+  eldritchTindalosKilledNames?: string[];
+  eldritchTindalosSlayerName?: string | null;
+  eldritchStarSpawnManifested?: boolean;
+  eldritchStarSpawnAlive?: boolean;
+  eldritchStarSpawnHp?: number;
+  eldritchStarSpawnLocation?: LocationId | null;
+  eldritchStarSpawnKills?: number;
+  eldritchStarSpawnKilledNames?: string[];
+  eldritchStarSpawnSlayerName?: string | null;
+  eldritchSilverKeyHolderId?: string | null;
   // Mirror Citadel gravity orientation
   gravityDirection?: 'Normal' | 'Inverted' | 'Sideways (East)' | 'Zero-G Spiral';
   // Hades bargain tracking (once per game)
@@ -2951,6 +3022,16 @@ export interface SimulationConfig {
   lotrOneRingEnabled?: boolean; // Lord of the Rings biomes: toggle the One Ring (default true)
   lotrFellowshipModeEnabled?: boolean; // Lord of the Rings biomes: Good tributes start allied as a Fellowship
   mushroomCordycepsHusksEnabled?: boolean; // Giant Mycelium: toggle roaming Cordyceps Spore-Husks (default true)
+  // Transylvanian Haunted Castle Options
+  hauntedCastleCurseMode?: 'organic' | 'patient_zero' | 'factions'; // Starting curse distribution
+  hauntedCastleBossesEnabled?: boolean; // Toggle Count Dracula, Frankenstein's Monster, Crypt Mummy & Invisible Man (default true)
+  hauntedCastleEternalMidnight?: boolean; // Permanent gothic night (no daytime sunlight burn)
+  hauntedCastleFactionAutoWinEnabled?: boolean; // In Gothic Factions mode, shared victory if only one faction remains
+  // Eldritch Harbor of Innsmouth Options
+  lovecraftCultAutoWinEnabled?: boolean; // Old One Cultists auto-ally & shared Cultist Ascension victory
+  lovecraftInnsmouthLookEnabled?: boolean; // Toggle 3-stage Innsmouth Look Deep-One hybridization (default true)
+  lovecraftAwakeningEnabled?: boolean; // Toggle Cosmic Awakening meter & Star-Spawn manifestation (default true)
+  lovecraftSanityRate?: 'standard' | 'relentless'; // Cosmic sanity erosion intensity
 }
 
 export type CrossBiomeGimmickId =
@@ -3001,7 +3082,9 @@ export type CrossBiomeEnvRuleId =
   | 'capitol_pods'
   | 'escape_gate'
   | 'rebel_breakout'
-  | 'giant_appliance_chaos';
+  | 'giant_appliance_chaos'
+  | 'gothic_curses'
+  | 'eldritch_portals';
 
 export interface BiomeModeDefaultVars {
   finalEventWindowStart: number;
@@ -3205,6 +3288,14 @@ export function getDefaultSimulationConfig(
     lotrOneRingEnabled: true,
     lotrFellowshipModeEnabled: false,
     mushroomCordycepsHusksEnabled: true,
+    hauntedCastleCurseMode: 'organic',
+    hauntedCastleBossesEnabled: true,
+    hauntedCastleEternalMidnight: false,
+    hauntedCastleFactionAutoWinEnabled: false,
+    lovecraftCultAutoWinEnabled: false,
+    lovecraftInnsmouthLookEnabled: true,
+    lovecraftAwakeningEnabled: true,
+    lovecraftSanityRate: 'standard',
   };
 }
 

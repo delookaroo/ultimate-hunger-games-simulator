@@ -472,6 +472,20 @@ export const CROSS_BIOME_ENV_RULES: CrossBiomeEnvRuleDef[] = [
     sourceBiomeId: 'giant_house',
     description: 'Colossal footsteps shake the floor by day while overhead ceiling-fan gales, kitchen steam bursts, and nocturnal pests rattle the arena.',
   },
+  {
+    id: 'gothic_curses',
+    label: 'Vampirism & Lycanthropy Curses',
+    accentHex: '#DC2626',
+    sourceBiomeId: 'haunted_castle',
+    description: 'Dark bites spread Vampirism (night prowess, kill-healing, daylight burn) and Lycanthropy (full-moon Werewolf frenzy) into any arena.',
+  },
+  {
+    id: 'eldritch_portals',
+    label: 'Forbidden Tomes & Eldritch Portals',
+    accentHex: '#14B8A6',
+    sourceBiomeId: 'lovecraft',
+    description: 'Waterlogged occult grimoires grant dark power at the cost of sanity — pushing broken minds to become Old One Cultists and tear open sanity-draining rifts.',
+  },
 ];
 
 export interface CrossBiomeWeaponPoolDef {
@@ -608,6 +622,8 @@ const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleI
   labyrinth_maze: ['escape_gate'],
   archipelago: ['rebel_breakout'],
   giant_house: ['giant_appliance_chaos'],
+  haunted_castle: ['gothic_curses'],
+  lovecraft: ['eldritch_portals'],
 };
 
 export function getNativeGimmickForBiome(biomeId: ArenaThemeId): CrossBiomeGimmickId | null {
@@ -2618,6 +2634,77 @@ export function processCrossBiomePhaseTick(
         locationId: target.location,
         text: `NOCTURNAL PEST RAID — While giant footsteps quiet for the night, a Colossal House Mouse and marching pantry ants raid ${target.name}’s pack in ${theme.locationLabels[target.location]}!`,
         involvedIds: [target.id],
+      });
+    }
+  }
+
+  // Env Rule: Gothic Vampirism & Lycanthropy Curses (from Haunted Castle)
+  if (activeEnvRules.includes('gothic_curses') && living.length > 0) {
+    for (const t of living) {
+      if (t.biomeState?.isWerewolf) {
+        t.biomeState.werewolfTransformed = isNight && (state.isBloodMoon || dayNumber % 2 === 0);
+      }
+    }
+    const mortals = living.filter((t) => !t.biomeState?.isVampire && !t.biomeState?.isWerewolf);
+    if (mortals.length > 0 && rng() < 0.34 && canLog()) {
+      spendLog();
+      const victim = pickRng(mortals, rng);
+      if (!victim.biomeState) victim.biomeState = {};
+      if (rng() < 0.5) {
+        victim.biomeState.isVampire = true;
+        victim.biomeState.vampireBloodThirst = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: victim.location,
+          text: `GOTHIC CURSE: A crimson nocturnal bite transforms ${victim.name} into a Vampire in ${theme.locationLabels[victim.location]} — lethal under moonlight, yet scorched by direct sunlight!`,
+          involvedIds: [victim.id],
+        });
+      } else {
+        victim.biomeState.isWerewolf = true;
+        victim.biomeState.werewolfTransformed = isNight;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: victim.location,
+          text: `LYCANTHROPY CURSE: Mauled by a spectral wolf in ${theme.locationLabels[victim.location]}, ${victim.name} contracts Lycanthropy — destined to erupt into a Werewolf under full and blood moons!`,
+          involvedIds: [victim.id],
+        });
+      }
+    }
+  }
+
+  // Env Rule: Forbidden Tomes & Eldritch Portals (from Eldritch Harbor)
+  if (activeEnvRules.includes('eldritch_portals') && living.length > 0 && rng() < 0.38 && canLog()) {
+    spendLog();
+    const reader = pickRng(living, rng);
+    if (!reader.biomeState) reader.biomeState = {};
+    reader.biomeState.forbiddenTomes = (reader.biomeState.forbiddenTomes ?? 0) + 1;
+    reader.insanityPoints = (reader.insanityPoints ?? 0) + 1;
+    const tomes = reader.biomeState.forbiddenTomes;
+    if (
+      !reader.biomeState.eldritchWorshipper &&
+      (tomes >= 2 || (reader.insanityPoints ?? 0) >= Math.max(2, (reader.insanityThreshold ?? 4) - 1))
+    ) {
+      reader.biomeState.eldritchWorshipper = true;
+      if (!sys.eldritchPortals) sys.eldritchPortals = [];
+      if (!sys.eldritchPortals.includes(reader.location)) {
+        sys.eldritchPortals.push(reader.location);
+      }
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: reader.location,
+        text: `ELDRITCH RIFT! Having read ${tomes} Forbidden Tomes, ${reader.name} pledges allegiance to the Old Ones and tears open a sanity-draining portal in ${theme.locationLabels[reader.location]}!`,
+        involvedIds: [reader.id],
+      });
+    } else {
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: reader.location,
+        text: `FORBIDDEN TOME (${tomes}): ${reader.name} deciphers a waterlogged eldritch grimoire in ${theme.locationLabels[reader.location]}, gaining dark occult combat power as cosmic dread creeps in!`,
+        involvedIds: [reader.id],
       });
     }
   }

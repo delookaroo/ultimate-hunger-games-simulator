@@ -1341,7 +1341,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     name: 'Transylvanian Haunted Castle',
     tagline: 'Gothic spires, vampire crypts, and classic monster hunts',
     description:
-      'A lightning-lashed gothic citadel steeped in Dracula and classic monster lore. Vampires, werewolves, Frankenstein flesh-golems, and mummies stalk the halls; Blood Moons are terrifying; INT 2+ tributes forge Silver-Blessed Amulets.',
+      'A lightning-lashed gothic citadel ruled by Count Dracula, Frankenstein’s Monster, the Ancient Crypt Mummy, and the Invisible Man. Contract Vampirism or Lycanthropy, forge Consecrated Silver Amulets, and survive supercharged Blood Moons.',
     backdrop: 'gothic_castle',
     accentHex: '#DC2626',
     accent2Hex: '#CBD5E1',
@@ -1372,7 +1372,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     },
     randomEncounterMultiplier: 1.15,
     predatorEncounterWeightMultiplier: 1.4,
-    weatherMultipliers: { rain: 1.9, heatwave: 0.1, freezing: 1.1, fog: 2.2 },
+    weatherMultipliers: { rain: 1.9, heatwave: 0, freezing: 1.1, fog: 2.2 },
     scarcity: { foodHuntMultiplier: 0.9, waterSearchMultiplier: 1.0, lakeWaterSource: 'rainwater cisterns along the Catacomb Moat', otherWaterSource: 'stone gargoyle rainspouts in the courtyard' },
     huntingGame: {
       large: ['transylvanian mountain stag', 'mountain stags', 'a mountain stag'],
@@ -1381,7 +1381,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     },
     wildlife: {
       snake: { name: 'Wrapped Crypt Mummy', encounterIntro: 'shambles out of an open stone sarcophagus with cursed bandages', deathCause: 'strangled and cursed by a Crypt Mummy', ambushStyle: 'disease' },
-      boar: { name: 'Full-Moon Werewolf', encounterVerb: 'leaps out of the fog with silver-drenched claws and snarling fangs', deathCause: 'torn apart by a Full-Moon Werewolf', meatLbs: 40, combatScore: 9, specialTrait: 'pounce' },
+      boar: { name: 'Full-Moon Werewolf', encounterVerb: 'leaps out of the fog with silver-drenched claws and snarling fangs', deathCause: 'torn apart by a Full-Moon Werewolf', meatLbs: 0, combatScore: 9, specialTrait: 'pounce' },
       bear: { name: 'Frankenstein Flesh-Golem', encounterVerb: 'smashes through a laboratory wall crackling with stitched bolts', deathCause: 'crushed by a Frankenstein Flesh-Golem', meatLbs: 0, combatScore: 11 },
       bloodMoonApex: {
         name: 'Vampire Lord Dracula',
@@ -1415,9 +1415,9 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
       },
       passiveTwist: { id: 'undead_dread', label: 'Gothic Castle Monster Lore' },
       guideSummary: {
-        crafting: 'INT 2+ tributes forge a Consecrated Silver Amulet to repel vampires, werewolves, and crypt curses.',
-        weatherAndTwists: 'Stormy gothic rain (1.9x) and fog (2.2x) shroud Universal Monster encounters (+40% predator weight).',
-        specialNotes: 'Armed with Consecrated Silver Chain-Whips, Van Helsing Repeating Crossbows, Holy-Water Flasks, and Crimson Castle Plate.',
+        crafting: 'INT 2+ tributes consecrate a Silver Amulet to become Monster Hunters, repelling vampires, werewolves, and crypt curses.',
+        weatherAndTwists: 'Stormy gothic rain (1.9x) supercharges Frankenstein’s Monster while fog (2.2x) conceals the Invisible Man; Blood Moons unleash every Werewolf and Dracula.',
+        specialNotes: 'Armed with Ashwood Stakes, Silver Chain-Whips, Blessed Silver Flintlocks, Alchemical Sun-Bombs, Hooded Vampire Cloaks, and Cursed Gargoyle Plate.',
       },
     },
     events: [
@@ -1436,14 +1436,22 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     ],
     weaponOverrides: {
       longsword: ['vampire_whip', 'silver_rapier'],
+      shortsword: ['castle_ashwood_stake', 'silver_rapier'],
+      daggers: ['castle_ashwood_stake', 'daggers'],
       battleaxe: ['vampire_whip', 'grave_scythe'],
-      crossbow: ['silver_crossbow', 'crossbow'],
-      bow: ['silver_crossbow', 'thornwood_longbow'],
-      throwing_axes: ['holy_water_flask', 'throwing_axes'],
-      rapier: ['silver_rapier', 'rapier'],
-      mace: ['lantern_flail', 'mace'],
+      crossbow: ['silver_crossbow', 'castle_silver_flintlock'],
+      bow: ['silver_crossbow', 'castle_silver_flintlock', 'thornwood_longbow'],
+      throwing_axes: ['holy_water_flask', 'castle_sun_bomb'],
+      javelin: ['castle_sun_bomb', 'holy_water_flask'],
+      rapier: ['silver_rapier', 'castle_ashwood_stake'],
+      mace: ['castle_garlic_censer', 'lantern_flail'],
     },
-    armorOverrides: { padded: 'mourning_coat', leather: 'hunter_trenchcoat', chainmail: 'vampire_plate' },
+    armorOverrides: {
+      padded: 'mourning_coat',
+      leather: 'castle_vampire_cloak',
+      chainmail: 'vampire_plate',
+      kevlar: 'castle_gargoyle_plate',
+    },
     siteTheme: {
       subtitle: 'Vampire crimson, silver moonlight & gothic cathedral stone',
       displayFont: "'Cinzel', Georgia, serif",

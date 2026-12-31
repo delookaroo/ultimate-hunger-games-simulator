@@ -33,6 +33,7 @@ import {
 import { getPowerCombatProfile } from './specialBiomeSystems';
 import { getClassicHungerGamesUniqueItems } from './hungerGamesClassicBiomes';
 import { getFantasyBiomeUniqueItems } from './fantasyBiomesSystem';
+import { getGothicEldritchUniqueItems } from './gothicEldritchSystem';
 import { attachNpcAllyAndBossCards } from './entityCardBuilder';
 import {
   getMonsterById,
@@ -744,6 +745,7 @@ function buildBiomeUniqueItems(
   if (bs.pheromoneDisguise) items.push({ label: 'Colony Pheromone Vial', tone: 'emerald' });
   items.push(...getClassicHungerGamesUniqueItems(t));
   items.push(...getFantasyBiomeUniqueItems(t));
+  items.push(...getGothicEldritchUniqueItems(t));
 
   // Reference state so TS never flags unused if future biomes read arena state
   void state;

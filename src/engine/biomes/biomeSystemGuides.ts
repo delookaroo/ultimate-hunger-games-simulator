@@ -500,20 +500,24 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   haunted_castle: {
-    systemTitle: 'Vampiric Blood-Curse & Nocturnal Predation',
+    systemTitle: 'Gothic Curses, Classic Monster Bosses & Hunter Hunts',
     summary:
-      'Ancient vampirism spreads through twilight ambushes, granting infected tributes terrifying strength after sundown.',
+      'Count Dracula, Frankenstein’s Monster, the Ancient Crypt Mummy, and the Invisible Man prowl the castle while Vampirism, Lycanthropy, and Monster Hunters clash.',
     mechanics: [
-      'Vampiric tributes grow significantly deadlier during Night phases and heal vitality when claiming victims.',
+      'Count Dracula hunts across sectors at night (supercharged on Blood Moons) and sleeps in his Coffin Sanctum by day—where bold hunters with Ashwood Stakes can stake him.',
+      'Frankenstein’s Monster is supercharged by Rain/Lightning, repelled by Fire, and may spare or guard Good-aligned tributes who show him mercy.',
+      'Vampires gain nocturnal strength, Blood-Thirst feeding, and a nightly Bat-Form Escape, but suffer Daylight Burn outdoors without a Velvet Vampire Cloak.',
+      'Transformed Werewolves go berserk on Full & Blood Moons (even risking mauling allies) and regenerate unless struck by Silver weapons; Monster Hunters can cure newly bitten allies.',
     ],
   },
   lovecraft: {
-    systemTitle: 'Eldritch Portals & Cosmic Sanity Erosion',
+    systemTitle: 'Active Eldritch Portals, Cosmic Awakening & The Innsmouth Look',
     summary:
-      'Reality tears open into glowing cosmic rifts that steadily fracture tributes’ minds.',
+      'Named grimoires fracture sanity across a multi-step descent into Old One Cultism, tearing open active Eldritch Portals that drive the Cosmic Awakening toward 100%.',
     mechanics: [
-      'Active Eldritch Portals appear on the Live Arena Map, inflicting sanity strain on anyone occupying that sector.',
-      'High-insanity tributes risk erratic betrayals, hallucinations, or fatal eldritch visions.',
+      'Open Eldritch Portals erode sanity in their sector, spawn dimensional ambushes, and push the Cosmic Awakening meter—unlocking Non-Euclidean Drift (35%+), Mass Hallucinations (65%+), and the Star-Spawn of R’lyeh (100%).',
+      'Father Dagon, the Protoplasmic Shoggoth (weak to dynamite/fire), and the corner-stalking Hound of Tindalos roam the harbor.',
+      'Coastal exposure spreads the 3-stage Innsmouth Look (water immunity & Deep-One truce at social cost), while Miskatonic Investigators with Elder Signs or the Silver Key can seal portals and banish cosmic horrors.',
     ],
   },
   celestial_heavens: {
