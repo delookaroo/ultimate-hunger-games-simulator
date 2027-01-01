@@ -1450,7 +1450,7 @@ export function isGreenLanternCorpsTeamsMode(state: EngineState): boolean {
 export function isGreenLanternCorpsAutoWinMode(state: EngineState): boolean {
   return (
     state.config.arenaThemeId === 'green_lantern_oa' &&
-    Boolean(state.config.greenLanternCorpsAutoWinEnabled)
+    Boolean(state.config.allSameTeamAutoWin || state.config.greenLanternCorpsAutoWinEnabled)
   );
 }
 

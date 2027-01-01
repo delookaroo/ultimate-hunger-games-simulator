@@ -1701,6 +1701,33 @@ export function findTeamWidowAgainst(
   return null;
 }
 
+function isHatePersuasionEnabled(state: EngineState | undefined): boolean {
+  if (!state) return true;
+  if (state.config.hatredMechanicsEnabled === false) return false;
+  return state.config.hatePersuasionPenaltiesEnabled !== false;
+}
+
+function isHateBetrayalEnabled(state: EngineState | undefined): boolean {
+  if (!state) return true;
+  if (state.config.hatredMechanicsEnabled === false) return false;
+  return state.config.hateBetrayalBonusEnabled !== false;
+}
+
+function getResolvedAffairsAndPolyculesMode(
+  state: EngineState
+): 'off' | 'affairs_only' | 'affairs_and_polycules' {
+  if (state.config.affairsAndPolyculesMode) {
+    return state.config.affairsAndPolyculesMode;
+  }
+  if (
+    state.config.cheatingEnabled === false ||
+    state.config.secretAffairsAndPolyculesEnabled === false
+  ) {
+    return 'off';
+  }
+  return 'affairs_and_polycules';
+}
+
 export function getKilledAllyGrudgeInfo(
   state: EngineState,
   partyA: TributeState[],
@@ -1711,7 +1738,7 @@ export function getKilledAllyGrudgeInfo(
   halvedOdds: boolean;
   murderedAllyNames: string[];
 } {
-  if (state.config.hatePersuasionPenaltiesEnabled === false) {
+  if (!isHatePersuasionEnabled(state)) {
     return {
       blockedByGoodDeed: false,
       halvedOdds: false,
@@ -2085,7 +2112,7 @@ export function assessPersuasionHateStatus(
     if (persuaderHasLoverVendetta) break;
   }
 
-  const hatePenaltyEnabled = state.config.hatePersuasionPenaltiesEnabled !== false;
+  const hatePenaltyEnabled = isHatePersuasionEnabled(state);
   const effectiveBlocked = hatePenaltyEnabled ? blockedByAbsentLeaderLoverMurder : false;
   const persuasionMultiplier = !hatePenaltyEnabled
     ? 1
@@ -2502,7 +2529,7 @@ export function canAttemptAllianceOffer(
   for (const m of expandedTarget) combinedIds.add(m.id);
   if (!allowAllSameTeamArctic && combinedIds.size >= livingIds.size) return false;
 
-  if (state.config.hatePersuasionPenaltiesEnabled === false) {
+  if (!isHatePersuasionEnabled(state)) {
     return true;
   }
 
@@ -2540,7 +2567,7 @@ export function getPersuadeAttemptHateMultiplier(
       ? 0.5
       : 1;
 
-  if (state.config.hatePersuasionPenaltiesEnabled === false) return bountyMult;
+  if (!isHatePersuasionEnabled(state)) return bountyMult;
 
   let hasKilledLover = false;
   let hasKilledAlly = false;
@@ -3174,15 +3201,18 @@ function exposeAndFinalizeAffair(
       recordAffairStat(cheater, affairPartner.name, betrayedNames, phaseLabel);
     }
 
-    // 1. Affair partner runs a regular seduction check on the cheated-on partner(s)
-    let seducedAll = betrayed.length > 0;
-    for (const bp of betrayed) {
-      const prob = getSeductionProbabilityForPair(state, affairPartner, bp, {
-        ignoreMoralityAndMonogamy: true,
-      });
-      if (prob <= 0 || !rollChance(prob)) {
-        seducedAll = false;
-        break;
+    // 1. Affair partner runs a regular seduction check on the cheated-on partner(s) (only if polycules are enabled!)
+    const allowPolycules = getResolvedAffairsAndPolyculesMode(state) === 'affairs_and_polycules';
+    let seducedAll = allowPolycules && betrayed.length > 0;
+    if (allowPolycules) {
+      for (const bp of betrayed) {
+        const prob = getSeductionProbabilityForPair(state, affairPartner, bp, {
+          ignoreMoralityAndMonogamy: true,
+        });
+        if (prob <= 0 || !rollChance(prob)) {
+          seducedAll = false;
+          break;
+        }
       }
     }
 
@@ -5431,7 +5461,7 @@ export function getSeductionProbabilityForPair(
   }
 
   // If seducer was involved in cheating on target, or target hates seducer, halve the seduction rate toward target
-  const hatePenaltiesOn = state.config.hatePersuasionPenaltiesEnabled !== false;
+  const hatePenaltiesOn = isHatePersuasionEnabled(state);
   const cheaterOrHateMult =
     hatePenaltiesOn &&
     (isInvolvedInAffairAgainst(target, seducer.id) || doesHate(target, seducer.id))
@@ -6042,7 +6072,10 @@ export function processNightRomanceForTeam(
   {
     const liveMembersForJoin = getTeamMembers(state, team.id);
     const liveMemberIdsForJoin = new Set(liveMembersForJoin.map((m) => m.id));
-    const activeTeamRomances = state.romanceHistory.filter((r) => {
+    const allowPolycules =
+      getResolvedAffairsAndPolyculesMode(state) === 'affairs_and_polycules';
+    const activeTeamRomances = allowPolycules
+      ? state.romanceHistory.filter((r) => {
       if (!r.isCurrent || r.isSecretAffair) return false;
       const rIds = getRomanceMemberIds(r);
       const livingInRom = rIds
@@ -6055,7 +6088,8 @@ export function processNightRomanceForTeam(
             liveMemberIdsForJoin.has(t.id) && !isCriticallyIncapacitated(state, t)
         )
       );
-    });
+    })
+      : [];
 
     for (const rom of activeTeamRomances) {
       if (!state.teams[team.id]) break;
@@ -6226,7 +6260,8 @@ export function processNightRomanceForTeam(
 
   if (!state.teams[team.id]) return;
 
-  const cheatingEnabled = state.config.cheatingEnabled;
+  const affairsMode = getResolvedAffairsAndPolyculesMode(state);
+  const allowAffairs = affairsMode !== 'off';
   const currentMembers = getTeamMembers(state, team.id);
   if (currentMembers.length < 2) return;
 
@@ -6245,8 +6280,7 @@ export function processNightRomanceForTeam(
     }
     if (isWaitingToGoPublic(seducer.id)) continue;
     const seducerHasLivingLover = hasLivingPartner(state, seducer);
-    const allowAffairsAndPolycules = state.config.secretAffairsAndPolyculesEnabled !== false;
-    if ((!cheatingEnabled || !allowAffairsAndPolycules) && seducerHasLivingLover) continue;
+    if (!allowAffairs && seducerHasLivingLover) continue;
 
     const liveMembers = getTeamMembers(state, team.id);
     const candidates = liveMembers.filter((c) => {
@@ -6257,7 +6291,7 @@ export function processNightRomanceForTeam(
       if (resolvedAffairPairsTonight.has(pairKey(seducer.id, c.id))) return false;
       if (rejectedAdvancePairs.has(pairKey(seducer.id, c.id))) return false;
       const cHasLivingLover = hasLivingPartner(state, c);
-      if ((!cheatingEnabled || !allowAffairsAndPolycules) && cHasLivingLover) return false;
+      if (!allowAffairs && cHasLivingLover) return false;
       // Don't re-initiate an already active secret affair with the same partner
       const alreadySecret = state.secretAffairs.some((sa) => {
         const mIds = getSecretAffairMemberIds(sa);
@@ -7299,7 +7333,7 @@ function getBetrayalProfile(
   state?: EngineState
 ): BetrayalPermissionProfile {
   const eff = getEffectiveMorality(actor);
-  const hateBetrayalBonusOn = state?.config.hateBetrayalBonusEnabled !== false;
+  const hateBetrayalBonusOn = isHateBetrayalEnabled(state);
   const others = teamMembers.filter((m) => m.alive && m.id !== actor.id);
   const hatedOthers = hateBetrayalBonusOn
     ? others.filter((m) => doesHate(actor, m.id))
@@ -7382,7 +7416,7 @@ function shouldTeammateJoinMutiny(
   ) {
     return true;
   }
-  const hateBetrayalBonusOn = state.config.hateBetrayalBonusEnabled !== false;
+  const hateBetrayalBonusOn = isHateBetrayalEnabled(state);
   const hatesLeader = doesHate(member, currentLeader.id);
   const hatesMutineer = doesHate(member, mutinyLeader.id);
   if (distrustsForUnbelievedAffair(member, mutinyLeader.id)) return false;
@@ -7624,7 +7658,7 @@ export function getNightBetrayalChance(
   // Black Lantern Minions can NEVER betray or attack their Black Power Battery master!
   if (isUnexposedThing(actor) || (actor.arcticQuarantinedPhases ?? 0) > 0) return 0;
   if (actor.isBlackLanternMinion) return 0;
-  const hateBetrayalBonusOn = state?.config.hateBetrayalBonusEnabled !== false;
+  const hateBetrayalBonusOn = isHateBetrayalEnabled(state);
   // Guaranteed night betrayal if on a team with someone who killed their romantic partner
   if (hateBetrayalBonusOn && getLoverKillersOnTeam(actor, teamMembers).length > 0) {
     return 1;
@@ -8595,7 +8629,7 @@ export function processNightBetrayalForTeam(
   let recordedSplitFactions: { label: string; memberNames: string[] }[] | undefined;
 
   try {
-    const hateBetrayalBonusOn = state.config.hateBetrayalBonusEnabled !== false;
+    const hateBetrayalBonusOn = isHateBetrayalEnabled(state);
     // Prioritize members sharing a team with someone who killed their romantic partner so their
     // guaranteed betrayal always runs first; otherwise only one betrayal attempt per team per night.
     const vendettaMembers = hateBetrayalBonusOn

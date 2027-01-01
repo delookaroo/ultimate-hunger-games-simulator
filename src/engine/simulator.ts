@@ -623,8 +623,13 @@ function spawnCornucopiaLoot(
 ): void {
   if (state.config.noWeaponsOrArmor) return;
   const biomeId = state.config.arenaThemeId ?? 'classic';
-  const baseWeapons = overrides?.weapons ?? state.config.weaponSpawns;
-  const baseArmors = overrides?.armors ?? state.config.armorSpawns;
+  const autoScale = Boolean(state.config.autoScaleGearSpawns);
+  const baseWeapons =
+    overrides?.weapons ??
+    (autoScale ? Math.round((2 / 3) * state.tributeOrder.length) : state.config.weaponSpawns);
+  const baseArmors =
+    overrides?.armors ??
+    (autoScale ? Math.round((1 / 3) * state.tributeOrder.length) : state.config.armorSpawns);
   const weaponCount = baseWeapons;
   const armorCount =
     biomeId === 'halo_ring' && overrides?.armors === undefined
@@ -2267,6 +2272,24 @@ function isRequireEscapeToWinActive(state: EngineState): boolean {
   ) {
     return true;
   }
+  if (
+    state.config.arenaThemeId === 'orbital_station' &&
+    (state.config.nostromoSelfDestructMode ?? 'standard') !== 'off'
+  ) {
+    return true;
+  }
+  if (
+    state.config.arenaThemeId === 'hadleys_hope' ||
+    state.config.arenaThemeId === 'predator_jungle'
+  ) {
+    return true;
+  }
+  if (
+    state.config.arenaThemeId === 'willy_wonka_factory' &&
+    state.config.wonkaTicketEscapeMode === 'escape_victor'
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -2511,12 +2534,15 @@ function ensureVictorAnnouncementLogged(
       ? state.biomeSystemState?.aliensDropshipEscapedIds ?? []
       : state.config.arenaThemeId === 'predator_jungle'
       ? state.biomeSystemState?.predChopperExtractedIds ?? []
+      : state.config.arenaThemeId === 'willy_wonka_factory'
+      ? state.biomeSystemState?.wonkaEscapedIds ?? []
       : [];
   const isLabyrinthEscapeMerge = state.config.arenaThemeId === 'labyrinth_maze';
   const isBackroomsEscapeMerge = state.config.arenaThemeId === 'the_backrooms';
   const isNostromoEscapeMerge = state.config.arenaThemeId === 'orbital_station';
   const isHadleysEscapeMerge = state.config.arenaThemeId === 'hadleys_hope';
   const isPredatorChopperMerge = state.config.arenaThemeId === 'predator_jungle';
+  const isWonkaEscapeMerge = state.config.arenaThemeId === 'willy_wonka_factory';
   let mergedAlcatrazAdditionalVictors = false;
   const requireEscape = isRequireEscapeToWinActive(state);
   if (requireEscape) {
@@ -2536,11 +2562,27 @@ function ensureVictorAnnouncementLogged(
       ? 'the Backrooms'
       : isLabyrinthEscapeMerge
       ? 'the Shifting Labyrinth'
+      : isNostromoEscapeMerge
+      ? 'the USCSS Nostromo'
+      : isHadleysEscapeMerge
+      ? "LV-426 Hadley's Hope"
+      : isPredatorChopperMerge
+      ? 'the Val Verde Jungle'
+      : isWonkaEscapeMerge
+      ? "Willy Wonka's Chocolate Factory"
       : 'Alcatraz Island';
     const victoryPrefix = isBackroomsEscapeMerge
       ? 'FRONTROOMS ESCAPE VICTORY!'
       : isLabyrinthEscapeMerge
       ? 'LABYRINTH ESCAPE VICTORY!'
+      : isNostromoEscapeMerge
+      ? 'NARCISSUS SHUTTLE ESCAPE!'
+      : isHadleysEscapeMerge
+      ? 'CHEYENNE DROPSHIP EXTRACTION!'
+      : isPredatorChopperMerge
+      ? '“GET TO THE CHOPPA!” EXTRACTION VICTORY!'
+      : isWonkaEscapeMerge
+      ? 'GREAT GLASS ELEVATOR ESCAPE!'
       : 'ALCATRAZ BREAKOUT VICTORY!';
     if (escapedTributes.length === 0) {
       state.victoryMessage =
@@ -2596,6 +2638,15 @@ function ensureVictorAnnouncementLogged(
             ? state.victoryMessage
             : `${formatTributeNames(nonEscapedVictors)} held Hadley’s Hope to the bitter end.`;
           state.victoryMessage = `${baseMsg} Additionally, ${escNames} extracted aboard Bishop’s Cheyenne Dropship and ${escapedTributes.length === 1 ? 'is' : 'are'} also crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        }
+      } else if (isWonkaEscapeMerge) {
+        if (nonEscapedVictors.length === 0) {
+          state.victoryMessage = `GREAT GLASS ELEVATOR ESCAPE! No remaining guest survived inside the factory — ${escNames}, who inherited the Chocolate Factory and soared through the glass roof, ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        } else {
+          const baseMsg = state.victoryMessage
+            ? state.victoryMessage
+            : `${formatTributeNames(nonEscapedVictors)} survived the final chaos inside Willy Wonka's Factory.`;
+          state.victoryMessage = `${baseMsg} Additionally, ${escNames} soared out through the glass roof aboard the Great Glass Elevator and ${escapedTributes.length === 1 ? 'is' : 'are'} also crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
         }
       } else if (isBackroomsEscapeMerge) {
         if (nonEscapedVictors.length === 0) {
@@ -2743,7 +2794,7 @@ function ensureVictorAnnouncementLogged(
     alcatrazEscapedIds.length > 0 ||
     (isGreenLanternCorpsAutoWinMode(state) && victors.length >= 2) ||
     (state.config.arenaThemeId !== 'green_lantern_oa' &&
-      Boolean(state.config.greenLanternCorpsAutoWinEnabled) &&
+      Boolean(state.config.allSameTeamAutoWin || state.config.greenLanternCorpsAutoWinEnabled) &&
       victors.length >= 2);
 
   const text =
@@ -3534,6 +3585,8 @@ function checkSameTeamOrEndgame(
         ? state.biomeSystemState?.aliensDropshipEscapedIds ?? []
         : state.config.arenaThemeId === 'predator_jungle'
         ? state.biomeSystemState?.predChopperExtractedIds ?? []
+        : state.config.arenaThemeId === 'willy_wonka_factory'
+        ? state.biomeSystemState?.wonkaEscapedIds ?? []
         : [];
     if (escapedIds.length > 0) {
       const escapedList = escapedIds
@@ -3548,6 +3601,8 @@ function checkSameTeamOrEndgame(
           ? `NARCISSUS SHUTTLE ESCAPE! Nobody survived aboard the USCSS Nostromo — ${formatTributeNames(escapedList)}, who escaped aboard the Narcissus shuttle, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
           : state.config.arenaThemeId === 'hadleys_hope'
           ? `CHEYENNE DROPSHIP EXTRACTION! Hadley’s Hope was wiped off LV-426 — ${formatTributeNames(escapedList)}, who extracted aboard Bishop’s Cheyenne Dropship, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
+          : state.config.arenaThemeId === 'willy_wonka_factory'
+          ? `GREAT GLASS ELEVATOR ESCAPE! No remaining guest survived inside the factory — ${formatTributeNames(escapedList)}, who soared through the glass roof aboard the Great Glass Elevator, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
           : state.config.arenaThemeId === 'the_backrooms'
           ? `FRONTROOMS ESCAPE VICTORY! No remaining tribute survived inside the endless halls — ${formatTributeNames(escapedList)}, who escaped through the Level 3999 Exit Door back to reality, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
           : state.config.arenaThemeId === 'labyrinth_maze'
@@ -3590,7 +3645,7 @@ function checkSameTeamOrEndgame(
   // X-Men Faction Shared Victory (Xavier's School vs Brotherhood)
   if (
     state.config.arenaThemeId === 'xmen_mansion' &&
-    state.config.xmenFactionAutoWinEnabled &&
+    Boolean(state.config.allSameTeamAutoWin || state.config.xmenFactionAutoWinEnabled) &&
     living.length >= 2 &&
     living.every(
       (t) =>
@@ -3608,7 +3663,7 @@ function checkSameTeamOrEndgame(
   // Star Wars: Jedi Order vs. Sith Empire Shared Victory
   if (
     state.config.arenaThemeId === 'star_wars_tatooine' &&
-    state.config.starWarsFactionAutoWinEnabled &&
+    Boolean(state.config.allSameTeamAutoWin || state.config.starWarsFactionAutoWinEnabled) &&
     living.length >= 2
   ) {
     const getSwSide = (t: TributeState): 'jedi' | 'sith' | null => {
@@ -3630,7 +3685,7 @@ function checkSameTeamOrEndgame(
   // Halo: UNSC Spartans vs. Covenant Separatists Shared Victory
   if (
     state.config.arenaThemeId === 'halo_ring' &&
-    state.config.haloFactionAutoWinEnabled &&
+    Boolean(state.config.allSameTeamAutoWin || state.config.haloFactionAutoWinEnabled) &&
     living.length >= 2
   ) {
     const getHaloFac = (t: TributeState) =>
@@ -3651,7 +3706,7 @@ function checkSameTeamOrEndgame(
   // Wizard School House Shared Victory
   if (
     state.config.arenaThemeId === 'wizard_school' &&
-    state.config.wizardHouseAutoWinEnabled &&
+    Boolean(state.config.allSameTeamAutoWin || state.config.wizardHouseAutoWinEnabled) &&
     living.length >= 2 &&
     living.every((t) => Boolean(t.biomeState?.wizardHouse) && t.biomeState?.wizardHouse === living[0].biomeState?.wizardHouse)
   ) {
@@ -3665,7 +3720,7 @@ function checkSameTeamOrEndgame(
   // Elemental Kingdom Nation Shared Victory
   if (
     state.config.arenaThemeId === 'elemental_kingdom' &&
-    state.config.elementalNationAutoWinEnabled &&
+    Boolean(state.config.allSameTeamAutoWin || state.config.elementalNationAutoWinEnabled) &&
     living.length >= 2 &&
     living.every((t) => Boolean(t.elementType) && t.elementType === living[0].elementType)
   ) {
@@ -3680,7 +3735,7 @@ function checkSameTeamOrEndgame(
   if (
     state.config.arenaThemeId === 'haunted_castle' &&
     state.config.hauntedCastleCurseMode === 'factions' &&
-    state.config.hauntedCastleFactionAutoWinEnabled &&
+    Boolean(state.config.allSameTeamAutoWin || state.config.hauntedCastleFactionAutoWinEnabled) &&
     living.length >= 2 &&
     living.every(
       (t) =>
@@ -3753,7 +3808,7 @@ function checkSameTeamOrEndgame(
   // Cross-Biome Lantern Corps Shared Victory modifier: if enabled alongside Lantern Rings gimmick and all survivors share one Corps, they win together!
   if (
     state.config.arenaThemeId !== 'green_lantern_oa' &&
-    state.config.greenLanternCorpsAutoWinEnabled &&
+    Boolean(state.config.allSameTeamAutoWin || state.config.greenLanternCorpsAutoWinEnabled) &&
     living.length >= 2 &&
     living.every((t) => Boolean(t.lanternColor) && t.lanternColor === living[0].lanternColor)
   ) {
@@ -6690,6 +6745,14 @@ function enforceFinalEventLocationInvariant(state: EngineState): void {
       ? state.biomeSystemState?.labyrinthEscapedIds ?? []
       : state.config.arenaThemeId === 'the_backrooms'
       ? state.biomeSystemState?.backroomsEscapedIds ?? []
+      : state.config.arenaThemeId === 'orbital_station'
+      ? state.biomeSystemState?.nostromoNarcissusEscapedIds ?? []
+      : state.config.arenaThemeId === 'hadleys_hope'
+      ? state.biomeSystemState?.aliensDropshipEscapedIds ?? []
+      : state.config.arenaThemeId === 'predator_jungle'
+      ? state.biomeSystemState?.predChopperExtractedIds ?? []
+      : state.config.arenaThemeId === 'willy_wonka_factory'
+      ? state.biomeSystemState?.wonkaEscapedIds ?? []
       : []
   );
   for (const id of state.tributeOrder) {
@@ -12790,23 +12853,30 @@ export function advanceSimulation(prevState: EngineState): {
     nightWeatherEventBase <= 0
       ? 0
       : Math.min(1, nightWeatherEventBase * 0.5 * nightTheme.weatherMultipliers.fog);
-  const bmOverride = state.config.bloodMoonOverride ?? 'default';
+  const bmOverride = state.config.bloodMoonOverride ?? 'very_rare';
+  const legacyDefaultProb = Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
+  const isNoNaturalBloodMoonArena =
+    isEnclosedNightNoWeather ||
+    nightTheme.id === 'giant_house' ||
+    nightTheme.id === 'mirror_citadel';
   const baseBloodMoonProb =
     bmOverride === 'off'
       ? 0
       : bmOverride === 'eternal'
       ? 1
       : bmOverride === 'frequent'
-      ? 0.45
+      ? 0.25
       : bmOverride === 'rare'
       ? 0.04
-      : isEnclosedNightNoWeather ||
-        nightTheme.id === 'giant_house' ||
-        nightTheme.id === 'mirror_citadel'
+      : isNoNaturalBloodMoonArena
       ? 0
-      : Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
+      : bmOverride === 'very_rare'
+      ? 0.01
+      : legacyDefaultProb;
   const bloodMoonProb =
-    bmOverride === 'default' && nightTheme.id === 'zelda_hyrule' && baseBloodMoonProb > 0
+    (bmOverride === 'default' || bmOverride === 'very_rare') &&
+    nightTheme.id === 'zelda_hyrule' &&
+    baseBloodMoonProb > 0
       ? Math.max(baseBloodMoonProb, 0.24)
       : baseBloodMoonProb;
 

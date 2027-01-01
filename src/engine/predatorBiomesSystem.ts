@@ -1674,7 +1674,8 @@ function runPredatorJunglePhase(
   // 1G. Late-Game "Get to the Choppa!" Extraction Window at Cornucopia (Chopper LZ)
   const lateThreshold = Math.max(3, Math.ceil(rosterN * 0.18));
   const alivePost = activeLiving();
-  if (!sys.predChopperReady && dayNumber >= 5 && alivePost.length <= lateThreshold && alivePost.length >= 2) {
+  const minChopperAlive = state.config.requireEscapeToWin ? 1 : 2;
+  if (!sys.predChopperReady && dayNumber >= 5 && alivePost.length <= lateThreshold && alivePost.length >= minChopperAlive) {
     sys.predChopperReady = true;
     logs.push({
       id: cb.makeEntryId(),
@@ -1686,7 +1687,7 @@ function runPredatorJunglePhase(
   }
 
   const maxExtractions = rosterN >= 48 ? 2 : 1;
-  if (sys.predChopperReady && alivePost.length >= 2 && alivePost.length <= Math.max(5, Math.ceil(rosterN * 0.25))) {
+  if (sys.predChopperReady && alivePost.length >= minChopperAlive && alivePost.length <= Math.max(5, Math.ceil(rosterN * 0.25))) {
     const extracted = sys.predChopperExtractedIds ?? [];
     const lzRunners = alivePost.filter((t) => t.location === 'cornucopia');
     if (lzRunners.length > 0 && extracted.length < maxExtractions && rng() < (sys.predHunterAlive ? 0.16 : 0.28)) {

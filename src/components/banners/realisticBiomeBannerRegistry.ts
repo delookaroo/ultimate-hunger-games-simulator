@@ -866,6 +866,7 @@ import shrekEvFairyHexImg from '../../assets/images/shrek_ev_fairy_hex_179880193
 import shrekEvPiedPiperImg from '../../assets/images/shrek_ev_pied_piper_1798801934886.jpg';
 import shrekEvDragonBreathImg from '../../assets/images/shrek_ev_dragon_breath_1798801935655.jpg';
 import shrekEvLavaBridgeImg from '../../assets/images/shrek_ev_lava_bridge_1798803651741.jpg';
+import shrekEvMongoMarchImg from '../../assets/images/shrek_ev_castle_shadow_1798808092497.jpg';
 import shrekFinDragonAwakensImg from '../../assets/images/shrek_fin_dragon_awakens_1798803651990.jpg';
 import shrekFinRumpelContractImg from '../../assets/images/shrek_fin_rumpel_contract_1798803652800.jpg';
 import shrekFinSwampDelugeImg from '../../assets/images/shrek_fin_swamp_deluge_1798803652854.jpg';
@@ -895,6 +896,11 @@ import xmenLocAlkaliLakeImg from '../../assets/images/xmen_loc_alkali_lake_17988
 import xmenEvDangerOverloadImg from '../../assets/images/xmen_ev_danger_overload_1798806698710.jpg';
 import xmenEvPhoenixFlareImg from '../../assets/images/xmen_ev_phoenix_flare_1798806699379.jpg';
 import xmenEvSentinelDropImg from '../../assets/images/xmen_ev_sentinel_drop_1798806701031.jpg';
+import xmenEvLegacyMistImg from '../../assets/images/xmen_ev_legacy_mist_1798808095293.jpg';
+import xmenEvAlkaliBreachImg from '../../assets/images/xmen_ev_alkali_breach_1798808092058.jpg';
+import xmenEvMagnetoStormImg from '../../assets/images/xmen_ev_magneto_storm_1798808093410.jpg';
+import xmenFinMasterMoldImg from '../../assets/images/xmen_fin_master_mold_1798808094584.jpg';
+import xmenFinAsteroidMImg from '../../assets/images/xmen_fin_asteroid_m_1798808094190.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1890,7 +1896,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_halo_ring_fin_sentinel_armada: { src: haloFinSentinelArmadaImg },
   mb_halo_ring_fin_pillar_of_autumn: { src: haloFinPillarOfAutumnImg },
 
-  // Shrek's Swamp & Far Far Away — Locations (4/4), Events (5/6), Finals (4/4) (13/14)
+  // Shrek's Swamp & Far Far Away — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_shreks_swamp_ogre_clearing: { src: shrekLocOgreClearingImg, nightVeilClass: 'bg-[#0E1907]/48' },
   mb_shreks_swamp_fairytale_woods: { src: shrekLocFairytaleWoodsImg, nightVeilClass: 'bg-[#0C180A]/48' },
   mb_shreks_swamp_duloc_courtyard: { src: shrekLocDulocCourtyardImg, nightVeilClass: 'bg-[#0F172A]/44' },
@@ -1900,6 +1906,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_shreks_swamp_ev_pied_piper: { src: shrekEvPiedPiperImg },
   mb_shreks_swamp_ev_dragon_breath: { src: shrekEvDragonBreathImg },
   mb_shreks_swamp_ev_lava_bridge: { src: shrekEvLavaBridgeImg },
+  mb_shreks_swamp_ev_mongo_march: { src: shrekEvMongoMarchImg },
   mb_shreks_swamp_fin_dragon_awakens: { src: shrekFinDragonAwakensImg },
   mb_shreks_swamp_fin_rumpel_contract: { src: shrekFinRumpelContractImg },
   mb_shreks_swamp_fin_swamp_deluge: { src: shrekFinSwampDelugeImg },
@@ -1921,7 +1928,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mortal_kombat_outworld_fin_acid_deluge: { src: mkFinAcidDelugeImg },
   mb_mortal_kombat_outworld_fin_shao_kahn_wrath: { src: mkFinShokanGauntletImg },
 
-  // X-Men: Xavier Institute & Krakoa — Locations (4/4), Events (3/6), Finals (0/4) (7/14)
+  // X-Men: Xavier Institute & Krakoa — Locations (4/4), Events (6/6), Finals (2/4) (12/14)
   mb_xmen_mansion_xavier_mansion: { src: xmenLocXavierMansionImg, nightVeilClass: 'bg-[#09132B]/48' },
   mb_xmen_mansion_krakoa_woods: { src: xmenLocKrakoaWoodsImg, nightVeilClass: 'bg-[#061822]/46' },
   mb_xmen_mansion_danger_room: { src: xmenLocDangerRoomImg, nightVeilClass: 'bg-[#070E1F]/44' },
@@ -1929,6 +1936,11 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_xmen_mansion_ev_danger_room_overload: { src: xmenEvDangerOverloadImg },
   mb_xmen_mansion_ev_phoenix_flare: { src: xmenEvPhoenixFlareImg },
   mb_xmen_mansion_ev_sentinel_drop: { src: xmenEvSentinelDropImg },
+  mb_xmen_mansion_ev_legacy_mist: { src: xmenEvLegacyMistImg },
+  mb_xmen_mansion_ev_alkali_dam_breach: { src: xmenEvAlkaliBreachImg },
+  mb_xmen_mansion_ev_magneto_storm: { src: xmenEvMagnetoStormImg },
+  mb_xmen_mansion_fin_master_mold: { src: xmenFinMasterMoldImg },
+  mb_xmen_mansion_fin_asteroid_m: { src: xmenFinAsteroidMImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

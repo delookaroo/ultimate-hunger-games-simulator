@@ -3078,9 +3078,39 @@ export function reviveMonstersAtEndOfNight(
   logs: LogEntry[],
   makeLogId: () => string
 ): void {
+  const mort = state.config.companionMortalityMode ?? 'bond_linked';
   const revivedTributeNames: string[] = [];
   const revivedIds: string[] = [];
   let totalRevived = 0;
+
+  // Nuzlocke Mode: defeated monsters are permanently lost — no overnight orb revivals!
+  if (mort === 'nuzlocke') {
+    const lostNames: string[] = [];
+    const lostIds: string[] = [];
+    let totalLost = 0;
+    for (const t of Object.values(state.tributes)) {
+      if (!t.alive) continue;
+      const party = t.biomeState?.monsterParty;
+      if (!party || party.length === 0) continue;
+      const fallen = party.filter((m) => !m.alive);
+      if (fallen.length === 0) continue;
+      t.biomeState!.monsterParty = party.filter((m) => m.alive);
+      totalLost += fallen.length;
+      lostNames.push(`${t.name} (${fallen.length})`);
+      lostIds.push(t.id);
+      syncLeadPartnerFields(t);
+    }
+    if (totalLost > 0) {
+      logs.push({
+        id: makeLogId(),
+        text: `NUZLOCKE PERMADEATH: Containment orbs fall silent at dawn—${totalLost} fallen monster${totalLost > 1 ? 's are' : ' is'} permanently lost from the teams of ${lostNames.slice(0, 6).join(', ')}${lostNames.length > 6 ? ` and ${lostNames.length - 6} others` : ''}.`,
+        category: 'arena',
+        involvedIds: lostIds,
+        locationId: 'cornucopia',
+      });
+    }
+    return;
+  }
 
   for (const t of Object.values(state.tributes)) {
     if (!t.alive) continue;
@@ -3090,11 +3120,28 @@ export function reviveMonstersAtEndOfNight(
     for (const m of party) {
       if (!m.alive) {
         m.alive = true;
+        if (mort === 'replaceable') {
+          m.loyalty = Math.min(100, (m.loyalty ?? 60) + 8);
+        }
         countForT += 1;
         totalRevived += 1;
       }
     }
     if (countForT > 0) {
+      if (mort === 'bond_linked') {
+        // Bond-Linked: sharing a partner's defeat weighs on the trainer's psyche (+1 sanity strain)
+        t.insanityPoints = Math.min(
+          Math.max(0, t.insanityThreshold - 1),
+          (t.insanityPoints ?? 0) + 1
+        );
+      } else if (mort === 'replaceable') {
+        // Replaceable: quick orb recalibration yields a spare Snare Orb for rapid team rebuilding
+        if (!t.biomeState!.captureOrbs) {
+          t.biomeState!.captureOrbs = { snare: 1, dread: 0, apex: 0 };
+        } else {
+          t.biomeState!.captureOrbs.snare += 1;
+        }
+      }
       revivedTributeNames.push(`${t.name} (${countForT})`);
       revivedIds.push(t.id);
       syncLeadPartnerFields(t);
@@ -3102,9 +3149,13 @@ export function reviveMonstersAtEndOfNight(
   }
 
   if (totalRevived > 0) {
+    const modeNote =
+      mort === 'replaceable'
+        ? ' (Replaceable mode: loyalty restored +1 spare Capture Orb each!)'
+        : ' (Bond-Linked strain weighs on their tamers)';
     logs.push({
       id: makeLogId(),
-      text: `ORB REVIVAL PULSE: As night ends, containment orbs hum with restorative energy—reviving ${totalRevived} defeated monster${totalRevived > 1 ? 's' : ''} for ${revivedTributeNames.slice(0, 6).join(', ')}${revivedTributeNames.length > 6 ? ` and ${revivedTributeNames.length - 6} others` : ''}!`,
+      text: `ORB REVIVAL PULSE: As night ends, containment orbs hum with restorative energy—reviving ${totalRevived} defeated monster${totalRevived > 1 ? 's' : ''} for ${revivedTributeNames.slice(0, 6).join(', ')}${revivedTributeNames.length > 6 ? ` and ${revivedTributeNames.length - 6} others` : ''}!${modeNote}`,
       category: 'medical',
       involvedIds: revivedIds,
       locationId: 'cornucopia',

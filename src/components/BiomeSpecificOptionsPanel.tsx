@@ -115,17 +115,6 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
             }
           />
           <ToggleChip
-            label="Same-Faction Shared Victory"
-            enabled={Boolean(simConfig.xmenFactionAutoWinEnabled)}
-            activeClass="bg-[#D4AF37] text-[#0F1419]"
-            onClick={() =>
-              onChangeSimConfig({
-                ...simConfig,
-                xmenFactionAutoWinEnabled: !simConfig.xmenFactionAutoWinEnabled,
-              })
-            }
-          />
-          <ToggleChip
             label="Sentinel Crisis & Master Mold"
             enabled={simConfig.xmenSentinelCrisisEnabled !== false}
             activeClass="bg-[#A855F7] text-white"
@@ -138,7 +127,7 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
           />
         </div>
         <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
-          Configure starting Mutant faction teams, automatic shared victory if only one faction survives, and Sentinel Crisis bosses.
+          Configure starting Mutant faction teams and Sentinel Crisis bosses. Enable global All-Same-Team &amp; Faction Auto-Win below for shared faction victories.
         </p>
       </div>
     );
@@ -292,17 +281,6 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
             }
           />
           <ToggleChip
-            label="Same-House Shared Victory"
-            enabled={Boolean(simConfig.wizardHouseAutoWinEnabled)}
-            activeClass="bg-[#D4AF37] text-[#0F1419]"
-            onClick={() =>
-              onChangeSimConfig({
-                ...simConfig,
-                wizardHouseAutoWinEnabled: !simConfig.wizardHouseAutoWinEnabled,
-              })
-            }
-          />
-          <ToggleChip
             label="Unforgivable Curses"
             enabled={simConfig.wizardUnforgivableCursesEnabled !== false}
             activeClass="bg-[#10B981] text-[#042F2E]"
@@ -334,17 +312,6 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
               onChangeSimConfig({
                 ...simConfig,
                 elementalNationTeamsEnabled: !simConfig.elementalNationTeamsEnabled,
-              })
-            }
-          />
-          <ToggleChip
-            label="Same-Nation Shared Victory"
-            enabled={Boolean(simConfig.elementalNationAutoWinEnabled)}
-            activeClass="bg-[#D4AF37] text-[#0F1419]"
-            onClick={() =>
-              onChangeSimConfig({
-                ...simConfig,
-                elementalNationAutoWinEnabled: !simConfig.elementalNationAutoWinEnabled,
               })
             }
           />
@@ -521,16 +488,16 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
               </button>
             ))}
           </div>
-          <ToggleChip
-            label={mort === 'bond_linked' ? 'Mortality: Bond-Linked' : 'Mortality: Replaceable'}
-            enabled={mort === 'bond_linked'}
+          <SegmentedGroup
+            label="Companion Mortality"
+            value={mort}
+            options={[
+              { id: 'bond_linked', label: 'Bond-Linked' },
+              { id: 'nuzlocke', label: 'Nuzlocke' },
+              { id: 'replaceable', label: 'Replaceable' },
+            ] as const}
             activeClass="bg-[#F97316] text-white"
-            onClick={() =>
-              onChangeSimConfig({
-                ...simConfig,
-                companionMortalityMode: mort === 'bond_linked' ? 'replaceable' : 'bond_linked',
-              })
-            }
+            onChange={(v) => onChangeSimConfig({ ...simConfig, companionMortalityMode: v })}
           />
           <ToggleChip
             label="Legendary Encounters"
@@ -545,6 +512,13 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
             }
           />
         </div>
+        <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+          {mort === 'nuzlocke'
+            ? 'Nuzlocke: Defeated monsters are permanently lost (no overnight orb revival), and a dragon rescue permanently sacrifices your dragon.'
+            : mort === 'replaceable'
+            ? 'Replaceable: Zero grief strain—fainted monsters revive with +loyalty & a bonus Capture Orb, and unmounted riders can bond a replacement wild drake.'
+            : 'Bond-Linked (Default): Fainted monsters revive overnight at the cost of Bond-Link sanity strain, and loyal dragons perform one heroic rescue.'}
+        </p>
       </div>
     );
   }
@@ -666,7 +640,38 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
               onChange={(v) => onChangeSimConfig({ ...simConfig, predatorPackSize: v })}
             />
           )}
+          {((activeBiomeId === 'orbital_station' &&
+            (simConfig.nostromoSelfDestructMode ?? 'standard') !== 'off') ||
+            activeBiomeId === 'hadleys_hope' ||
+            activeBiomeId === 'predator_jungle') && (
+            <ToggleChip
+              label="Require Escape to Win"
+              enabled={Boolean(simConfig.requireEscapeToWin)}
+              activeClass="bg-[#EF4444] text-white"
+              onClick={() =>
+                onChangeSimConfig({
+                  ...simConfig,
+                  requireEscapeToWin: !simConfig.requireEscapeToWin,
+                })
+              }
+            />
+          )}
         </div>
+        {Boolean(simConfig.requireEscapeToWin) &&
+          ((activeBiomeId === 'orbital_station' &&
+            (simConfig.nostromoSelfDestructMode ?? 'standard') !== 'off') ||
+            activeBiomeId === 'hadleys_hope' ||
+            activeBiomeId === 'predator_jungle') && (
+            <p className="text-[11px] text-[#FCA5A5] leading-snug max-w-2xl">
+              Strict Escape Active: Only tributes who extract via{' '}
+              {activeBiomeId === 'orbital_station'
+                ? 'the Narcissus Escape Shuttle'
+                : activeBiomeId === 'hadleys_hope'
+                ? "Bishop's Cheyenne Dropship"
+                : 'the Val Verde Extraction Chopper'}{' '}
+              are crowned Victors. Non-escaped survivors remain Alive on the standings without winning.
+            </p>
+          )}
       </div>
     );
   }
@@ -859,19 +864,6 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
               })
             }
           />
-          {curseMode === 'factions' && (
-            <ToggleChip
-              label="Same-Faction Shared Victory"
-              enabled={Boolean(simConfig.hauntedCastleFactionAutoWinEnabled)}
-              activeClass="bg-[#D4AF37] text-[#0F1419]"
-              onClick={() =>
-                onChangeSimConfig({
-                  ...simConfig,
-                  hauntedCastleFactionAutoWinEnabled: !simConfig.hauntedCastleFactionAutoWinEnabled,
-                })
-              }
-            />
-          )}
         </div>
         <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
           Choose how Vampirism, Lycanthropy, and Van Helsing Hunters begin, toggle iconic Universal horror bosses, or blanket the castle in Eternal Midnight.
@@ -1389,17 +1381,6 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
               })
             }
           />
-          <ToggleChip
-            label="Faction Shared Auto-Win"
-            enabled={Boolean(simConfig.starWarsFactionAutoWinEnabled)}
-            activeClass="bg-[#D4AF37] text-[#0F172A]"
-            onClick={() =>
-              onChangeSimConfig({
-                ...simConfig,
-                starWarsFactionAutoWinEnabled: !simConfig.starWarsFactionAutoWinEnabled,
-              })
-            }
-          />
         </div>
       </div>
     );
@@ -1584,17 +1565,6 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
               })
             }
           />
-          <ToggleChip
-            label="Faction Shared Auto-Win"
-            enabled={Boolean(simConfig.haloFactionAutoWinEnabled)}
-            activeClass="bg-[#D4AF37] text-[#0F172A]"
-            onClick={() =>
-              onChangeSimConfig({
-                ...simConfig,
-                haloFactionAutoWinEnabled: !simConfig.haloFactionAutoWinEnabled,
-              })
-            }
-          />
         </div>
       </div>
     );
@@ -1662,7 +1632,26 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
             activeClass="bg-[#EC4899] text-white"
             onChange={(v) => onChangeSimConfig({ ...simConfig, wonkaTrapTone: v })}
           />
+          {simConfig.wonkaTicketEscapeMode === 'escape_victor' && (
+            <ToggleChip
+              label="Require Escape to Win"
+              enabled={Boolean(simConfig.requireEscapeToWin)}
+              activeClass="bg-[#EF4444] text-white"
+              onClick={() =>
+                onChangeSimConfig({
+                  ...simConfig,
+                  requireEscapeToWin: !simConfig.requireEscapeToWin,
+                })
+              }
+            />
+          )}
         </div>
+        {simConfig.wonkaTicketEscapeMode === 'escape_victor' &&
+          Boolean(simConfig.requireEscapeToWin) && (
+            <p className="text-[11px] text-[#FCA5A5] leading-snug max-w-2xl">
+              Strict Escape Active: Only worthy heirs who pass Willy Wonka&apos;s Gobstopper test and soar out aboard the Great Glass Elevator are crowned Victors.
+            </p>
+          )}
       </div>
     );
   }

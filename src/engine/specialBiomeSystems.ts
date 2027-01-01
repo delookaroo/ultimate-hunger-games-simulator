@@ -1356,7 +1356,9 @@ export function assignSuperpowersAndBuildPage(
 
   if (
     mode === 'green_lantern' &&
-    (state.config.greenLanternCorpsTeamsEnabled || state.config.greenLanternCorpsAutoWinEnabled) &&
+    (state.config.greenLanternCorpsTeamsEnabled ||
+      state.config.allSameTeamAutoWin ||
+      state.config.greenLanternCorpsAutoWinEnabled) &&
     state.tributeOrder.length >= 2
   ) {
     const equalOdds = Boolean(state.config.greenLanternEqualCorpsOddsEnabled);

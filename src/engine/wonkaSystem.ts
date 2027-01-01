@@ -1247,6 +1247,7 @@ export function processWonkaFactoryPhase(
     !state.gameOver &&
     dayNumber >= 3
   ) {
+    const strictEscape = Boolean(state.config.requireEscapeToWin);
     const worthyHeir = stillLiving.find(
       (t) =>
         t.alive &&
@@ -1257,16 +1258,34 @@ export function processWonkaFactoryPhase(
     );
     if (worthyHeir && rng() < 0.55) {
       sys.wonkaHeirAwardedId = worthyHeir.id;
-      logs.push({
-        id: makeEntryId(),
-        category: 'sponsor',
-        locationId: worthyHeir.location,
-        involvedIds: [worthyHeir.id],
-        text: `SO SHINES A GOOD DEED IN A WEARY WORLD! Placing the Everlasting Gobstopper gently on Willy Wonka’s desk, ${worthyHeir.name} wins the Factory Deed—stepping with Wonka into the Great Glass Elevator and smashing straight through the glass roof into the sky as the Chocolate Factory’s Heir Victor!`,
-      });
-      state.gameOver = true;
-      state.victorIds = [worthyHeir.id];
-      state.victoryMessage = `GREAT GLASS ELEVATOR ESCAPE! ${worthyHeir.name} passed Willy Wonka’s Everlasting Gobstopper test, inherited the Chocolate Factory, and soared through the glass roof to victory!`;
+      if (strictEscape) {
+        if (!worthyHeir.biomeState) worthyHeir.biomeState = {};
+        worthyHeir.biomeState.wonkaEscaped = true;
+        const prevEscaped = sys.wonkaEscapedIds ?? [];
+        if (!prevEscaped.includes(worthyHeir.id)) {
+          sys.wonkaEscapedIds = [...prevEscaped, worthyHeir.id];
+        }
+        worthyHeir.alive = false;
+        worthyHeir.causeOfDeath = 'escaped through the roof aboard the Great Glass Elevator';
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          locationId: worthyHeir.location,
+          involvedIds: [worthyHeir.id],
+          text: `GREAT GLASS ELEVATOR ESCAPE! Placing the Everlasting Gobstopper gently on Willy Wonka’s desk, ${worthyHeir.name} wins the Factory Deed and smashes straight through the glass roof into the sky—securing escape victory while the remaining guests still trapped inside the factory fight on!`,
+        });
+      } else {
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          locationId: worthyHeir.location,
+          involvedIds: [worthyHeir.id],
+          text: `SO SHINES A GOOD DEED IN A WEARY WORLD! Placing the Everlasting Gobstopper gently on Willy Wonka’s desk, ${worthyHeir.name} wins the Factory Deed—stepping with Wonka into the Great Glass Elevator and smashing straight through the glass roof into the sky as the Chocolate Factory’s Heir Victor!`,
+        });
+        state.gameOver = true;
+        state.victorIds = [worthyHeir.id];
+        state.victoryMessage = `GREAT GLASS ELEVATOR ESCAPE! ${worthyHeir.name} passed Willy Wonka’s Everlasting Gobstopper test, inherited the Chocolate Factory, and soared through the glass roof to victory!`;
+      }
     }
   }
 

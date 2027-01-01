@@ -1308,7 +1308,7 @@ function runNostromoPhase(
     const escapedList = sys.nostromoNarcissusEscapedIds ?? [];
 
     // Escape attempt to the Narcissus Shuttle in Cargo Hold ('field') — max 2 escapees so it stays tense and rare!
-    if (remaining <= 2 && escapedList.length < 2 && aliveNow.length >= 2) {
+    if (remaining <= 2 && escapedList.length < 2 && aliveNow.length >= (state.config.requireEscapeToWin ? 1 : 2)) {
       const shuttleRunners = aliveNow.filter((t) => t.location === 'field' && !t.biomeState?.nostromoFacehuggerStage);
       if (shuttleRunners.length > 0 && rng() < (remaining === 0 ? 0.65 : 0.38)) {
         const runner = pick(shuttleRunners, rng);
@@ -1974,7 +1974,7 @@ function runHadleysHopePhase(
     const extracted = sys.aliensDropshipEscapedIds ?? [];
 
     // Dropship extraction from Storm Landing Pad ('field') — up to 2-3 Marines can extract!
-    if (sys.aliensBishopDropshipReady && remaining <= 2 && extracted.length < 3 && freeLiving().length >= 2) {
+    if (sys.aliensBishopDropshipReady && remaining <= 2 && extracted.length < 3 && freeLiving().length >= (state.config.requireEscapeToWin ? 1 : 2)) {
       const padRunners = freeLiving().filter((t) => t.location === 'field');
       if (padRunners.length > 0 && rng() < (remaining === 0 ? 0.72 : 0.42)) {
         const marine = pick(padRunners, rng);

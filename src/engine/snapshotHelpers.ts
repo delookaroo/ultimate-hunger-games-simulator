@@ -906,7 +906,11 @@ export function buildSingleTributeSnapshot(
       t.alive ||
       Boolean(t.biomeState?.alcatrazEscaped) ||
       Boolean(t.biomeState?.labyrinthEscaped) ||
-      Boolean(t.biomeState?.backroomsEscapedFrontrooms),
+      Boolean(t.biomeState?.backroomsEscapedFrontrooms) ||
+      Boolean(t.biomeState?.nostromoEscapedNarcissus) ||
+      Boolean(t.biomeState?.aliensExtractedDropship) ||
+      Boolean(t.biomeState?.predChopperExtracted) ||
+      Boolean(t.biomeState?.wonkaEscaped),
     kills: t.kills,
     killedNames: [...(t.killedNames ?? [])],
     randomEnemyKills: t.randomEnemyKills ?? 0,
@@ -1018,6 +1022,10 @@ export function buildSingleTributeSnapshot(
     backroomsEscapePhaseLabel: t.biomeState?.backroomsEscapePhaseLabel,
     backroomsWretch: (t.biomeState?.backroomsWretchStage ?? 0) >= 2,
     backroomsPartygoer: Boolean(t.biomeState?.backroomsPartygoerConverted),
+    nostromoEscaped: Boolean(t.biomeState?.nostromoEscapedNarcissus),
+    hadleysEscaped: Boolean(t.biomeState?.aliensExtractedDropship),
+    predatorExtracted: Boolean(t.biomeState?.predChopperExtracted),
+    wonkaEscaped: Boolean(t.biomeState?.wonkaEscaped),
     matrixInZion: Boolean(t.biomeState?.matrixInZion),
     matrixSmithInRealWorld: Boolean(t.biomeState?.matrixSmithInRealWorld),
     naughtyScore: t.biomeState?.naughtyScore,

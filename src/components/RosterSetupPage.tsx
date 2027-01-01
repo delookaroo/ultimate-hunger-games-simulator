@@ -211,7 +211,18 @@ interface RosterSetupPageProps {
 const DISTRICT_SIZE_OPTIONS: TributesPerDistrict[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 const PERCENT_STEP_5 = Array.from({ length: 21 }, (_, i) => i * 5);
-const BLOOD_MOON_CHANCE_OPTIONS = [0, 1, 2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100];
+const ENCLOSED_INDOOR_BIOMES = new Set<ArenaThemeId>([
+  'star_trek_enterprise',
+  'fnaf_pizzeria',
+  'alcatraz_prison',
+  'abandoned_subway',
+  'matrix_construct',
+  'green_lantern_oa',
+  'willy_wonka_factory',
+  'labyrinth_maze',
+  'the_backrooms',
+  'orbital_station',
+]);
 const COUNT_0_TO_104 = Array.from({ length: 105 }, (_, i) => i);
 const COUNT_1_TO_104 = Array.from({ length: 104 }, (_, i) => i + 1);
 const RATE_MULTIPLIERS_10 = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -996,8 +1007,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       'rainChance',
       'thunderstormChance',
       'weatherEventChance',
-      'bloodMoonChance',
       'bloodMoonOverride',
+      'autoScaleGearSpawns',
       'weaponSpawns',
       'armorSpawns',
       'teamSizeCap',
@@ -1014,17 +1025,15 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       'predatorMultiplier',
       'biomeTwistIntensity',
       'trainingScoreVariance',
-      'cheatingEnabled',
+      'affairsAndPolyculesMode',
       'criticalInjuryStatDecreases',
       'starvationDeathEnabled',
       'dehydrationDeathEnabled',
       'healingCriticalInjuriesEnabled',
       'nightlockForAll',
-      'hatePersuasionPenaltiesEnabled',
-      'hateBetrayalBonusEnabled',
+      'hatredMechanicsEnabled',
       'biomeWeaponsOnly',
       'noWeaponsOrArmor',
-      'victorQuellAutoRivalries',
       'herpesEnabled',
       'crossBiomeGimmickDistribution',
       'crossBiomePowerBalance',
@@ -1043,7 +1052,6 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       'moralityShiftsEnabled',
       'dynamicDramaRate',
       'vengeanceAndOathsRate',
-      'secretAffairsAndPolyculesEnabled',
       'lifeDebtsAndSacrificesEnabled',
       'teamMutiniesEnabled',
       'autoDistrictTeamsMode',
@@ -1065,6 +1073,13 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
     return count;
   })();
 
+  const isRandomBiomeSelected = simConfig.arenaThemeSelection === 'random';
+  const activeArenaBiomeId: ArenaThemeId = simConfig.arenaThemeId ?? 'classic';
+  const isEnclosedIndoorArena =
+    !isRandomBiomeSelected && ENCLOSED_INDOOR_BIOMES.has(activeArenaBiomeId);
+  const isNightlockDisabledArena =
+    !isRandomBiomeSelected &&
+    Boolean(getArenaTheme(activeArenaBiomeId).hazards?.disabledHazards?.includes('poison_berries'));
   const districtCount = includeDistrict13 ? 13 : 12;
   const totalTributes = tributes.length;
   const editedCount = tributes.filter((t) => t.isEdited).length;
@@ -2309,47 +2324,6 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                 {simConfig.greenLanternCorpsTeamsEnabled
                                   ? 'All tributes of the same Lantern Corps are automatically paired onto unified Corps teams at the start (and stay synced if rings shift).'
                                   : 'Standard Hunger Games alliance rules apply — Lanterns may ally freely across different Corps.'}
-                              </p>
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6EE7B7]">
-                                Same-Corps Shared Victory
-                              </div>
-                              <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onChangeSimConfig({ ...simConfig, greenLanternCorpsAutoWinEnabled: false })
-                                  }
-                                  aria-pressed={!simConfig.greenLanternCorpsAutoWinEnabled}
-                                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                                    !simConfig.greenLanternCorpsAutoWinEnabled
-                                      ? 'bg-[#334155] text-white'
-                                      : 'text-[#CBD5E1] hover:text-white'
-                                  }`}
-                                >
-                                  Off — Fight to Final Victor(s) (Default)
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onChangeSimConfig({ ...simConfig, greenLanternCorpsAutoWinEnabled: true })
-                                  }
-                                  aria-pressed={Boolean(simConfig.greenLanternCorpsAutoWinEnabled)}
-                                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                                    simConfig.greenLanternCorpsAutoWinEnabled
-                                      ? 'bg-[#059669] text-white'
-                                      : 'text-[#CBD5E1] hover:text-white'
-                                  }`}
-                                >
-                                  Allow Same-Corps Auto-Victory
-                                </button>
-                              </div>
-                              <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
-                                {simConfig.greenLanternCorpsAutoWinEnabled
-                                  ? 'If every remaining living tribute belongs to the exact same Lantern Corps at any point, they automatically claim shared Victory together!'
-                                  : 'Even if all remaining survivors share one Lantern Corps, they must still turn on each other until standard victory conditions are met.'}
                               </p>
                             </div>
 
@@ -4672,17 +4646,23 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               </label>
 
               {/* 4. Odds of rain */}
-              <label className="block space-y-1.5">
-                <span className="block text-xs font-semibold text-[#F8FAFC]">
-                  Odds of rain
+              <label className={`block space-y-1.5 ${isEnclosedIndoorArena ? 'opacity-55' : ''}`}>
+                <span className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                  <span>Odds of rain</span>
+                  {isEnclosedIndoorArena && (
+                    <span className="text-[10px] font-normal text-[#F59E0B]">
+                      (Disabled on indoor arenas)
+                    </span>
+                  )}
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
                   Rain probability each day and night (default 10%)
                 </span>
                 <select
+                  disabled={isEnclosedIndoorArena}
                   value={simConfig.rainChance}
                   onChange={(e) => updateConfig('rainChance', Number(e.target.value))}
-                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37] disabled:cursor-not-allowed"
                 >
                   {PERCENT_STEP_5.map((pct) => (
                     <option key={pct} value={pct}>
@@ -4693,19 +4673,25 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               </label>
 
               {/* 5. Odds of rain storm being a thunderstorm */}
-              <label className="block space-y-1.5">
-                <span className="block text-xs font-semibold text-[#F8FAFC]">
-                  Thunderstorm chance during rain
+              <label className={`block space-y-1.5 ${isEnclosedIndoorArena ? 'opacity-55' : ''}`}>
+                <span className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                  <span>Thunderstorm chance during rain</span>
+                  {isEnclosedIndoorArena && (
+                    <span className="text-[10px] font-normal text-[#F59E0B]">
+                      (Disabled on indoor arenas)
+                    </span>
+                  )}
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
                   Odds a rain storm is a thunderstorm (default 25%)
                 </span>
                 <select
+                  disabled={isEnclosedIndoorArena}
                   value={simConfig.thunderstormChance}
                   onChange={(e) =>
                     updateConfig('thunderstormChance', Number(e.target.value))
                   }
-                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37] disabled:cursor-not-allowed"
                 >
                   {PERCENT_STEP_5.map((pct) => (
                     <option key={pct} value={pct}>
@@ -4716,19 +4702,25 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               </label>
 
               {/* 5b. Weather event chance (Fog, Heatwave, Freezing Night) */}
-              <label className="block space-y-1.5">
-                <span className="block text-xs font-semibold text-[#F8FAFC]">
-                  Weather event chance
+              <label className={`block space-y-1.5 ${isEnclosedIndoorArena ? 'opacity-55' : ''}`}>
+                <span className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                  <span>Weather event chance</span>
+                  {isEnclosedIndoorArena && (
+                    <span className="text-[10px] font-normal text-[#F59E0B]">
+                      (Disabled on indoor arenas)
+                    </span>
+                  )}
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
                   Fog, heatwave, or freezing night odds each phase (default 10%)
                 </span>
                 <select
+                  disabled={isEnclosedIndoorArena}
                   value={simConfig.weatherEventChance ?? 10}
                   onChange={(e) =>
                     updateConfig('weatherEventChance', Number(e.target.value))
                   }
-                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37] disabled:cursor-not-allowed"
                 >
                   {PERCENT_STEP_5.map((pct) => (
                     <option key={pct} value={pct}>
@@ -4738,52 +4730,33 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 </select>
               </label>
 
-              {/* 5c. Blood Moon chance (Night only) */}
+              {/* 5c. Unified Blood Moon Frequency */}
               <label className="block space-y-1.5">
                 <span className="block text-xs font-semibold text-[#FCA5A5]">
-                  Blood Moon chance (Night only)
+                  Blood Moon frequency (Night only)
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Nightly odds of a crimson Blood Moon with dire wolves (default 1%)
+                  Nightly crimson Blood Moon cadence with dire wolves &amp; doubled betrayal (default: Very Rare 1%; Hyrule uses elevated 24% on default)
                 </span>
                 <select
-                  value={simConfig.bloodMoonChance ?? 1}
-                  onChange={(e) =>
-                    updateConfig('bloodMoonChance', Number(e.target.value))
+                  value={
+                    !simConfig.bloodMoonOverride || simConfig.bloodMoonOverride === 'default'
+                      ? 'very_rare'
+                      : simConfig.bloodMoonOverride
                   }
-                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
-                >
-                  {BLOOD_MOON_CHANCE_OPTIONS.map((pct) => (
-                    <option key={pct} value={pct}>
-                      {pct}%
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {/* 5d. Blood Moon Override */}
-              <label className="block space-y-1.5">
-                <span className="block text-xs font-semibold text-[#FCA5A5]">
-                  Blood Moon Override
-                </span>
-                <span className="block text-[11px] text-[#94A3B8]">
-                  Override Blood Moon cadence globally (off, rare, frequent, or eternal crimson sky)
-                </span>
-                <select
-                  value={simConfig.bloodMoonOverride ?? 'default'}
                   onChange={(e) =>
                     updateConfig(
                       'bloodMoonOverride',
-                      e.target.value as 'default' | 'off' | 'rare' | 'frequent' | 'eternal'
+                      e.target.value as 'off' | 'very_rare' | 'rare' | 'frequent' | 'eternal'
                     )
                   }
                   className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                 >
-                  <option value="default">Default (Use Nightly % Above)</option>
-                  <option value="off">Disabled (No Blood Moons)</option>
-                  <option value="rare">Rare (~2% Nightly)</option>
-                  <option value="frequent">Frequent (~22% Nightly)</option>
-                  <option value="eternal">Eternal Blood Moon (Every Night)</option>
+                  <option value="off">Off (0% — No Blood Moons)</option>
+                  <option value="very_rare">Very Rare (1% Nightly — Default)</option>
+                  <option value="rare">Rare (4% Nightly)</option>
+                  <option value="frequent">Frequent (25% Nightly)</option>
+                  <option value="eternal">Eternal Blood Moon (100% Every Night)</option>
                 </select>
               </label>
 
@@ -4817,22 +4790,44 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
             {rulesSectionOpen.combat && (
               <div className="px-6 pb-6 pt-3 border-t border-[#2A3441] grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
               {/* 6. Number of Weapon Spawns */}
-              <label className="block space-y-1.5">
-                <span className="block text-xs font-semibold text-[#F8FAFC]">
-                  Number of weapon spawns
+              <label className={`block space-y-1.5 ${simConfig.noWeaponsOrArmor ? 'opacity-55' : ''}`}>
+                <span className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                  <span>Number of weapon spawns</span>
+                  {simConfig.noWeaponsOrArmor && (
+                    <span className="text-[10px] font-normal text-[#F59E0B]">
+                      (Disabled by Hand-to-Hand Only)
+                    </span>
+                  )}
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Initial Cornucopia weapons (default {getDefaultWeaponSpawns(tributesPerDistrict)})
+                  Initial Cornucopia weapons (Auto scales to 2/3 of roster: {Math.round((2 / 3) * totalTributes)})
                 </span>
                 <select
-                  value={simConfig.weaponSpawns}
-                  onChange={(e) =>
-                    updateConfig('weaponSpawns', Number(e.target.value))
-                  }
-                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                  disabled={Boolean(simConfig.noWeaponsOrArmor)}
+                  value={simConfig.autoScaleGearSpawns ? 'auto' : String(simConfig.weaponSpawns)}
+                  onChange={(e) => {
+                    if (e.target.value === 'auto') {
+                      onChangeSimConfig({
+                        ...simConfig,
+                        autoScaleGearSpawns: true,
+                        weaponSpawns: getDefaultWeaponSpawns(tributesPerDistrict),
+                        armorSpawns: getDefaultArmorSpawns(tributesPerDistrict),
+                      });
+                    } else {
+                      onChangeSimConfig({
+                        ...simConfig,
+                        autoScaleGearSpawns: false,
+                        weaponSpawns: Number(e.target.value),
+                      });
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37] disabled:cursor-not-allowed"
                 >
+                  <option value="auto">
+                    Auto (scales to roster: {Math.round((2 / 3) * totalTributes)})
+                  </option>
                   {COUNT_0_TO_104.map((n) => (
-                    <option key={n} value={n}>
+                    <option key={n} value={String(n)}>
                       {n}
                     </option>
                   ))}
@@ -4840,22 +4835,44 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               </label>
 
               {/* 7. Number of Armor Spawns */}
-              <label className="block space-y-1.5">
-                <span className="block text-xs font-semibold text-[#F8FAFC]">
-                  Number of armor spawns
+              <label className={`block space-y-1.5 ${simConfig.noWeaponsOrArmor ? 'opacity-55' : ''}`}>
+                <span className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                  <span>Number of armor spawns</span>
+                  {simConfig.noWeaponsOrArmor && (
+                    <span className="text-[10px] font-normal text-[#F59E0B]">
+                      (Disabled by Hand-to-Hand Only)
+                    </span>
+                  )}
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Initial Cornucopia armor (default {getDefaultArmorSpawns(tributesPerDistrict)})
+                  Initial Cornucopia armor (Auto scales to 1/3 of roster: {Math.round((1 / 3) * totalTributes)})
                 </span>
                 <select
-                  value={simConfig.armorSpawns}
-                  onChange={(e) =>
-                    updateConfig('armorSpawns', Number(e.target.value))
-                  }
-                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                  disabled={Boolean(simConfig.noWeaponsOrArmor)}
+                  value={simConfig.autoScaleGearSpawns ? 'auto' : String(simConfig.armorSpawns)}
+                  onChange={(e) => {
+                    if (e.target.value === 'auto') {
+                      onChangeSimConfig({
+                        ...simConfig,
+                        autoScaleGearSpawns: true,
+                        weaponSpawns: getDefaultWeaponSpawns(tributesPerDistrict),
+                        armorSpawns: getDefaultArmorSpawns(tributesPerDistrict),
+                      });
+                    } else {
+                      onChangeSimConfig({
+                        ...simConfig,
+                        autoScaleGearSpawns: false,
+                        armorSpawns: Number(e.target.value),
+                      });
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37] disabled:cursor-not-allowed"
                 >
+                  <option value="auto">
+                    Auto (scales to roster: {Math.round((1 / 3) * totalTributes)})
+                  </option>
                   {COUNT_0_TO_104.map((n) => (
-                    <option key={n} value={n}>
+                    <option key={n} value={String(n)}>
                       {n}
                     </option>
                   ))}
@@ -5098,10 +5115,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               {/* 15. Final event window */}
               <label className="block space-y-1.5">
                 <span className="block text-xs font-semibold text-[#F8FAFC]">
-                  Final event window
+                  Final event trigger
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Trigger the Cornucopia finale by night window or remaining tribute count (default Night {getDefaultFinalEventWindowStart(tributesPerDistrict)} - Night {getDefaultFinalEventWindowStart(tributesPerDistrict) + 4}; Clockwork Archipelago Breakout &amp; Freddy&apos;s Pizzeria use Night 6 - Night 10)
+                  {simConfig.finalEventTriggerMode && simConfig.finalEventTriggerMode !== 'day'
+                    ? `Active Mode: Remaining Tributes (finale triggers on Night 2+ once ≤ ${simConfig.finalEventTriggerMode.replace('tributes_', '')} tributes remain)`
+                    : `Active Mode: Night Window (finale rolls during Night ${simConfig.finalEventWindowStart} – Night ${simConfig.finalEventWindowStart + 4}; default Night ${getDefaultFinalEventWindowStart(tributesPerDistrict)} – ${getDefaultFinalEventWindowStart(tributesPerDistrict) + 4})`}
                 </span>
                 <select
                   value={
@@ -5247,24 +5266,36 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
             </button>
             {rulesSectionOpen.toggles && (
               <div className="px-6 pb-6 pt-3 border-t border-[#2A3441] grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {/* 15. Cheating */}
-              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={simConfig.cheatingEnabled}
-                  onChange={(e) =>
-                    updateConfig('cheatingEnabled', e.target.checked)
-                  }
-                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
-                />
+              {/* 15. Unified Affairs & Polycules */}
+              <label className="flex flex-col gap-1.5 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] select-none">
                 <div className="space-y-0.5">
                   <div className="text-xs font-semibold text-[#F8FAFC]">
-                    Cheating (affairs)
+                    Affairs &amp; polycules
                   </div>
                   <div className="text-[11px] text-[#94A3B8]">
-                    Allow tributes already in a romance to have affairs (default: On)
+                    Control secret cheating affairs, love triangles, and 3+ partner polycules (default: Affairs &amp; Polycules)
                   </div>
                 </div>
+                <select
+                  value={
+                    simConfig.affairsAndPolyculesMode ??
+                    (simConfig.cheatingEnabled === false ||
+                    simConfig.secretAffairsAndPolyculesEnabled === false
+                      ? 'off'
+                      : 'affairs_and_polycules')
+                  }
+                  onChange={(e) =>
+                    updateConfig(
+                      'affairsAndPolyculesMode',
+                      e.target.value as 'off' | 'affairs_only' | 'affairs_and_polycules'
+                    )
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs bg-[#181F26] border border-[#2A3441] rounded-md text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="off">Off (Monogamous Couples Only)</option>
+                  <option value="affairs_only">Affairs Only (No 3+ Polycules)</option>
+                  <option value="affairs_and_polycules">Affairs &amp; Polycules (Default)</option>
+                </select>
               </label>
 
               {/* 16. Critical Injury stat decreases */}
@@ -5351,21 +5382,31 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               </label>
 
               {/* 20. Nightlock for all */}
-              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+              <label
+                className={`flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] select-none ${
+                  isNightlockDisabledArena ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer'
+                }`}
+              >
                 <input
                   type="checkbox"
+                  disabled={isNightlockDisabledArena}
                   checked={simConfig.nightlockForAll}
                   onChange={(e) =>
                     updateConfig('nightlockForAll', e.target.checked)
                   }
-                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer disabled:cursor-not-allowed shrink-0"
                 />
                 <div className="space-y-0.5">
-                  <div className="text-xs font-semibold text-[#F8FAFC]">
-                    Nightlock for all
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#F8FAFC]">
+                    <span>Nightlock for all</span>
+                    {isNightlockDisabledArena && (
+                      <span className="text-[10px] font-normal text-[#F59E0B]">
+                        (Wilderness biomes only)
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11px] text-[#94A3B8]">
-                    All tributes start with nightlock berries and always recognize them regardless of INT (default: Off)
+                    All tributes start with nightlock berries and always recognize them regardless of INT (default: Off; disabled on non-foraging arenas)
                   </div>
                 </div>
               </label>
@@ -5410,45 +5451,22 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 </div>
               </label>
 
-              {/* 21. Hatred persuasion & seduction penalties */}
+              {/* 21. Unified Hatred mechanics */}
               <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  checked={simConfig.hatePersuasionPenaltiesEnabled ?? true}
+                  checked={simConfig.hatredMechanicsEnabled ?? true}
                   onChange={(e) =>
-                    updateConfig(
-                      'hatePersuasionPenaltiesEnabled',
-                      e.target.checked
-                    )
+                    updateConfig('hatredMechanicsEnabled', e.target.checked)
                   }
                   className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
                 />
                 <div className="space-y-0.5">
                   <div className="text-xs font-semibold text-[#F8FAFC]">
-                    Hatred persuasion &amp; seduction penalties
+                    Hatred mechanics (persuasion &amp; betrayal)
                   </div>
                   <div className="text-[11px] text-[#94A3B8]">
-                    Reduce persuasion and seduction odds for hatred, killing a former ally, or killing a former romantic partner (default: On)
-                  </div>
-                </div>
-              </label>
-
-              {/* 22. Hatred betrayal bonus */}
-              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={simConfig.hateBetrayalBonusEnabled ?? true}
-                  onChange={(e) =>
-                    updateConfig('hateBetrayalBonusEnabled', e.target.checked)
-                  }
-                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
-                />
-                <div className="space-y-0.5">
-                  <div className="text-xs font-semibold text-[#F8FAFC]">
-                    Hatred betrayal bonus
-                  </div>
-                  <div className="text-[11px] text-[#94A3B8]">
-                    Increase betrayal odds for hatred, killing a former ally, or killing a former romantic partner (default: On)
+                    Apply persuasion/seduction penalties and boosted betrayal odds for hatred, killing a former ally, or killing a former romantic partner (default: On)
                   </div>
                 </div>
               </label>
@@ -5489,26 +5507,6 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   </div>
                   <div className="text-[11px] text-[#94A3B8]">
                     Run on-stage interview spotlights and popularity swings during Pre-Game Training (default: On)
-                  </div>
-                </div>
-              </label>
-
-              {/* 22d. Victor Quell auto-rivalries */}
-              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={simConfig.victorQuellAutoRivalries ?? true}
-                  onChange={(e) =>
-                    updateConfig('victorQuellAutoRivalries', e.target.checked)
-                  }
-                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
-                />
-                <div className="space-y-0.5">
-                  <div className="text-xs font-semibold text-[#F8FAFC]">
-                    Victor Quell auto-rivalries
-                  </div>
-                  <div className="text-[11px] text-[#94A3B8]">
-                    Automatically spark cross-district feuds among returning past champions (default: On)
                   </div>
                 </div>
               </label>
@@ -5847,21 +5845,6 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
                     <input
                       type="checkbox"
-                      checked={simConfig.secretAffairsAndPolyculesEnabled ?? true}
-                      onChange={(e) => updateConfig('secretAffairsAndPolyculesEnabled', e.target.checked)}
-                      className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
-                    />
-                    <div className="space-y-0.5">
-                      <div className="text-xs font-semibold text-[#F8FAFC]">Secret affairs &amp; polycules</div>
-                      <div className="text-[11px] text-[#94A3B8]">
-                        Enable hidden love triangles, jealous confrontations, and multi-partner polycules (default: On)
-                      </div>
-                    </div>
-                  </label>
-
-                  <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
-                    <input
-                      type="checkbox"
                       checked={simConfig.lifeDebtsAndSacrificesEnabled ?? true}
                       onChange={(e) => updateConfig('lifeDebtsAndSacrificesEnabled', e.target.checked)}
                       className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
@@ -5897,9 +5880,9 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                       className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
                     />
                     <div className="space-y-0.5">
-                      <div className="text-xs font-semibold text-[#FDE68A]">All-Same-Team Auto-Win</div>
+                      <div className="text-xs font-semibold text-[#FDE68A]">All-Same-Team &amp; Faction Auto-Win</div>
                       <div className="text-[11px] text-[#94A3B8]">
-                        If every surviving tribute belongs to the same team, crown the entire team shared victors immediately (default: Off)
+                        If every survivor belongs to the same team or biome faction (X-Men, Jedi/Sith, Halo, Wizard House, Elemental Nation, Lantern Corps, Castle Factions), crown them shared victors immediately (default: Off)
                       </div>
                     </div>
                   </label>
@@ -6239,7 +6222,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                         </label>
 
                         {selectedGimmicks.includes('lantern_rings') && effectiveBiomeId !== 'green_lantern_oa' && (
-                          <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#0F1419] border border-[#10B981]/40 cursor-pointer select-none">
                               <input
                                 type="checkbox"
@@ -6255,24 +6238,6 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                 </div>
                                 <div className="text-[10.5px] text-[#94A3B8]">
                                   Auto-pair same-Corps ringbearers at the start.
-                                </div>
-                              </div>
-                            </label>
-                            <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#0F1419] border border-[#10B981]/40 cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(simConfig.greenLanternCorpsAutoWinEnabled)}
-                                onChange={(e) =>
-                                  updateConfig('greenLanternCorpsAutoWinEnabled', e.target.checked)
-                                }
-                                className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#10B981] cursor-pointer shrink-0"
-                              />
-                              <div className="space-y-0.5">
-                                <div className="text-xs font-semibold text-[#6EE7B7]">
-                                  Same-Corps Shared Win
-                                </div>
-                                <div className="text-[10.5px] text-[#94A3B8]">
-                                  Auto-win if all remaining survivors share one Corps.
                                 </div>
                               </div>
                             </label>

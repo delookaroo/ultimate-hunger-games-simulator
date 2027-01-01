@@ -222,7 +222,7 @@ export function getHolidayDefaultSimulationConfig(
           activePresetId: 'holiday_halloween',
           arenaThemeId: 'cursed_fairground',
           arenaThemeSelection: 'cursed_fairground',
-          bloodMoonChance: 15,
+          bloodMoonOverride: 'frequent',
           predatorMultiplier: 1.5,
           betrayalRateMultiplier: 4,
           weatherEventChance: 20,

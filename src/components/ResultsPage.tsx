@@ -2860,7 +2860,13 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         <span className="text-[#D4AF37] font-semibold">
                           {r.isAssimilatedThing
                             ? 'Victor (The Thing)'
-                            : r.alcatrazEscaped || r.labyrinthEscaped || r.backroomsEscaped
+                            : r.alcatrazEscaped ||
+                              r.labyrinthEscaped ||
+                              r.backroomsEscaped ||
+                              r.nostromoEscaped ||
+                              r.hadleysEscaped ||
+                              r.predatorExtracted ||
+                              r.wonkaEscaped
                             ? 'Victor (Escaped)'
                             : r.backroomsWretch
                             ? 'Victor (Wretch)'
@@ -2897,6 +2903,22 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       ) : r.backroomsEscaped ? (
                         <span className="text-[#10B981] font-semibold">
                           Escaped to Frontrooms
+                        </span>
+                      ) : r.nostromoEscaped ? (
+                        <span className="text-[#10B981] font-semibold">
+                          Escaped (Narcissus Shuttle)
+                        </span>
+                      ) : r.hadleysEscaped ? (
+                        <span className="text-[#10B981] font-semibold">
+                          Extracted (Cheyenne Dropship)
+                        </span>
+                      ) : r.predatorExtracted ? (
+                        <span className="text-[#10B981] font-semibold">
+                          Extracted (Chopper)
+                        </span>
+                      ) : r.wonkaEscaped ? (
+                        <span className="text-[#10B981] font-semibold">
+                          Escaped (Glass Elevator)
                         </span>
                       ) : r.alive ? (
                         <span className="text-[#10B981] font-semibold">

@@ -805,8 +805,35 @@ export function tryDragonPreventDeath(
   ) => void
 ): boolean {
   const sp = getDragonSpeciesByName(victim.powerName);
-  if (!sp || !victim.alive || victim.powerCheatDeathUsed) return false;
+  const mort = state.config.companionMortalityMode ?? 'bond_linked';
+  if (!sp || !victim.alive) return false;
   if (/starv|dehydrat|landmine|podium/i.test(causeOfDeath)) return false;
+
+  // Replaceable mode: even if their first rescue was used, allow one wild replacement drake swoop!
+  if (victim.powerCheatDeathUsed) {
+    const usedReplacement = Boolean(
+      (victim.biomeState as Record<string, unknown> | undefined)?.dragonReplacementUsed
+    );
+    if (mort === 'replaceable' && !usedReplacement && rng() < 0.35) {
+      if (!victim.biomeState) victim.biomeState = {};
+      (victim.biomeState as Record<string, unknown>).dragonReplacementUsed = true;
+      const outerLocs: LocationId[] = ['forest', 'field', 'lake'];
+      const otherLocs = outerLocs.filter((l) => l !== victim.location);
+      if (otherLocs.length > 0) {
+        victim.location = otherLocs[Math.floor(rng() * otherLocs.length)];
+      }
+      const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
+      recordTrigger(state, victim, 'survived_wound', 'a wild replacement drake swooping in to rescue them');
+      logs.push({
+        id: makeEntryId(),
+        category: 'movement',
+        text: `REPLACEMENT DRAKE RESCUE! As ${victim.name} is cornered, an untamed cliff-drake dives from the caldera thermals, hooks ${victim.name} clear of the killing blow, and bonds on the wing toward ${locName}!`,
+        involvedIds: [victim.id],
+      });
+      return true;
+    }
+    return false;
+  }
 
   const dName = victim.dragonName ?? sp.speciesName;
   const p = getPronouns(victim);
@@ -816,6 +843,21 @@ export function tryDragonPreventDeath(
     if (otherLocs.length > 0) {
       victim.location = otherLocs[Math.floor(rng() * otherLocs.length)];
     }
+  };
+  const applyNuzlockeSacrificeIfEnabled = () => {
+    if (mort !== 'nuzlocke') return;
+    victim.dragonName = undefined;
+    victim.powerName = undefined;
+    victim.powerCategory = undefined;
+    victim.powerDescription = undefined;
+    victim.powerLevel = 0;
+    victim.powerMechanicId = undefined;
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `NUZLOCKE SACRIFICE! ${dName} (${sp.speciesName}) took the brunt of the lethal assault to save ${victim.name} and collapses permanently—leaving ${victim.name} alive, but unmounted for the rest of the Games!`,
+      involvedIds: [victim.id],
+    });
   };
   const mech = sp.mechanicId;
 
@@ -830,6 +872,7 @@ export function tryDragonPreventDeath(
       text: `NIGHT-WRAITH RESCUE! An instant before a lethal blow lands, ${dName} (${sp.speciesName}) folds its wings into a supersonic corkscrew, snatches ${victim.name} from doom, and vanishes into the clouds toward ${locName}!`,
       involvedIds: [victim.id],
     });
+    applyNuzlockeSacrificeIfEnabled();
     return true;
   }
 
@@ -842,6 +885,7 @@ export function tryDragonPreventDeath(
       text: `GRANITE WING-SHIELD! ${dName} (${sp.speciesName}) slams its armored boulder-scales in front of ${victim.name}, deflecting a lethal strike in a shower of sparks and saving ${p.poss} life!`,
       involvedIds: [victim.id],
     });
+    applyNuzlockeSacrificeIfEnabled();
     return true;
   }
 
@@ -856,6 +900,7 @@ export function tryDragonPreventDeath(
       text: `SKY-MIRAGE ESCAPE! ${dName} (${sp.speciesName}) bends light across its wings at the decisive second—turning rider and dragon invisible mid-air and spiriting ${victim.name} safely away to ${locName}!`,
       involvedIds: [victim.id],
     });
+    applyNuzlockeSacrificeIfEnabled();
     return true;
   }
 
@@ -870,6 +915,7 @@ export function tryDragonPreventDeath(
       text: `ALPHA DRAGON SAVE! Roaring a deafening shockwave that blows back danger, ${dName} (${sp.speciesName}) scoops ${victim.name} out of mid-air and climbs above the spires toward ${locName}!`,
       involvedIds: [victim.id],
     });
+    applyNuzlockeSacrificeIfEnabled();
     return true;
   }
 
@@ -884,6 +930,7 @@ export function tryDragonPreventDeath(
       text: `SCRAPPY HATCHLING SAVE! ${dName} (${sp.speciesName}) panics and fires a blinding puff of soot straight into the threat's eyes—giving ${victim.name} just enough chaos to dive into a narrow basalt tunnel and scramble to ${locName}!`,
       involvedIds: [victim.id],
     });
+    applyNuzlockeSacrificeIfEnabled();
     return true;
   }
 

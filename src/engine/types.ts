@@ -1525,6 +1525,7 @@ export interface BiomeTributeState {
   alcatrazSolitaryNights?: number; // nights endured inside Cellblock D Solitary
   alcatrazEscaped?: boolean; // successfully broke off the Rock!
   alcatrazEscapePhaseLabel?: string;
+  wonkaEscaped?: boolean; // escaped through the glass roof aboard the Great Glass Elevator!
   alcatrazGangBlock?: LocationId | null;
   // Tropical Island Paradise
   coconutCaches?: number; // fresh coconut hydration/stamina reserves
@@ -2531,6 +2532,7 @@ export interface ArenaBiomeSystemState {
   wonkaOompaVerdictCount?: number;
   wonkaGobstoppersIssued?: number;
   wonkaHeirAwardedId?: string | null;
+  wonkaEscapedIds?: string[];
   // The Shifting Labyrinth (labyrinth_maze)
   labyrinthWallShiftIndex?: number;
   labyrinthAnomaly?: LabyrinthAnomalyKind;
@@ -3049,10 +3051,10 @@ export interface SimulationConfig {
   trainingInterviewsEnabled?: boolean; // default true
   biomeTwistIntensity?: BiomeTwistIntensity; // 'off' | 'standard' | 'intense' (default 'standard')
   capitolBountyOdds?: CapitolBountyOdds; // 'off' | 'low' | 'normal' | 'high' | 'frequent' (default 'normal')
-  victorQuellAutoRivalries?: boolean; // default true
   pastGameRelationshipsEnabled?: boolean; // default false (auto-enabled with Victor Quell, toggleable in any mode)
   gamemakerModeEnabled?: boolean; // default false
   preGameTrainingEnabled?: boolean; // default false
+  autoScaleGearSpawns?: boolean; // when true, weaponSpawns/armorSpawns automatically scale to roster size (2/3 & 1/3)
   weaponSpawns: number; // 0..48 (default 8/16/24/32)
   armorSpawns: number; // 0..48 (default 4/8/12/16)
   noWeaponsOrArmor?: boolean; // when true, pure hand-to-hand combat (no weapons or armor anywhere)
@@ -3060,13 +3062,15 @@ export interface SimulationConfig {
   teamSizeCap: number; // 1..48 (default 6)
   romanceRateMultiplier: number; // 0, 0.5, 1..10 (default 2)
   horninessChance: number; // 0..100 step 5 (default 40)
-  cheatingEnabled: boolean; // default true
+  affairsAndPolyculesMode?: 'off' | 'affairs_only' | 'affairs_and_polycules'; // unified cheating/affairs/polycule toggle (default 'affairs_and_polycules')
+  cheatingEnabled?: boolean; // legacy fallback for saved configs
   herpesEnabled: boolean; // default false
   betrayalRateMultiplier: number; // 0, 0.5, 1..10 (default 3)
   teamOddsMultiplier: number; // 0, 0.5, 1..5 (default 1)
   persuasionRateMultiplier: number; // 0.25, 0.5, 1..10 (default 1)
-  hatePersuasionPenaltiesEnabled?: boolean; // default true
-  hateBetrayalBonusEnabled?: boolean; // default true
+  hatredMechanicsEnabled?: boolean; // unified hatred persuasion penalties & betrayal odds boost (default true)
+  hatePersuasionPenaltiesEnabled?: boolean; // legacy fallback
+  hateBetrayalBonusEnabled?: boolean; // legacy fallback
   donationThreshold: number | null; // discrete options or null (off), default 60
   criticalInjuryStatDecreases: boolean; // default true
   criticalInjuryLimit: number | null; // 1..10 or null (unlimited), default 3
@@ -3105,7 +3109,7 @@ export interface SimulationConfig {
   crossBiomeWeaponPools?: string[];
   crossBiomeBossClashFrequency?: 'rare' | 'standard' | 'brawl';
   crossBiomeThreatTiming?: 'day_one' | 'gradual' | 'mid_game';
-  bloodMoonOverride?: 'default' | 'off' | 'rare' | 'frequent' | 'eternal';
+  bloodMoonOverride?: 'default' | 'off' | 'very_rare' | 'rare' | 'frequent' | 'eternal';
 
   // Expanded Base-Game Variables
   combatLethality?: 'low' | 'normal' | 'brutal';
@@ -3159,7 +3163,7 @@ export interface SimulationConfig {
   arcticStartingThingCount?: 'random' | '1' | '2' | '3'; // Outpost 31: starting assimilated Thing count
   arcticBloodTestLedgerEnabled?: boolean; // Outpost 31: toggle copper-wire Blood Test & suspicion ledger (default true)
   companionStartingTier?: 'mixed' | 'hatchlings' | 'apex'; // Dragon Rider & Monster Tamer: starting companion tier
-  companionMortalityMode?: 'bond_linked' | 'replaceable'; // Dragon Rider & Monster Tamer: companion loss impact
+  companionMortalityMode?: 'bond_linked' | 'nuzlocke' | 'replaceable'; // Dragon Rider & Monster Tamer: companion loss impact
   companionLegendaryEncountersEnabled?: boolean; // Dragon Rider & Monster Tamer: toggle Elder Dragon / Mythic encounters (default true)
   xenoStartingHostEnabled?: boolean; // Alien / Aliens / AvP: start with a hidden Chestburster host
   yautjaHonorCode?: 'strict' | 'bad_blood'; // Predator / AvP: Strict Honor Code vs Bad Blood
@@ -3442,7 +3446,6 @@ export function getDefaultSimulationConfig(
     rainChance: 10,
     thunderstormChance: 25,
     weatherEventChance: 10,
-    bloodMoonChance: 1,
     arenaThemeId: 'classic',
     arenaThemeSelection: 'classic',
     predatorMultiplier: 1,
@@ -3451,11 +3454,11 @@ export function getDefaultSimulationConfig(
     trainingInterviewsEnabled: true,
     biomeTwistIntensity: 'standard',
     capitolBountyOdds: 'normal',
-    victorQuellAutoRivalries: true,
     pastGameRelationshipsEnabled: false,
     victorQuellEnabled: false,
     gamemakerModeEnabled: false,
     preGameTrainingEnabled: false,
+    autoScaleGearSpawns: true,
     weaponSpawns: getDefaultWeaponSpawns(tributesPerDistrict),
     armorSpawns: getDefaultArmorSpawns(tributesPerDistrict),
     noWeaponsOrArmor: false,
@@ -3463,13 +3466,12 @@ export function getDefaultSimulationConfig(
     teamSizeCap: getDefaultTeamSizeCap(tributesPerDistrict),
     romanceRateMultiplier: 2,
     horninessChance: 40,
-    cheatingEnabled: true,
+    affairsAndPolyculesMode: 'affairs_and_polycules',
     herpesEnabled: false,
     betrayalRateMultiplier: 3,
     teamOddsMultiplier: 1,
     persuasionRateMultiplier: 1,
-    hatePersuasionPenaltiesEnabled: true,
-    hateBetrayalBonusEnabled: true,
+    hatredMechanicsEnabled: true,
     donationThreshold: getDefaultDonationThreshold(tributesPerDistrict, false),
     criticalInjuryStatDecreases: true,
     criticalInjuryLimit: 3,
@@ -3490,7 +3492,6 @@ export function getDefaultSimulationConfig(
     alcatrazBreakoutMode: 'activated',
     greenLanternBlackestNightEnabled: true,
     greenLanternCorpsTeamsEnabled: false,
-    greenLanternCorpsAutoWinEnabled: false,
     greenLanternEqualCorpsOddsEnabled: false,
     crossBiomeGimmicks: [],
     crossBiomeGimmickDistribution: 'random_one',
@@ -3502,7 +3503,7 @@ export function getDefaultSimulationConfig(
     crossBiomeWeaponPools: [],
     crossBiomeBossClashFrequency: 'standard',
     crossBiomeThreatTiming: 'gradual',
-    bloodMoonOverride: 'default',
+    bloodMoonOverride: 'very_rare',
     combatLethality: 'normal',
     spareRate: 'normal',
     feastFrequency: 'normal',
@@ -3514,7 +3515,6 @@ export function getDefaultSimulationConfig(
     moralityShiftsEnabled: true,
     dynamicDramaRate: 'normal',
     vengeanceAndOathsRate: 'normal',
-    secretAffairsAndPolyculesEnabled: true,
     lifeDebtsAndSacrificesEnabled: true,
     teamMutiniesEnabled: true,
     autoDistrictTeamsMode: 'off',
@@ -3527,7 +3527,6 @@ export function getDefaultSimulationConfig(
     giantHouseApplianceChaos: true,
     requireEscapeToWin: false,
     xmenFactionTeamsEnabled: false,
-    xmenFactionAutoWinEnabled: false,
     xmenSentinelCrisisEnabled: true,
     batmanNoKillArkhamEnabled: true,
     batmanLazarusPitEnabled: true,
@@ -3536,10 +3535,8 @@ export function getDefaultSimulationConfig(
     comicSecretIdentityEnabled: true,
     comicRookieTierMode: 'standard',
     wizardHouseTeamsEnabled: false,
-    wizardHouseAutoWinEnabled: false,
     wizardUnforgivableCursesEnabled: true,
     elementalNationTeamsEnabled: false,
-    elementalNationAutoWinEnabled: false,
     elementalAvatarCycleEnabled: true,
     elementalChiBlockersEnabled: true,
     godzillaKaijuEra: 'all',
@@ -3563,7 +3560,6 @@ export function getDefaultSimulationConfig(
     hauntedCastleCurseMode: 'organic',
     hauntedCastleBossesEnabled: true,
     hauntedCastleEternalMidnight: false,
-    hauntedCastleFactionAutoWinEnabled: false,
     lovecraftCultAutoWinEnabled: false,
     lovecraftInnsmouthLookEnabled: true,
     lovecraftAwakeningEnabled: true,
@@ -3589,7 +3585,6 @@ export function getDefaultSimulationConfig(
     fnafMusicBoxDrainSpeed: 'standard',
     starWarsDarkSideRate: 'standard',
     starWarsFactionTeamsEnabled: false,
-    starWarsFactionAutoWinEnabled: false,
     starWarsBountyThreat: 'standard',
     starTrekBorgSpeed: 'standard',
     starTrekBorgAutoWinEnabled: false,
@@ -3607,7 +3602,6 @@ export function getDefaultSimulationConfig(
     mkShokanChampionsEnabled: true,
     haloFloodIntensity: 'standard',
     haloFactionTeamsEnabled: false,
-    haloFactionAutoWinEnabled: false,
     madMaxGuzzolineScarcity: 'standard',
     madMaxConvoyChaos: 'standard',
     wonkaTicketEscapeMode: 'buff_only',
@@ -3943,6 +3937,10 @@ export interface TributeSnapshot {
   backroomsEscapePhaseLabel?: string;
   backroomsWretch?: boolean;
   backroomsPartygoer?: boolean;
+  nostromoEscaped?: boolean;
+  hadleysEscaped?: boolean;
+  predatorExtracted?: boolean;
+  wonkaEscaped?: boolean;
   // Holiday biomes inspector fields
   naughtyScore?: number;
   hasClockworkToySoldier?: boolean;
