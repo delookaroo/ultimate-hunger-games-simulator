@@ -1448,6 +1448,18 @@ export interface BiomeTributeState {
   // The Backrooms
   almondWaterCount?: number;
   noclipCount?: number;
+  backroomsPanicNoclipsUsed?: number;
+  backroomsHasFlashlight?: boolean;
+  backroomsFiresaltCharges?: number;
+  backroomsLevelKeys?: number;
+  backroomsHasRoyalRation?: boolean;
+  backroomsWretchStage?: number; // 0 = sane, 1 = Fraying (Pre-Wretch), 2 = Wretched
+  backroomsPartygoerConverted?: boolean;
+  backroomsSurvivedLevelRun?: boolean;
+  backroomsEscapedFrontrooms?: boolean;
+  backroomsEscapePhaseLabel?: string;
+  backroomsEntityKills?: number;
+  backroomsCashewMarkedPhases?: number;
   // Zelda: Hyrule
   heartContainers?: number; // extra vitality charges (0..4)
   championBlessing?: 'Mipha’s Grace' | 'Daruk’s Protection' | 'Urbosa’s Fury' | 'Revali’s Gale';
@@ -2423,6 +2435,27 @@ export interface ArenaBiomeSystemState {
   foMysteriousStrangerCount?: number;
   foMiniNukesFired?: number;
   backroomsEntityLocation?: LocationId | null;
+  backroomsLightingState?: 'normal' | 'flickering' | 'blackout';
+  backroomsBlackoutPhasesLeft?: number;
+  backroomsBlackoutCount?: number;
+  backroomsMegCacheLocation?: LocationId | null;
+  backroomsEntities?: Array<{
+    id: 'howler' | 'smilers' | 'partygoers' | 'skin_stealer';
+    name: string;
+    alive: boolean;
+    hp: number;
+    maxHp: number;
+    location: LocationId;
+    kills: number;
+    killedNames: string[];
+    slayerName: string | null;
+    respawnCooldown?: number;
+  }>;
+  backroomsEscapedIds?: string[];
+  backroomsWretchConversions?: number;
+  backroomsPartygoerConversions?: number;
+  backroomsLevelRunSurvivors?: string[];
+  backroomsHubVisits?: number;
   // Hyrule: Shattered Kingdom System State
   hyruleBloodMoonCount?: number;
   hyruleBloodMoonActive?: boolean;
@@ -3209,6 +3242,11 @@ export interface SimulationConfig {
   backroomsSanityRate?: 'forgiving' | 'standard' | 'relentless';
   backroomsEntityDensity?: 'low' | 'standard' | 'swarm';
   backroomsLevelShiftRate?: 'low' | 'standard' | 'frequent';
+  backroomsBlackoutsEnabled?: boolean;
+  backroomsEscapeMode?: 'off' | 'activated' | 'first_ends_game';
+  backroomsSubLevelsEnabled?: boolean;
+  backroomsTransformationsEnabled?: boolean;
+  backroomsEntityCast?: 'howler_only' | 'full_cast';
   sinkingLinerSpeed?: 'slow' | 'standard' | 'rapid';
   sinkingLinerLifeboatCap?: 1 | 2 | 4;
   shrekDragonBossEnabled?: boolean;
@@ -3584,6 +3622,11 @@ export function getDefaultSimulationConfig(
     backroomsSanityRate: 'standard',
     backroomsEntityDensity: 'standard',
     backroomsLevelShiftRate: 'standard',
+    backroomsBlackoutsEnabled: true,
+    backroomsEscapeMode: 'activated',
+    backroomsSubLevelsEnabled: true,
+    backroomsTransformationsEnabled: true,
+    backroomsEntityCast: 'full_cast',
     sinkingLinerSpeed: 'standard',
     sinkingLinerLifeboatCap: 2,
     shrekDragonBossEnabled: true,
@@ -3896,6 +3939,10 @@ export interface TributeSnapshot {
   labyrinthEscaped?: boolean;
   labyrinthEscapePhaseLabel?: string;
   labyrinthRiddlesSolved?: number;
+  backroomsEscaped?: boolean;
+  backroomsEscapePhaseLabel?: string;
+  backroomsWretch?: boolean;
+  backroomsPartygoer?: boolean;
   // Holiday biomes inspector fields
   naughtyScore?: number;
   hasClockworkToySoldier?: boolean;

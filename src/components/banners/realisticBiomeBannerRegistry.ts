@@ -882,6 +882,19 @@ import mkEvPitQuakeImg from '../../assets/images/mk_ev_pit_quake_1798804693332.j
 import mkEvRaidenTempestImg from '../../assets/images/mk_ev_raiden_tempest_1798804694377.jpg';
 import mkEvDeadPoolBoilImg from '../../assets/images/mk_ev_dead_pool_boil_1798804695890.jpg';
 import mkEvSoulnadoSurgeImg from '../../assets/images/mk_ev_soulnado_surge_1798804696200.jpg';
+import mkFinTarkatanHordeImg from '../../assets/images/mk_fin_tarkatan_horde_1798806252291.jpg';
+import mkFinRealmMergeImg from '../../assets/images/mk_fin_realm_merge_1798806252569.jpg';
+import mkFinAcidDelugeImg from '../../assets/images/mk_fin_acid_deluge_1798806252755.jpg';
+import mkFinShokanGauntletImg from '../../assets/images/mk_fin_shokan_gauntlet_1798806254257.jpg';
+
+// X-Men: Xavier Institute & Krakoa — Locations (4/4), Events (3/6), Finals (0/4)
+import xmenLocXavierMansionImg from '../../assets/images/xmen_loc_xavier_mansion_1798806254508.jpg';
+import xmenLocKrakoaWoodsImg from '../../assets/images/xmen_loc_krakoa_woods_1798806255079.jpg';
+import xmenLocDangerRoomImg from '../../assets/images/xmen_loc_danger_room_1798806696007.jpg';
+import xmenLocAlkaliLakeImg from '../../assets/images/xmen_loc_alkali_lake_1798806698561.jpg';
+import xmenEvDangerOverloadImg from '../../assets/images/xmen_ev_danger_overload_1798806698710.jpg';
+import xmenEvPhoenixFlareImg from '../../assets/images/xmen_ev_phoenix_flare_1798806699379.jpg';
+import xmenEvSentinelDropImg from '../../assets/images/xmen_ev_sentinel_drop_1798806701031.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1892,7 +1905,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_shreks_swamp_fin_swamp_deluge: { src: shrekFinSwampDelugeImg },
   mb_shreks_swamp_fin_witch_coven: { src: shrekFinWitchCovenImg },
 
-  // Mortal Kombat: Outworld — Locations (4/4), Events (6/6), Finals (0/4) (10/14)
+  // Mortal Kombat: Outworld — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_mortal_kombat_outworld_koliseum: { src: mkLocKoliseumImg, nightVeilClass: 'bg-[#18050C]/48' },
   mb_mortal_kombat_outworld_living_forest: { src: mkLocLivingForestImg, nightVeilClass: 'bg-[#0C0816]/46' },
   mb_mortal_kombat_outworld_the_pit: { src: mkLocThePitImg, nightVeilClass: 'bg-[#090814]/44' },
@@ -1903,6 +1916,19 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mortal_kombat_outworld_ev_raiden_tempest: { src: mkEvRaidenTempestImg },
   mb_mortal_kombat_outworld_ev_dead_pool_boil: { src: mkEvDeadPoolBoilImg },
   mb_mortal_kombat_outworld_ev_soulnado_surge: { src: mkEvSoulnadoSurgeImg },
+  mb_mortal_kombat_outworld_fin_tarkatan_horde: { src: mkFinTarkatanHordeImg },
+  mb_mortal_kombat_outworld_fin_realm_merge: { src: mkFinRealmMergeImg },
+  mb_mortal_kombat_outworld_fin_acid_deluge: { src: mkFinAcidDelugeImg },
+  mb_mortal_kombat_outworld_fin_shao_kahn_wrath: { src: mkFinShokanGauntletImg },
+
+  // X-Men: Xavier Institute & Krakoa — Locations (4/4), Events (3/6), Finals (0/4) (7/14)
+  mb_xmen_mansion_xavier_mansion: { src: xmenLocXavierMansionImg, nightVeilClass: 'bg-[#09132B]/48' },
+  mb_xmen_mansion_krakoa_woods: { src: xmenLocKrakoaWoodsImg, nightVeilClass: 'bg-[#061822]/46' },
+  mb_xmen_mansion_danger_room: { src: xmenLocDangerRoomImg, nightVeilClass: 'bg-[#070E1F]/44' },
+  mb_xmen_mansion_alkali_lake: { src: xmenLocAlkaliLakeImg, nightVeilClass: 'bg-[#07111E]/50' },
+  mb_xmen_mansion_ev_danger_room_overload: { src: xmenEvDangerOverloadImg },
+  mb_xmen_mansion_ev_phoenix_flare: { src: xmenEvPhoenixFlareImg },
+  mb_xmen_mansion_ev_sentinel_drop: { src: xmenEvSentinelDropImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

@@ -1811,8 +1811,10 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
 
   // The Backrooms
   if (activeBiomeId === 'the_backrooms') {
+    const escapeMode = simConfig.backroomsEscapeMode ?? 'activated';
+    const reqOn = Boolean(simConfig.requireEscapeToWin);
     return (
-      <div className="pt-2 space-y-1.5">
+      <div className="pt-2 space-y-2">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE047]">
           Backrooms Modifiers
         </div>
@@ -1840,6 +1842,16 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
             onChange={(v) => onChangeSimConfig({ ...simConfig, backroomsEntityDensity: v })}
           />
           <SegmentedGroup
+            label="Entity Cast"
+            value={simConfig.backroomsEntityCast ?? 'full_cast'}
+            options={[
+              { id: 'full_cast', label: 'Full Cast (4)' },
+              { id: 'howler_only', label: 'Howler Only' },
+            ] as const}
+            activeClass="bg-[#F97316] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, backroomsEntityCast: v })}
+          />
+          <SegmentedGroup
             label="Level No-Clips"
             value={simConfig.backroomsLevelShiftRate ?? 'standard'}
             options={[
@@ -1850,6 +1862,62 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
             activeClass="bg-[#A855F7] text-white"
             onChange={(v) => onChangeSimConfig({ ...simConfig, backroomsLevelShiftRate: v })}
           />
+          <SegmentedGroup
+            label="Frontrooms Exit"
+            value={escapeMode}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'activated', label: 'Enabled' },
+              { id: 'first_ends_game', label: '1st Ends Game' },
+            ] as const}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, backroomsEscapeMode: v })}
+          />
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <ToggleChip
+            label="Lights-Out Blackouts"
+            enabled={simConfig.backroomsBlackoutsEnabled !== false}
+            activeClass="bg-[#FACC15] text-[#0F172A]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                backroomsBlackoutsEnabled: !(simConfig.backroomsBlackoutsEnabled !== false),
+              })
+            }
+          />
+          <ToggleChip
+            label="Sub-Level Detours (Level ! / Hub / Void)"
+            enabled={simConfig.backroomsSubLevelsEnabled !== false}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                backroomsSubLevelsEnabled: !(simConfig.backroomsSubLevelsEnabled !== false),
+              })
+            }
+          />
+          <ToggleChip
+            label="Wretch & Partygoer Conversions"
+            enabled={simConfig.backroomsTransformationsEnabled !== false}
+            activeClass="bg-[#EC4899] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                backroomsTransformationsEnabled: !(simConfig.backroomsTransformationsEnabled !== false),
+              })
+            }
+          />
+          {escapeMode !== 'off' && (
+            <ToggleChip
+              label="Require Escape to Win"
+              enabled={reqOn}
+              activeClass="bg-[#10B981] text-[#042F2E]"
+              onClick={() =>
+                onChangeSimConfig({ ...simConfig, requireEscapeToWin: !reqOn })
+              }
+            />
+          )}
         </div>
       </div>
     );

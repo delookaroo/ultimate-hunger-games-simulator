@@ -446,6 +446,32 @@ function buildBiomeUniqueItems(
   if ((bs.almondWaterCount ?? 0) > 0) {
     items.push({ label: `Almond Water x${bs.almondWaterCount}`, tone: 'sky' });
   }
+  if (bs.backroomsHasFlashlight) {
+    items.push({ label: 'M.E.G. Tactical Flashlight', detail: 'Repels Smilers', tone: 'amber' });
+  }
+  if ((bs.backroomsFiresaltCharges ?? 0) > 0) {
+    items.push({ label: `Firesalt x${bs.backroomsFiresaltCharges}`, detail: 'Anti-Entity Crystal', tone: 'rose' });
+  }
+  if ((bs.backroomsLevelKeys ?? 0) > 0) {
+    items.push({ label: `Level Keys (${bs.backroomsLevelKeys}/3)`, detail: 'Level 3999 Exit', tone: 'amber' });
+  }
+  if (bs.backroomsHasRoyalRation) {
+    items.push({ label: 'Royal Ration', detail: 'Sanity & Hunger Shield', tone: 'emerald' });
+  }
+  if (bs.backroomsSurvivedLevelRun) {
+    items.push({ label: 'Level ! Survivor', detail: '+1.0 Combat', tone: 'sky' });
+  }
+  if ((bs.backroomsWretchStage ?? 0) === 1) {
+    items.push({ label: 'Pre-Wretch', detail: 'Needs Almond Water', tone: 'rose' });
+  } else if ((bs.backroomsWretchStage ?? 0) >= 2) {
+    items.push({ label: 'Backrooms Wretch', detail: '+2.2 Feral Combat', tone: 'rose' });
+  }
+  if (bs.backroomsPartygoerConverted) {
+    items.push({ label: 'Partygoer =)', detail: 'Converted Host', tone: 'purple' });
+  }
+  if (bs.backroomsEscapedFrontrooms) {
+    items.push({ label: 'Escaped to Frontrooms', detail: bs.backroomsEscapePhaseLabel ?? 'Level 3999', tone: 'emerald' });
+  }
   if ((bs.heartContainers ?? 0) > 0) {
     items.push({ label: `Heart Containers +${bs.heartContainers}`, tone: 'rose' });
   }
@@ -879,7 +905,8 @@ export function buildSingleTributeSnapshot(
     alive:
       t.alive ||
       Boolean(t.biomeState?.alcatrazEscaped) ||
-      Boolean(t.biomeState?.labyrinthEscaped),
+      Boolean(t.biomeState?.labyrinthEscaped) ||
+      Boolean(t.biomeState?.backroomsEscapedFrontrooms),
     kills: t.kills,
     killedNames: [...(t.killedNames ?? [])],
     randomEnemyKills: t.randomEnemyKills ?? 0,
@@ -987,6 +1014,10 @@ export function buildSingleTributeSnapshot(
     labyrinthEscaped: Boolean(t.biomeState?.labyrinthEscaped),
     labyrinthEscapePhaseLabel: t.biomeState?.labyrinthEscapePhaseLabel,
     labyrinthRiddlesSolved: t.biomeState?.labyrinthRiddlesSolved ?? 0,
+    backroomsEscaped: Boolean(t.biomeState?.backroomsEscapedFrontrooms),
+    backroomsEscapePhaseLabel: t.biomeState?.backroomsEscapePhaseLabel,
+    backroomsWretch: (t.biomeState?.backroomsWretchStage ?? 0) >= 2,
+    backroomsPartygoer: Boolean(t.biomeState?.backroomsPartygoerConverted),
     matrixInZion: Boolean(t.biomeState?.matrixInZion),
     matrixSmithInRealWorld: Boolean(t.biomeState?.matrixSmithInRealWorld),
     naughtyScore: t.biomeState?.naughtyScore,

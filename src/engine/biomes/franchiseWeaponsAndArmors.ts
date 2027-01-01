@@ -262,11 +262,17 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   fo_gauss_rifle: { id: 'fo_gauss_rifle', name: 'M72 Electromagnetic Gauss Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'shock', traitLabel: '2mm EC Rail', traitDescription: 'Magnetically accelerated hyper-velocity slug that punches straight through Power Armor' },
   fo_fat_man: { id: 'fo_fat_man', name: 'Fat Man Mini-Nuke Launcher', tier: 4, statType: 'strength', damageType: 'blunt', style: 'ranged', biomeTrait: 'sunder', traitLabel: 'Tactical Mini-Nuke', traitDescription: 'Shoulder-mounted nuclear catapult firing devastating tactical Mini-Nukes' },
 
-  // The Backrooms
-  br_fluorescent_spear: { id: 'br_fluorescent_spear', name: 'Shattered Fluorescent Tube Lance', tier: 3, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'shock', traitLabel: 'Buzzing Glass', traitDescription: 'Crackling phosphor-glass spear humming at 60Hz' },
-  br_fire_axe: { id: 'br_fire_axe', name: 'Level 0 Emergency Fire Axe', tier: 3, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Drywall Breacher', traitDescription: 'Red-painted steel fire axe pried from a liminal stairwell' },
-  br_liquid_pain_flask: { id: 'br_liquid_pain_flask', name: 'Liquid-Pain Caustic Vial', tier: 3, statType: 'dex', damageType: 'puncture', style: 'thrown', biomeTrait: 'venom', traitLabel: 'Liminal Burn', traitDescription: 'Crimson Backrooms reagent that sears on contact' },
-  br_pipe_wrench: { id: 'br_pipe_wrench', name: 'Level 2 Steam-Pipe Wrench', tier: 3, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Pipe Dreams', traitDescription: 'Heavy cast-iron maintenance wrench from the boiler corridors' },
+  // The Backrooms (Tiers 1–4 M.E.G. & Liminal Gear)
+  br_ceiling_grid_rod: { id: 'br_ceiling_grid_rod', name: 'Bent Ceiling-Grid T-Bar', tier: 1, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'reach', traitLabel: 'Drop-Ceiling', traitDescription: 'Sharpened aluminum ceiling-tile support rod pried from Level 0' },
+  br_drywall_crowbar: { id: 'br_drywall_crowbar', name: 'Level 0 Drywall Crowbar', tier: 1, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Wall Pry', traitDescription: 'Chipped red steel prybar scavenged from an abandoned maintenance closet' },
+  br_pipe_wrench: { id: 'br_pipe_wrench', name: 'Level 2 Steam-Pipe Wrench', tier: 2, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Pipe Dreams', traitDescription: 'Heavy cast-iron maintenance wrench from the blistering boiler corridors' },
+  br_fluorescent_spear: { id: 'br_fluorescent_spear', name: 'Shattered Fluorescent Tube Lance', tier: 2, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'shock', traitLabel: 'Buzzing Glass', traitDescription: 'Crackling phosphor-glass spear humming at 60Hz that wards off Smilers in the dark' },
+  br_fire_axe: { id: 'br_fire_axe', name: 'Level 0 Emergency Fire Axe', tier: 3, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Drywall Breacher', traitDescription: 'Red-painted steel fire axe pried from a liminal emergency stairwell' },
+  br_liquid_pain_flask: { id: 'br_liquid_pain_flask', name: 'Liquid-Pain Caustic Vial', tier: 3, statType: 'dex', damageType: 'puncture', style: 'thrown', biomeTrait: 'venom', traitLabel: 'Liminal Burn', traitDescription: 'Crimson Backrooms reagent that sears flesh and Entities on contact' },
+  br_meg_flare_pistol: { id: 'br_meg_flare_pistol', name: 'M.E.G. Signal Flare Pistol', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Blinding Flare', traitDescription: 'High-intensity M.E.G. flare launcher that pierces Blackouts and drives back Smilers' },
+  br_sledge_breacher: { id: 'br_sledge_breacher', name: 'Pipe-Dreams Breaching Sledge', tier: 4, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Partition Smash', traitDescription: 'Reinforced industrial breaching hammer capable of cracking Howler bone-frames' },
+  br_meg_nailgun: { id: 'br_meg_nailgun', name: 'M.E.G. Pneumatic Nailgun', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'High-PSI Rivets', traitDescription: 'Overclocked M.E.G. Explorer nailgun firing heavy steel rivets at lethal velocity' },
+  br_firesalt_grenade: { id: 'br_firesalt_grenade', name: 'Firesalt Crystal Cluster', tier: 4, statType: 'dex', damageType: 'blunt', style: 'thrown', biomeTrait: 'burn', traitLabel: 'Firesalt Blast', traitDescription: 'Volatile crimson crystalline mineral that detonates into blinding anti-Entity fire' },
 
   // Hyrule: Shattered Kingdom (Tiers 1–4 + Elemental Blades, Boss Drops & Unique Master Sword)
   zelda_boko_club: { id: 'zelda_boko_club', name: 'Spiked Boko Club', tier: 1, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Monster Wood', traitDescription: 'Crudely spiked Bokoblin war club scavenged from a Hyrule camp' },
@@ -501,7 +507,10 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   fo_combat_armor: { id: 'fo_combat_armor', name: 'NCR Ranger Combat Armor', tier: 3 },
   fo_t51_power_armor: { id: 'fo_t51_power_armor', name: 'T-51b Power Armor Frame', tier: 4 },
   fo_x01_power_armor: { id: 'fo_x01_power_armor', name: 'Enclave X-01 Power Armor', tier: 4 },
+  br_office_blazer: { id: 'br_office_blazer', name: 'Damp Yellow-Stained Office Jacket', tier: 1 },
+  br_hazmat_apron: { id: 'br_hazmat_apron', name: 'Pipe-Dreams Rubberized Utility Apron', tier: 2 },
   br_meg_vest: { id: 'br_meg_vest', name: 'M.E.G. Explorer Hazmat Rig', tier: 3 },
+  br_meg_ballistic_suit: { id: 'br_meg_ballistic_suit', name: 'M.E.G. Base Alpha Ballistic Exo-Rig', tier: 4 },
   zelda_hylian_tunic: { id: 'zelda_hylian_tunic', name: 'Hylian Traveler Tunic', tier: 1 },
   zelda_sheikah_stealth: { id: 'zelda_sheikah_stealth', name: 'Sheikah Stealth Suit', tier: 2 },
   zelda_zora_mail: { id: 'zelda_zora_mail', name: 'Zora Silver-Scale Armor', tier: 3 },

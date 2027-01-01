@@ -364,12 +364,14 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   the_backrooms: {
-    systemTitle: 'Noclip Warps, Almond Water & Liminal Entities',
+    systemTitle: '4 Liminal Levels, Lights-Out Blackouts, 4 Fightable Entities, Wretches & Frontrooms Exit',
     summary:
-      'Reality itself is unstable—tributes can noclip unpredictably across levels or even clip through fatal attacks.',
+      'Every sector behaves like its own Backrooms level while rotating M.E.G. Caches, 4 fightable Entities (Howler, Smilers, Partygoers & Skin-Stealer), Lights-Out Total Blackouts, Sub-Level detours (Level ! & The Hub), the Wretched Cycle, and the Level 3999 Frontrooms Exit reshape survival.',
     mechanics: [
-      'Tributes facing death have a chance to spontaneously noclip into another liminal sector instead of dying immediately.',
-      'Scavenging Almond Water restores sanity against the endless buzzing fluorescent dread of Level 0 and beyond.',
+      '4 Distinct Level Rules: Level 0’s 60Hz fluorescent hum erodes sanity without Almond Water; Level 2’s blistering pipes drain water faster while hiding Firesalt & industrial weapons; Level Fun lures tributes with cheerful “=)” notes and Royal Rations; Level 37 Poolrooms serves as a serene Sanity Sanctuary.',
+      '4 Fightable Tracked Entities & Lights-Out Blackouts: Battle, repel, or slay the Wire-Frame Howler, Blackout Smiler Swarm, Level Fun Partygoer Pack, and disguised Skin-Stealer Mimic using Tactical Flashlights, Signal Flares, Almond Water, and Firesalt Clusters. Facility-Wide Lights-Out Blackouts replace outdoor Blood Moons.',
+      'Wretched Cycle, Partygoer Conversions & Fake Bottles: Unchecked insanity drags tributes into the feral Wretched Cycle (curable with Almond Water, Poolrooms rest, or Royal Rations), Partygoers can convert captives into grinning hosts, and stray bottles may turn out to be Cashew Water or caustic Liquid Pain.',
+      'Sub-Level Detours & Frontrooms Escape: Noclip glitches can drop tributes into Level ! (“Run For Your Life!”) for high-tier M.E.G. loot or The Hub (M.E.G. Base Alpha) for healing and Level Keys—collecting 3 Level Keys unlocks the glowing Level 3999 Frontrooms Exit Door back to reality!',
     ],
   },
   zelda_hyrule: {

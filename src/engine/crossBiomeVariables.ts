@@ -4014,23 +4014,95 @@ export function processCrossBiomePhaseTick(
     }
   }
 
-  // Env Rule: Backrooms No-Clip Reality Shifts
-  if (activeEnvRules.includes('backrooms_noclip') && layout.validLocations.length > 1 && living.length > 1 && canLog() && rng() < 0.42) {
+  // Env Rule: Backrooms No-Clip Reality Shifts (includes rare Level ! Sprint & M.E.G. Hub warps)
+  if (activeEnvRules.includes('backrooms_noclip') && layout.validLocations.length > 1 && living.length > 1 && canLog() && rng() < 0.44) {
     const shifted = pickRng(living.filter((t) => t.alive), rng);
     if (shifted) {
       const others = layout.validLocations.filter((l) => l !== shifted.location);
       const dest = pickRng(others, rng);
       const oldLoc = shifted.location;
-      shifted.location = dest;
-      shifted.insanityPoints = (shifted.insanityPoints ?? 0) + 1;
+      const subRoll = rng();
       spendLog();
-      logs.push({
-        id: makeEntryId(),
-        category: 'movement',
-        locationId: dest,
-        text: `NO-CLIP REALITY SHIFT! The floor beneath ${shifted.name} flickers like wet yellow carpet in ${theme.locationLabels[oldLoc]}—dropping ${getPronouns(shifted).obj} straight into ${theme.locationLabels[dest]}!`,
-        involvedIds: [shifted.id],
-      });
+      if (subRoll < 0.16) {
+        // Mini Level ! ("Run For Your Life!") corridor sprint
+        if (shifted.dex + rng() * 3 >= 4.2) {
+          shifted.location = dest;
+          shifted.treatedWater += 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: dest,
+            text: `LEVEL ! (“RUN FOR YOUR LIFE!”) NO-CLIP! Flashing red hospital alarms tear ${shifted.name} out of ${theme.locationLabels[oldLoc]}—${getPronouns(shifted).subj} sprint past a howling entity horde and crash through an exit door into ${theme.locationLabels[dest]} with a bottle of Almond Water!`,
+            involvedIds: [shifted.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: oldLoc,
+            text: `LEVEL ! (“RUN FOR YOUR LIFE!”) NO-CLIP! The floor in ${theme.locationLabels[oldLoc]} drops ${shifted.name} into an endless red-lit hospital corridor—overrun before ${getPronouns(shifted).subj} can reach the Exit door!`,
+            involvedIds: [shifted.id],
+          });
+          killTribute(shifted, 'overrun inside a Backrooms Level ! corridor', null);
+        }
+      } else if (subRoll < 0.30) {
+        // Mini Hub M.E.G. supply warp
+        shifted.location = dest;
+        shifted.treatedFood += 2;
+        shifted.treatedWater += 2;
+        shifted.insanityPoints = Math.max(0, (shifted.insanityPoints ?? 0) - 10);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: dest,
+          text: `BACKROOMS HUB WARP! ${shifted.name} slips through a glitching seam in ${theme.locationLabels[oldLoc]} into a quiet M.E.G. concrete tunnel—grabbing Almond Water and rations before emerging in ${theme.locationLabels[dest]}!`,
+          involvedIds: [shifted.id],
+        });
+      } else {
+        shifted.location = dest;
+        shifted.insanityPoints = (shifted.insanityPoints ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'movement',
+          locationId: dest,
+          text: `NO-CLIP REALITY SHIFT! The floor beneath ${shifted.name} flickers like wet yellow carpet in ${theme.locationLabels[oldLoc]}—dropping ${getPronouns(shifted).obj} straight into ${theme.locationLabels[dest]}!`,
+          involvedIds: [shifted.id],
+        });
+      }
+    }
+  }
+
+  // Threat Enhancement: Cross-Biome Backrooms Entities occasional Smiler Blackout surge at night
+  if (
+    isNight &&
+    activeThreats.includes('backrooms_entities') &&
+    (sys.crossBiomeBosses ?? []).some((b) => b.id === 'cb_backrooms_entity' && b.alive) &&
+    living.length > 1 &&
+    canLog() &&
+    rng() < 0.24
+  ) {
+    const vic = pickRng(living.filter((t) => t.alive), rng);
+    if (vic) {
+      spendLog();
+      if (vic.int + vic.dex + rng() * 3 < 7.2) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: vic.location,
+          text: `LIGHTS-OUT SMILER SURGE!! An unnatural fluorescent blackout swallows ${theme.locationLabels[vic.location]}—rows of luminescent white grins close in on ${vic.name} in the dark!`,
+          involvedIds: [vic.id],
+        });
+        killTribute(vic, 'dragged into the dark by a Backrooms Smiler Swarm', null);
+      } else {
+        vic.insanityPoints = (vic.insanityPoints ?? 0) + 14;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: vic.location,
+          text: `LIGHTS-OUT SMILER SURGE! Every shadow in ${theme.locationLabels[vic.location]} flickers pitch black as glowing white grins swarm out—${vic.name} sparks a bright distraction and bolts clear, shaken!`,
+          involvedIds: [vic.id],
+        });
+      }
     }
   }
 

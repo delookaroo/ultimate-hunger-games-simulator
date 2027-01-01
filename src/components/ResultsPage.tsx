@@ -2860,8 +2860,12 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         <span className="text-[#D4AF37] font-semibold">
                           {r.isAssimilatedThing
                             ? 'Victor (The Thing)'
-                            : r.alcatrazEscaped || r.labyrinthEscaped
+                            : r.alcatrazEscaped || r.labyrinthEscaped || r.backroomsEscaped
                             ? 'Victor (Escaped)'
+                            : r.backroomsWretch
+                            ? 'Victor (Wretch)'
+                            : r.backroomsPartygoer
+                            ? 'Victor (Partygoer =))'
                             : 'Victor'}
                         </span>
                       ) : r.stBorgDroneActive ? (
@@ -2890,10 +2894,26 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         <span className="text-[#10B981] font-semibold">
                           Escaped Labyrinth
                         </span>
+                      ) : r.backroomsEscaped ? (
+                        <span className="text-[#10B981] font-semibold">
+                          Escaped to Frontrooms
+                        </span>
                       ) : r.alive ? (
-                        <span className="text-[#10B981] font-semibold">Alive</span>
+                        <span className="text-[#10B981] font-semibold">
+                          {r.backroomsWretch
+                            ? 'Alive (Wretch)'
+                            : r.backroomsPartygoer
+                            ? 'Alive (Partygoer =))'
+                            : 'Alive'}
+                        </span>
                       ) : (
-                        <span className="text-[#EF4444]">Fallen</span>
+                        <span className="text-[#EF4444]">
+                          {r.backroomsWretch
+                            ? 'Fallen (Wretch)'
+                            : r.backroomsPartygoer
+                            ? 'Fallen (Partygoer =))'
+                            : 'Fallen'}
+                        </span>
                       )}
                     </td>
                     <td className="py-3 px-4 text-xs text-[#94A3B8]">

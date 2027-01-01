@@ -34,6 +34,13 @@ import {
   runLabyrinthPhaseTick,
 } from './labyrinthSystem';
 import {
+  getBackroomsCombatModifier,
+  getBackroomsMapOverlay,
+  initializeBackroomsState,
+  runBackroomsPhase,
+  tryBackroomsPanicNoclip,
+} from './backroomsSystem';
+import {
   buildHolidayBiomeMapOverlay,
   getHolidayCombatBonus,
   getHolidayTributeTags,
@@ -504,6 +511,15 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   tags.push(...getArchipelagoTributeTags(t));
   tags.push(...getCapitolTributeTags(t));
   if ((bs.almondWaterCount ?? 0) > 0 && t.alive) tags.push(`Almond Water x${bs.almondWaterCount}`);
+  if (bs.backroomsHasFlashlight && t.alive) tags.push('Flashlight');
+  if ((bs.backroomsFiresaltCharges ?? 0) > 0 && t.alive) tags.push(`Firesalt x${bs.backroomsFiresaltCharges}`);
+  if ((bs.backroomsLevelKeys ?? 0) > 0 && t.alive) tags.push(`Level Keys ${bs.backroomsLevelKeys}/3`);
+  if (bs.backroomsHasRoyalRation && t.alive) tags.push('Royal Ration');
+  if (bs.backroomsSurvivedLevelRun && t.alive) tags.push('Level ! Survivor');
+  if ((bs.backroomsWretchStage ?? 0) === 1 && t.alive) tags.push('Pre-Wretch');
+  if ((bs.backroomsWretchStage ?? 0) >= 2 && t.alive) tags.push('Wretch');
+  if (bs.backroomsPartygoerConverted && t.alive) tags.push('Partygoer =)');
+  if (bs.backroomsEscapedFrontrooms) tags.push('Escaped to Frontrooms');
   if (bs.partnerMonster && t.alive) {
     const stageLbl = bs.partnerStage === 3 ? 'Apex' : bs.partnerStage === 2 ? 'Stg 2' : 'Stg 1';
     const elLbl = bs.partnerMonsterElement ? ` · ${bs.partnerMonsterElement}` : '';
@@ -967,7 +983,7 @@ export function initBiomeMechanics(
     }
   }
   if (biomeId === 'the_backrooms') {
-    sys.backroomsEntityLocation = pick(OUTER_LOCATIONS, rng);
+    initializeBackroomsState(state, rng);
   }
   if (biomeId === 'zelda_hyrule') {
     sys.hyruleBloodMoonCount = 0;
@@ -1336,6 +1352,9 @@ export function getBiomeCombatBonus(
   bonus += getGothicEldritchCombatBonus(state, t, isNight);
   bonus += getInfernalHellscapeCombatBonus(state, t, isNight);
   bonus += getGiantInsectHiveCombatBonus(state, t);
+  if (state) {
+    bonus += getBackroomsCombatModifier(state, t).bonus;
+  }
   if (bs.spellTier) bonus += bs.spellTier * 0.65;
   if (bs.usedUnforgivable) bonus += 1.5;
   if (bs.styxInvulnerable) bonus += 3.0;
@@ -1655,17 +1674,12 @@ export function tryBiomePreventDeath(
     return true;
   }
 
-  // The Backrooms: Panic Noclip glitch drops tribute into a safe adjacent level
-  if (state.config.arenaThemeId === 'the_backrooms' && rng() < 0.24) {
-    const dest = pick(ALL_LOCATIONS.filter((l) => l !== victim.location), rng);
-    victim.location = dest;
-    bs.noclipCount = (bs.noclipCount ?? 0) + 1;
-    logs.push({
-      id: makeEntryId(),
-      category: 'arena',
-      text: `REALITY GLITCH: Right before (${cause}) lands, ${victim.name} falls straight through the damp yellow floor—noclipping safely into ${locLabel(state, dest)}!`,
-      involvedIds: [victim.id],
-    });
+  // The Backrooms: Capped, scaled Panic Noclip glitch / Emergency Level Key Warp
+  if (
+    state.config.arenaThemeId === 'the_backrooms' &&
+    tryBackroomsPanicNoclip(state, victim, cause, logs, makeEntryId, addInsanity, rng)
+  ) {
+    refreshTributeBiomeTags(victim);
     return true;
   }
 
@@ -6693,92 +6707,41 @@ export function processBiomePhaseEffects(
     );
   }
 
-  // --- 34. THE BACKROOMS — Noclipping, Almond Water Sanity & Roaming Howler Entity ---
+  // --- 34. THE BACKROOMS — Dedicated Liminal Horror Engine ---
   if (biomeId === 'the_backrooms') {
-    const sanityRate = state.config.backroomsSanityRate ?? 'standard';
-    const entityDensity = state.config.backroomsEntityDensity ?? 'standard';
-    const shiftRate = state.config.backroomsLevelShiftRate ?? 'standard';
-    const almondChance = sanityRate === 'forgiving' ? 0.65 : sanityRate === 'relentless' ? 0.22 : 0.45;
-    const noclipChance = shiftRate === 'low' ? 0.16 : shiftRate === 'frequent' ? 0.72 : 0.38;
-    const noclipRolls = shiftRate === 'frequent' ? 2 : 1;
-    const howlerChance = entityDensity === 'low' ? 0.20 : entityDensity === 'swarm' ? 0.74 : 0.42;
-    const howlerRolls = entityDensity === 'swarm' ? 2 : 1;
-    const howlerKillOdds = entityDensity === 'low' ? 0.22 : entityDensity === 'swarm' ? 0.58 : 0.40;
-    const howlerInsanityGain = sanityRate === 'forgiving' ? 12 : sanityRate === 'relentless' ? 38 : 25;
-
-    sys.backroomsEntityLocation = pick(ALL_LOCATIONS, rng);
-    if (rng() < almondChance) {
-      const finder = pick(living, rng);
-      const bs = ensureTributeBiome(finder);
-      bs.almondWaterCount = (bs.almondWaterCount ?? 0) + 1;
-      finder.thirst = 0;
-      addSanity(finder, sanityRate === 'forgiving' ? 35 : 25);
-      logs.push({
-        id: makeEntryId(),
-        category: 'supply',
-        text: `${finder.name} discovers a cold bottle of Almond Water resting on a buzzing radiator in ${locLabel(state, finder.location)}, steadying their fraying sanity.`,
-        involvedIds: [finder.id],
-      });
-    }
-    if (sanityRate === 'relentless' && rng() < 0.45) {
-      const drained = pick(living, rng);
-      if ((drained.biomeState?.almondWaterCount ?? 0) <= 0) {
-        addInsanity(drained, 20);
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `RELENTLESS FLUORESCENT HUM: Endless buzzing yellow lights in ${locLabel(state, drained.location)} gnaw at ${drained.name}’s composure without Almond Water!`,
-          involvedIds: [drained.id],
-        });
-      }
-    }
-    for (let nr = 0; nr < noclipRolls; nr++) {
-      if (rng() < noclipChance) {
-        const glitched = pick(living, rng);
-        const dest = pick(ALL_LOCATIONS.filter((l) => l !== glitched.location), rng);
-        glitched.location = dest;
-        ensureTributeBiome(glitched).noclipCount = (glitched.biomeState?.noclipCount ?? 0) + 1;
-        logs.push({
-          id: makeEntryId(),
-          category: 'movement',
-          text: `NOCLIP GLITCH: ${glitched.name} leans against a damp yellow wall and phases straight through into ${locLabel(state, dest)}!`,
-          involvedIds: [glitched.id],
-        });
-      }
-    }
-    for (let hr = 0; hr < howlerRolls; hr++) {
-      const huntLoc = hr === 0 ? sys.backroomsEntityLocation : pick(ALL_LOCATIONS, rng);
-      const hunted = living.filter((t) => t.alive && t.location === huntLoc);
-      if (hunted.length > 0 && rng() < howlerChance) {
-        const target = pick(hunted, rng);
-        const bs = ensureTributeBiome(target);
-        if ((bs.almondWaterCount ?? 0) > 0) {
-          bs.almondWaterCount = Math.max(0, (bs.almondWaterCount ?? 1) - 1);
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            text: `A shrieking Wire-Frame Howler charges down ${locLabel(state, huntLoc)} — ${target.name} hurls a bottle of Almond Water at its screeching face and bolts!`,
-            involvedIds: [target.id],
-          });
-        } else if ((entityDensity === 'swarm' ? target.dex < 3 : target.dex < 2) && rng() < howlerKillOdds) {
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            text: `Fluorescent lights flicker pitch black in ${locLabel(state, huntLoc)} — the Howler Entity runs ${target.name} down in the humming dark!`,
-            involvedIds: [target.id],
-          });
-          killTributeCb(target, 'the Backrooms Howler Entity', null, logs);
-        } else {
-          addInsanity(target, howlerInsanityGain);
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            text: `The Backrooms Howler screeches inches behind ${target.name} in ${locLabel(state, huntLoc)} before ${target.name} slams a heavy fire door shut!`,
-            involvedIds: [target.id],
-          });
-        }
-      }
-    }
+    runBackroomsPhase(
+      state,
+      isNight,
+      isBloodMoon,
+      logs,
+      {
+        makeEntryId,
+        killTribute: (victim, cause, killer, phaseLogs) =>
+          killTributeCb(victim, cause, killer ? killer.id : null, phaseLogs),
+        addInsanity,
+        addSanity,
+        giveFood: (t, lbs) => {
+          t.treatedFood += lbs;
+        },
+        giveWater: (t, gal) => {
+          t.treatedWater += gal;
+        },
+        inflictWound: (v, causeDesc) => {
+          if (v.alive) {
+            v.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              woundType: causeDesc,
+              bodyPart: pick(['left arm', 'right arm', 'left leg', 'stomach'] as const, rng),
+              daysRemaining: 2,
+              causedByName: causeDesc,
+            });
+          }
+        },
+        refreshTags: refreshTributeBiomeTags,
+      },
+      rng
+    );
   }
 
   // --- 35. ZELDA: HYRULE — Master Sword Trial, Shrines, Runes, Blood Moons, Guardians, Lynels & Beedle ---
@@ -12078,18 +12041,17 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
     }
   }
   if (biomeId === 'the_backrooms') {
-    bannerTitle = 'Liminal Reality Stability: Unstable';
-    bannerDetail = 'Walls may noclip tributes across levels; collect Almond Water to resist the Howler.';
-    if (sys.backroomsEntityLocation) {
-      entities.push({
-        id: 'backrooms_howler',
-        name: 'Howler Entity',
-        location: sys.backroomsEntityLocation,
-        colorHex: '#CA8A04',
-        icon: 'ghost',
-        detail: 'Stalking Corridors',
-      });
+    const brOverlay = getBackroomsMapOverlay(state);
+    for (const ent of brOverlay.entities) {
+      entities.push(ent);
     }
+    for (const loc of ALL_LOCATIONS) {
+      for (const b of brOverlay.sectorBadges[loc] ?? []) {
+        pushSectorBadge(loc, b.label, b.tone);
+      }
+    }
+    bannerTitle = brOverlay.bannerTitle;
+    bannerDetail = brOverlay.bannerDetail;
   }
   if (biomeId === 'zelda_hyrule') {
     const hyOverlay = getHyruleMapOverlay(state);

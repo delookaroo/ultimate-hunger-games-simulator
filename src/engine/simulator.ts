@@ -2261,6 +2261,12 @@ function isRequireEscapeToWinActive(state: EngineState): boolean {
   ) {
     return true;
   }
+  if (
+    state.config.arenaThemeId === 'the_backrooms' &&
+    (state.config.backroomsEscapeMode ?? 'activated') !== 'off'
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -2497,6 +2503,8 @@ function ensureVictorAnnouncementLogged(
       ? state.biomeSystemState?.alcatrazEscapedIds ?? []
       : state.config.arenaThemeId === 'labyrinth_maze'
       ? state.biomeSystemState?.labyrinthEscapedIds ?? []
+      : state.config.arenaThemeId === 'the_backrooms'
+      ? state.biomeSystemState?.backroomsEscapedIds ?? []
       : state.config.arenaThemeId === 'orbital_station'
       ? state.biomeSystemState?.nostromoNarcissusEscapedIds ?? []
       : state.config.arenaThemeId === 'hadleys_hope'
@@ -2505,6 +2513,7 @@ function ensureVictorAnnouncementLogged(
       ? state.biomeSystemState?.predChopperExtractedIds ?? []
       : [];
   const isLabyrinthEscapeMerge = state.config.arenaThemeId === 'labyrinth_maze';
+  const isBackroomsEscapeMerge = state.config.arenaThemeId === 'the_backrooms';
   const isNostromoEscapeMerge = state.config.arenaThemeId === 'orbital_station';
   const isHadleysEscapeMerge = state.config.arenaThemeId === 'hadleys_hope';
   const isPredatorChopperMerge = state.config.arenaThemeId === 'predator_jungle';
@@ -2523,16 +2532,25 @@ function ensureVictorAnnouncementLogged(
     }
     // Keep non-escaped survivors alive on the results standings, but exclude them from victorIds
     state.victorIds = escapedTributes.map((et) => et.id);
-    const arenaWord = isLabyrinthEscapeMerge ? 'the Shifting Labyrinth' : 'Alcatraz Island';
+    const arenaWord = isBackroomsEscapeMerge
+      ? 'the Backrooms'
+      : isLabyrinthEscapeMerge
+      ? 'the Shifting Labyrinth'
+      : 'Alcatraz Island';
+    const victoryPrefix = isBackroomsEscapeMerge
+      ? 'FRONTROOMS ESCAPE VICTORY!'
+      : isLabyrinthEscapeMerge
+      ? 'LABYRINTH ESCAPE VICTORY!'
+      : 'ALCATRAZ BREAKOUT VICTORY!';
     if (escapedTributes.length === 0) {
       state.victoryMessage =
         nonEscapedLiving.length > 0
           ? `ESCAPE REQUIRED! Although ${formatTributeNames(nonEscapedLiving)} survived the final collapse inside ${arenaWord}, no tribute escaped — there is no Victor!`
           : `ESCAPE REQUIRED! No tribute escaped ${arenaWord} before the final collapse — there is no Victor!`;
     } else if (nonEscapedLiving.length > 0) {
-      state.victoryMessage = `${isLabyrinthEscapeMerge ? 'LABYRINTH ESCAPE VICTORY!' : 'ALCATRAZ BREAKOUT VICTORY!'} ${formatTributeNames(escapedTributes)} escaped ${arenaWord} and ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}! ${formatTributeNames(nonEscapedLiving)} survived inside without escaping and ${nonEscapedLiving.length === 1 ? 'remains' : 'remain'} Alive (not crowned Victor).`;
+      state.victoryMessage = `${victoryPrefix} ${formatTributeNames(escapedTributes)} escaped ${arenaWord} and ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}! ${formatTributeNames(nonEscapedLiving)} survived inside without escaping and ${nonEscapedLiving.length === 1 ? 'remains' : 'remain'} Alive (not crowned Victor).`;
     } else {
-      state.victoryMessage = `${isLabyrinthEscapeMerge ? 'LABYRINTH ESCAPE VICTORY!' : 'ALCATRAZ BREAKOUT VICTORY!'} ${formatTributeNames(escapedTributes)} escaped ${arenaWord} and ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+      state.victoryMessage = `${victoryPrefix} ${formatTributeNames(escapedTributes)} escaped ${arenaWord} and ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
     }
   } else if (alcatrazEscapedIds.length > 0) {
     const escapedTributes: TributeState[] = [];
@@ -2578,6 +2596,17 @@ function ensureVictorAnnouncementLogged(
             ? state.victoryMessage
             : `${formatTributeNames(nonEscapedVictors)} held Hadley’s Hope to the bitter end.`;
           state.victoryMessage = `${baseMsg} Additionally, ${escNames} extracted aboard Bishop’s Cheyenne Dropship and ${escapedTributes.length === 1 ? 'is' : 'are'} also crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        }
+      } else if (isBackroomsEscapeMerge) {
+        if (nonEscapedVictors.length === 0) {
+          state.victoryMessage = `FRONTROOMS ESCAPE VICTORY! No remaining tribute survived the endless fluorescent maze — ${escNames}, who escaped through the Level 3999 Exit Door back to reality, ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        } else {
+          const baseMsg = state.victoryMessage
+            ? state.victoryMessage
+            : nonEscapedVictors.length === 1
+            ? `${nonEscapedVictors[0].name} of District ${nonEscapedVictors[0].district} survived the final battle inside the Backrooms.`
+            : `${formatTributeNames(nonEscapedVictors)} survived the final battle inside the Backrooms.`;
+          state.victoryMessage = `${baseMsg} Additionally, ${escNames} escaped through the Level 3999 Exit Door to the Frontrooms and ${escapedTributes.length === 1 ? 'is' : 'are'} also crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
         }
       } else if (isLabyrinthEscapeMerge) {
         if (nonEscapedVictors.length === 0) {
@@ -3497,6 +3526,8 @@ function checkSameTeamOrEndgame(
         ? state.biomeSystemState?.alcatrazEscapedIds ?? []
         : state.config.arenaThemeId === 'labyrinth_maze'
         ? state.biomeSystemState?.labyrinthEscapedIds ?? []
+        : state.config.arenaThemeId === 'the_backrooms'
+        ? state.biomeSystemState?.backroomsEscapedIds ?? []
         : state.config.arenaThemeId === 'orbital_station'
         ? state.biomeSystemState?.nostromoNarcissusEscapedIds ?? []
         : state.config.arenaThemeId === 'hadleys_hope'
@@ -3517,6 +3548,8 @@ function checkSameTeamOrEndgame(
           ? `NARCISSUS SHUTTLE ESCAPE! Nobody survived aboard the USCSS Nostromo — ${formatTributeNames(escapedList)}, who escaped aboard the Narcissus shuttle, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
           : state.config.arenaThemeId === 'hadleys_hope'
           ? `CHEYENNE DROPSHIP EXTRACTION! Hadley’s Hope was wiped off LV-426 — ${formatTributeNames(escapedList)}, who extracted aboard Bishop’s Cheyenne Dropship, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
+          : state.config.arenaThemeId === 'the_backrooms'
+          ? `FRONTROOMS ESCAPE VICTORY! No remaining tribute survived inside the endless halls — ${formatTributeNames(escapedList)}, who escaped through the Level 3999 Exit Door back to reality, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
           : state.config.arenaThemeId === 'labyrinth_maze'
           ? `LABYRINTH ESCAPE VICTORY! No remaining tribute survived inside the maze — ${formatTributeNames(escapedList)}, who escaped through the Gate of Dawn earlier, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
           : `ALCATRAZ BREAKOUT VICTORY! No remaining inmate survived on the island — ${formatTributeNames(escapedList)}, who escaped Alcatraz earlier, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`;
@@ -6655,6 +6688,8 @@ function enforceFinalEventLocationInvariant(state: EngineState): void {
       ? state.biomeSystemState?.alcatrazEscapedIds ?? []
       : state.config.arenaThemeId === 'labyrinth_maze'
       ? state.biomeSystemState?.labyrinthEscapedIds ?? []
+      : state.config.arenaThemeId === 'the_backrooms'
+      ? state.biomeSystemState?.backroomsEscapedIds ?? []
       : []
   );
   for (const id of state.tributeOrder) {
@@ -10527,6 +10562,7 @@ export function advanceSimulation(prevState: EngineState): {
       theme.id === 'green_lantern_oa' ||
       theme.id === 'willy_wonka_factory' ||
       theme.id === 'labyrinth_maze' ||
+      theme.id === 'the_backrooms' ||
       theme.id === 'orbital_station';
     const weatherEventBase = isEnclosedNoOutdoorWeather
       ? 0
@@ -12737,6 +12773,7 @@ export function advanceSimulation(prevState: EngineState): {
     nightTheme.id === 'green_lantern_oa' ||
     nightTheme.id === 'willy_wonka_factory' ||
     nightTheme.id === 'labyrinth_maze' ||
+    nightTheme.id === 'the_backrooms' ||
     nightTheme.id === 'orbital_station';
   const nightWeatherEventBase = isEnclosedNightNoWeather
     ? 0
@@ -12831,19 +12868,22 @@ export function advanceSimulation(prevState: EngineState): {
     state.bloodMoonCount = (state.bloodMoonCount ?? 0) + 1;
     const apexPlural = nightTheme.hostileWildlife.bloodMoonApex.plural;
     const isInsectHive = nightTheme.id === 'giant_insect_hive';
-    introLogs.push({
-      id: nextId('log'),
-      category: 'weather',
-      text: isInsectHive
-        ? pickRandom([
-            `SWARM FEEDING FRENZY! Deep inside the subterranean hive, the colony's subsonic hum surges to a deafening shriek—Colony Alert spikes, madness doubles, ${apexPlural} erupt from every brood shaft, and dark impulses overtake every tribute!`,
-            `SWARM FEEDING FRENZY! Boiling alarm pheromones flood every honeycomb corridor—Vespa and ${apexPlural} launch a nocturnal hunting surge, encounters and insanity double, and ruthless instincts overtake every survivor!`,
-          ])
-        : pickRandom([
-            `A crimson Blood Moon rises over the arena! Madness doubles, wildlife turns feral and relentless (with ${apexPlural} prowling the dark), passions and betrayals surge, and every tribute's morality darkens under its eerie light.`,
-            `The moon bleeds crimson above the arena—a rare Blood Moon! Encounters and insanity double, all random encounters turn perilous with ${apexPlural} on the hunt, passions and betrayals flare, and dark impulses overtake every tribute.`,
-          ]),
-    });
+    const isBackrooms = nightTheme.id === 'the_backrooms';
+    if (!isBackrooms) {
+      introLogs.push({
+        id: nextId('log'),
+        category: 'weather',
+        text: isInsectHive
+          ? pickRandom([
+              `SWARM FEEDING FRENZY! Deep inside the subterranean hive, the colony's subsonic hum surges to a deafening shriek—Colony Alert spikes, madness doubles, ${apexPlural} erupt from every brood shaft, and dark impulses overtake every tribute!`,
+              `SWARM FEEDING FRENZY! Boiling alarm pheromones flood every honeycomb corridor—Vespa and ${apexPlural} launch a nocturnal hunting surge, encounters and insanity double, and ruthless instincts overtake every survivor!`,
+            ])
+          : pickRandom([
+              `A crimson Blood Moon rises over the arena! Madness doubles, wildlife turns feral and relentless (with ${apexPlural} prowling the dark), passions and betrayals surge, and every tribute's morality darkens under its eerie light.`,
+              `The moon bleeds crimson above the arena—a rare Blood Moon! Encounters and insanity double, all random encounters turn perilous with ${apexPlural} on the hunt, passions and betrayals flare, and dark impulses overtake every tribute.`,
+            ]),
+      });
+    }
   }
 
   if (isThunderstorm) {
