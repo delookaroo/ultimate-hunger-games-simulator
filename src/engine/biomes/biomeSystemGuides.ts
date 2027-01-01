@@ -397,12 +397,14 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   living_leviathan: {
-    systemTitle: 'Gastric Acid Tides & Leviathan Immune Purge',
+    systemTitle: 'Violence-Driven Immune Alert, Live Body Cycle, 4 Organ Sectors, Parasite Bosses & Blowhole Ejection',
     summary:
-      'The arena itself is alive—digestive surges and massive white-cell antibodies sweep internal chambers.',
+      'Swallowed whole inside a living abyssal titan: combat spikes Immune Alert and draws fightable Macrophage Swarms, internal biological weather replaces outdoor skies, the titan dives, breaches, and contracts across 4 distinct organs, and bold survivors can trigger a Titanic Gag Reflex to eject into the open ocean.',
     mechanics: [
-      'Periodic immune purges target tributes who linger too long in sensitive organ sectors.',
-      'Rising gastric tides force rapid relocation toward higher cartilage ridges.',
+      'Violence-Driven Immune Alert & Cleansing Counterplay: Kills, blasts, and nerve sabotage spike Immune Alert while quiet phases cool it down. Macrophages actively hunt Antibody-Marked targets in real combat/evasion clashes—cleanse marks with an Alkaline Mucus-Weave Cloak, Swallowed Galleon Reef seawater rinses, or splash Antibody-Scent Phials onto rivals!',
+      'Live Leviathan Body Cycle & Internal Biological Weather: Replaces outdoor weather & Blood Moons with Mucus Drips, Bio-Electric Neural Surges, Immune Fever Spikes, Gastric Vapor Fog, and Abyssal Feeding Frenzies. Watch the Live Arena Map as the titan shifts between Cruising, Deep-Sea Dive (acid surge), Surface Breach (fresh shipwreck salvage + escape window), and Peristalsis Contractions (shoving survivors deeper toward the stomach).',
+      '4 Mechanically Distinct Organ Sectors & Roaming Parasites: Salvage Black-Powder Kegs, Shipwreck Rafts, and rations on the acid-safe Galleon Reef; brave 200 mph tidal lung gales in the Cathedral Ribcage; stimulate nerve clusters in the Synapse Plains to trigger reflex spasms or supercharge Bio-Electric Synapse Lashes; and dive into the Gastric Acid Abyss for sunken Tier-4 loot while fighting Acid Burn, Parasitic Lamprey Broods, and the roaming Abyssal Tapeworm mini-boss.',
+      'Alternate Win — Trigger the Gag Reflex / Blowhole Ejection: Sabotage nerve clusters in the Synapse Plains or detonate Black-Powder Kegs in the Ribcage/Gullet to drive Gag Reflex Progress to 4/4 (or blast during a Surface Breach) and rocket out the blowhole into the open ocean as Escaped Victors!',
     ],
   },
   biodome: {
@@ -750,14 +752,14 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   dragon_rider_peaks: {
-    systemTitle: 'Dragon Taming Trials, Aerial Combat & Bond Evolution',
+    systemTitle: 'Dragon Taming Trials, Mythic Elder Wyrms, Sky-Dogfights & Wing-Injury Tactics',
     summary:
-      'Every tribute bonds with one of 24 distinct dragons (Lv 1–12) before the Bloodbath. Dragons replace conventional weapons completely and turn every clash into an aerial sky-dogfight.',
+      'Every tribute bonds with one of 24 distinct dragons (Lv 1–12) before the Bloodbath—turning every clash into an aerial sky-dogfight across 4 specialized airspace sectors with a roaming Mythic Elder Dragon, Dragon-Hunter Airships, Hatchery Eggs, Flight Gear, and vengeful riderless dragons.',
     mechanics: [
-      'Pre-Game Dragon Taming Trials: Each tribute earns the trust of a unique named dragon across 8 Dragon Classes (Strike, Stoker, Boulder, Tidal, Mystery, Sharp, Apex Alpha, and Scrappy Hatchling).',
-      'Strengths, Weaknesses & Weather Synergies: Night-Wraiths surge at Night, Skrills surge in Thunderstorms, Frostmaws dominate Freezing Nights but wilt in Heatwaves, Scaldrons rule Rain & Sea-Stack Fjords, Sonic Thunderdrums shatter Mystery camouflage, and Scrappy Hatchlings can score hilarious +4.0 Giant-Slayer upsets against Lv 10+ Apex Titans.',
-      'Overhauled Aerial Dragon Combat: Every kill and wound features swooping dives, mid-air wing-locks, saddle-unseating breath salvos, and dragon-on-dragon dogfights.',
-      'Loyal Dragon Rescues & Sky Actions: Dragons dive-fish for food, cook raw rations with dragonfire, fly silent recon, shield injured riders, snatch riders from one fatal blow per game, and deepen their Dragon-Rider Bond after real combat and Arena Event milestones.',
+      'Pre-Game Dragon Taming Trials & All-Class Rescues: Each tribute bonds with a unique named dragon across 8 Dragon Classes (Strike, Stoker, Boulder, Tidal, Mystery, Sharp, Apex Alpha, and Scrappy Hatchling). Every single dragon trait now has a signature once-per-game aerial rescue—unless the dragon is Grounded!',
+      'Roaming Mythic Elder Dragon & Dragon-Hunter Fleet: Tracked live on the Arena Map with HP bars! Challenge the Mythic Elder Wyrm (The Red Death, Glacier-King Bewilderbeast, or Storm-Sovereign Skrill-Lord) for the Alpha Wyrm Crest (+1.5 combat) or attempt a legendary bond; dodge or torch patrolling Dragon-Hunter Trapper Airships to loot Sky-Bolas and Scale Mail.',
+      'Wing Injuries, Grounding & Flight Gear Counterplay: Heavy cliff-shear winds, Hunter nets, or rival Weighted Sky-Bolas can Ground a dragon (−2.2 combat, no aerial rescue) until mended at the Grand Hatchery Crags. Salvage Reinforced Flight-Saddles, Dragon-Scale Flight Mail, Eel-Scent Lures, and wild Dragon-Root (replacing Nightlock berries).',
+      '4 Distinct Airspace Sectors, Hatchery Eggs & Riderless Dragons: Crags mend wings and hide Unhatched Dragon Eggs (saving unmounted Nuzlocke riders or granting a Hatchling Wingman); Roosting Cliffs favor nimble fliers over giant wingspans; Ashen Caldera supercharges thermals; Sky-Fjords empower Tidal/Frost & fog ambushes. Fallen riders’ dragons can turn Vengeful & Feral or be re-bonded!',
     ],
   },
   mad_max: {

@@ -1,5 +1,7 @@
 import {
+  ARMORS,
   ArenaThemeId,
+  BiomeMapEntity,
   BodyPart,
   EngineState,
   LocationId,
@@ -7,6 +9,7 @@ import {
   SimulationPage,
   TributeSnapshot,
   TributeState,
+  WEAPONS,
 } from './types';
 import { getArenaTheme } from './arenaThemes';
 import { getPronouns, pickRandom } from './weaponsAndText';
@@ -48,47 +51,47 @@ export const DRAGON_MECHANIC_META: Record<DragonMechanicId, DragonMechanicMeta> 
   },
   storm_lightning: {
     label: 'Storm Conduit',
-    summary: '+2.5 combat in Thunderstorms and +1.5 vs Tidal dragons; −1.5 in Heatwaves. Channels lightning arcs across the sky.',
+    summary: '+2.5 combat in Thunderstorms and +1.5 vs Tidal dragons; −1.5 in Heatwaves. Can unleash a blinding lightning-flash rescue once.',
   },
   wildfire_stoker: {
     label: 'Living Inferno',
-    summary: '+2.0 combat in Heatwaves and +1.5 vs Frost dragons; −1.5 in Rain or Sea-Stack Fjords. Searing flame cooks raw meat effortlessly.',
+    summary: '+2.0 combat in Heatwaves, +1.2 in Caldera thermals, +1.5 vs Frost; −1.5 in Rain or Fjords. Can erupt in a firewall rescue once and cooks meat.',
   },
   glacier_frost: {
     label: 'Glacial Breath',
-    summary: '+2.5 combat in Freezing Nights and +2.0 vs Stoker/Fire dragons; −2.0 in Heatwaves or Ashen Caldera. Preserves food and chills pursuit.',
+    summary: '+2.5 combat in Freezing Nights, +1.0 in Sky-Fjords, +2.0 vs Stoker/Fire; −2.0 in Heatwaves or Caldera. Can flash-freeze attackers to rescue its rider once.',
   },
   magma_boulder: {
     label: 'Lava-Forged Hide',
-    summary: '+2.0 defense vs Sharp/Slash dragons and resists volcanic heat; −1.5 vs agile Strike dragons. Can shield its rider from one fatal strike under granite wings.',
+    summary: '+2.0 defense vs Sharp/Slash, +1.2 in Caldera thermals; −1.5 vs agile Strike dragons. Can shield its rider behind granite wings even while Grounded.',
   },
   sonic_thunder: {
     label: 'Sonic Shockwave',
-    summary: '+3.0 combat vs Mystery/Stealth dragons by shattering mirages and ambush cover; −1.5 in dense Fog where echoes bounce wildly.',
+    summary: '+3.0 combat vs Mystery/Stealth dragons by shattering mirages; −1.5 in dense Fog. Can blast threats away with a concussive bellow rescue once.',
   },
   tidal_scald: {
     label: 'Boiling Deluge',
-    summary: '+2.5 combat in Rain or Sea-Stack Fjords and +2.0 vs Fire dragons; −2.0 in Heatwaves. Dives into fjords to fish effortlessly.',
+    summary: '+2.5 combat in Rain or Sea-Stack Fjords and +2.0 vs Fire dragons; −2.0 in Heatwaves. Can vanish behind a scalding steam-screen rescue once.',
   },
   venom_acid: {
     label: 'Corrosive Acid',
-    summary: '+2.0 armor-melting bonus vs Boulder/Armored dragons; −1.5 in Freezing Nights as acid thickens.',
+    summary: '+2.0 armor-melting bonus vs Boulder dragons and +1.2 in narrow Roosting Cliffs; −1.5 in Freezing Nights. Can spit blinding acid mist to rescue its rider once.',
   },
   mirage_stealth: {
     label: 'Sky-Mirage Cloak',
-    summary: '+2.0 combat in Fog or Night and slips past ambushes unseen; −2.5 vs Sonic dragons. Can phase behind mist to rescue its rider once.',
+    summary: '+2.0 combat in Fog or Night, +1.2 in Roosting Cliffs, slips past ambushes unseen; −2.5 vs Sonic dragons. Can phase behind mist to rescue its rider once.',
   },
   razor_wing: {
     label: 'Blade-Wing Sweep',
-    summary: '+2.0 combat in open thermal skies (Caldera/Fjords); −1.5 in cramped Roosting Cliffs.',
+    summary: '+2.0 combat in open thermal skies (Caldera/Fjords); −1.5 in cramped Roosting Cliffs. Can parry a fatal blow with steel-edged pinions once.',
   },
   alpha_command: {
     label: 'Apex Alpha Aura',
-    summary: '+2.0 dominance bonus vs Lv ≤ 7 dragons and rescues its falling rider once—but suffers −2.0 against tiny Scrappy Hatchlings that slip beneath its reach!',
+    summary: '+2.0 dominance bonus vs Lv ≤ 7 dragons and rescues its falling rider once—but suffers −1.0 in narrow Roosting Cliffs and −2.0 against Scrappy Hatchlings!',
   },
   scrappy_hatchling: {
     label: 'Plucky Underdog',
-    summary: 'Tiny, chaotic, and wildly underestimated: pilfers snacks from larger roosts, slips away from 45% of fatal strikes once, and triggers a +4.0 Giant-Slayer upset vs Lv 10+ Apex Titans!',
+    summary: 'Tiny, chaotic, and nimble (+1.2 in Roosting Cliffs): pilfers snacks, slips away from 45% of fatal strikes once, and triggers a +4.0 Giant-Slayer upset vs Lv 10+ Apex Titans!',
   },
 };
 
@@ -719,24 +722,44 @@ export function getDragonCombatBonus(
   env: DragonCombatEnvContext
 ): number {
   const sp = getDragonSpeciesByName(t.powerName);
-  if (!sp) return 0;
-
+  const bs = t.biomeState;
   let bonus = 0;
-  // Power level base scaling (already added in getSuperpowerCombatBonus, so only add dragon-specific environmental & terrain modifiers here!)
+
+  // Rider flight gear & Dragonspire trophies apply even if temporarily grounded/unmounted
+  if (bs?.dragonFlightSaddle) bonus += 0.9;
+  if (bs?.dragonScaleMail) bonus += 1.0;
+  if (bs?.dragonHatchlingWingman) bonus += 0.8;
+  if (bs?.dragonAlphaCrest) bonus += 1.5;
+
+  if (!sp) return bonus;
+
+  // Torn Wing / Grounded dragon loses aerial advantage until mended
+  if ((bs?.dragonWingGroundedTurns ?? 0) > 0) {
+    bonus -= 2.2;
+  }
+
+  // Dragon-specific environmental & 4-sector airspace modifiers
   const mech = sp.mechanicId;
 
   if (mech === 'night_strike_plasma') {
     if (env.isNight) bonus += 2.5;
     if (env.isHeatwave) bonus -= 1.5;
+    if (t.location === 'forest') bonus += 1.2;
+    if (t.location === 'lake' && env.isFog) bonus += 0.8;
   } else if (mech === 'storm_lightning') {
     if (env.isThunderstorm) bonus += 2.5;
     if (env.isHeatwave) bonus -= 1.5;
+    if (t.location === 'forest') bonus += 1.0;
   } else if (mech === 'wildfire_stoker') {
     if (env.isHeatwave) bonus += 2.0;
+    if (t.location === 'field') bonus += 1.2;
     if (env.isRain || t.location === 'lake') bonus -= 1.5;
   } else if (mech === 'glacier_frost') {
     if (env.isFreezing) bonus += 2.5;
+    if (t.location === 'lake') bonus += 1.0;
     if (env.isHeatwave || t.location === 'field') bonus -= 2.0;
+  } else if (mech === 'magma_boulder') {
+    if (t.location === 'field') bonus += 1.2;
   } else if (mech === 'sonic_thunder') {
     if (env.isFog) bonus -= 1.5;
   } else if (mech === 'tidal_scald') {
@@ -744,11 +767,18 @@ export function getDragonCombatBonus(
     if (env.isHeatwave || t.location === 'field') bonus -= 2.0;
   } else if (mech === 'venom_acid') {
     if (env.isFreezing) bonus -= 1.5;
+    if (t.location === 'forest') bonus += 1.2;
   } else if (mech === 'mirage_stealth') {
     if (env.isFog || env.isNight) bonus += 2.0;
+    if (t.location === 'forest') bonus += 1.2;
+    if (t.location === 'lake') bonus += 0.8;
   } else if (mech === 'razor_wing') {
     if (t.location === 'field' || t.location === 'lake') bonus += 2.0;
     if (t.location === 'forest') bonus -= 1.5;
+  } else if (mech === 'alpha_command') {
+    if (t.location === 'forest') bonus -= 1.0;
+  } else if (mech === 'scrappy_hatchling') {
+    if (t.location === 'forest') bonus += 1.2;
   }
 
   return bonus;
@@ -835,12 +865,13 @@ export function tryDragonPreventDeath(
     return false;
   }
 
+  const isGrounded = (victim.biomeState?.dragonWingGroundedTurns ?? 0) > 0;
   const dName = victim.dragonName ?? sp.speciesName;
   const p = getPronouns(victim);
   const outerLocs: LocationId[] = ['forest', 'field', 'lake'];
   const otherLocs = outerLocs.filter((l) => l !== victim.location);
   const flyAway = () => {
-    if (otherLocs.length > 0) {
+    if (!state.finalEventOccurred && otherLocs.length > 0) {
       victim.location = otherLocs[Math.floor(rng() * otherLocs.length)];
     }
   };
@@ -852,14 +883,20 @@ export function tryDragonPreventDeath(
     victim.powerDescription = undefined;
     victim.powerLevel = 0;
     victim.powerMechanicId = undefined;
+    if (victim.biomeState) victim.biomeState.dragonWingGroundedTurns = 0;
     logs.push({
       id: makeEntryId(),
       category: 'combat',
-      text: `NUZLOCKE SACRIFICE! ${dName} (${sp.speciesName}) took the brunt of the lethal assault to save ${victim.name} and collapses permanently—leaving ${victim.name} alive, but unmounted for the rest of the Games!`,
+      text: `NUZLOCKE SACRIFICE! ${dName} (${sp.speciesName}) took the brunt of the lethal assault to save ${victim.name} and collapses permanently—leaving ${victim.name} unmounted, forced to salvage Dragon-Trapper gear or seek an Unhatched Egg at the Crags!`,
       involvedIds: [victim.id],
     });
   };
   const mech = sp.mechanicId;
+
+  // Grounded dragons cannot fly away to rescue—only Boulder dragons can still shield on foot!
+  if (isGrounded && mech !== 'magma_boulder') {
+    return false;
+  }
 
   if (mech === 'night_strike_plasma' && rng() < 0.65) {
     victim.powerCheatDeathUsed = true;
@@ -876,7 +913,7 @@ export function tryDragonPreventDeath(
     return true;
   }
 
-  if (mech === 'magma_boulder' && rng() < 0.65) {
+  if (mech === 'magma_boulder' && rng() < (isGrounded ? 0.42 : 0.65)) {
     victim.powerCheatDeathUsed = true;
     recordTrigger(state, victim, 'survived_wound', `${dName} shielding ${p.obj} behind lava-forged wings`);
     logs.push({
@@ -889,7 +926,7 @@ export function tryDragonPreventDeath(
     return true;
   }
 
-  if (mech === 'mirage_stealth' && rng() < 0.6) {
+  if (mech === 'mirage_stealth' && rng() < 0.60) {
     victim.powerCheatDeathUsed = true;
     flyAway();
     const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
@@ -928,6 +965,112 @@ export function tryDragonPreventDeath(
       id: makeEntryId(),
       category: 'movement',
       text: `SCRAPPY HATCHLING SAVE! ${dName} (${sp.speciesName}) panics and fires a blinding puff of soot straight into the threat's eyes—giving ${victim.name} just enough chaos to dive into a narrow basalt tunnel and scramble to ${locName}!`,
+      involvedIds: [victim.id],
+    });
+    applyNuzlockeSacrificeIfEnabled();
+    return true;
+  }
+
+  // Newly added rescues for the remaining 7 Dragon Classes (completing all 12/12!)
+  if (mech === 'storm_lightning' && rng() < 0.56) {
+    victim.powerCheatDeathUsed = true;
+    flyAway();
+    const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
+    recordTrigger(state, victim, 'survived_wound', `${dName}'s blinding lightning-flash rescue`);
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `STORM-FLASH RESCUE! ${dName} (${sp.speciesName}) discharges a blinding burst of white-hot sky-lightning, dazzling the threat and vaulting ${victim.name} safely into the clouds toward ${locName}!`,
+      involvedIds: [victim.id],
+    });
+    applyNuzlockeSacrificeIfEnabled();
+    return true;
+  }
+
+  if (mech === 'wildfire_stoker' && rng() < 0.54) {
+    victim.powerCheatDeathUsed = true;
+    flyAway();
+    const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
+    recordTrigger(state, victim, 'survived_wound', `${dName} erupting in a protective firewall`);
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `STOKER FIREWALL SAVE! Igniting its own wings in a roaring curtain of wildfire, ${dName} (${sp.speciesName}) blasts a fiery barrier across the air and carries ${victim.name} clear toward ${locName}!`,
+      involvedIds: [victim.id],
+    });
+    applyNuzlockeSacrificeIfEnabled();
+    return true;
+  }
+
+  if (mech === 'glacier_frost' && rng() < 0.54) {
+    victim.powerCheatDeathUsed = true;
+    flyAway();
+    const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
+    recordTrigger(state, victim, 'survived_wound', `${dName} raising a flash-frozen ice barrier`);
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `GLACIAL WALL SAVE! ${dName} (${sp.speciesName}) exhales an instant crystalline blizzard that freezes the killing blow solid, carrying ${victim.name} out of danger toward ${locName}!`,
+      involvedIds: [victim.id],
+    });
+    applyNuzlockeSacrificeIfEnabled();
+    return true;
+  }
+
+  if (mech === 'sonic_thunder' && rng() < 0.54) {
+    victim.powerCheatDeathUsed = true;
+    flyAway();
+    const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
+    recordTrigger(state, victim, 'survived_wound', `${dName}'s concussive sonic-bellow rescue`);
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `SONIC BELLOW SAVE! Opening its cavernous jaws, ${dName} (${sp.speciesName}) unleashes an ear-splitting thunder-blast that throws the threat backward while whisking ${victim.name} toward ${locName}!`,
+      involvedIds: [victim.id],
+    });
+    applyNuzlockeSacrificeIfEnabled();
+    return true;
+  }
+
+  if (mech === 'tidal_scald' && rng() < 0.54) {
+    victim.powerCheatDeathUsed = true;
+    flyAway();
+    const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
+    recordTrigger(state, victim, 'survived_wound', `${dName} vanishing behind a boiling steam-screen`);
+    logs.push({
+      id: makeEntryId(),
+      category: 'movement',
+      text: `SCALDING STEAM-SCREEN! ${dName} (${sp.speciesName}) blasts a towering cloud of boiling sea-mist across the sky, blinding pursuit as it glides ${victim.name} safely to ${locName}!`,
+      involvedIds: [victim.id],
+    });
+    applyNuzlockeSacrificeIfEnabled();
+    return true;
+  }
+
+  if (mech === 'venom_acid' && rng() < 0.52) {
+    victim.powerCheatDeathUsed = true;
+    flyAway();
+    const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
+    recordTrigger(state, victim, 'survived_wound', `${dName} spraying a defensive veil of emerald acid`);
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `ACID-VEIL RESCUE! ${dName} (${sp.speciesName}) arcs sideways spraying a sizzling curtain of emerald acid across the threat’s path, breaking contact and carrying ${victim.name} to ${locName}!`,
+      involvedIds: [victim.id],
+    });
+    applyNuzlockeSacrificeIfEnabled();
+    return true;
+  }
+
+  if (mech === 'razor_wing' && rng() < 0.56) {
+    victim.powerCheatDeathUsed = true;
+    flyAway();
+    const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
+    recordTrigger(state, victim, 'survived_wound', `${dName} parrying a fatal blow with razor pinions`);
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `RAZOR-PINION PARRY! ${dName} (${sp.speciesName}) snaps its steel-edged wingtips across the killing strike in a blinding bank, deflecting death and soaring ${victim.name} away toward ${locName}!`,
       involvedIds: [victim.id],
     });
     applyNuzlockeSacrificeIfEnabled();
@@ -1350,5 +1493,994 @@ export function generateDragonWoundMessage(
     message: pickRandom(lines),
     woundType,
     isBlunt,
+  };
+}
+
+// ============================================================================
+// DRAGONSPIRE AERIE — DEDICATED LIVING SKY-ECOSYSTEM ENGINE
+// ============================================================================
+// Implements:
+//  1. Mythic Elder Dragon Boss (Red Death / Glacier-King Bewilderbeast / Storm-Sovereign)
+//     — wired to BOTH companionLegendaryEncountersEnabled & dragonElderBossMode!
+//  2. Dragon-Hunter Trapper Airship Fleet (live HP bar, net grounding, raid loot)
+//  3. Sky-Wind Cycle (Steady Thermals / Super-Thermal / Cliff-Shear / Fjord Gale)
+//  4. Dragon Wing-Injury & Grounding + Crags Sanctuary Mending
+//  5. Rider Flight Gear (Reinforced Flight-Saddle, Dragon-Scale Mail, Sky-Bolas,
+//     Eel-Scent Lures, Dragon-Root Darts) + Unmounted Nuzlocke Trapper Salvage
+//  6. Hatchery Unhatched Dragon Eggs (Hatchling mount for unmounted or Wingman)
+//  7. Riderless / Vengeful Feral Dragons & Re-Bonding
+//  8. Live Arena Map Overlay (Elder Wyrm, Trapper Airship, Vengeful Dragons, Winds)
+// ============================================================================
+
+export type DragonSkyWindState =
+  | 'steady_thermals'
+  | 'super_thermal'
+  | 'cliff_shear'
+  | 'fjord_gale';
+
+export interface DragonspirePhaseCallbacks {
+  makeEntryId: () => string;
+  killTribute: (victim: TributeState, cause: string, killer: TributeState | null, logs: LogEntry[]) => void;
+  addInsanity: (t: TributeState, delta: number) => void;
+  addSanity: (t: TributeState, delta: number) => void;
+  giveFood: (t: TributeState, lbs: number) => void;
+  giveWater: (t: TributeState, gal: number) => void;
+  inflictWound: (t: TributeState, causeDesc: string) => void;
+  refreshTags: (t: TributeState) => void;
+}
+
+const ELDER_DRAGON_ROSTER = [
+  {
+    name: 'The Red Death (Volcanic Nest-Queen)',
+    species: 'Volcanic Nest-Queen Elder Wyrm',
+    breath: 'a mountain-melting sea of volcanic dragonfire',
+  },
+  {
+    name: 'The Glacier-King Bewilderbeast',
+    species: 'Glacier-Crown Elder Titan',
+    breath: 'a towering iceberg-shattering frost cyclone',
+  },
+  {
+    name: 'The Storm-Sovereign Skrill-Lord',
+    species: 'Ancient Storm-Sovereign Elder Wyrm',
+    breath: 'a blinding tempest of forked obsidian lightning',
+  },
+] as const;
+
+const DS_ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
+const DS_OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
+
+function dsPick<T>(arr: readonly T[], rng: () => number): T {
+  return arr[Math.floor(rng() * arr.length)];
+}
+
+function dsLocLabel(state: EngineState, loc: LocationId): string {
+  return getArenaTheme(state.config.arenaThemeId).locationLabels[loc] ?? loc;
+}
+
+function ensureDsSys(state: EngineState) {
+  if (!state.biomeSystemState) state.biomeSystemState = {};
+  return state.biomeSystemState;
+}
+
+function ensureDsBs(t: TributeState) {
+  if (!t.biomeState) t.biomeState = {};
+  return t.biomeState;
+}
+
+function getLivingRiders(state: EngineState): TributeState[] {
+  return state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+}
+
+function isDragonMounted(t: TributeState): boolean {
+  return Boolean(t.dragonName && getDragonSpeciesByName(t.powerName));
+}
+
+export function isAirborneOnDragon(t: TributeState): boolean {
+  return isDragonMounted(t) && (t.biomeState?.dragonWingGroundedTurns ?? 0) <= 0;
+}
+
+function getRiderSkyPower(state: EngineState, t: TributeState): number {
+  const bestStat = Math.max(t.str, t.dex);
+  const dragonLv = isDragonMounted(t) ? t.powerLevel ?? 4 : 0;
+  const wepTier = WEAPONS[t.weaponId]?.tier ?? 0;
+  const armTier = t.armorId ? ARMORS[t.armorId]?.tier ?? 0 : 0;
+  const bs = t.biomeState;
+  const gearBonus =
+    (bs?.dragonFlightSaddle ? 0.9 : 0) +
+    (bs?.dragonScaleMail ? 1.0 : 0) +
+    (bs?.dragonHatchlingWingman ? 0.8 : 0) +
+    (bs?.dragonAlphaCrest ? 1.5 : 0);
+  const groundedPen = (bs?.dragonWingGroundedTurns ?? 0) > 0 ? 2.2 : 0;
+  const injuryPen = t.criticalInjuries.length * 0.7;
+  const alliesHere = t.teamId
+    ? getLivingRiders(state).filter(
+        (o) => o.id !== t.id && o.teamId === t.teamId && o.location === t.location
+      ).length
+    : 0;
+  return (
+    bestStat * 0.9 +
+    t.int * 0.25 +
+    dragonLv * 0.85 +
+    wepTier * 1.0 +
+    armTier * 0.55 +
+    gearBonus +
+    Math.min(3.0, alliesHere * 1.4) -
+    groundedPen -
+    injuryPen
+  );
+}
+
+function formatSkyWindLabel(w: DragonSkyWindState): string {
+  switch (w) {
+    case 'super_thermal':
+      return 'Caldera Super-Thermals';
+    case 'cliff_shear':
+      return 'Cliff-Shear Downdrafts';
+    case 'fjord_gale':
+      return 'Freezing Fjord Gales';
+    default:
+      return 'Steady Sky-Thermals';
+  }
+}
+
+export function initDragonspireAerie(state: EngineState, rng: () => number): void {
+  const sys = ensureDsSys(state);
+  const living = getLivingRiders(state);
+  const scale = Math.max(0.85, Math.min(1.8, living.length / 24));
+
+  const legendToggleOn = state.config.companionLegendaryEncountersEnabled !== false;
+  const elderMode = legendToggleOn
+    ? state.config.dragonElderBossMode ?? 'roaming_alpha'
+    : 'off';
+
+  if (elderMode !== 'off') {
+    const pickedElder = dsPick(ELDER_DRAGON_ROSTER, rng);
+    const baseHp = elderMode === 'nest_queen_siege' ? 195 : 145;
+    const hp = Math.round(baseHp * scale);
+    sys.dragonElderName = pickedElder.name;
+    sys.dragonElderAlive = true;
+    sys.dragonElderHp = hp;
+    sys.dragonElderMaxHp = hp;
+    sys.dragonElderLocation = dsPick(DS_OUTER_LOCATIONS, rng);
+    sys.dragonElderKills = 0;
+    sys.dragonElderSlayer = null;
+    sys.dragonElderBondedBy = null;
+  } else {
+    sys.dragonElderName = null;
+    sys.dragonElderAlive = false;
+    sys.dragonElderHp = 0;
+    sys.dragonElderMaxHp = 0;
+    sys.dragonElderLocation = null;
+  }
+
+  const fleetOn = state.config.dragonHunterFleetEnabled !== false;
+  const fleetHp = Math.round(105 * scale);
+  sys.dragonHunterFleetLocation = fleetOn ? dsPick(DS_OUTER_LOCATIONS, rng) : null;
+  sys.dragonHunterFleetHp = fleetOn ? fleetHp : 0;
+  sys.dragonHunterFleetMaxHp = fleetOn ? fleetHp : 0;
+  sys.dragonHunterFleetRespawn = 0;
+  sys.dragonHunterFleetKills = 0;
+
+  sys.dragonSkyWindState = 'steady_thermals';
+  sys.dragonPrevDeathsCount = state.deathLog.length;
+  sys.dragonVengefulDragons = [];
+  sys.dragonEggsRemaining =
+    state.config.dragonHatcheryEggsEnabled !== false
+      ? Math.max(2, Math.min(6, Math.round(living.length / 8)))
+      : 0;
+  sys.dragonTotalElderKills = 0;
+  sys.dragonTotalHunterKills = 0;
+  sys.dragonTotalVengefulKills = 0;
+
+  // Give a few riders starting saddle/counterplay items so aerial tactics kick off on Day 1
+  for (const t of living) {
+    const bs = ensureDsBs(t);
+    bs.dragonWingGroundedTurns = 0;
+    bs.dragonFlightSaddle = rng() < 0.16;
+    bs.dragonScaleMail = false;
+    bs.dragonSkyBolas = rng() < 0.12 ? 1 : 0;
+    bs.dragonEelLures = rng() < 0.12 ? 1 : 0;
+    bs.dragonRootDarts = 0;
+    bs.dragonHatchlingWingman = false;
+    bs.dragonAlphaCrest = false;
+  }
+}
+
+export function getDragonspireCombatModifier(
+  state: EngineState,
+  t: TributeState
+): { bonus: number; note?: string } {
+  if (state.config.arenaThemeId !== 'dragon_rider_peaks') return { bonus: 0 };
+  const sys = state.biomeSystemState;
+  const wind = sys?.dragonSkyWindState ?? 'steady_thermals';
+  const sp = getDragonSpeciesByName(t.powerName);
+  let bonus = 0;
+  if (sp && (t.biomeState?.dragonWingGroundedTurns ?? 0) <= 0) {
+    if (
+      wind === 'super_thermal' &&
+      (sp.dragonClass === 'Stoker Class' ||
+        sp.dragonClass === 'Boulder Class' ||
+        sp.mechanicId === 'razor_wing')
+    ) {
+      bonus += 0.8;
+    } else if (
+      wind === 'fjord_gale' &&
+      (sp.dragonClass === 'Tidal Class' || sp.mechanicId === 'glacier_frost')
+    ) {
+      bonus += 0.8;
+    } else if (wind === 'cliff_shear' && sp.dragonClass === 'Apex Alpha') {
+      bonus -= 0.7;
+    }
+  }
+  return { bonus };
+}
+
+export function runDragonspirePhase(
+  state: EngineState,
+  isNight: boolean,
+  isBloodMoon: boolean,
+  logs: LogEntry[],
+  cb: DragonspirePhaseCallbacks,
+  rng: () => number
+): void {
+  const sys = ensureDsSys(state);
+  let living = getLivingRiders(state);
+  if (living.length === 0) return;
+
+  const legendToggleOn = state.config.companionLegendaryEncountersEnabled !== false;
+  const elderMode = legendToggleOn
+    ? state.config.dragonElderBossMode ?? 'roaming_alpha'
+    : 'off';
+  const fleetOn = state.config.dragonHunterFleetEnabled !== false;
+  const wingInjuryOn = state.config.dragonWingInjuryEnabled !== false;
+  const riderlessFate = state.config.dragonRiderlessFate ?? 'vengeful_feral';
+  const eggsOn = state.config.dragonHatcheryEggsEnabled !== false;
+  const activeLocs: LocationId[] = state.finalEventOccurred ? ['cornucopia'] : DS_ALL_LOCATIONS;
+
+  // ==========================================================================
+  // 1. DETECT FALLEN RIDERS -> RIDERLESS / VENGEFUL / RE-BONDABLE DRAGONS
+  // ==========================================================================
+  const prevDeaths = sys.dragonPrevDeathsCount ?? 0;
+  const newDeathRecords = state.deathLog.slice(prevDeaths);
+  sys.dragonPrevDeathsCount = state.deathLog.length;
+
+  if (!sys.dragonVengefulDragons) sys.dragonVengefulDragons = [];
+  let riderlessEventsThisPhase = 0;
+  for (const rec of newDeathRecords) {
+    if (riderlessEventsThisPhase >= 1) break;
+    const fallen = state.tributes[rec.tributeId];
+    if (!fallen || !fallen.dragonName || !fallen.powerName) continue;
+    const sp = getDragonSpeciesByName(fallen.powerName);
+    if (!sp) continue;
+
+    // Try to locate killer tribute if cause mentions another living tribute
+    const killerTribute = living.find(
+      (cand) =>
+        cand.id !== fallen.id &&
+        rec.causeOfDeath.toLowerCase().includes(cand.name.toLowerCase())
+    );
+
+    if (riderlessFate === 'depart') {
+      riderlessEventsThisPhase++;
+      logs.push({
+        id: cb.makeEntryId(),
+        category: 'wildlife',
+        locationId: rec.location,
+        text: `GRIEVING DRAGON DEPARTS: Letting out a mournful roar over ${dsLocLabel(state, rec.location)}, riderless ${fallen.dragonName} (${sp.speciesName}) circles ${fallen.name}’s fallen form once before vanishing high above the storm clouds.`,
+        involvedIds: [fallen.id],
+      });
+    } else if (
+      riderlessFate === 'vengeful_feral' &&
+      sys.dragonVengefulDragons.length < 2 &&
+      (killerTribute || rng() < 0.35)
+    ) {
+      riderlessEventsThisPhase++;
+      sys.dragonVengefulDragons.push({
+        dragonName: fallen.dragonName,
+        speciesName: sp.speciesName,
+        dragonClass: sp.dragonClass,
+        targetKillerId: killerTribute?.id ?? null,
+        location: rec.location,
+        turnsLeft: 2,
+      });
+      logs.push({
+        id: cb.makeEntryId(),
+        category: 'wildlife',
+        locationId: rec.location,
+        text: `VENGEFUL RIDERLESS DRAGON! Enraged by ${fallen.name}’s death in ${dsLocLabel(state, rec.location)}, ${fallen.dragonName} (${sp.speciesName}) turns feral and takes to the skies${killerTribute ? `, locking onto ${killerTribute.name}’s scent for vengeance` : ', snapping furiously at nearby flyers'}!`,
+        involvedIds: killerTribute ? [fallen.id, killerTribute.id] : [fallen.id],
+      });
+    } else if (riderlessFate === 'rebondable') {
+      // Unmounted riders first; otherwise a rider with a weak/Hatchling dragon (Lv <= 5) can calm & bond a stronger orphaned dragon
+      const unmounted = living.filter((u) => !isDragonMounted(u));
+      const weakMounted = living.filter(
+        (u) =>
+          isDragonMounted(u) &&
+          (u.powerLevel ?? 4) <= 5 &&
+          (fallen.powerLevel ?? 6) > (u.powerLevel ?? 4)
+      );
+      const pool = unmounted.length > 0 ? unmounted : weakMounted;
+      const localPool = pool.filter((u) => u.location === rec.location);
+      const candidates = localPool.length > 0 ? localPool : pool;
+      if (candidates.length > 0 && rng() < 0.65) {
+        riderlessEventsThisPhase++;
+        const bondCandidate = dsPick(candidates, rng);
+        const wasUnmounted = !isDragonMounted(bondCandidate);
+        bondCandidate.dragonName = fallen.dragonName;
+        bondCandidate.dragonClass = sp.dragonClass;
+        bondCandidate.dragonStrengths = sp.strengths;
+        bondCandidate.dragonWeaknesses = sp.weaknesses;
+        bondCandidate.powerName = sp.speciesName;
+        bondCandidate.powerCategory = sp.dragonClass;
+        bondCandidate.powerDescription = sp.description;
+        bondCandidate.powerLevel = Math.max(4, Math.min(10, (fallen.powerLevel ?? 6) - 1));
+        bondCandidate.powerMechanicId = sp.mechanicId;
+        bondCandidate.powerCheatDeathUsed = false;
+        ensureDsBs(bondCandidate).dragonWingGroundedTurns = 0;
+        cb.refreshTags(bondCandidate);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'social',
+          locationId: bondCandidate.location,
+          text: `ORPHANED DRAGON RE-BONDED! Approaching grieving ${fallen.dragonName} (${sp.speciesName}) with outstretched hands in ${dsLocLabel(state, bondCandidate.location)}, ${wasUnmounted ? 'unmounted ' : ''}${bondCandidate.name} earns its trust and takes back to the skies (Lv ${bondCandidate.powerLevel}/12)!`,
+          involvedIds: [bondCandidate.id],
+        });
+      }
+    }
+  }
+
+  // ==========================================================================
+  // 2. SKY-WIND CYCLE & WING-INJURY / GROUNDING TICK
+  // ==========================================================================
+  const prevWind = (sys.dragonSkyWindState ?? 'steady_thermals') as DragonSkyWindState;
+  const wRoll = rng();
+  let nextWind: DragonSkyWindState = 'steady_thermals';
+  if (isBloodMoon) {
+    nextWind = 'cliff_shear';
+  } else if (wRoll < 0.36) {
+    nextWind = 'steady_thermals';
+  } else if (wRoll < 0.62) {
+    nextWind = 'super_thermal';
+  } else if (wRoll < 0.84) {
+    nextWind = 'cliff_shear';
+  } else {
+    nextWind = 'fjord_gale';
+  }
+  if (!isBloodMoon && nextWind === prevWind && nextWind !== 'steady_thermals' && rng() < 0.6) {
+    nextWind = 'steady_thermals';
+  }
+  sys.dragonSkyWindState = nextWind;
+
+  // Decrement grounded timers; Grounded riders may limp back to the Crags sanctuary to mend torn wings right away!
+  for (const t of living) {
+    const bs = ensureDsBs(t);
+    if ((bs.dragonWingGroundedTurns ?? 0) > 0) {
+      if (t.location !== 'cornucopia' && !state.finalEventOccurred && rng() < 0.42) {
+        t.location = 'cornucopia';
+      }
+      if (t.location === 'cornucopia') {
+        bs.dragonWingGroundedTurns = 0;
+        cb.refreshTags(t);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'medical',
+          locationId: 'cornucopia',
+          text: `HATCHERY WING-MEND: Returning to the warm roost ledges of ${dsLocLabel(state, 'cornucopia')}, ${t.name} applies fireproof dragon-salve to ${t.dragonName ?? 'their dragon'}’s torn pinion—restoring full flight!`,
+          involvedIds: [t.id],
+        });
+      } else {
+        bs.dragonWingGroundedTurns = Math.max(0, (bs.dragonWingGroundedTurns ?? 0) - 1);
+        cb.refreshTags(t);
+      }
+    }
+  }
+
+  // Cliff-Shear Downdraft can tear a wing / ground a flyer in Roosting Cliffs or Caldera
+  if (wingInjuryOn && nextWind === 'cliff_shear' && rng() < 0.58) {
+    const airborne = living.filter(
+      (t) => isAirborneOnDragon(t) && (t.location === 'forest' || t.location === 'field')
+    );
+    if (airborne.length > 0) {
+      const target = dsPick(airborne, rng);
+      const bs = ensureDsBs(target);
+      if (bs.dragonFlightSaddle || target.hasBiomeCraftedItem) {
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'weather',
+          locationId: target.location,
+          text: `CLIFF-SHEAR DOWNDRAFT: Howling vertical shear slams ${target.name} and ${target.dragonName} over ${dsLocLabel(state, target.location)}, but their Reinforced Flight-Saddle holds steady through the roll!`,
+          involvedIds: [target.id],
+        });
+      } else if (target.dex + rng() * 3.5 < 5.2) {
+        bs.dragonWingGroundedTurns = 2;
+        cb.refreshTags(target);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `TORN WING — GROUNDED!! Screaming Cliff-Shear crosswinds slam ${target.dragonName} into a basalt spire in ${dsLocLabel(state, target.location)}, tearing a wing membrane (${target.name} is GROUNDED for 2 phases—no aerial rescue until mended at the Crags)!`,
+          involvedIds: [target.id],
+        });
+      }
+    }
+  } else if (nextWind === 'super_thermal' && rng() < 0.45) {
+    logs.push({
+      id: cb.makeEntryId(),
+      category: 'weather',
+      locationId: 'field',
+      text: `CALDERA SUPER-THERMALS: Blazing golden updrafts surge over ${dsLocLabel(state, 'field')}, supercharging Stoker, Boulder, and Razor-Wing dragons for blistering high-altitude dives!`,
+      involvedIds: [],
+    });
+  } else if (nextWind === 'fjord_gale' && rng() < 0.45) {
+    logs.push({
+      id: cb.makeEntryId(),
+      category: 'weather',
+      locationId: 'lake',
+      text: `FREEZING FJORD GALES: Icy coastal squalls lash ${dsLocLabel(state, 'lake')}, empowering Tidal and Frost dragons while shrouding sea-stacks in ambush mist!`,
+      involvedIds: [],
+    });
+  }
+
+  // ==========================================================================
+  // 3. GRAND HATCHERY CRAGS SALVAGE, UNMOUNTED TRAPPER GEAR & HATCHERY EGGS
+  // ==========================================================================
+  living = getLivingRiders(state);
+  const cragsRiders = living.filter((t) => t.location === 'cornucopia');
+  if (cragsRiders.length > 0 && rng() < 0.48) {
+    const actor = dsPick(cragsRiders, rng);
+    const abs = ensureDsBs(actor);
+
+    // Priority 1: Unmounted Nuzlocke riders can hatch a Crags Egg OR salvage Dragon-Trapper gear!
+    if (!isDragonMounted(actor)) {
+      if (eggsOn && (sys.dragonEggsRemaining ?? 0) > 0 && rng() < 0.65) {
+        sys.dragonEggsRemaining = Math.max(0, (sys.dragonEggsRemaining ?? 1) - 1);
+        const hatchPool = DRAGON_SPECIES_POOL.filter((d) => d.maxLevel <= 4);
+        const sp = dsPick(hatchPool, rng);
+        const babyName = dsPick(DRAGON_PERSONAL_NAMES, rng) + ' Jr.';
+        actor.dragonName = babyName;
+        actor.dragonClass = sp.dragonClass;
+        actor.dragonStrengths = sp.strengths;
+        actor.dragonWeaknesses = sp.weaknesses;
+        actor.powerName = sp.speciesName;
+        actor.powerCategory = sp.dragonClass;
+        actor.powerDescription = sp.description;
+        actor.powerLevel = Math.min(4, sp.maxLevel);
+        actor.powerMechanicId = sp.mechanicId;
+        actor.powerCheatDeathUsed = false;
+        cb.refreshTags(actor);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'supply',
+          locationId: 'cornucopia',
+          text: `HATCHERY EGG HATCHED!! Exploring a warm volcanic nest on ${dsLocLabel(state, 'cornucopia')}, unmounted ${actor.name} discovers a cracking dragon egg—and bonds on the spot with a feisty ${sp.speciesName} named ${babyName} (Lv ${actor.powerLevel}/12)!`,
+          involvedIds: [actor.id],
+        });
+      } else {
+        const trapperWep = dsPick(
+          ['dragon_root_crossbow', 'dragon_sky_bola', 'dragon_trapper_harpoon', 'dragon_ember_lance'] as const,
+          rng
+        );
+        if (WEAPONS[trapperWep]) {
+          actor.weaponId = trapperWep;
+          if (!actor.armorId || actor.armorId === 'none') {
+            actor.armorId = 'dragon_trapper_buckler';
+          }
+          logs.push({
+            id: cb.makeEntryId(),
+            category: 'supply',
+            locationId: 'cornucopia',
+            text: `TRAPPER ARMORY SALVAGE: Fighting on foot without a dragon, ${actor.name} raids a downed hunter cache on ${dsLocLabel(state, 'cornucopia')} and arms up with a ${WEAPONS[trapperWep].name}!`,
+            involvedIds: [actor.id],
+          });
+        }
+      }
+    } else {
+      const roll = rng();
+      if (eggsOn && (sys.dragonEggsRemaining ?? 0) > 0 && !abs.dragonHatchlingWingman && roll < 0.24) {
+        sys.dragonEggsRemaining = Math.max(0, (sys.dragonEggsRemaining ?? 1) - 1);
+        abs.dragonHatchlingWingman = true;
+        cb.refreshTags(actor);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'supply',
+          locationId: 'cornucopia',
+          text: `HATCHLING WINGMAN!! A warm ember-egg cracks beside ${actor.name} on ${dsLocLabel(state, 'cornucopia')}—imprinting a scrappy baby Fire-Drake wingman that flanks alongside ${actor.dragonName} (+0.8 aerial combat)!`,
+          involvedIds: [actor.id],
+        });
+      } else if (!abs.dragonFlightSaddle && roll < 0.50) {
+        abs.dragonFlightSaddle = true;
+        cb.refreshTags(actor);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'supply',
+          locationId: 'cornucopia',
+          text: `ROOST GEAR SALVAGE: ${actor.name} straps a Reinforced Flight-Saddle onto ${actor.dragonName} at ${dsLocLabel(state, 'cornucopia')} (+0.9 combat, shields against Cliff-Shear grounding)!`,
+          involvedIds: [actor.id],
+        });
+      } else if (!abs.dragonScaleMail && roll < 0.72) {
+        abs.dragonScaleMail = true;
+        cb.refreshTags(actor);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'supply',
+          locationId: 'cornucopia',
+          text: `ROOST GEAR SALVAGE: ${actor.name} dons shed Dragon-Scale Flight Mail from ${dsLocLabel(state, 'cornucopia')} (+1.0 defense against dragonfire, frost & acid)!`,
+          involvedIds: [actor.id],
+        });
+      } else if ((abs.dragonSkyBolas ?? 0) < 2 && roll < 0.88) {
+        abs.dragonSkyBolas = (abs.dragonSkyBolas ?? 0) + 1;
+        cb.refreshTags(actor);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'supply',
+          locationId: 'cornucopia',
+          text: `ROOST GEAR SALVAGE: ${actor.name} coils a Weighted Sky-Bola from a hunter supply crate on ${dsLocLabel(state, 'cornucopia')} (can ground a rival’s dragon mid-flight)!`,
+          involvedIds: [actor.id],
+        });
+      } else if ((abs.dragonEelLures ?? 0) < 2) {
+        abs.dragonEelLures = (abs.dragonEelLures ?? 0) + 1;
+        cb.refreshTags(actor);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'supply',
+          locationId: 'cornucopia',
+          text: `ROOST GEAR SALVAGE: ${actor.name} seals pungent Sea-Eel Lures into a pouch at ${dsLocLabel(state, 'cornucopia')} (spooks rival dragons & wards off Elder Wyrms)!`,
+          involvedIds: [actor.id],
+        });
+      }
+    }
+  }
+
+  // ==========================================================================
+  // 4. DRAGON-ROOT FORAGING & TACTICAL ANTI-DRAGON COUNTERPLAY (BOLAS / EELS / ROOT)
+  // ==========================================================================
+  living = getLivingRiders(state);
+  const forestRiders = living.filter((t) => t.location === 'forest' && t.int >= 2);
+  if (forestRiders.length > 0 && rng() < 0.28) {
+    const forager = dsPick(forestRiders, rng);
+    const fbs = ensureDsBs(forager);
+    if ((fbs.dragonRootDarts ?? 0) < 2) {
+      fbs.dragonRootDarts = (fbs.dragonRootDarts ?? 0) + 1;
+      cb.refreshTags(forager);
+      logs.push({
+        id: cb.makeEntryId(),
+        category: 'supply',
+        locationId: 'forest',
+        text: `DRAGON-ROOT BREW: Carefully avoiding the toxic pollen, ${forager.name} harvests wild Dragon-Root along the ledges of ${dsLocLabel(state, 'forest')} and coats a set of disorienting Dragon-Root Darts!`,
+        involvedIds: [forager.id],
+      });
+    }
+  }
+
+  // Active use of Sky-Bolas, Eel-Scent Lures, or Dragon-Root Darts against a rival in the same sector
+  const counterActors = living.filter(
+    (t) =>
+      (t.biomeState?.dragonSkyBolas ?? 0) > 0 ||
+      (t.biomeState?.dragonEelLures ?? 0) > 0 ||
+      (t.biomeState?.dragonRootDarts ?? 0) > 0
+  );
+  if (counterActors.length > 0 && rng() < 0.48) {
+    const attacker = dsPick(counterActors, rng);
+    const rivalsHere = living.filter(
+      (r) =>
+        r.id !== attacker.id &&
+        r.location === attacker.location &&
+        (!attacker.teamId || r.teamId !== attacker.teamId) &&
+        isDragonMounted(r)
+    );
+    if (rivalsHere.length > 0) {
+      const target = dsPick(rivalsHere, rng);
+      const abs = ensureDsBs(attacker);
+      const tbs = ensureDsBs(target);
+      if ((abs.dragonSkyBolas ?? 0) > 0 && wingInjuryOn && (tbs.dragonWingGroundedTurns ?? 0) === 0) {
+        abs.dragonSkyBolas = Math.max(0, (abs.dragonSkyBolas ?? 0) - 1);
+        tbs.dragonWingGroundedTurns = 2;
+        cb.refreshTags(attacker);
+        cb.refreshTags(target);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'combat',
+          locationId: attacker.location,
+          text: `WEIGHTED SKY-BOLA SNARE!! ${attacker.name} hurls a spinning iron Sky-Bola across ${dsLocLabel(state, attacker.location)}, tangling ${target.dragonName}’s wings and forcing ${target.name} GROUNDED for 2 phases!`,
+          involvedIds: [attacker.id, target.id],
+        });
+      } else if ((abs.dragonRootDarts ?? 0) > 0) {
+        abs.dragonRootDarts = Math.max(0, (abs.dragonRootDarts ?? 0) - 1);
+        if (wingInjuryOn) tbs.dragonWingGroundedTurns = Math.max(1, tbs.dragonWingGroundedTurns ?? 0);
+        cb.inflictWound(target, 'dragon-root dizzy crash');
+        cb.refreshTags(attacker);
+        cb.refreshTags(target);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'combat',
+          locationId: attacker.location,
+          text: `DRAGON-ROOT AMBUSH! ${attacker.name} fires a sap-tipped Dragon-Root Dart at ${target.dragonName} in ${dsLocLabel(state, attacker.location)}—sending the dizzy mount tumbling into the rocks and bruising ${target.name}!`,
+          involvedIds: [attacker.id, target.id],
+        });
+      } else if ((abs.dragonEelLures ?? 0) > 0) {
+        abs.dragonEelLures = Math.max(0, (abs.dragonEelLures ?? 0) - 1);
+        target.isCamouflaged = false;
+        cb.addInsanity(target, 1);
+        cb.refreshTags(attacker);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'hazard',
+          locationId: attacker.location,
+          text: `EEL-SCENT SPOOK! ${attacker.name} flings a reeking Sea-Eel Lure past ${target.dragonName} in ${dsLocLabel(state, attacker.location)}—the panicked dragon bolts wildly out of cover, rattling ${target.name}!`,
+          involvedIds: [attacker.id, target.id],
+        });
+      }
+    }
+  }
+
+  // ==========================================================================
+  // 5. VENGEFUL / FERAL RIDERLESS DRAGONS HUNTING ON THE LIVE MAP (Max 1 log/phase)
+  // ==========================================================================
+  living = getLivingRiders(state);
+  if (sys.dragonVengefulDragons && sys.dragonVengefulDragons.length > 0) {
+    const nextVengeful: typeof sys.dragonVengefulDragons = [];
+    let feralActedThisPhase = false;
+    for (const vd of sys.dragonVengefulDragons) {
+      vd.turnsLeft -= 1;
+      if (vd.turnsLeft <= 0) continue;
+
+      const killer = vd.targetKillerId ? state.tributes[vd.targetKillerId] : null;
+      if (killer && killer.alive) {
+        vd.location = killer.location;
+      } else {
+        vd.location = state.finalEventOccurred ? 'cornucopia' : dsPick(activeLocs, rng);
+      }
+
+      const targetsHere = living.filter((t) => t.alive && t.location === vd.location);
+      const prey =
+        (killer && killer.alive && killer.location === vd.location ? killer : null) ??
+        (targetsHere.length > 0 ? dsPick(targetsHere, rng) : null);
+
+      if (!feralActedThisPhase && prey && rng() < 0.48) {
+        feralActedThisPhase = true;
+        const power = getRiderSkyPower(state, prey) + rng() * 4.5;
+        const feralThreat = 7.4 + (isBloodMoon ? 1.0 : 0);
+        const diff = power - feralThreat;
+        if (diff >= 1.2) {
+          logs.push({
+            id: cb.makeEntryId(),
+            category: 'wildlife',
+            locationId: vd.location,
+            text: `FERAL DRAGON DRIVEN OFF: Vengeful riderless ${vd.dragonName} (${vd.speciesName}) dives furiously at ${prey.name} in ${dsLocLabel(state, vd.location)}, but ${prey.name} outmaneuvers the grieving beast and drives it back into the clouds!`,
+            involvedIds: [prey.id],
+          });
+          continue; // Driven off!
+        } else if (diff >= -1.2) {
+          cb.inflictWound(prey, `vengeful ${vd.dragonName} talon rake`);
+          if (wingInjuryOn && isAirborneOnDragon(prey) && rng() < 0.35) {
+            ensureDsBs(prey).dragonWingGroundedTurns = 1;
+            cb.refreshTags(prey);
+          }
+          logs.push({
+            id: cb.makeEntryId(),
+            category: 'wildlife',
+            locationId: vd.location,
+            text: `VENGEFUL DRAGON AMBUSH! Riderless ${vd.dragonName} (${vd.speciesName}) shrieks down onto ${prey.name} in ${dsLocLabel(state, vd.location)}, raking them bloody in mid-air before wheeling away!`,
+            involvedIds: [prey.id],
+          });
+        } else {
+          sys.dragonTotalVengefulKills = (sys.dragonTotalVengefulKills ?? 0) + 1;
+          logs.push({
+            id: cb.makeEntryId(),
+            category: 'wildlife',
+            locationId: vd.location,
+            text: `AVENGED BY THE DRAGON!! Grief-maddened ${vd.dragonName} (${vd.speciesName}) locks its jaws onto ${prey.name} in ${dsLocLabel(state, vd.location)} and drags them plummeting into the basalt crags!`,
+            involvedIds: [prey.id],
+          });
+          cb.killTribute(prey, `vengeful riderless dragon ${vd.dragonName} (${vd.speciesName})`, null, logs);
+          continue; // Vengeance satisfied, flies off!
+        }
+      }
+      nextVengeful.push(vd);
+    }
+    sys.dragonVengefulDragons = nextVengeful;
+  }
+
+  // ==========================================================================
+  // 6. ROAMING MYTHIC ELDER DRAGON BOSS (Challenged, Fled, or Mythic Bond!)
+  // ==========================================================================
+  living = getLivingRiders(state);
+  if (elderMode !== 'off' && sys.dragonElderAlive && living.length > 1) {
+    sys.dragonElderLocation = state.finalEventOccurred
+      ? 'cornucopia'
+      : dsPick(activeLocs, rng);
+    const eLoc = sys.dragonElderLocation;
+    const here = living.filter((t) => t.alive && t.location === eLoc);
+    const triggerChance = elderMode === 'nest_queen_siege' ? 0.72 : 0.48;
+
+    if (here.length > 0 && rng() < triggerChance) {
+      const challenger = dsPick(here, rng);
+      const cbs = ensureDsBs(challenger);
+      const elderName = sys.dragonElderName ?? 'The Red Death';
+
+      // Option A: Eel-Scent Lure or cautious stealth flee
+      if ((cbs.dragonEelLures ?? 0) > 0 && rng() < 0.75) {
+        cbs.dragonEelLures = Math.max(0, (cbs.dragonEelLures ?? 0) - 1);
+        cb.refreshTags(challenger);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'wildlife',
+          locationId: eLoc,
+          text: `ELDER WYRM REPELLED: As the shadow of ${elderName} eclipses ${dsLocLabel(state, eLoc)}, ${challenger.name} cracks a Sea-Eel Lure—the colossal ancient wyrm recoils from the stench and banks away!`,
+          involvedIds: [challenger.id],
+        });
+      } else if (
+        // Option B: Rare Mythic Bond!
+        (challenger.cha >= 2 || challenger.int >= 2 || !isDragonMounted(challenger)) &&
+        rng() < 0.085
+      ) {
+        sys.dragonElderAlive = false;
+        sys.dragonElderBondedBy = challenger.name;
+        const apexSp = DRAGON_SPECIES_POOL.find((d) => d.id === 'bewilder_colossus') ?? DRAGON_SPECIES_POOL[0];
+        challenger.dragonName = elderName.split(' (')[0];
+        challenger.dragonClass = 'Apex Alpha';
+        challenger.powerName = apexSp.speciesName;
+        challenger.powerCategory = 'Apex Alpha';
+        challenger.powerLevel = 12;
+        challenger.powerMechanicId = 'alpha_command';
+        challenger.powerCheatDeathUsed = false;
+        cbs.dragonAlphaCrest = true;
+        cbs.dragonWingGroundedTurns = 0;
+        cb.refreshTags(challenger);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'gamemaker',
+          locationId: eLoc,
+          text: `MYTHIC ELDER BOND!! Defying all mortal terror in ${dsLocLabel(state, eLoc)}, ${challenger.name} stands fearless before ${elderName}—and the colossal ancient titan bows its crowned head, bonding with ${challenger.name} as a Lv 12 Apex Sovereign!`,
+          involvedIds: [challenger.id],
+        });
+      } else {
+        // Option C: Aerial Sky-Raid Combat Clash (solo or coordinated with a wingman in the sector!)
+        const wingman = here.find((h) => h.id !== challenger.id && h.alive) ?? null;
+        const power =
+          getRiderSkyPower(state, challenger) +
+          (wingman ? 1.8 : 0) +
+          rng() * 5.0;
+        const elderThreat =
+          (elderMode === 'nest_queen_siege' ? 10.6 : 9.4) + (isBloodMoon ? 0.9 : 0);
+        const diff = power - elderThreat;
+
+        if (diff >= 0.4) {
+          const dmg = Math.round((wingman ? 58 : 46) + Math.min(42, diff * 7.5) + rng() * 16);
+          sys.dragonElderHp = Math.max(0, (sys.dragonElderHp ?? 145) - dmg);
+          challenger.pendingPowerEvoEvents = [
+            ...(challenger.pendingPowerEvoEvents ?? []),
+            { kind: 'arena_event', detail: `braving ${elderName} in a sky-raid` },
+          ];
+          if (sys.dragonElderHp <= 0) {
+            sys.dragonElderAlive = false;
+            sys.dragonElderSlayer = challenger.name;
+            cbs.dragonAlphaCrest = true;
+            cbs.dragonScaleMail = true;
+            cb.giveFood(challenger, 6);
+            cb.refreshTags(challenger);
+            logs.push({
+              id: cb.makeEntryId(),
+              category: 'combat',
+              locationId: eLoc,
+              text: `MYTHIC ELDER DRAGON SLAIN!! Diving straight through ${elderName}’s inferno over ${dsLocLabel(state, eLoc)}, ${challenger.name}${wingman ? ` (flanked by ${wingman.name})` : challenger.dragonName ? ` and ${challenger.dragonName}` : ''} bring the colossal ancient wyrm crashing into the sea—claiming the Alpha Wyrm Crest (+1.5 combat) and Dragon-Scale Flight Mail!`,
+              involvedIds: wingman ? [challenger.id, wingman.id] : [challenger.id],
+            });
+          } else {
+            logs.push({
+              id: cb.makeEntryId(),
+              category: 'combat',
+              locationId: eLoc,
+              text: `ELDER DRAGON SKY-RAID! ${challenger.name}${wingman ? ` and ${wingman.name}` : challenger.dragonName ? ` aboard ${challenger.dragonName}` : ''} blast straight into ${elderName}’s flank over ${dsLocLabel(state, eLoc)}, staggering the ancient titan (${sys.dragonElderHp}/${sys.dragonElderMaxHp} HP)!`,
+              involvedIds: wingman ? [challenger.id, wingman.id] : [challenger.id],
+            });
+          }
+        } else if (diff >= -1.8) {
+          cb.inflictWound(challenger, `${elderName} scorching graze`);
+          if (wingInjuryOn && isAirborneOnDragon(challenger) && rng() < 0.45) {
+            cbs.dragonWingGroundedTurns = 2;
+            cb.refreshTags(challenger);
+          }
+          logs.push({
+            id: cb.makeEntryId(),
+            category: 'hazard',
+            locationId: eLoc,
+            text: `ELDER WYRM SWOOP! ${elderName} unleashes a roaring wall of elemental fury across ${dsLocLabel(state, eLoc)}—${challenger.name} dives frantically clear with scorching burns${(cbs.dragonWingGroundedTurns ?? 0) > 0 ? ' and a torn wing (GROUNDED)' : ''}!`,
+            involvedIds: [challenger.id],
+          });
+        } else {
+          sys.dragonElderKills = (sys.dragonElderKills ?? 0) + 1;
+          sys.dragonTotalElderKills = (sys.dragonTotalElderKills ?? 0) + 1;
+          logs.push({
+            id: cb.makeEntryId(),
+            category: 'hazard',
+            locationId: eLoc,
+            text: `CLAIMED BY THE ELDER WYRM!! Towering across the clouds above ${dsLocLabel(state, eLoc)}, ${elderName} engulfs ${challenger.name} in apocalyptic fury, wiping them from the sky!`,
+            involvedIds: [challenger.id],
+          });
+          cb.killTribute(challenger, elderName, null, logs);
+        }
+      }
+    }
+  }
+
+  // ==========================================================================
+  // 7. DRAGON-HUNTER TRAPPER AIRSHIP FLEET (Live Map Patrol & Raids)
+  // ==========================================================================
+  living = getLivingRiders(state);
+  if (fleetOn && living.length > 1) {
+    if ((sys.dragonHunterFleetRespawn ?? 0) > 0) {
+      sys.dragonHunterFleetRespawn = Math.max(0, (sys.dragonHunterFleetRespawn ?? 0) - 1);
+      if (sys.dragonHunterFleetRespawn === 0) {
+        sys.dragonHunterFleetHp = sys.dragonHunterFleetMaxHp ?? 105;
+        sys.dragonHunterFleetLocation = state.finalEventOccurred
+          ? 'cornucopia'
+          : dsPick(DS_OUTER_LOCATIONS, rng);
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'arena',
+          locationId: sys.dragonHunterFleetLocation,
+          text: `TRAPPER AIRSHIP REINFORCEMENTS: A fresh iron-clad Dragon-Hunter Trapper Skiff glides out of the storm clouds over ${dsLocLabel(state, sys.dragonHunterFleetLocation)}, loading weighted dragon-root ballistas!`,
+          involvedIds: [],
+        });
+      }
+    } else {
+      sys.dragonHunterFleetLocation = state.finalEventOccurred
+        ? 'cornucopia'
+        : dsPick(DS_OUTER_LOCATIONS, rng);
+      const fLoc = sys.dragonHunterFleetLocation;
+      const targets = living.filter((t) => t.alive && t.location === fLoc);
+      if (targets.length > 0 && rng() < 0.44) {
+        const target = dsPick(targets, rng);
+        const tbs = ensureDsBs(target);
+        const power = getRiderSkyPower(state, target) + rng() * 4.5;
+        const fleetThreat = 8.2;
+        const diff = power - fleetThreat;
+
+        if (diff >= 0.4) {
+          const dmg = Math.round(42 + Math.min(38, diff * 7.0) + rng() * 14);
+          sys.dragonHunterFleetHp = Math.max(0, (sys.dragonHunterFleetHp ?? 105) - dmg);
+          if (sys.dragonHunterFleetHp <= 0) {
+            sys.dragonHunterFleetRespawn = 4;
+            tbs.dragonSkyBolas = Math.min(2, (tbs.dragonSkyBolas ?? 0) + 1);
+            tbs.dragonScaleMail = true;
+            if (!isDragonMounted(target) && WEAPONS['dragon_ember_lance']) {
+              target.weaponId = 'dragon_ember_lance';
+            }
+            cb.refreshTags(target);
+            logs.push({
+              id: cb.makeEntryId(),
+              category: 'combat',
+              locationId: fLoc,
+              text: `HUNTER AIRSHIP TORCHED!! ${target.name}${target.dragonName ? ` and ${target.dragonName}` : ''} blast the Dragon-Hunter Trapper Skiff straight out of the sky over ${dsLocLabel(state, fLoc)}—looting Dragon-Scale Flight Mail and Weighted Sky-Bolas from the wreckage!`,
+              involvedIds: [target.id],
+            });
+          } else {
+            logs.push({
+              id: cb.makeEntryId(),
+              category: 'combat',
+              locationId: fLoc,
+              text: `AIRSHIP STRAFE! Dodging iron ballista bolts over ${dsLocLabel(state, fLoc)}, ${target.name}${target.dragonName ? ` aboard ${target.dragonName}` : ''} scorches the Trapper Skiff’s rigging (${sys.dragonHunterFleetHp}/${sys.dragonHunterFleetMaxHp} HP)!`,
+              involvedIds: [target.id],
+            });
+          }
+        } else if (diff >= -1.8) {
+          if (wingInjuryOn && isAirborneOnDragon(target)) {
+            tbs.dragonWingGroundedTurns = 2;
+            cb.refreshTags(target);
+          } else {
+            cb.inflictWound(target, 'trapper ballista graze');
+          }
+          logs.push({
+            id: cb.makeEntryId(),
+            category: 'hazard',
+            locationId: fLoc,
+            text: `DRAGON-HUNTER NET SALVO! Weighted dragon-root nets erupt from the Trapper Airship over ${dsLocLabel(state, fLoc)}—snagging ${target.name}${isDragonMounted(target) && wingInjuryOn ? ` and forcing ${target.dragonName} GROUNDED for 2 phases` : ' with painful iron welts'}!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          sys.dragonHunterFleetKills = (sys.dragonHunterFleetKills ?? 0) + 1;
+          sys.dragonTotalHunterKills = (sys.dragonTotalHunterKills ?? 0) + 1;
+          logs.push({
+            id: cb.makeEntryId(),
+            category: 'hazard',
+            locationId: fLoc,
+            text: `DOWNED BY THE TRAPPER FLEET!! Harpoon ballistas from the iron-clad Dragon-Hunter Airship over ${dsLocLabel(state, fLoc)} punch straight through ${target.name}’s flight path, sending them fatally into the spires!`,
+            involvedIds: [target.id],
+          });
+          cb.killTribute(target, 'the Dragon-Hunter Trapper Airship Fleet', null, logs);
+        }
+      }
+    }
+  }
+}
+
+export function getDragonspireMapOverlay(state: EngineState): {
+  bannerTitle: string;
+  bannerDetail: string;
+  entities: BiomeMapEntity[];
+  sectorBadges: Record<LocationId, Array<{ label: string; tone: 'danger' | 'warn' | 'info' | 'magic' }>>;
+} {
+  const sys = state.biomeSystemState ?? {};
+  const wind = (sys.dragonSkyWindState ?? 'steady_thermals') as DragonSkyWindState;
+  const entities: BiomeMapEntity[] = [];
+  const sectorBadges: Record<
+    LocationId,
+    Array<{ label: string; tone: 'danger' | 'warn' | 'info' | 'magic' }>
+  > = {
+    cornucopia: [],
+    forest: [],
+    field: [],
+    lake: [],
+  };
+
+  if (sys.dragonElderAlive && sys.dragonElderLocation) {
+    entities.push({
+      id: 'dragon_elder_wyrm',
+      name: (sys.dragonElderName ?? 'Elder Wyrm').split(' (')[0],
+      location: sys.dragonElderLocation,
+      colorHex: '#DC2626',
+      icon: 'beast',
+      detail: `Mythic Boss · ${sys.dragonElderHp ?? 185}/${sys.dragonElderMaxHp ?? 185} HP`,
+    });
+  }
+
+  if (
+    sys.dragonHunterFleetLocation &&
+    (sys.dragonHunterFleetRespawn ?? 0) === 0 &&
+    state.config.dragonHunterFleetEnabled !== false
+  ) {
+    entities.push({
+      id: 'dragon_hunter_fleet',
+      name: 'Trapper Airship',
+      location: sys.dragonHunterFleetLocation,
+      colorHex: '#64748B',
+      icon: 'army',
+      detail: `Hunter Skiff · ${sys.dragonHunterFleetHp ?? 125}/${sys.dragonHunterFleetMaxHp ?? 125} HP`,
+    });
+  }
+
+  for (let i = 0; i < (sys.dragonVengefulDragons ?? []).length; i++) {
+    const vd = sys.dragonVengefulDragons![i];
+    entities.push({
+      id: `vengeful_dragon_${i}`,
+      name: `${vd.dragonName} (Feral)`,
+      location: vd.location,
+      colorHex: '#F97316',
+      icon: 'beast',
+      detail: `Vengeful ${vd.dragonClass}`,
+    });
+  }
+
+  sectorBadges.cornucopia.push({ label: 'WING-MEND ROOST', tone: 'info' });
+  if ((sys.dragonEggsRemaining ?? 0) > 0) {
+    sectorBadges.cornucopia.push({ label: `${sys.dragonEggsRemaining} EGGS`, tone: 'magic' });
+  }
+  sectorBadges.forest.push({ label: 'NIMBLE CANYONS', tone: wind === 'cliff_shear' ? 'danger' : 'info' });
+  sectorBadges.field.push({
+    label: wind === 'super_thermal' ? 'SUPER-THERMAL' : 'THERMAL BASIN',
+    tone: wind === 'super_thermal' ? 'magic' : 'warn',
+  });
+  sectorBadges.lake.push({
+    label: wind === 'fjord_gale' ? 'FJORD GALE' : 'TIDAL & MIST',
+    tone: wind === 'fjord_gale' ? 'warn' : 'info',
+  });
+
+  const elderStatus = sys.dragonElderAlive
+    ? `${(sys.dragonElderName ?? 'Elder Wyrm').split(' (')[0]} (${sys.dragonElderHp}/${sys.dragonElderMaxHp} HP)`
+    : sys.dragonElderBondedBy
+    ? `Elder Bonded by ${sys.dragonElderBondedBy}`
+    : sys.dragonElderSlayer
+    ? `Elder Slain by ${sys.dragonElderSlayer}`
+    : 'Clear Skies';
+
+  return {
+    bannerTitle: `Dragonspire Airspace: ${formatSkyWindLabel(wind)} · ${elderStatus}`,
+    bannerDetail: `Mend Grounded wings & find Dragon Eggs at the Crags · Counter rivals with Sky-Bolas, Dragon-Root & Eel Lures.`,
+    entities,
+    sectorBadges,
   };
 }

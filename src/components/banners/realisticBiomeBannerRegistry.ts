@@ -904,7 +904,7 @@ import xmenFinAsteroidMImg from '../../assets/images/xmen_fin_asteroid_m_1798808
 import xmenFinBroodInvasionImg from '../../assets/images/xmen_fin_brood_1798809168602.jpg';
 import xmenFinOmegaFreezeImg from '../../assets/images/xmen_fin_freeze_1798809167732.jpg';
 
-// Spider-Man: Manhattan & Oscorp — Locations (4/4), Events (6/6), Finals (0/4) (10/14)
+// Spider-Man: Manhattan & Oscorp — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
 import spideyLocDailyBugleImg from '../../assets/images/spidey_bugle_plaza_1798809170174.jpg';
 import spideyLocCentralParkImg from '../../assets/images/spidey_central_park_1798809170308.jpg';
 import spideyLocOscorpTowerImg from '../../assets/images/spidey_oscorp_tower_1798809170303.jpg';
@@ -915,6 +915,30 @@ import spideyEvKravenHuntImg from '../../assets/images/spidey_ev_kraven_17988099
 import spideyEvMysterioIllusionsImg from '../../assets/images/spidey_ev_mysterio_1798809982583.jpg';
 import spideyEvHydroSurgeImg from '../../assets/images/spidey_ev_hydro_1798810027356.jpg';
 import spideyEvSandmanGaleImg from '../../assets/images/spidey_ev_sandman_1798809986162.jpg';
+import spideyFinSymbioteImg from '../../assets/images/spidey_fin_symbiote_1798810223506.jpg';
+import spideyFinSlayersImg from '../../assets/images/spidey_fin_slayers_1798810223467.jpg';
+import spideyFinVultureImg from '../../assets/images/spidey_fin_vulture_1798810225827.jpg';
+import spideyFinFusionImg from '../../assets/images/spidey_fin_fusion_1798810226064.jpg';
+
+// Marvel Universe: Battleworld — Locations (4/4), Events (6/6), Finals (0/4) (10/14)
+import marvelLocTowerPlazaImg from '../../assets/images/marvel_loc_tower_plaza_1798812432914.jpg';
+import marvelLocVibraniumJungleImg from '../../assets/images/marvel_loc_vibranium_jungle_1798812435194.jpg';
+import marvelLocMirrorStreetsImg from '../../assets/images/marvel_loc_mirror_streets_1798812434687.jpg';
+import marvelLocRainbowBifrostImg from '../../assets/images/marvel_loc_rainbow_bifrost_1798812436325.jpg';
+import marvelEvOutriderChargeImg from '../../assets/images/marvel_ev_drop_pods_1798812439667.jpg';
+import marvelEvTerrigenCloudImg from '../../assets/images/marvel_ev_crystal_mist_1798812438625.jpg';
+import marvelEvMirrorFoldImg from '../../assets/images/marvel_ev_mirror_fold_1798813669561.jpg';
+import marvelEvUltronSwarmImg from '../../assets/images/marvel_ev_robot_swarm_1798813670402.jpg';
+import marvelEvBifrostSurgeImg from '../../assets/images/marvel_ev_bifrost_surge_1798813672880.jpg';
+import marvelEvHelFrostImg from '../../assets/images/marvel_ev_glacier_gale_1798813672613.jpg';
+
+// Dragonspire Aerie — Unique Results Banners (2/2 COMPLETE)
+import dragonspireResSkySovereignImg from '../../assets/images/dragonspire_res_sovereign_1798813672798.jpg';
+import dragonspireResElderWyrmImg from '../../assets/images/dragonspire_res_elder_wyrm_1798813672825.jpg';
+
+// Inside a Living Leviathan — Unique Results Banners (2/3)
+import leviathanResEjectedImg from '../../assets/images/leviathan_res_ejected_1798810229754.jpg';
+import leviathanResPurgedImg from '../../assets/images/leviathan_res_purged_1798810227436.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1958,7 +1982,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_xmen_mansion_fin_brood_invasion: { src: xmenFinBroodInvasionImg },
   mb_xmen_mansion_fin_omega_freeze: { src: xmenFinOmegaFreezeImg },
 
-  // Spider-Man: Manhattan & Oscorp — Locations (4/4), Events (6/6), Finals (0/4) (10/14)
+  // Spider-Man: Manhattan & Oscorp — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_spiderman_nyc_daily_bugle: { src: spideyLocDailyBugleImg, nightVeilClass: 'bg-[#090F22]/46' },
   mb_spiderman_nyc_central_park: { src: spideyLocCentralParkImg, nightVeilClass: 'bg-[#07111A]/46' },
   mb_spiderman_nyc_oscorp_tower: { src: spideyLocOscorpTowerImg, nightVeilClass: 'bg-[#06141A]/44' },
@@ -1969,6 +1993,30 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_spiderman_nyc_ev_mysterio_illusions: { src: spideyEvMysterioIllusionsImg },
   mb_spiderman_nyc_ev_hydro_surge: { src: spideyEvHydroSurgeImg },
   mb_spiderman_nyc_ev_sandman_gale: { src: spideyEvSandmanGaleImg },
+  mb_spiderman_nyc_fin_symbiote_invasion: { src: spideyFinSymbioteImg },
+  mb_spiderman_nyc_fin_spider_slayers: { src: spideyFinSlayersImg },
+  mb_spiderman_nyc_fin_vulture_squadron: { src: spideyFinVultureImg },
+  mb_spiderman_nyc_fin_fusion_reactor: { src: spideyFinFusionImg },
+
+  // Marvel Universe: Battleworld — Locations (4/4), Events (6/6), Finals (0/4) (10/14)
+  mb_marvel_universe_avengers_tower: { src: marvelLocTowerPlazaImg, nightVeilClass: 'bg-[#090F22]/45' },
+  mb_marvel_universe_wakanda_jungle: { src: marvelLocVibraniumJungleImg, nightVeilClass: 'bg-[#0D0820]/48' },
+  mb_marvel_universe_mirror_streets: { src: marvelLocMirrorStreetsImg, nightVeilClass: 'bg-[#120A1E]/46' },
+  mb_marvel_universe_asgard_bifrost: { src: marvelLocRainbowBifrostImg, nightVeilClass: 'bg-[#070B1E]/42' },
+  mb_marvel_universe_ev_outrider_charge: { src: marvelEvOutriderChargeImg },
+  mb_marvel_universe_ev_terrigen_cloud: { src: marvelEvTerrigenCloudImg },
+  mb_marvel_universe_ev_mirror_fold: { src: marvelEvMirrorFoldImg },
+  mb_marvel_universe_ev_ultron_swarm: { src: marvelEvUltronSwarmImg },
+  mb_marvel_universe_ev_bifrost_surge: { src: marvelEvBifrostSurgeImg },
+  mb_marvel_universe_ev_hel_frost: { src: marvelEvHelFrostImg },
+
+  // Dragonspire Aerie — Unique Results Banners (2/2 COMPLETE)
+  dragonspire_res_sky_sovereign: { src: dragonspireResSkySovereignImg },
+  dragonspire_res_elder_wyrm: { src: dragonspireResElderWyrmImg },
+
+  // Inside a Living Leviathan — Unique Results Banners (2/3)
+  leviathan_res_ejected: { src: leviathanResEjectedImg },
+  leviathan_res_purged: { src: leviathanResPurgedImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

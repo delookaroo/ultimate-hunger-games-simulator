@@ -66,6 +66,7 @@ import {
   isOriginalCapitolArena,
   tryQuell50ForcefieldRebound,
 } from './hungerGamesClassicBiomes';
+import { isAirborneOnDragon } from './dragonRiderSystem';
 
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
@@ -12512,6 +12513,27 @@ function triggerTrapOnParty(
 
   const approachPrefix = approachLabel ? `${approachLabel}, ` : '';
 
+  // Airborne Dragon-Riders flying on healthy (non-Grounded) dragons soar cleanly above ground-level traps!
+  if (livingVictims.length > 0 && livingVictims.every((v) => isAirborneOnDragon(v))) {
+    logs.push({
+      id: nextId('log'),
+      category: 'hazard',
+      text: `${approachPrefix}${formatTributeNames(livingVictims)} ${pv(livingVictims, 'soars', 'soar')} on dragonback straight over ${owners[0]?.name ? `${owners[0].name}’s` : 'a'} ground-level ${trap} trap untouched!`,
+      involvedIds: livingVictims.map((v) => v.id),
+    });
+    if (!skipCombat && !skipCombatOnAvoid) {
+      resolveTeamVsTeamCombat(
+        state,
+        livingVictims,
+        owners,
+        logs,
+        phaseLabel,
+        campCombatOpts
+      );
+    }
+    return true;
+  }
+
   // Each victim rolls perception (Survivor's Instinct & Arena Stalker spot traps more reliably)
   const trapOwnerPreview = getPartyTrapOwner(state, owners);
   const ownerStalkerPenalty = hasEvolvingTrait(trapOwnerPreview, 'arena_stalker') ? 0.12 : 0;
@@ -17456,7 +17478,14 @@ export function resolveRandomEncounterForParty(
     const victim = pickRandom(activeParty);
     const vp = getPronouns(victim);
     recordHazardEncounter(victim);
-    if (rollChance(getPerceptionProbability(victim.int))) {
+    if (isAirborneOnDragon(victim)) {
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `Gliding aloft aboard ${victim.dragonName ?? 'a bonded dragon'}, ${victim.name} soars cleanly over a ground-level snare wire buried along the trail!`,
+        involvedIds: [victim.id],
+      });
+    } else if (rollChance(getPerceptionProbability(victim.int))) {
       logs.push({
         id: nextId('log'),
         category: 'hazard',
@@ -17573,7 +17602,14 @@ export function resolveRandomEncounterForParty(
     const victim = pickRandom(activeParty);
     const vp = getPronouns(victim);
     recordHazardEncounter(victim);
-    if (biomeId === 'desert') {
+    if (isAirborneOnDragon(victim)) {
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `Airborne atop ${victim.dragonName ?? 'a bonded dragon'}, ${victim.name} glides safely above ${sinkName} without touching the treacherous ground below!`,
+        involvedIds: [victim.id],
+      });
+    } else if (biomeId === 'desert') {
       // Desert Unique Terrain Hazard: Unstable Canyon Shale Slide
       if (rollChance(getAnimalOrPerceptionCheckProbability(victim.int))) {
         logs.push({

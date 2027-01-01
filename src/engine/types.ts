@@ -1495,6 +1495,23 @@ export interface BiomeTributeState {
   rocketeersDefeated?: number;
   // Inside a Living Leviathan
   immuneMarked?: boolean;
+  leviathanAcidBurnStacks?: number; // 0..3 progressive gastric acid burn
+  leviathanHasShipRaft?: boolean; // salvaged shipwreck raft protects against Gastric Acid Abyss
+  leviathanBlackPowderKegs?: number; // salvaged whaling powder kegs for Blowhole Ejection / combat
+  leviathanAntibodyPhials?: number; // pheromone phials to mark rivals for the Macrophage Swarm
+  leviathanNerveStimulations?: number; // nerve-cluster reflex sabotages triggered
+  leviathanEjectedEscaped?: boolean;
+  leviathanEscapePhaseLabel?: string;
+  // Dragonspire Aerie (Dragon-Riding Biome)
+  dragonWingGroundedTurns?: number; // >0 = Torn Wing / Grounded (no flight bonus/rescue until mended)
+  dragonFlightSaddle?: boolean; // Reinforced Flight-Saddle (+0.9 combat, prevents unseating & wing-shear)
+  dragonScaleMail?: boolean; // Dragon-Scale Flight Mail (+1.0 defense, elemental breath resistance)
+  dragonSkyBolas?: number; // Weighted Sky-Bola charges to ground rival dragons
+  dragonEelLures?: number; // Eel-Scent Lures to spook rival dragons or Elder Wyrm
+  dragonRootDarts?: number; // Brewed Dragon-Root darts to disorient rival mounts
+  dragonHatchlingWingman?: boolean; // Hatched a bonus Scrappy Hatchling wingman from a Crags egg
+  dragonAlphaCrest?: boolean; // Trophy buff from slaying/challenging the Mythic Elder Dragon (+1.5 combat)
+  dragonReplacementUsed?: boolean; // Replaceable mode wild drake swoop tracker
   // Sinking Luxury Ocean Liner
   hasLifejacket?: boolean;
   shipLifeboatSecured?: boolean;
@@ -2468,8 +2485,59 @@ export interface ArenaBiomeSystemState {
   hyruleBeedleLocation?: LocationId | null;
   hyruleDragonName?: 'Dinraal' | 'Naydra' | 'Farosh' | null;
   hyruleDragonLocation?: LocationId | null;
-  leviathanImmuneAlert?: number; // 0..100
+  // Inside a Living Leviathan System State
+  leviathanImmuneAlert?: number; // 0..100 (violence-driven)
+  leviathanPrevDeathsCount?: number;
+  leviathanPrevCombatEvents?: number;
   macrophageLocation?: LocationId | null;
+  leviathanMacrophageHp?: number;
+  leviathanMacrophageMaxHp?: number;
+  leviathanMacrophageKills?: number;
+  leviathanMacrophageRespawn?: number;
+  leviathanBodyState?: 'cruising' | 'deep_dive' | 'surface_breach' | 'peristalsis';
+  leviathanBioWeather?: 'calm' | 'mucus_drip' | 'neural_surge' | 'immune_fever' | 'gastric_fog' | 'feeding_frenzy';
+  leviathanAcidLevel?: number; // 0..100
+  leviathanGagProgress?: number; // 0..3 progress toward Titanic Cough / Blowhole Ejection
+  leviathanTapewormAlive?: boolean;
+  leviathanTapewormHp?: number;
+  leviathanTapewormMaxHp?: number;
+  leviathanTapewormLocation?: LocationId | null;
+  leviathanTapewormKills?: number;
+  leviathanTapewormSlayer?: string | null;
+  leviathanLampreyLocation?: LocationId | null;
+  leviathanEscapedIds?: string[];
+  leviathanEscapeTriggeredBy?: string | null;
+  leviathanTotalImmuneKills?: number;
+  leviathanTotalAcidKills?: number;
+  leviathanTotalParasiteKills?: number;
+  // Dragonspire Aerie System State
+  dragonElderName?: string | null;
+  dragonElderAlive?: boolean;
+  dragonElderHp?: number;
+  dragonElderMaxHp?: number;
+  dragonElderLocation?: LocationId | null;
+  dragonElderKills?: number;
+  dragonElderSlayer?: string | null;
+  dragonElderBondedBy?: string | null;
+  dragonHunterFleetLocation?: LocationId | null;
+  dragonHunterFleetHp?: number;
+  dragonHunterFleetMaxHp?: number;
+  dragonHunterFleetRespawn?: number;
+  dragonHunterFleetKills?: number;
+  dragonSkyWindState?: 'steady_thermals' | 'super_thermal' | 'cliff_shear' | 'fjord_gale';
+  dragonPrevDeathsCount?: number;
+  dragonVengefulDragons?: Array<{
+    dragonName: string;
+    speciesName: string;
+    dragonClass: string;
+    targetKillerId: string | null;
+    location: LocationId;
+    turnsLeft: number;
+  }>;
+  dragonEggsRemaining?: number;
+  dragonTotalElderKills?: number;
+  dragonTotalHunterKills?: number;
+  dragonTotalVengefulKills?: number;
   oceanFloodLevel?: number; // 0..100 (0-30 Boiler, 30-55 Promenade, 55-80 Ballroom, 80+ Boat Deck)
   floodedDecks?: LocationId[];
   oceanListMilestone?: number; // 0..3 (15° china slide, 30° dynamos/rockets, final stern rise)
@@ -3257,6 +3325,18 @@ export interface SimulationConfig {
   shrekFairyDealsEnabled?: boolean;
   springfieldMeltdownTimer?: 'off' | 'standard' | 'critical';
   springfieldStonecuttersEnabled?: boolean;
+  // Inside a Living Leviathan Modifiers
+  leviathanImmuneSensitivity?: 'calm' | 'standard' | 'hyperactive';
+  leviathanBodyCycleMode?: 'standard' | 'turbulent';
+  leviathanAcidTideMode?: 'standard' | 'rising_surge';
+  leviathanEscapeMode?: 'off' | 'activated' | 'first_ends_game';
+  leviathanParasiteBossesEnabled?: boolean;
+  // Dragonspire Aerie Modifiers
+  dragonElderBossMode?: 'off' | 'roaming_alpha' | 'nest_queen_siege';
+  dragonHunterFleetEnabled?: boolean;
+  dragonWingInjuryEnabled?: boolean;
+  dragonRiderlessFate?: 'depart' | 'vengeful_feral' | 'rebondable';
+  dragonHatcheryEggsEnabled?: boolean;
 }
 
 export interface FnafCustomNightLevels {
@@ -3335,7 +3415,10 @@ export type CrossBiomeThreatId =
   | 'eldritch_awakening'
   | 'halo_flood_outbreak'
   | 'backrooms_entities'
-  | 'fairytale_dragon';
+  | 'fairytale_dragon'
+  | 'leviathan_immune_swarm'
+  | 'dragon_elder_wyrm'
+  | 'dragon_hunter_fleet';
 
 export type CrossBiomeEnvRuleId =
   | 'fallout_radiation'
@@ -3357,7 +3440,9 @@ export type CrossBiomeEnvRuleId =
   | 'backrooms_noclip'
   | 'holodeck_glitches'
   | 'cordyceps_spores'
-  | 'poison_paradise';
+  | 'poison_paradise'
+  | 'leviathan_gastric_peristalsis'
+  | 'dragon_sky_thermals';
 
 export interface BiomeModeDefaultVars {
   finalEventWindowStart: number;
@@ -3627,6 +3712,16 @@ export function getDefaultSimulationConfig(
     shrekFairyDealsEnabled: true,
     springfieldMeltdownTimer: 'standard',
     springfieldStonecuttersEnabled: true,
+    leviathanImmuneSensitivity: 'standard',
+    leviathanBodyCycleMode: 'standard',
+    leviathanAcidTideMode: 'standard',
+    leviathanEscapeMode: 'activated',
+    leviathanParasiteBossesEnabled: true,
+    dragonElderBossMode: 'roaming_alpha',
+    dragonHunterFleetEnabled: true,
+    dragonWingInjuryEnabled: true,
+    dragonRiderlessFate: 'vengeful_feral',
+    dragonHatcheryEggsEnabled: true,
   };
 }
 
@@ -3941,6 +4036,11 @@ export interface TributeSnapshot {
   hadleysEscaped?: boolean;
   predatorExtracted?: boolean;
   wonkaEscaped?: boolean;
+  leviathanEscaped?: boolean;
+  leviathanEscapePhaseLabel?: string;
+  dragonWingGrounded?: boolean;
+  dragonAlphaCrest?: boolean;
+  dragonHatchlingWingman?: boolean;
   // Holiday biomes inspector fields
   naughtyScore?: number;
   hasClockworkToySoldier?: boolean;

@@ -2290,6 +2290,12 @@ function isRequireEscapeToWinActive(state: EngineState): boolean {
   ) {
     return true;
   }
+  if (
+    state.config.arenaThemeId === 'living_leviathan' &&
+    (state.config.leviathanEscapeMode ?? 'activated') !== 'off'
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -2536,6 +2542,8 @@ function ensureVictorAnnouncementLogged(
       ? state.biomeSystemState?.predChopperExtractedIds ?? []
       : state.config.arenaThemeId === 'willy_wonka_factory'
       ? state.biomeSystemState?.wonkaEscapedIds ?? []
+      : state.config.arenaThemeId === 'living_leviathan'
+      ? state.biomeSystemState?.leviathanEscapedIds ?? []
       : [];
   const isLabyrinthEscapeMerge = state.config.arenaThemeId === 'labyrinth_maze';
   const isBackroomsEscapeMerge = state.config.arenaThemeId === 'the_backrooms';
@@ -2543,6 +2551,7 @@ function ensureVictorAnnouncementLogged(
   const isHadleysEscapeMerge = state.config.arenaThemeId === 'hadleys_hope';
   const isPredatorChopperMerge = state.config.arenaThemeId === 'predator_jungle';
   const isWonkaEscapeMerge = state.config.arenaThemeId === 'willy_wonka_factory';
+  const isLeviathanEscapeMerge = state.config.arenaThemeId === 'living_leviathan';
   let mergedAlcatrazAdditionalVictors = false;
   const requireEscape = isRequireEscapeToWinActive(state);
   if (requireEscape) {
@@ -2560,6 +2569,8 @@ function ensureVictorAnnouncementLogged(
     state.victorIds = escapedTributes.map((et) => et.id);
     const arenaWord = isBackroomsEscapeMerge
       ? 'the Backrooms'
+      : isLeviathanEscapeMerge
+      ? 'the Living Leviathan'
       : isLabyrinthEscapeMerge
       ? 'the Shifting Labyrinth'
       : isNostromoEscapeMerge
@@ -2573,6 +2584,8 @@ function ensureVictorAnnouncementLogged(
       : 'Alcatraz Island';
     const victoryPrefix = isBackroomsEscapeMerge
       ? 'FRONTROOMS ESCAPE VICTORY!'
+      : isLeviathanEscapeMerge
+      ? 'BLOWHOLE EJECTION ESCAPE!'
       : isLabyrinthEscapeMerge
       ? 'LABYRINTH ESCAPE VICTORY!'
       : isNostromoEscapeMerge
@@ -2658,6 +2671,17 @@ function ensureVictorAnnouncementLogged(
             ? `${nonEscapedVictors[0].name} of District ${nonEscapedVictors[0].district} survived the final battle inside the Backrooms.`
             : `${formatTributeNames(nonEscapedVictors)} survived the final battle inside the Backrooms.`;
           state.victoryMessage = `${baseMsg} Additionally, ${escNames} escaped through the Level 3999 Exit Door to the Frontrooms and ${escapedTributes.length === 1 ? 'is' : 'are'} also crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        }
+      } else if (isLeviathanEscapeMerge) {
+        if (nonEscapedVictors.length === 0) {
+          state.victoryMessage = `BLOWHOLE EJECTION ESCAPE! No remaining tribute survived inside the Leviathan’s belly — ${escNames}, who triggered the gag reflex and rocketed into the open ocean, ${escapedTributes.length === 1 ? 'is' : 'are'} crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
+        } else {
+          const baseMsg = state.victoryMessage
+            ? state.victoryMessage
+            : nonEscapedVictors.length === 1
+            ? `${nonEscapedVictors[0].name} of District ${nonEscapedVictors[0].district} conquered the belly of the Living Leviathan.`
+            : `${formatTributeNames(nonEscapedVictors)} conquered the belly of the Living Leviathan.`;
+          state.victoryMessage = `${baseMsg} Additionally, ${escNames} triggered a Blowhole Ejection into the open ocean and ${escapedTributes.length === 1 ? 'is' : 'are'} also crowned Victor${escapedTributes.length === 1 ? '' : 's'}!`;
         }
       } else if (isLabyrinthEscapeMerge) {
         if (nonEscapedVictors.length === 0) {
@@ -3587,6 +3611,8 @@ function checkSameTeamOrEndgame(
         ? state.biomeSystemState?.predChopperExtractedIds ?? []
         : state.config.arenaThemeId === 'willy_wonka_factory'
         ? state.biomeSystemState?.wonkaEscapedIds ?? []
+        : state.config.arenaThemeId === 'living_leviathan'
+        ? state.biomeSystemState?.leviathanEscapedIds ?? []
         : [];
     if (escapedIds.length > 0) {
       const escapedList = escapedIds
@@ -3605,6 +3631,8 @@ function checkSameTeamOrEndgame(
           ? `GREAT GLASS ELEVATOR ESCAPE! No remaining guest survived inside the factory — ${formatTributeNames(escapedList)}, who soared through the glass roof aboard the Great Glass Elevator, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
           : state.config.arenaThemeId === 'the_backrooms'
           ? `FRONTROOMS ESCAPE VICTORY! No remaining tribute survived inside the endless halls — ${formatTributeNames(escapedList)}, who escaped through the Level 3999 Exit Door back to reality, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
+          : state.config.arenaThemeId === 'living_leviathan'
+          ? `BLOWHOLE EJECTION ESCAPE! No remaining tribute survived inside the Leviathan’s belly — ${formatTributeNames(escapedList)}, who triggered the gag reflex and rocketed out into the open ocean, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
           : state.config.arenaThemeId === 'labyrinth_maze'
           ? `LABYRINTH ESCAPE VICTORY! No remaining tribute survived inside the maze — ${formatTributeNames(escapedList)}, who escaped through the Gate of Dawn earlier, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`
           : `ALCATRAZ BREAKOUT VICTORY! No remaining inmate survived on the island — ${formatTributeNames(escapedList)}, who escaped Alcatraz earlier, ${escapedList.length === 1 ? 'is' : 'are'} crowned Victor${escapedList.length === 1 ? '' : 's'}!`;
@@ -6753,6 +6781,8 @@ function enforceFinalEventLocationInvariant(state: EngineState): void {
       ? state.biomeSystemState?.predChopperExtractedIds ?? []
       : state.config.arenaThemeId === 'willy_wonka_factory'
       ? state.biomeSystemState?.wonkaEscapedIds ?? []
+      : state.config.arenaThemeId === 'living_leviathan'
+      ? state.biomeSystemState?.leviathanEscapedIds ?? []
       : []
   );
   for (const id of state.tributeOrder) {
@@ -10626,6 +10656,7 @@ export function advanceSimulation(prevState: EngineState): {
       theme.id === 'willy_wonka_factory' ||
       theme.id === 'labyrinth_maze' ||
       theme.id === 'the_backrooms' ||
+      theme.id === 'living_leviathan' ||
       theme.id === 'orbital_station';
     const weatherEventBase = isEnclosedNoOutdoorWeather
       ? 0
@@ -12837,6 +12868,7 @@ export function advanceSimulation(prevState: EngineState): {
     nightTheme.id === 'willy_wonka_factory' ||
     nightTheme.id === 'labyrinth_maze' ||
     nightTheme.id === 'the_backrooms' ||
+    nightTheme.id === 'living_leviathan' ||
     nightTheme.id === 'orbital_station';
   const nightWeatherEventBase = isEnclosedNightNoWeather
     ? 0
@@ -12939,7 +12971,8 @@ export function advanceSimulation(prevState: EngineState): {
     const apexPlural = nightTheme.hostileWildlife.bloodMoonApex.plural;
     const isInsectHive = nightTheme.id === 'giant_insect_hive';
     const isBackrooms = nightTheme.id === 'the_backrooms';
-    if (!isBackrooms) {
+    const isLivingLeviathan = nightTheme.id === 'living_leviathan';
+    if (!isBackrooms && !isLivingLeviathan) {
       introLogs.push({
         id: nextId('log'),
         category: 'weather',

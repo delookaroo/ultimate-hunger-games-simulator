@@ -478,6 +478,52 @@ function buildBiomeUniqueItems(
   if (bs.championBlessing) {
     items.push({ label: bs.championBlessing, detail: 'Champion Blessing', tone: 'sky' });
   }
+  if (bs.immuneMarked) {
+    items.push({ label: 'Antibody-Marked', detail: 'Hunted by Macrophages', tone: 'rose' });
+  }
+  if ((bs.leviathanAcidBurnStacks ?? 0) > 0) {
+    items.push({ label: `Acid Burn ${bs.leviathanAcidBurnStacks}/3`, detail: 'Gastric Abyss Corrosion', tone: 'rose' });
+  }
+  if (bs.leviathanHasShipRaft) {
+    items.push({ label: 'Shipwreck Raft', detail: 'Gastric Acid Shield', tone: 'amber' });
+  }
+  if ((bs.leviathanBlackPowderKegs ?? 0) > 0) {
+    items.push({ label: `Black-Powder Keg x${bs.leviathanBlackPowderKegs}`, detail: 'Triggers Gag Reflex', tone: 'amber' });
+  }
+  if ((bs.leviathanAntibodyPhials ?? 0) > 0) {
+    items.push({ label: `Antibody Phial x${bs.leviathanAntibodyPhials}`, detail: 'Marks Rivals', tone: 'purple' });
+  }
+  if (bs.leviathanEjectedEscaped) {
+    items.push({ label: 'Ejected to Open Ocean', detail: bs.leviathanEscapePhaseLabel ?? 'Blowhole Escape', tone: 'emerald' });
+  }
+  if ((bs.dragonWingGroundedTurns ?? 0) > 0) {
+    items.push({
+      label: `Dragon Wings Grounded (${bs.dragonWingGroundedTurns}p)`,
+      detail: '−2.2 Combat · Mend at Crags',
+      tone: 'rose',
+    });
+  }
+  if (bs.dragonAlphaCrest) {
+    items.push({ label: 'Alpha Wyrm Crest', detail: '+1.5 Combat · Elder Slayer', tone: 'amber' });
+  }
+  if (bs.dragonFlightSaddle) {
+    items.push({ label: 'Reinforced Flight-Saddle', detail: '+0.9 Combat · Thermal Maneuver', tone: 'sky' });
+  }
+  if (bs.dragonScaleMail) {
+    items.push({ label: 'Dragon-Scale Flight Mail', detail: '+1.0 Fire/Pierce Shield', tone: 'emerald' });
+  }
+  if (bs.dragonHatchlingWingman) {
+    items.push({ label: 'Hatchling Wingman', detail: '+0.8 Combat · Crags Egg', tone: 'purple' });
+  }
+  if ((bs.dragonSkyBolas ?? 0) > 0) {
+    items.push({ label: `Weighted Sky-Bola x${bs.dragonSkyBolas}`, detail: 'Grounds Rival Dragons', tone: 'amber' });
+  }
+  if ((bs.dragonEelLures ?? 0) > 0) {
+    items.push({ label: `Eel-Scent Lure x${bs.dragonEelLures}`, detail: 'Spooks Dragons & Elder Wyrm', tone: 'sky' });
+  }
+  if ((bs.dragonRootDarts ?? 0) > 0) {
+    items.push({ label: `Dragon-Root Dart x${bs.dragonRootDarts}`, detail: 'Grounds & Saps Dragons', tone: 'purple' });
+  }
   if (bs.hasLifejacket) items.push({ label: 'Cork Lifejacket', tone: 'amber' });
   if (bs.biofilmArmor) items.push({ label: 'Biofilm Coat', tone: 'emerald' });
   if ((bs.atpCharges ?? 0) > 0) {
@@ -910,7 +956,8 @@ export function buildSingleTributeSnapshot(
       Boolean(t.biomeState?.nostromoEscapedNarcissus) ||
       Boolean(t.biomeState?.aliensExtractedDropship) ||
       Boolean(t.biomeState?.predChopperExtracted) ||
-      Boolean(t.biomeState?.wonkaEscaped),
+      Boolean(t.biomeState?.wonkaEscaped) ||
+      Boolean(t.biomeState?.leviathanEjectedEscaped),
     kills: t.kills,
     killedNames: [...(t.killedNames ?? [])],
     randomEnemyKills: t.randomEnemyKills ?? 0,
@@ -1026,6 +1073,8 @@ export function buildSingleTributeSnapshot(
     hadleysEscaped: Boolean(t.biomeState?.aliensExtractedDropship),
     predatorExtracted: Boolean(t.biomeState?.predChopperExtracted),
     wonkaEscaped: Boolean(t.biomeState?.wonkaEscaped),
+    leviathanEscaped: Boolean(t.biomeState?.leviathanEjectedEscaped),
+    leviathanEscapePhaseLabel: t.biomeState?.leviathanEscapePhaseLabel,
     matrixInZion: Boolean(t.biomeState?.matrixInZion),
     matrixSmithInRealWorld: Boolean(t.biomeState?.matrixSmithInRealWorld),
     naughtyScore: t.biomeState?.naughtyScore,
@@ -1102,6 +1151,9 @@ export function buildSingleTributeSnapshot(
     dragonClass: t.dragonClass,
     dragonStrengths: t.dragonStrengths,
     dragonWeaknesses: t.dragonWeaknesses,
+    dragonWingGrounded: (t.biomeState?.dragonWingGroundedTurns ?? 0) > 0,
+    dragonAlphaCrest: Boolean(t.biomeState?.dragonAlphaCrest),
+    dragonHatchlingWingman: Boolean(t.biomeState?.dragonHatchlingWingman),
     assignedGimmickIds: t.assignedGimmickIds ? [...t.assignedGimmickIds] : undefined,
     assignedGimmickLabel: t.assignedGimmickLabel,
     assignedGimmickSummary: t.assignedGimmickSummary,

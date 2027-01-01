@@ -529,6 +529,30 @@ export const CROSS_BIOME_THREATS: CrossBiomeThreatDef[] = [
     kind: 'boss',
     description: 'A fire-breathing Castle Dragon swoops across sectors alongside angry pitchfork mobs hunting tributes.',
   },
+  {
+    id: 'leviathan_immune_swarm',
+    label: 'Leviathan Macrophage Immune Swarm',
+    accentHex: '#E11D48',
+    sourceBiomeId: 'living_leviathan',
+    kind: 'boss',
+    description: 'Violence spikes Immune Alert and draws a fightable roaming Macrophage Swarm that tags and hunts antibody-marked fighters across sectors.',
+  },
+  {
+    id: 'dragon_elder_wyrm',
+    label: 'Roaming Mythic Elder Dragon',
+    accentHex: '#F97316',
+    sourceBiomeId: 'dragon_rider_peaks',
+    kind: 'boss',
+    description: 'An ancient Mythic Elder Wyrm (Red Death, Bewilderbeast, or Skrill-Lord) prowls the skies—tributes can flee, sky-raid for the Alpha Wyrm Crest, or attempt a rare Mythic Bond.',
+  },
+  {
+    id: 'dragon_hunter_fleet',
+    label: 'Dragon-Hunter Trapper Airship Fleet',
+    accentHex: '#64748B',
+    sourceBiomeId: 'dragon_rider_peaks',
+    kind: 'boss',
+    description: 'Iron-clad Trapper Skiffs patrol the arena firing weighted dragon-root nets that Ground flyers; torching an airship drops Sky-Bolas, Scale Mail, and Trapper weapons.',
+  },
 ];
 
 export interface CrossBiomeEnvRuleDef {
@@ -680,6 +704,20 @@ export const CROSS_BIOME_ENV_RULES: CrossBiomeEnvRuleDef[] = [
     sourceBiomeId: 'fiftieth_hunger_games',
     description: 'Deceptively lush flora, fruit, and sparkling water conceal deadly Capitol toxins unless purified or identified by sharp INT.',
   },
+  {
+    id: 'leviathan_gastric_peristalsis',
+    label: 'Gastric Acid Tides & Peristalsis Shifts',
+    accentHex: '#84CC16',
+    sourceBiomeId: 'living_leviathan',
+    description: 'Periodic digestive acid surges corrode unshielded gear while violent muscular peristalsis waves shove tributes between sectors.',
+  },
+  {
+    id: 'dragon_sky_thermals',
+    label: 'Volcanic Sky-Thermals & Cliff-Shear',
+    accentHex: '#F97316',
+    sourceBiomeId: 'dragon_rider_peaks',
+    description: 'Shifting Dragonspire air currents alternate between Caldera Super-Thermals (+high-ground strike), Cliff-Shear Downdrafts (Grounding flyers), and Freezing Fjord Gales.',
+  },
 ];
 
 export interface CrossBiomeWeaponPoolDef {
@@ -755,6 +793,31 @@ export const CROSS_BIOME_WEAPON_POOLS: CrossBiomeWeaponPoolDef[] = [
       'hive_goliath_maul',
       'hive_twin_scythes',
       'hive_queen_stinger',
+    ],
+  },
+  {
+    id: 'living_leviathan',
+    label: 'Living Leviathan Bio-Arsenal',
+    accentHex: '#E11D48',
+    weaponIds: [
+      'lev_boarding_cutlass',
+      'lev_antibody_phial',
+      'lev_bile_sprayer',
+      'lev_whale_bomb',
+      'lev_bone_glaive',
+      'lev_nerve_whip',
+      'lev_harpoon_relic',
+    ],
+  },
+  {
+    id: 'dragon_rider_peaks',
+    label: 'Dragon-Rider & Trapper Armory',
+    accentHex: '#F97316',
+    weaponIds: [
+      'dragon_sky_bola',
+      'dragon_root_crossbow',
+      'dragon_trapper_harpoon',
+      'dragon_ember_lance',
     ],
   },
 ];
@@ -837,6 +900,8 @@ const NATIVE_THREATS_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeThreatId[]
   halo_ring: ['halo_flood_outbreak'],
   the_backrooms: ['backrooms_entities'],
   shreks_swamp: ['fairytale_dragon'],
+  living_leviathan: ['leviathan_immune_swarm'],
+  dragon_rider_peaks: ['dragon_elder_wyrm', 'dragon_hunter_fleet'],
 };
 
 const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleId[]>> = {
@@ -860,6 +925,8 @@ const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleI
   star_trek_enterprise: ['holodeck_glitches'],
   mushroom_forest: ['cordyceps_spores'],
   fiftieth_hunger_games: ['poison_paradise'],
+  living_leviathan: ['leviathan_gastric_peristalsis'],
+  dragon_rider_peaks: ['dragon_sky_thermals'],
 };
 
 export function getNativeGimmickForBiome(biomeId: ArenaThemeId): CrossBiomeGimmickId | null {
@@ -1503,6 +1570,33 @@ export const CROSS_BIOME_THREAT_CANON_SPECS: Record<CrossBiomeThreatId, CrossBio
     balancedEncounterRate: 0.38,
     canonEncounterRate: 0.26,
     canonTierLabel: 'Fire-Breathing Keep Dragon',
+  },
+  leviathan_immune_swarm: {
+    balancedHp: 155,
+    canonHp: 215,
+    balancedPowerBonus: 3.3,
+    canonPowerBonus: 5.8,
+    balancedEncounterRate: 0.40,
+    canonEncounterRate: 0.36,
+    canonTierLabel: 'Translucent Macrophage Swarm',
+  },
+  dragon_elder_wyrm: {
+    balancedHp: 115,
+    canonHp: 240,
+    balancedPowerBonus: 3.8,
+    canonPowerBonus: 8.2,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.30,
+    canonTierLabel: 'Mythic Alpha Elder Dragon',
+  },
+  dragon_hunter_fleet: {
+    balancedHp: 80,
+    canonHp: 135,
+    balancedPowerBonus: 2.7,
+    canonPowerBonus: 4.5,
+    balancedEncounterRate: 0.44,
+    canonEncounterRate: 0.38,
+    canonTierLabel: 'Iron-Clad Trapper Airship',
   },
 };
 
@@ -2296,6 +2390,64 @@ export function initCrossBiomeMechanics(
           alive: true,
           kills: 0,
           accentHex: '#EF4444',
+        });
+        break;
+      }
+      case 'leviathan_immune_swarm': {
+        const hp = bossHp(threatId);
+        sys.leviathanImmuneAlert = 15;
+        sys.crossBiomeBosses.push({
+          id: 'cb_leviathan_macrophage',
+          threatId,
+          name: 'Leviathan Macrophage Swarm',
+          title: 'Translucent Immune Purge',
+          location: pickBossLoc(),
+          hp,
+          maxHp: hp,
+          alive: true,
+          kills: 0,
+          accentHex: '#E11D48',
+        });
+        break;
+      }
+      case 'dragon_elder_wyrm': {
+        const elderMode = state.config.dragonElderBossMode ?? 'roaming_alpha';
+        if (elderMode !== 'off') {
+          const elderPool = [
+            { name: 'The Red Death', title: 'Colossal Caldera Queen' },
+            { name: 'The Glacier-King Bewilderbeast', title: 'Frost-Alpha Sovereign' },
+            { name: 'The Storm-Sovereign Skrill-Lord', title: 'Tempest Elder Wyrm' },
+          ];
+          const chosen = elderPool[Math.floor(rng() * elderPool.length)];
+          const hp = Math.round(bossHp(threatId) * (elderMode === 'nest_queen_siege' ? 1.25 : 1.0));
+          sys.crossBiomeBosses.push({
+            id: 'cb_dragon_elder_wyrm',
+            threatId,
+            name: chosen.name,
+            title: chosen.title,
+            location: pickBossLoc(),
+            hp,
+            maxHp: hp,
+            alive: true,
+            kills: 0,
+            accentHex: '#F97316',
+          });
+        }
+        break;
+      }
+      case 'dragon_hunter_fleet': {
+        const hp = bossHp(threatId);
+        sys.crossBiomeBosses.push({
+          id: 'cb_dragon_hunter_fleet',
+          threatId,
+          name: 'Dragon-Hunter Trapper Airship',
+          title: 'Iron-Clad Netting Skiff',
+          location: pickBossLoc(),
+          hp,
+          maxHp: hp,
+          alive: true,
+          kills: 0,
+          accentHex: '#64748B',
         });
         break;
       }
@@ -4101,6 +4253,331 @@ export function processCrossBiomePhaseTick(
           locationId: vic.location,
           text: `LIGHTS-OUT SMILER SURGE! Every shadow in ${theme.locationLabels[vic.location]} flickers pitch black as glowing white grins swarm out—${vic.name} sparks a bright distraction and bolts clear, shaken!`,
           involvedIds: [vic.id],
+        });
+      }
+    }
+  }
+
+  // Threat Enhancement: Cross-Biome Leviathan Macrophage Immune Swarm antibody-marking & alert scaling
+  if (
+    activeThreats.includes('leviathan_immune_swarm') &&
+    (sys.crossBiomeBosses ?? []).some((b) => b.id === 'cb_leviathan_macrophage' && b.alive) &&
+    living.length > 1 &&
+    canLog()
+  ) {
+    const sens = state.config.leviathanImmuneSensitivity ?? 'standard';
+    const sensMult = sens === 'calm' ? 0.7 : sens === 'hyperactive' ? 1.45 : 1.0;
+    const prevD = sys.leviathanPrevDeathsCount ?? 0;
+    const dKills = Math.max(0, state.deathLog.length - prevD);
+    sys.leviathanPrevDeathsCount = state.deathLog.length;
+    sys.leviathanImmuneAlert =
+      dKills > 0
+        ? Math.min(100, (sys.leviathanImmuneAlert ?? 15) + Math.min(20, Math.round(dKills * 6 * sensMult)))
+        : Math.max(10, (sys.leviathanImmuneAlert ?? 15) - (sens === 'hyperactive' ? 3 : 6));
+
+    const alertPct = sys.leviathanImmuneAlert ?? 15;
+    if (alertPct >= (sens === 'hyperactive' ? 32 : 42) && rng() < 0.42) {
+      const macBoss = (sys.crossBiomeBosses ?? []).find((b) => b.id === 'cb_leviathan_macrophage' && b.alive);
+      const here = living.filter((t) => t.alive && (!macBoss || t.location === macBoss.location));
+      const target = pickRng(here.length > 0 ? here : living.filter((t) => t.alive), rng);
+      if (target) {
+        spendLog();
+        if (!target.biomeState) target.biomeState = {};
+        if (!target.biomeState.immuneMarked) {
+          target.biomeState.immuneMarked = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: target.location,
+            text: `ANTIBODY MARK (${alertPct}% Immune Alert)! Translucent Leviathan Macrophages spray ${target.name} in ${theme.locationLabels[target.location]} with glowing antigens, marking them for an Immune Purge!`,
+            involvedIds: [target.id],
+          });
+        } else if (target.str + target.dex + rng() * 4 < 8.4 + alertPct / 30) {
+          sys.leviathanTotalImmuneKills = (sys.leviathanTotalImmuneKills ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: target.location,
+            text: `MACROPHAGE IMMUNE PURGE (${alertPct}% Alert)!! Translucent white-cell juggernauts surround antibody-marked ${target.name} in ${theme.locationLabels[target.location]} and dissolve them completely!`,
+            involvedIds: [target.id],
+          });
+          killTribute(target, 'the Leviathan’s Macrophage Immune Swarm', null);
+        } else {
+          target.biomeState.immuneMarked = false;
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `IMMUNE CLASH! Antibody-marked ${target.name} slashes clear of the surging Leviathan Macrophages in ${theme.locationLabels[target.location]} and scrubs off the scent marker!`,
+            involvedIds: [target.id],
+          });
+        }
+      }
+    }
+  }
+
+  // Env Rule: Gastric Acid Tides & Peristalsis Shifts
+  if (activeEnvRules.includes('leviathan_gastric_peristalsis') && living.length > 1 && canLog()) {
+    const acidMode = state.config.leviathanAcidTideMode ?? 'standard';
+    const bodyMode = state.config.leviathanBodyCycleMode ?? 'standard';
+    const triggerOdds = acidMode === 'rising_surge' || bodyMode === 'turbulent' ? 0.52 : 0.36;
+    if (rng() < triggerOdds) {
+      const victim = pickRng(living.filter((t) => t.alive), rng);
+      if (victim) {
+        spendLog();
+        if (rng() < 0.48 && layout.validLocations.length > 1 && !state.finalEventOccurred) {
+          const others = layout.validLocations.filter((l) => l !== victim.location);
+          const dest = pickRng(others, rng);
+          const oldLoc = victim.location;
+          if (victim.str + rng() * 3.5 >= 5.0) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              locationId: oldLoc,
+              text: `PERISTALSIS WAVE! Violent muscular tremors roll beneath ${theme.locationLabels[oldLoc]}, but ${victim.name} anchors tight and resists being hurled away!`,
+              involvedIds: [victim.id],
+            });
+          } else {
+            victim.location = dest;
+            logs.push({
+              id: makeEntryId(),
+              category: 'movement',
+              locationId: dest,
+              text: `PERISTALSIS CONTRACTION! A titanic organic surge ripples through ${theme.locationLabels[oldLoc]}, shoving ${victim.name} headlong into ${theme.locationLabels[dest]}!`,
+              involvedIds: [victim.id],
+            });
+          }
+        } else {
+          // Gastric acid surge corrodes unshielded gear or burns victim
+          if (victim.armorId === 'lev_mucus_cloak' || victim.hasBiomeCraftedItem) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: victim.location,
+              text: `GASTRIC ACID SURGE: Boiling emerald bile splashes across ${theme.locationLabels[victim.location]}, but ${victim.name}’s Alkaline protection neutralizes every drop!`,
+              involvedIds: [victim.id],
+            });
+          } else if (victim.armorId && victim.armorId !== 'none' && (ARMORS[victim.armorId]?.tier ?? 0) <= 2 && rng() < 0.55) {
+            const oldName = ARMORS[victim.armorId]?.name ?? 'armor';
+            victim.armorId = 'none';
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: victim.location,
+              text: `GASTRIC ACID SURGE! Corrosive digestive spray erupts across ${theme.locationLabels[victim.location]}, eating straight through ${victim.name}’s ${oldName}!`,
+              involvedIds: [victim.id],
+            });
+          } else if (acidMode === 'rising_surge' && victim.dex + rng() * 3.5 < 4.4) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: victim.location,
+              text: `RISING GASTRIC ACID SURGE!! A boiling emerald wave floods ${theme.locationLabels[victim.location]}, swallowing ${victim.name} before they can reach high ground!`,
+              involvedIds: [victim.id],
+            });
+            killTribute(victim, 'a Rising Gastric Acid Surge', null);
+          } else {
+            victim.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              woundType: 'gastric acid burn',
+              bodyPart: 'left leg',
+              daysRemaining: 2,
+              causedByName: 'Gastric Acid Surge',
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: victim.location,
+              text: `GASTRIC ACID SURGE! Sizzling digestive mist blisters ${victim.name} in ${theme.locationLabels[victim.location]}, leaving searing acid burns!`,
+              involvedIds: [victim.id],
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // Threat Enhancement: Cross-Biome Roaming Mythic Elder Dragon (Alpha Wyrm Crest & Siege sweeps)
+  if (
+    activeThreats.includes('dragon_elder_wyrm') &&
+    (sys.crossBiomeBosses ?? []).some((b) => b.id === 'cb_dragon_elder_wyrm' && b.alive) &&
+    living.length > 1 &&
+    canLog()
+  ) {
+    const elderBoss = (sys.crossBiomeBosses ?? []).find((b) => b.id === 'cb_dragon_elder_wyrm' && b.alive);
+    const elderMode = state.config.dragonElderBossMode ?? 'roaming_alpha';
+    const triggerChance = elderMode === 'nest_queen_siege' ? 0.54 : 0.42;
+    if (elderBoss && rng() < triggerChance) {
+      const here = living.filter((t) => t.alive && t.location === elderBoss.location);
+      const target = pickRng(here.length > 0 ? here : living.filter((t) => t.alive), rng);
+      if (target) {
+        spendLog();
+        if (!target.biomeState) target.biomeState = {};
+        if (target.str + target.dex + rng() * 5.2 >= 6.8) {
+          const dmg = 50 + Math.floor(rng() * 35);
+          elderBoss.hp = Math.max(0, elderBoss.hp - dmg);
+          if (elderBoss.hp <= 0) {
+            elderBoss.alive = false;
+            target.biomeState.dragonAlphaCrest = true;
+            if (ARMORS['dragon_scale_flight_mail']) target.armorId = 'dragon_scale_flight_mail';
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: target.location,
+              text: `ELDER WYRM SLAIN!! ${target.name} strikes a fatal blow against ${elderBoss.name} over ${theme.locationLabels[target.location]}, claiming the Alpha Wyrm Crest (+1.5 Combat) and Dragon-Scale Flight Mail!`,
+              involvedIds: [target.id],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: target.location,
+              text: `ELDER WYRM SKY-RAID! ${target.name} drives back ${elderBoss.name} over ${theme.locationLabels[target.location]} (${elderBoss.hp}/${elderBoss.maxHp} HP remaining)!`,
+              involvedIds: [target.id],
+            });
+          }
+        } else if (target.dex + rng() * 3.5 < 3.4) {
+          elderBoss.kills += 1;
+          sys.dragonTotalElderKills = (sys.dragonTotalElderKills ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: target.location,
+            text: `MYTHIC ELDER WYRM INCINERATION!! ${elderBoss.name} engulfs ${theme.locationLabels[target.location]} in a cataclysmic breath-lance, obliterating ${target.name}!`,
+            involvedIds: [target.id],
+          });
+          killTribute(target, `${elderBoss.name}’s Elder Wyrm breath`, null);
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: target.location,
+            text: `ELDER WYRM FLYBY! ${elderBoss.name}’s shadow sweeps across ${theme.locationLabels[target.location]}—${target.name} dives behind cover just before the scorch-wave hits!`,
+            involvedIds: [target.id],
+          });
+        }
+      }
+    }
+  }
+
+  // Threat Enhancement: Cross-Biome Dragon-Hunter Trapper Airship Fleet (Grounds dragons & drops Trapper gear)
+  if (
+    activeThreats.includes('dragon_hunter_fleet') &&
+    (sys.crossBiomeBosses ?? []).some((b) => b.id === 'cb_dragon_hunter_fleet' && b.alive) &&
+    living.length > 1 &&
+    canLog() &&
+    rng() < 0.44
+  ) {
+    const fleetBoss = (sys.crossBiomeBosses ?? []).find((b) => b.id === 'cb_dragon_hunter_fleet' && b.alive);
+    const here = living.filter((t) => t.alive && (!fleetBoss || t.location === fleetBoss.location));
+    const target = pickRng(here.length > 0 ? here : living.filter((t) => t.alive), rng);
+    if (fleetBoss && target) {
+      spendLog();
+      if (!target.biomeState) target.biomeState = {};
+      if (target.str + target.int + rng() * 4.8 >= 5.8) {
+        const dmg = 45 + Math.floor(rng() * 35);
+        fleetBoss.hp = Math.max(0, fleetBoss.hp - dmg);
+        if (fleetBoss.hp <= 0) {
+          fleetBoss.alive = false;
+          target.biomeState.dragonSkyBolas = (target.biomeState.dragonSkyBolas ?? 0) + 1;
+          if (WEAPONS['dragon_trapper_harpoon']) target.weaponId = 'dragon_trapper_harpoon';
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `TRAPPER AIRSHIP TORCHED! ${target.name} brings the Dragon-Hunter Skiff crashing down in ${theme.locationLabels[target.location]}, salvaging a Dragon-Trapper Harpoon and Weighted Sky-Bola!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `TRAPPER SKIFF DAMAGED! ${target.name} rips through the Dragon-Hunter Airship’s rigging over ${theme.locationLabels[target.location]} (${fleetBoss.hp}/${fleetBoss.maxHp} HP)!`,
+            involvedIds: [target.id],
+          });
+        }
+      } else if (state.config.dragonWingInjuryEnabled !== false && target.dragonName && (target.biomeState.dragonWingGroundedTurns ?? 0) === 0) {
+        target.biomeState.dragonWingGroundedTurns = 2;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `DRAGON-HUNTER NET SALVO! Weighted nets from the Trapper Airship snag ${target.name}’s dragon ${target.dragonName} over ${theme.locationLabels[target.location]}, leaving them GROUNDED for 2 phases!`,
+          involvedIds: [target.id],
+        });
+      } else {
+        target.criticalInjuries.push({
+          id: makeEntryId(),
+          kind: 'wound',
+          woundType: 'trapper ballista graze',
+          bodyPart: 'right arm',
+          daysRemaining: 2,
+          causedByName: 'Dragon-Hunter Trapper Airship',
+        });
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `TRAPPER BALLISTA VOLLEY! Iron bolts from the Dragon-Hunter Airship clip ${target.name} across ${theme.locationLabels[target.location]}!`,
+          involvedIds: [target.id],
+        });
+      }
+    }
+  }
+
+  // Env Rule: Volcanic Sky-Thermals & Cliff-Shear
+  if (activeEnvRules.includes('dragon_sky_thermals') && living.length > 1 && canLog() && rng() < 0.36) {
+    const target = pickRng(living.filter((t) => t.alive), rng);
+    if (target) {
+      spendLog();
+      if (!target.biomeState) target.biomeState = {};
+      const roll = rng();
+      if (roll < 0.42) {
+        target.biomeState.dragonFlightSaddle = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: target.location,
+          text: `CALDERA SUPER-THERMAL! Roaring updrafts sweep through ${theme.locationLabels[target.location]}—${target.name} rides the warm thermal ridge to seize high-ground leverage (+0.9 Flight/Thermal edge)!`,
+          involvedIds: [target.id],
+        });
+      } else if (roll < 0.74) {
+        if (state.config.dragonWingInjuryEnabled !== false && target.dragonName) {
+          target.biomeState.dragonWingGroundedTurns = 2;
+          logs.push({
+            id: makeEntryId(),
+            category: 'weather',
+            locationId: target.location,
+            text: `CLIFF-SHEAR DOWNDRAFT! Violent crosswinds slam ${theme.locationLabels[target.location]}, twisting ${target.dragonName}’s wing and leaving ${target.name} GROUNDED for 2 phases!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          target.insanityPoints = Math.min(target.insanityThreshold, target.insanityPoints + 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'weather',
+            locationId: target.location,
+            text: `CLIFF-SHEAR GALE! Screaming volcanic crosswinds hammer ${target.name} in ${theme.locationLabels[target.location]}, staggering their footing and rattling their nerves!`,
+            involvedIds: [target.id],
+          });
+        }
+      } else {
+        target.criticalInjuries.push({
+          id: makeEntryId(),
+          kind: 'wound',
+          woundType: 'fjord gale frostbite',
+          bodyPart: 'left arm',
+          daysRemaining: 2,
+          causedByName: 'Freezing Fjord Gale',
+        });
+        logs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: target.location,
+          text: `FREEZING FJORD GALE! Sleet-laced arctic winds rake across ${theme.locationLabels[target.location]}, stinging ${target.name} with numbing frostbite!`,
+          involvedIds: [target.id],
         });
       }
     }

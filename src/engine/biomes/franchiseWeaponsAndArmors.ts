@@ -297,10 +297,13 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   mt_flame_blade: { id: 'mt_flame_blade', name: 'Ember-Fang Scimitar', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'burn', traitLabel: 'Flare Slash', traitDescription: 'Searing elemental blade forged from shed monster talons' },
   mt_vine_whip: { id: 'mt_vine_whip', name: 'Razor-Leaf Lash', tier: 3, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'reach', traitLabel: 'Overgrowth', traitDescription: 'Living thorn-vine whip that strikes from afar' },
 
-  // Inside a Living Leviathan
-  lev_bone_glaive: { id: 'lev_bone_glaive', name: 'Serrated Rib-Bone Glaive', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Ivory Saw', traitDescription: 'Jagged pale bone polearm carved from a cracked leviathan rib' },
+  // Inside a Living Leviathan (Tiers 2–4 Shipwreck Salvage & Bio-Arsenal)
+  lev_boarding_cutlass: { id: 'lev_boarding_cutlass', name: 'Swallowed Boarding Cutlass', tier: 2, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Salt-Pitted Edge', traitDescription: 'Corroded pirate boarding saber pried from a sunken galleon wedged in the jaw' },
+  lev_antibody_phial: { id: 'lev_antibody_phial', name: 'Bioluminescent Antibody-Scent Phial', tier: 2, statType: 'dex', damageType: 'puncture', style: 'thrown', biomeTrait: 'ambush', traitLabel: 'Immune Marker', traitDescription: 'Shatters on impact, painting rivals in foreign antigens that draw the Macrophage Swarm' },
   lev_bile_sprayer: { id: 'lev_bile_sprayer', name: 'Pressurized Bile Gland', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'venom', traitLabel: 'Digestive Acid', traitDescription: 'Ruptured gastric sac firing corrosive golden bile' },
-  lev_nerve_whip: { id: 'lev_nerve_whip', name: 'Bio-Electric Synapse Lash', tier: 4, statType: 'dex', damageType: 'blunt', style: 'melee', biomeTrait: 'shock', traitLabel: 'Neural Surge', traitDescription: 'Severed glowing nerve fiber crackling with bio-electricity' },
+  lev_whale_bomb: { id: 'lev_whale_bomb', name: 'Black-Powder Whale-Bomb', tier: 3, statType: 'dex', damageType: 'blunt', style: 'thrown', biomeTrait: 'burn', traitLabel: 'Galleon Powder', traitDescription: 'Waterproofed whaling powder-keg that blasts foes and triggers Leviathan gag reflexes' },
+  lev_bone_glaive: { id: 'lev_bone_glaive', name: 'Serrated Rib-Bone Glaive', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Ivory Saw', traitDescription: 'Jagged pale bone polearm carved from a cracked leviathan rib' },
+  lev_nerve_whip: { id: 'lev_nerve_whip', name: 'Bio-Electric Synapse Lash', tier: 4, statType: 'dex', damageType: 'blunt', style: 'melee', biomeTrait: 'shock', traitLabel: 'Neural Surge', traitDescription: 'Severed glowing nerve fiber crackling with bio-electricity—supercharged on the Synapse Plains' },
   lev_harpoon_relic: { id: 'lev_harpoon_relic', name: 'Swallowed Whaling Harpoon', tier: 4, statType: 'strength', damageType: 'puncture', style: 'thrown', biomeTrait: 'armor_pierce', traitLabel: 'Barbed Iron', traitDescription: 'Ancient iron whaling harpoon salvaged from the gullet' },
 
   // Sinking Luxury Ocean Liner
@@ -405,6 +408,11 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   avp_xeno_tail_spear: { id: 'avp_xeno_tail_spear', name: 'Xenomorph Acid-Barbed Tail-Spear', tier: 4, statType: 'either', damageType: 'puncture', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Blooded Trophy', traitDescription: 'Barbed Xenomorph tail lashed to an obsidian shaft by a Yautja ally—immune to molecular acid' },
   avp_thermal_lance: { id: 'avp_thermal_lance', name: 'Ice-Drilling Thermal Lance', tier: 3, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'burn', traitLabel: 'Sub-Glacial Cutter', traitDescription: 'Weyland Industries core-boring plasma lance built to melt through Antarctic ice tunnels' },
   avp_weyland_shotgun: { id: 'avp_weyland_shotgun', name: 'Weyland Expedition Shotgun', tier: 2, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'stagger', traitLabel: 'Mercenary 12-Gauge', traitDescription: 'Heavy security pump-action shotgun issued to Weyland’s Antarctic pyramid mercenaries' },
+  // Dragonspire Aerie — Dragon-Rider & Trapper Gear (Cross-Biome Pool & Unmounted Nuzlocke Salvage)
+  dragon_sky_bola: { id: 'dragon_sky_bola', name: 'Weighted Sky-Bola Launcher', tier: 2, statType: 'dex', damageType: 'blunt', style: 'ranged', biomeTrait: 'stagger', traitLabel: 'Wing-Snare', traitDescription: 'Heavy iron-weighted dragon-trapper bolas engineered to tangle wings and ground airborne foes' },
+  dragon_root_crossbow: { id: 'dragon_root_crossbow', name: 'Dragon-Root Boltcaster', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'venom', traitLabel: 'Dragon-Root Venom', traitDescription: 'Norse trappers’ repeating crossbow firing sap-coated bolts that disorient dragons and pierce scale mail' },
+  dragon_trapper_harpoon: { id: 'dragon_trapper_harpoon', name: 'Airship Grappling Harpoon', tier: 3, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Sky-Tether', traitDescription: 'Barbed dragon-hunter boarding harpoon built to reel down armored beasts from the clouds' },
+  dragon_ember_lance: { id: 'dragon_ember_lance', name: 'Caldera Dragonfire Ember-Lance', tier: 4, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'burn', traitLabel: 'Inferno Joust', traitDescription: 'Volcanic Gronckle-iron rider lance packed with zippleback spark-powder for blazing sky-joust charges' },
   avp_flare_gun: { id: 'avp_flare_gun', name: 'Antarctic Signal Flare Pistol', tier: 1, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Crimson Flare', traitDescription: 'High-visibility polar rescue flare pistol that illuminates obsidian tunnels and ignites targets' },
 };
 
@@ -518,7 +526,11 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   zelda_barbarian_armor: { id: 'zelda_barbarian_armor', name: 'Barbarian War-Tunic', tier: 4 },
   zelda_ancient_armor: { id: 'zelda_ancient_armor', name: 'Sheikah Ancient Cuirass', tier: 4 },
   mt_ranger_gear: { id: 'mt_ranger_gear', name: 'Elemental Tamer Field Harness', tier: 3 },
-  lev_cartilage_plate: { id: 'lev_cartilage_plate', name: 'Calcified Leviathan Cartilage', tier: 4 },
+  // Inside a Living Leviathan (4-Tier Acid & Bio-Armor Progression)
+  lev_sailor_oilskin: { id: 'lev_sailor_oilskin', name: 'Swallowed Sailor’s Oilskin', tier: 1 },
+  lev_calcified_vest: { id: 'lev_calcified_vest', name: 'Calcified Scale Vest', tier: 2 },
+  lev_mucus_cloak: { id: 'lev_mucus_cloak', name: 'Alkaline Mucus-Weave Cloak', tier: 3 },
+  lev_cartilage_plate: { id: 'lev_cartilage_plate', name: 'Ivory Rib-Plate Carapace', tier: 4 },
   ship_cork_lifevest: { id: 'ship_cork_lifevest', name: 'Reinforced Canvas Cork Lifejacket', tier: 2 },
   ship_officer_greatcoat: { id: 'ship_officer_greatcoat', name: 'Heavy Wool Bridge Greatcoat', tier: 3 },
   ship_boiler_plate: { id: 'ship_boiler_plate', name: 'Riveted Boiler-Plate Apron', tier: 4 },
@@ -541,6 +553,9 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   wonka_sugar_glass_vest: { id: 'wonka_sugar_glass_vest', name: 'Tempered Sugar-Glass Vest', tier: 1 },
   wonka_nougat_cuirass: { id: 'wonka_nougat_cuirass', name: 'Hardened Nougat Cuirass', tier: 2 },
   wonka_loompa_overalls: { id: 'wonka_loompa_overalls', name: 'Oompa-Loompa Loompaland Overalls', tier: 3 },
+  // Dragonspire Aerie Flight & Trapper Armor
+  dragon_trapper_buckler: { id: 'dragon_trapper_buckler', name: 'Gronckle-Iron Rider Buckler', tier: 2 },
+  dragon_scale_flight_mail: { id: 'dragon_scale_flight_mail', name: 'Dragon-Scale Flight Mail', tier: 4 },
   wonka_golden_foil_cloak: { id: 'wonka_golden_foil_cloak', name: 'Golden Foil Wrapper Cloak', tier: 4 },
   // The Shifting Labyrinth Armors
   lab_linen_chiton: { id: 'lab_linen_chiton', name: 'Woven Linothorax Tunic', tier: 1 },

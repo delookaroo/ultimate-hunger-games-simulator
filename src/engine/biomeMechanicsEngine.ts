@@ -41,6 +41,18 @@ import {
   tryBackroomsPanicNoclip,
 } from './backroomsSystem';
 import {
+  getLivingLeviathanCombatModifier,
+  getLivingLeviathanMapOverlay,
+  initLivingLeviathan,
+  runLivingLeviathanPhase,
+} from './livingLeviathanSystem';
+import {
+  getDragonspireCombatModifier,
+  getDragonspireMapOverlay,
+  initDragonspireAerie,
+  runDragonspirePhase,
+} from './dragonRiderSystem';
+import {
   buildHolidayBiomeMapOverlay,
   getHolidayCombatBonus,
   getHolidayTributeTags,
@@ -526,6 +538,19 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
     tags.push(`${bs.partnerMonster}${elLbl} (${stageLbl})`);
   }
   if (bs.immuneMarked && t.alive) tags.push('Immune-Marked');
+  if ((bs.leviathanAcidBurnStacks ?? 0) > 0 && t.alive) tags.push(`Acid Burn ${bs.leviathanAcidBurnStacks}/3`);
+  if (bs.leviathanHasShipRaft && t.alive) tags.push('Shipwreck Raft');
+  if ((bs.leviathanBlackPowderKegs ?? 0) > 0 && t.alive) tags.push(`Powder Keg x${bs.leviathanBlackPowderKegs}`);
+  if ((bs.leviathanAntibodyPhials ?? 0) > 0 && t.alive) tags.push(`Antibody Phial x${bs.leviathanAntibodyPhials}`);
+  if (bs.leviathanEjectedEscaped) tags.push('Ejected to Open Ocean');
+  if ((bs.dragonWingGroundedTurns ?? 0) > 0 && t.alive) tags.push(`Wings Grounded (${bs.dragonWingGroundedTurns}p)`);
+  if (bs.dragonAlphaCrest && t.alive) tags.push('Alpha Wyrm Crest');
+  if (bs.dragonFlightSaddle && t.alive) tags.push('Flight-Saddle');
+  if (bs.dragonScaleMail && t.alive) tags.push('Dragon-Scale Mail');
+  if (bs.dragonHatchlingWingman && t.alive) tags.push('Hatchling Wingman');
+  if ((bs.dragonSkyBolas ?? 0) > 0 && t.alive) tags.push(`Sky-Bola x${bs.dragonSkyBolas}`);
+  if ((bs.dragonEelLures ?? 0) > 0 && t.alive) tags.push(`Eel Lure x${bs.dragonEelLures}`);
+  if ((bs.dragonRootDarts ?? 0) > 0 && t.alive) tags.push(`Dragon-Root x${bs.dragonRootDarts}`);
   if (bs.hasLifejacket && t.alive) tags.push('Lifejacket');
   if (bs.shipLifeboatSecured && t.alive) tags.push('Lifeboat Berth');
   if ((bs.shipSosBoostTurns ?? 0) > 0 && t.alive) tags.push('Marconi SOS Intel');
@@ -1002,8 +1027,10 @@ export function initBiomeMechanics(
   }
   // Monster-Tamer Wilderness starter assignment happens in the dedicated Opening Ceremony block below.
   if (biomeId === 'living_leviathan') {
-    sys.leviathanImmuneAlert = 15;
-    sys.macrophageLocation = pick(OUTER_LOCATIONS, rng);
+    initLivingLeviathan(state, rng);
+  }
+  if (biomeId === 'dragon_rider_peaks') {
+    initDragonspireAerie(state, rng);
   }
   if (biomeId === 'biodome') {
     sys.biodomeHullIntegrity = 100;
@@ -1354,6 +1381,8 @@ export function getBiomeCombatBonus(
   bonus += getGiantInsectHiveCombatBonus(state, t);
   if (state) {
     bonus += getBackroomsCombatModifier(state, t).bonus;
+    bonus += getLivingLeviathanCombatModifier(state, t).bonus;
+    bonus += getDragonspireCombatModifier(state, t).bonus;
   }
   if (bs.spellTier) bonus += bs.spellTier * 0.65;
   if (bs.usedUnforgivable) bonus += 1.5;
@@ -6942,34 +6971,78 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 37. INSIDE A LIVING LEVIATHAN — Heartbeat Quakes & Immune Alert ---
+  // --- 37. INSIDE A LIVING LEVIATHAN — Dedicated Living Anatomy & Bio-Horror Engine ---
   if (biomeId === 'living_leviathan') {
-    sys.leviathanImmuneAlert = Math.min(100, (sys.leviathanImmuneAlert ?? 15) + 16);
-    sys.macrophageLocation = pick(ALL_LOCATIONS, rng);
-    if ((sys.leviathanImmuneAlert ?? 0) >= 60) {
-      const targets = living.filter((t) => t.location === sys.macrophageLocation);
-      if (targets.length > 0) {
-        const victim = pick(targets, rng);
-        const bs = ensureTributeBiome(victim);
-        if (bs.immuneMarked && rng() < 0.35) {
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            text: `IMMUNE PURGE (${sys.leviathanImmuneAlert}%): Translucent Macrophages swarm ${locLabel(state, sys.macrophageLocation)} and engulf antibody-marked ${victim.name}!`,
-            involvedIds: [victim.id],
-          });
-          killTributeCb(victim, 'the Leviathan’s Macrophage Immune Swarm', null, logs);
-        } else {
-          bs.immuneMarked = true;
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            text: `BA-DUM! A roaring heartbeat shakes ${locLabel(state, sys.macrophageLocation)} as Leviathan antibodies spray ${victim.name}, marking them for the Macrophage swarm!`,
-            involvedIds: [victim.id],
-          });
-        }
-      }
-    }
+    runLivingLeviathanPhase(
+      state,
+      isNight,
+      isBloodMoon,
+      logs,
+      {
+        makeEntryId,
+        killTribute: (victim, cause, killer, phaseLogs) =>
+          killTributeCb(victim, cause, killer ? killer.id : null, phaseLogs),
+        addInsanity,
+        addSanity,
+        giveFood: (t, lbs) => {
+          t.treatedFood += lbs;
+        },
+        giveWater: (t, gal) => {
+          t.treatedWater += gal;
+        },
+        inflictWound: (v, causeDesc) => {
+          if (v.alive) {
+            v.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              woundType: causeDesc,
+              bodyPart: pick(['left arm', 'right arm', 'left leg', 'stomach'] as const, rng),
+              daysRemaining: 2,
+              causedByName: causeDesc,
+            });
+          }
+        },
+        refreshTags: refreshTributeBiomeTags,
+      },
+      rng
+    );
+  }
+
+  // --- 37A. DRAGONSPIRE AERIE — Roaming Mythic Elder Wyrm, Trapper Airships, Sky-Winds, Wing Grounding, Hatchery Eggs & Rider Counterplay ---
+  if (biomeId === 'dragon_rider_peaks') {
+    runDragonspirePhase(
+      state,
+      isNight,
+      isBloodMoon,
+      logs,
+      {
+        makeEntryId,
+        killTribute: (victim, cause, killer, phaseLogs) =>
+          killTributeCb(victim, cause, killer ? killer.id : null, phaseLogs),
+        addInsanity,
+        addSanity,
+        giveFood: (t, lbs) => {
+          t.treatedFood += lbs;
+        },
+        giveWater: (t, gal) => {
+          t.treatedWater += gal;
+        },
+        inflictWound: (v, causeDesc) => {
+          if (v.alive) {
+            v.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              woundType: causeDesc,
+              bodyPart: pick(['left arm', 'right arm', 'left leg', 'stomach'] as const, rng),
+              daysRemaining: 2,
+              causedByName: causeDesc,
+            });
+          }
+        },
+        refreshTags: refreshTributeBiomeTags,
+      },
+      rng
+    );
   }
 
   // --- 37B. SUNKEN GLASS BIODOME — Hull Integrity Pressure, Occupied Lockdowns, <=30% Permanent Seal & <=28% Emergency Dive-Pod Capstone ---
@@ -12130,18 +12203,30 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
     bannerDetail = `Stage 3 Apex Evolutions active: ${apex}`;
   }
   if (biomeId === 'living_leviathan') {
-    bannerTitle = `Leviathan Immune Alert: ${Math.round(sys.leviathanImmuneAlert ?? 0)}%`;
-    bannerDetail = 'High alert unleashes roaming Macrophages against antibody-marked tributes.';
-    if (sys.macrophageLocation) {
-      entities.push({
-        id: 'macrophage_swarm',
-        name: 'Macrophage Swarm',
-        location: sys.macrophageLocation,
-        colorHex: '#E11D48',
-        icon: 'flood',
-        detail: 'Immune Purge',
-      });
+    const levOverlay = getLivingLeviathanMapOverlay(state);
+    for (const ent of levOverlay.entities) {
+      entities.push(ent);
     }
+    for (const loc of ALL_LOCATIONS) {
+      for (const b of levOverlay.sectorBadges[loc] ?? []) {
+        pushSectorBadge(loc, b.label, b.tone);
+      }
+    }
+    bannerTitle = levOverlay.bannerTitle;
+    bannerDetail = levOverlay.bannerDetail;
+  }
+  if (biomeId === 'dragon_rider_peaks') {
+    const dsOverlay = getDragonspireMapOverlay(state);
+    for (const ent of dsOverlay.entities) {
+      entities.push(ent);
+    }
+    for (const loc of ALL_LOCATIONS) {
+      for (const b of dsOverlay.sectorBadges[loc] ?? []) {
+        pushSectorBadge(loc, b.label, b.tone);
+      }
+    }
+    bannerTitle = dsOverlay.bannerTitle;
+    bannerDetail = dsOverlay.bannerDetail;
   }
   if (biomeId === 'jurassic_caldera') {
     bannerTitle = sys.dinoCalderaTremorActive

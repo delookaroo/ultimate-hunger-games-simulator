@@ -225,6 +225,7 @@ const ENCLOSED_INDOOR_BIOMES = new Set<ArenaThemeId>([
   'willy_wonka_factory',
   'labyrinth_maze',
   'the_backrooms',
+  'living_leviathan',
   'orbital_station',
 ]);
 const COUNT_0_TO_104 = Array.from({ length: 105 }, (_, i) => i);

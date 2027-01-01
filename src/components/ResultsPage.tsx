@@ -901,6 +901,16 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     if (tid === 'willy_wonka_factory') {
       return vc === 0 ? 'wonka_res_oompa_finale' : 'wonka_res_survivor';
     }
+    if (tid === 'living_leviathan') {
+      if (vc === 0) return 'leviathan_res_purged';
+      const anyEjected = page.rosterSnapshot.some(
+        (r) => victors.ids.includes(r.id) && r.leviathanEscaped
+      );
+      return anyEjected ? 'leviathan_res_ejected' : 'leviathan_res_purged';
+    }
+    if (tid === 'dragon_rider_peaks') {
+      return vc === 0 ? 'dragonspire_res_elder_wyrm' : 'dragonspire_res_sky_sovereign';
+    }
     return undefined;
   })();
 
@@ -951,6 +961,31 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     ? 'No Victor — Shai-Hulud Claims Arrakis'
     : page.themeResultHeadline
     ? page.themeResultHeadline
+    : page.arenaThemeId === 'living_leviathan'
+    ? victors.ids.length === 0
+      ? 'No Victor — Total Immune Purge & Digestion'
+      : page.rosterSnapshot.some((r) => victors.ids.includes(r.id) && r.leviathanEscaped)
+      ? `Ejected into Open Ocean: ${multiVictorShortLabel}`
+      : victors.ids.length === 1
+      ? `Apex Survivor of the Belly: ${victors.names[0]}`
+      : `Apex Survivors of the Belly: ${multiVictorShortLabel}`
+    : page.arenaThemeId === 'dragon_rider_peaks'
+    ? victors.ids.length === 0
+      ? 'No Victor — Claimed by the Elder Wyrm & Caldera Skies'
+      : victors.ids.length === 1
+      ? (() => {
+          const vs = page.rosterSnapshot.find((r) => r.id === victors.ids[0]);
+          const isHatchlingUpset =
+            vs?.dragonClass &&
+            vs.powerCategory?.toLowerCase().includes('hatchling');
+          if (isHatchlingUpset && vs?.dragonName) {
+            return `Underdog Hatchling Upset! ${victors.names[0]} & ${vs.dragonName}`;
+          }
+          return vs?.dragonName
+            ? `Sky-Sovereign of Dragonspire: ${victors.names[0]} & ${vs.dragonName}`
+            : `Sky-Sovereign of Dragonspire: ${victors.names[0]}`;
+        })()
+      : `Dragon-Rider Co-Champions: ${multiVictorShortLabel}`
     : victors.ids.length > 2
     ? `Victorious Survivors: ${multiVictorShortLabel}`
     : victors.ids.length === 2
@@ -1362,6 +1397,66 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                   );
                 })
               )}
+            </div>
+          </div>
+        )}
+        {page.arenaThemeId === 'dragon_rider_peaks' && victorSnapshots.length > 0 && (
+          <div className="px-6 py-4 bg-[#140E0C] border-t border-[#F97316]/40 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#F97316]/20 border border-[#F97316]/55 text-[10px] font-mono font-bold uppercase tracking-wider text-[#FDBA74]">
+                  Sky-Sovereign Dragon Roster
+                </span>
+                <span className="text-xs font-semibold text-[#F8FAFC]">
+                  {victorSnapshots.map((v) => v.name).join(' & ')}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-[#CBD5E1]">
+                {victorSnapshots.some((v) => v.dragonAlphaCrest) && (
+                  <span className="text-[#F5D76E] font-bold">
+                    Alpha Wyrm Slayer
+                  </span>
+                )}
+                {victorSnapshots.some((v) => v.dragonHatchlingWingman) && (
+                  <span className="text-[#C4B5FD] font-bold">
+                    Hatchling Wingman Bonded
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {victorSnapshots.map((v) => (
+                <div
+                  key={`ds_victor_${v.id}`}
+                  className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 ${
+                    v.dragonAlphaCrest
+                      ? 'bg-[#1C140A] border-[#D4AF37]/60'
+                      : 'bg-[#0F1419] border-[#2A3441]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#F8FAFC]">
+                      <span className="truncate">
+                        {v.dragonName ? `${v.dragonName} (${v.powerName ?? 'Dragon'})` : `${v.name} — Unmounted Victor`}
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-mono text-[#94A3B8] truncate">
+                      Rider: {v.name}
+                      {v.dragonClass ? ` · ${v.dragonClass}` : ''}
+                      {v.powerCategory ? ` · ${v.powerCategory}` : ''}
+                    </div>
+                  </div>
+                  {v.powerLevel ? (
+                    <span className="text-[11px] font-mono font-bold text-[#FDBA74] shrink-0">
+                      Lv.{v.powerLevel}
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-mono text-[#94A3B8] shrink-0">
+                      Trapper
+                    </span>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -2866,7 +2961,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                               r.nostromoEscaped ||
                               r.hadleysEscaped ||
                               r.predatorExtracted ||
-                              r.wonkaEscaped
+                              r.wonkaEscaped ||
+                              r.leviathanEscaped
                             ? 'Victor (Escaped)'
                             : r.backroomsWretch
                             ? 'Victor (Wretch)'
@@ -2919,6 +3015,10 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       ) : r.wonkaEscaped ? (
                         <span className="text-[#10B981] font-semibold">
                           Escaped (Glass Elevator)
+                        </span>
+                      ) : r.leviathanEscaped ? (
+                        <span className="text-[#10B981] font-semibold">
+                          Ejected to Open Ocean
                         </span>
                       ) : r.alive ? (
                         <span className="text-[#10B981] font-semibold">

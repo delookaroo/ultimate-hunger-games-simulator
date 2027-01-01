@@ -728,7 +728,7 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
               label="Legendary Encounters"
               description={
                 isDragon
-                  ? 'Enables rare sky encounters with ancient mythic alpha dragons that can be challenged, fled, or bonded.'
+                  ? 'Enables the roaming Mythic Elder Dragon boss (Red Death, Bewilderbeast, or Skrill-Lord) that riders can flee, sky-raid for the Alpha Wyrm Crest, or attempt a rare Mythic Bond.'
                   : 'Enables rare wild encounters with mythic Legendary monsters that can be battled or captured with rare orbs.'
               }
               enabled={simConfig.companionLegendaryEncountersEnabled !== false}
@@ -742,6 +742,90 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
               }
             />
           </div>
+          {isDragon && simConfig.companionLegendaryEncountersEnabled !== false && (
+            <SegmentedOptionCard
+              label="Mythic Elder Dragon Mode"
+              value={simConfig.dragonElderBossMode ?? 'roaming_alpha'}
+              options={[
+                { id: 'roaming_alpha', label: 'Roaming Alpha' },
+                { id: 'nest_queen_siege', label: 'Nest-Queen Siege' },
+                { id: 'off', label: 'Off' },
+              ] as const}
+              activeClass="bg-[#DC2626] text-white"
+              description={
+                (simConfig.dragonElderBossMode ?? 'roaming_alpha') === 'nest_queen_siege'
+                  ? 'High-aggression siege: the Mythic Elder Wyrm spawns with boosted HP and sweeps sectors aggressively, turning the skies into a boss-raid survival gauntlet.'
+                  : (simConfig.dragonElderBossMode ?? 'roaming_alpha') === 'off'
+                  ? 'No Mythic Elder Dragon boss patrols Dragonspire—keeping aerial battles focused purely on rival dragon-riders and Trapper airships.'
+                  : 'Balanced alpha prowler: a roaming Elder Wyrm patrols the Live Arena Map; riders can deflect it with Eel Lures, slay it for the Alpha Wyrm Crest, or attempt a rare Lv.12 Mythic Bond.'
+              }
+              onChange={(v) => onChangeSimConfig({ ...simConfig, dragonElderBossMode: v })}
+            />
+          )}
+          {isDragon && (
+            <SegmentedOptionCard
+              label="Riderless Dragon Fate"
+              value={simConfig.dragonRiderlessFate ?? 'vengeful_feral'}
+              options={[
+                { id: 'depart', label: 'Depart Skies' },
+                { id: 'vengeful_feral', label: 'Vengeful Feral' },
+                { id: 'rebondable', label: 'Re-Bondable' },
+              ] as const}
+              activeClass="bg-[#F97316] text-white"
+              description={
+                (simConfig.dragonRiderlessFate ?? 'vengeful_feral') === 'depart'
+                  ? 'When a dragon-rider falls in battle, their mourning dragon lets out a final roar and glides permanently away into the clouds.'
+                  : (simConfig.dragonRiderlessFate ?? 'vengeful_feral') === 'rebondable'
+                  ? 'Orphaned dragons linger in their sector as tameable mounts—letting unmounted or Nuzlocke-widowed riders forge a new bond.'
+                  : 'Orphaned dragons stay on the Live Arena Map as Vengeful Feral hunters, tracking down their fallen rider’s killer for 2 phases!'
+              }
+              onChange={(v) => onChangeSimConfig({ ...simConfig, dragonRiderlessFate: v })}
+            />
+          )}
+          {isDragon && (
+            <ToggleOptionCard
+              label="Dragon-Hunter Trapper Fleet"
+              description="Deploys patrolling iron-clad Trapper Airships on the Live Arena Map—their weighted nets can Ground dragons, while torching a skiff drops Sky-Bolas, Scale Mail, and Trapper weapons."
+              enabled={simConfig.dragonHunterFleetEnabled !== false}
+              activeClass="bg-[#64748B] text-white"
+              onClick={() =>
+                onChangeSimConfig({
+                  ...simConfig,
+                  dragonHunterFleetEnabled: simConfig.dragonHunterFleetEnabled === false,
+                })
+              }
+            />
+          )}
+          {isDragon && (
+            <ToggleOptionCard
+              label="Wing-Injury & Grounding"
+              description="Cliff-Shear Downdrafts, Trapper nets, Sky-Bolas, and Dragon-Root darts can Ground a dragon for 2 phases (−2.2 combat & no aerial rescues) until mended at the Grand Hatchery Crags."
+              enabled={simConfig.dragonWingInjuryEnabled !== false}
+              activeClass="bg-[#E11D48] text-white"
+              onClick={() =>
+                onChangeSimConfig({
+                  ...simConfig,
+                  dragonWingInjuryEnabled: simConfig.dragonWingInjuryEnabled === false,
+                })
+              }
+            />
+          )}
+          {isDragon && (
+            <div className="md:col-span-2">
+              <ToggleOptionCard
+                label="Hatchery Eggs & Trapper Salvage"
+                description="Spawns 4 Unhatched Dragon Eggs at the Grand Hatchery Crags (granting unmounted riders a new Hatchling or mounted riders a +0.8 Wingman) plus anti-dragon Trapper weapons for unmounted fighters."
+                enabled={simConfig.dragonHatcheryEggsEnabled !== false}
+                activeClass="bg-[#D4AF37] text-[#0F1419]"
+                onClick={() =>
+                  onChangeSimConfig({
+                    ...simConfig,
+                    dragonHatcheryEggsEnabled: simConfig.dragonHatcheryEggsEnabled === false,
+                  })
+                }
+              />
+            </div>
+          )}
         </div>
       </div>
     );
@@ -1949,6 +2033,96 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
                 }
               />
             </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Inside a Living Leviathan
+  if (activeBiomeId === 'living_leviathan') {
+    const escapeMode = simConfig.leviathanEscapeMode ?? 'activated';
+    const reqOn = Boolean(simConfig.requireEscapeToWin);
+    return (
+      <div className="pt-2 space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FB7185]">
+          Living Leviathan Modifiers
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <SegmentedOptionCard
+            label="Immune Sensitivity"
+            value={simConfig.leviathanImmuneSensitivity ?? 'standard'}
+            options={[
+              { id: 'calm', label: 'Calm' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'hyperactive', label: 'Hyperactive' },
+            ] as const}
+            activeClass="bg-[#E11D48] text-white"
+            description="Controls how fast combat, kills, and explosions spike Immune Alert and how aggressively the Macrophage Swarm hunts marked fighters."
+            onChange={(v) => onChangeSimConfig({ ...simConfig, leviathanImmuneSensitivity: v })}
+          />
+          <SegmentedOptionCard
+            label="Leviathan Body Cycle"
+            value={simConfig.leviathanBodyCycleMode ?? 'standard'}
+            options={[
+              { id: 'standard', label: 'Standard' },
+              { id: 'turbulent', label: 'Turbulent Dives' },
+            ] as const}
+            activeClass="bg-[#F97316] text-white"
+            description="Standard balances Cruising with dives and breaches; Turbulent Dives triggers frequent Deep-Sea Dives, Surface Breaches, and Peristalsis shoves."
+            onChange={(v) => onChangeSimConfig({ ...simConfig, leviathanBodyCycleMode: v })}
+          />
+          <SegmentedOptionCard
+            label="Gastric Acid Tide"
+            value={simConfig.leviathanAcidTideMode ?? 'standard'}
+            options={[
+              { id: 'standard', label: 'Standard' },
+              { id: 'rising_surge', label: 'Rising Surge' },
+            ] as const}
+            activeClass="bg-[#84CC16] text-[#052E16]"
+            description="Controls how rapidly digestive acid swells in the Gastric Acid Abyss and corrodes unprotected tributes without Alkaline Cloaks or Rafts."
+            onChange={(v) => onChangeSimConfig({ ...simConfig, leviathanAcidTideMode: v })}
+          />
+          <SegmentedOptionCard
+            label="Blowhole Ejection Escape"
+            value={escapeMode}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'activated', label: 'Enabled' },
+              { id: 'first_ends_game', label: '1st Ends Game' },
+            ] as const}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            description={
+              escapeMode === 'off'
+                ? 'Seals the blowhole—no Titanic Gag Reflex escapes occur.'
+                : escapeMode === 'first_ends_game'
+                ? 'The first tribute (and teammates with them) to trigger a Titanic Cough rockets into the open ocean and immediately wins the Games!'
+                : 'Sabotaging nerves or detonating Black-Powder Kegs triggers a Blowhole Ejection so escaped survivors win while combat continues inside.'
+            }
+            onChange={(v) => onChangeSimConfig({ ...simConfig, leviathanEscapeMode: v })}
+          />
+          <ToggleOptionCard
+            label="Parasite Bosses (Tapeworm & Lampreys)"
+            description="Spawns the roaming Abyssal Tapeworm mini-boss (drops Tier-4 Ivory Carapace or Bone Glaive if slain) and blood-draining Lamprey Broods."
+            enabled={simConfig.leviathanParasiteBossesEnabled !== false}
+            activeClass="bg-[#A855F7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                leviathanParasiteBossesEnabled: !(simConfig.leviathanParasiteBossesEnabled !== false),
+              })
+            }
+          />
+          {escapeMode !== 'off' && (
+            <ToggleOptionCard
+              label="Require Escape to Win"
+              description="Strict Escape Victory: Only survivors who eject out the blowhole into the open ocean are crowned Victors; anyone left inside stays Alive without winning."
+              enabled={reqOn}
+              activeClass="bg-[#10B981] text-[#042F2E]"
+              onClick={() =>
+                onChangeSimConfig({ ...simConfig, requireEscapeToWin: !reqOn })
+              }
+            />
           )}
         </div>
       </div>
@@ -3577,6 +3751,122 @@ export const CrossBiomeSystemModifiersPanel: React.FC<CrossBiomeSystemModifiersP
             description="Keep Oompa-Loompa hazards playful and survivable, or crank them up to Dark & Lethal."
             onChange={(v) => onChangeSimConfig({ ...simConfig, wonkaTrapTone: v })}
           />
+        </div>
+      ),
+    });
+  }
+
+  // 29B. Living Leviathan (Macrophage Immune Swarm / Gastric Acid & Peristalsis)
+  const hasLevT = hasT('leviathan_immune_swarm') && notNative('living_leviathan');
+  const hasLevE = hasE('leviathan_gastric_peristalsis') && notNative('living_leviathan');
+  if (hasLevT || hasLevE) {
+    sections.push({
+      key: 'living_leviathan',
+      title: 'Living Leviathan Modifiers',
+      accentHex: '#E11D48',
+      badge: 'Living Leviathan',
+      content: (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          {hasLevT && (
+            <SegmentedOptionCard
+              label="Immune Sensitivity"
+              value={simConfig.leviathanImmuneSensitivity ?? 'standard'}
+              options={[
+                { id: 'calm', label: 'Calm' },
+                { id: 'standard', label: 'Standard' },
+                { id: 'hyperactive', label: 'Hyperactive' },
+              ] as const}
+              activeClass="bg-[#E11D48] text-white"
+              description="Controls how fast arena violence spikes Immune Alert and draws the roaming Macrophage Swarm onto marked fighters."
+              onChange={(v) => onChangeSimConfig({ ...simConfig, leviathanImmuneSensitivity: v })}
+            />
+          )}
+          {hasLevE && (
+            <>
+              <SegmentedOptionCard
+                label="Gastric Acid Tide"
+                value={simConfig.leviathanAcidTideMode ?? 'standard'}
+                options={[
+                  { id: 'standard', label: 'Standard' },
+                  { id: 'rising_surge', label: 'Rising Surge' },
+                ] as const}
+                activeClass="bg-[#84CC16] text-[#052E16]"
+                description="Controls how intensely periodic digestive acid surges corrode armor and scorch unshielded tributes."
+                onChange={(v) => onChangeSimConfig({ ...simConfig, leviathanAcidTideMode: v })}
+              />
+              <SegmentedOptionCard
+                label="Peristalsis Surge Rate"
+                value={simConfig.leviathanBodyCycleMode ?? 'standard'}
+                options={[
+                  { id: 'standard', label: 'Standard' },
+                  { id: 'turbulent', label: 'Turbulent Dives' },
+                ] as const}
+                activeClass="bg-[#F97316] text-white"
+                description="Controls how often violent peristalsis waves shove unprepared tributes between arena sectors."
+                onChange={(v) => onChangeSimConfig({ ...simConfig, leviathanBodyCycleMode: v })}
+              />
+            </>
+          )}
+        </div>
+      ),
+    });
+  }
+
+  // 29C. Dragonspire Aerie (Mythic Elder Wyrm / Trapper Airship Fleet / Volcanic Sky-Thermals / Dragon-Rider Gimmick extras)
+  const hasDragonG = hasG('dragon_rider') && notNative('dragon_rider_peaks');
+  const hasDragonElderT = hasT('dragon_elder_wyrm') && notNative('dragon_rider_peaks');
+  const hasDragonFleetT = hasT('dragon_hunter_fleet') && notNative('dragon_rider_peaks');
+  const hasDragonThermalsE = hasE('dragon_sky_thermals') && notNative('dragon_rider_peaks');
+  if (hasDragonG || hasDragonElderT || hasDragonFleetT || hasDragonThermalsE) {
+    sections.push({
+      key: 'dragonspire_aerie',
+      title: 'Dragonspire Aerie Modifiers',
+      accentHex: '#F97316',
+      badge: 'Dragonspire',
+      content: (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          {hasDragonElderT && (
+            <SegmentedOptionCard
+              label="Mythic Elder Dragon Mode"
+              value={simConfig.dragonElderBossMode ?? 'roaming_alpha'}
+              options={[
+                { id: 'roaming_alpha', label: 'Roaming Alpha' },
+                { id: 'nest_queen_siege', label: 'Nest-Queen Siege' },
+                { id: 'off', label: 'Off' },
+              ] as const}
+              activeClass="bg-[#DC2626] text-white"
+              description="Controls whether the cross-biome Mythic Elder Dragon prowls normally or ramps up into a high-HP Nest-Queen Siege."
+              onChange={(v) => onChangeSimConfig({ ...simConfig, dragonElderBossMode: v })}
+            />
+          )}
+          {(hasDragonG || hasDragonFleetT || hasDragonThermalsE) && (
+            <ToggleOptionCard
+              label="Wing-Injury & Grounding"
+              description="Allows Trapper Airship nets and Cliff-Shear Downdrafts to Ground bonded dragons for 2 phases (−2.2 combat & disables aerial rescues)."
+              enabled={simConfig.dragonWingInjuryEnabled !== false}
+              activeClass="bg-[#E11D48] text-white"
+              onClick={() =>
+                onChangeSimConfig({
+                  ...simConfig,
+                  dragonWingInjuryEnabled: simConfig.dragonWingInjuryEnabled === false,
+                })
+              }
+            />
+          )}
+          {hasDragonG && (
+            <SegmentedOptionCard
+              label="Riderless Dragon Fate"
+              value={simConfig.dragonRiderlessFate ?? 'vengeful_feral'}
+              options={[
+                { id: 'depart', label: 'Depart Skies' },
+                { id: 'vengeful_feral', label: 'Vengeful Feral' },
+                { id: 'rebondable', label: 'Re-Bondable' },
+              ] as const}
+              activeClass="bg-[#F97316] text-white"
+              description="Determines whether orphaned dragons depart, turn Vengeful Feral against their rider's killer, or remain re-bondable."
+              onChange={(v) => onChangeSimConfig({ ...simConfig, dragonRiderlessFate: v })}
+            />
+          )}
         </div>
       ),
     });
