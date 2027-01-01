@@ -911,6 +911,13 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     if (tid === 'dragon_rider_peaks') {
       return vc === 0 ? 'dragonspire_res_elder_wyrm' : 'dragonspire_res_sky_sovereign';
     }
+    if (tid === 'camelot') {
+      if (vc === 0) return 'camelot_res_avalon_mist';
+      const victorSnaps = page.rosterSnapshot.filter((r) => victors.ids.includes(r.id));
+      const allOathbreakers =
+        victorSnaps.length > 0 && victorSnaps.every((r) => r.camelotRank === 'oathbreaker');
+      return allOathbreakers ? 'camelot_res_avalon_mist' : 'camelot_res_monarch';
+    }
     return undefined;
   })();
 
@@ -986,6 +993,28 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             : `Sky-Sovereign of Dragonspire: ${victors.names[0]}`;
         })()
       : `Dragon-Rider Co-Champions: ${multiVictorShortLabel}`
+    : page.arenaThemeId === 'camelot'
+    ? (() => {
+        if (victors.ids.length === 0) return 'No Victor — Claimed by the Mists of Avalon';
+        const vSnaps = page.rosterSnapshot.filter((r) => victors.ids.includes(r.id));
+        if (vSnaps.some((r) => r.camelotGrailAscended)) {
+          return `Grail-Blessed Champion${victors.ids.length > 1 ? 's' : ''}: ${multiVictorShortLabel}`;
+        }
+        if (vSnaps.length > 0 && vSnaps.every((r) => r.camelotRank === 'oathbreaker')) {
+          return `Usurper’s Dark Reign: ${multiVictorShortLabel}`;
+        }
+        if (vSnaps.some((r) => r.camelotHasExcalibur)) {
+          return victors.ids.length === 1
+            ? `Once & Future Monarch: ${victors.names[0]}`
+            : `Excalibur’s Sovereign Court: ${multiVictorShortLabel}`;
+        }
+        if (vSnaps.some((r) => r.camelotHasGrail)) {
+          return `Grail-Blessed Victor: ${multiVictorShortLabel}`;
+        }
+        return victors.ids.length === 1
+          ? `Champion of Camelot: ${victors.names[0]}`
+          : `Knights of the Round Table: ${multiVictorShortLabel}`;
+      })()
     : victors.ids.length > 2
     ? `Victorious Survivors: ${multiVictorShortLabel}`
     : victors.ids.length === 2

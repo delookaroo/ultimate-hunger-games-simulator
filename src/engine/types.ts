@@ -1512,6 +1512,24 @@ export interface BiomeTributeState {
   dragonHatchlingWingman?: boolean; // Hatched a bonus Scrappy Hatchling wingman from a Crags egg
   dragonAlphaCrest?: boolean; // Trophy buff from slaying/challenging the Mythic Elder Dragon (+1.5 combat)
   dragonReplacementUsed?: boolean; // Replaceable mode wild drake swoop tracker
+  // Kingdom of Camelot (Chivalry, Excalibur, Holy Grail, Green Knight, Morgana & Jousts)
+  camelotHonor?: number; // -6..+10 (>= 3 Knight of the Round Table, <= -2 Oathbreaker)
+  camelotRank?: 'squire' | 'knight' | 'oathbreaker';
+  camelotHasExcalibur?: boolean;
+  camelotHasScabbard?: boolean; // Excalibur's Scabbard lethal-blow ward from Lady of the Lake
+  camelotScabbardUsed?: boolean;
+  camelotHasGreenGirdle?: boolean; // Green Girdle lethal-blow ward from Green Knight's Beheading Game
+  camelotGreenGirdleUsed?: boolean;
+  camelotGrailClues?: number; // 0..2 clues toward the Holy Grail
+  camelotHasGrail?: boolean; // Drank from the Holy Grail (full cure + miraculous death-save)
+  camelotGrailSaveUsed?: boolean;
+  camelotGrailAscended?: boolean; // Won via Grail Ascension Victory
+  camelotWarhorse?: boolean; // Royal Warhorse won at Grand Jousting Lists (+1.0 / +1.4 field combat)
+  camelotTournamentCrowns?: number;
+  camelotProphecyTurns?: number; // Merlin's Prophetic Warning (dodges hazard/ambush or +0.9 combat)
+  camelotMorganaHexTurns?: number; // Cursed by Morgana (-1.2 combat, nightshade malaise)
+  camelotDarkPact?: boolean; // Accepted Morgana's Dark Bargain (+1.1 dark sorcery combat)
+  camelotHuntChampion?: boolean; // Slayed the Great Questing Beast (+1.0 combat)
   // Sinking Luxury Ocean Liner
   hasLifejacket?: boolean;
   shipLifeboatSecured?: boolean;
@@ -2538,6 +2556,33 @@ export interface ArenaBiomeSystemState {
   dragonTotalElderKills?: number;
   dragonTotalHunterKills?: number;
   dragonTotalVengefulKills?: number;
+  // Kingdom of Camelot System State
+  camelotExcaliburState?: 'in_stone' | 'lady_of_lake' | 'wielded';
+  camelotExcaliburHolderId?: string | null;
+  camelotExcaliburScabbardClaimed?: boolean;
+  camelotGrailFoundById?: string | null;
+  camelotGrailAscendedIds?: string[];
+  camelotGreenKnightAlive?: boolean;
+  camelotGreenKnightLocation?: LocationId | null;
+  camelotGreenKnightHp?: number;
+  camelotGreenKnightMaxHp?: number;
+  camelotGreenKnightChallengedIds?: string[];
+  camelotQuestingBeastAlive?: boolean;
+  camelotQuestingBeastLocation?: LocationId | null;
+  camelotQuestingBeastHp?: number;
+  camelotQuestingBeastMaxHp?: number;
+  camelotQuestingBeastSlayer?: string | null;
+  camelotBlackKnightAlive?: boolean;
+  camelotBlackKnightLocation?: LocationId | null;
+  camelotBlackKnightHp?: number;
+  camelotBlackKnightMaxHp?: number;
+  camelotBlackKnightKills?: number;
+  camelotMorganaLocation?: LocationId | null;
+  camelotMerlinLocation?: LocationId | null;
+  camelotLastJoustDay?: number;
+  camelotTotalJousts?: number;
+  camelotTotalGreenKnightTrials?: number;
+  camelotTotalDarkBargains?: number;
   oceanFloodLevel?: number; // 0..100 (0-30 Boiler, 30-55 Promenade, 55-80 Ballroom, 80+ Boat Deck)
   floodedDecks?: LocationId[];
   oceanListMilestone?: number; // 0..3 (15° china slide, 30° dynamos/rockets, final stern rise)
@@ -3337,6 +3382,13 @@ export interface SimulationConfig {
   dragonWingInjuryEnabled?: boolean;
   dragonRiderlessFate?: 'depart' | 'vengeful_feral' | 'rebondable';
   dragonHatcheryEggsEnabled?: boolean;
+  // Kingdom of Camelot Modifiers
+  camelotChivalryEnabled?: boolean;
+  camelotExcaliburEnabled?: boolean;
+  camelotGrailMode?: 'off' | 'relic_boon' | 'ascension_win';
+  camelotRoamingBossesEnabled?: boolean;
+  camelotMorganaSorceryEnabled?: boolean;
+  camelotJoustsEnabled?: boolean;
 }
 
 export interface FnafCustomNightLevels {
@@ -3386,7 +3438,8 @@ export type CrossBiomeGimmickId =
   | 'mythic_pantheon'
   | 'cyberpunk_chrome'
   | 'fairytale_archetypes'
-  | 'springfield_chaos';
+  | 'springfield_chaos'
+  | 'camelot_chivalry';
 
 export type CrossBiomeThreatId =
   | 'the_thing'
@@ -3418,7 +3471,8 @@ export type CrossBiomeThreatId =
   | 'fairytale_dragon'
   | 'leviathan_immune_swarm'
   | 'dragon_elder_wyrm'
-  | 'dragon_hunter_fleet';
+  | 'dragon_hunter_fleet'
+  | 'camelot_knights_boss';
 
 export type CrossBiomeEnvRuleId =
   | 'fallout_radiation'
@@ -3442,7 +3496,8 @@ export type CrossBiomeEnvRuleId =
   | 'cordyceps_spores'
   | 'poison_paradise'
   | 'leviathan_gastric_peristalsis'
-  | 'dragon_sky_thermals';
+  | 'dragon_sky_thermals'
+  | 'camelot_relic_quest';
 
 export interface BiomeModeDefaultVars {
   finalEventWindowStart: number;
@@ -4041,6 +4096,10 @@ export interface TributeSnapshot {
   dragonWingGrounded?: boolean;
   dragonAlphaCrest?: boolean;
   dragonHatchlingWingman?: boolean;
+  camelotRank?: 'squire' | 'knight' | 'oathbreaker';
+  camelotHasExcalibur?: boolean;
+  camelotHasGrail?: boolean;
+  camelotGrailAscended?: boolean;
   // Holiday biomes inspector fields
   naughtyScore?: number;
   hasClockworkToySoldier?: boolean;

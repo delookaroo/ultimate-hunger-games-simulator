@@ -53,6 +53,15 @@ import {
   runDragonspirePhase,
 } from './dragonRiderSystem';
 import {
+  getCamelotCombatModifier,
+  getCamelotMapOverlay,
+  getCamelotStatusTags,
+  handleCamelotKillHook,
+  initCamelot,
+  runCamelotPhase,
+  tryCamelotPreventDeath,
+} from './camelotSystem';
+import {
   buildHolidayBiomeMapOverlay,
   getHolidayCombatBonus,
   getHolidayTributeTags,
@@ -694,6 +703,11 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
     if (!tags.includes(ht)) tags.push(ht);
   }
 
+  // Kingdom of Camelot (Excalibur, Scabbard, Holy Grail, Knighthood / Oathbreaker, Green Girdle, Warhorse, Merlin/Morgana)
+  for (const ct of getCamelotStatusTags(t)) {
+    if (!tags.includes(ct)) tags.push(ct);
+  }
+
   // Cross-Biome Starting Gimmicks & Active Env Rule tags
   const cbTags = getCrossBiomeStatusTags(t);
   for (const ct of cbTags) {
@@ -1031,6 +1045,9 @@ export function initBiomeMechanics(
   }
   if (biomeId === 'dragon_rider_peaks') {
     initDragonspireAerie(state, rng);
+  }
+  if (biomeId === 'camelot') {
+    initCamelot(state, rng);
   }
   if (biomeId === 'biodome') {
     sys.biodomeHullIntegrity = 100;
@@ -1383,6 +1400,7 @@ export function getBiomeCombatBonus(
     bonus += getBackroomsCombatModifier(state, t).bonus;
     bonus += getLivingLeviathanCombatModifier(state, t).bonus;
     bonus += getDragonspireCombatModifier(state, t).bonus;
+    bonus += getCamelotCombatModifier(state, t).bonus;
   }
   if (bs.spellTier) bonus += bs.spellTier * 0.65;
   if (bs.usedUnforgivable) bonus += 1.5;
@@ -1708,6 +1726,12 @@ export function tryBiomePreventDeath(
     state.config.arenaThemeId === 'the_backrooms' &&
     tryBackroomsPanicNoclip(state, victim, cause, logs, makeEntryId, addInsanity, rng)
   ) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+
+  // Kingdom of Camelot (and Cross-Biome Relic Quest): Excalibur's Scabbard, Green Girdle, Holy Grail & Merlin's Prophecy saves
+  if (tryCamelotPreventDeath(state, victim, cause, logs, rng, makeEntryId)) {
     refreshTributeBiomeTags(victim);
     return true;
   }
@@ -2252,6 +2276,17 @@ export function handleBiomeDeathHook(
       if (m && m.alive) refreshTributeBiomeTags(m);
     }
   }
+
+  // 7f. Kingdom of Camelot (and Cross-Biome Chivalry / Relic Quest): Excalibur transfer/return & Honor shifts
+  handleCamelotKillHook(
+    state,
+    killer && killer.alive ? killer : null,
+    victim,
+    logs,
+    makeEntryId,
+    rng,
+    refreshTributeBiomeTags
+  );
 
   // 8. Star Trek: Borg assimilation if killed by Borg (only when Borg Collective is enabled)
   if (
@@ -7011,6 +7046,43 @@ export function processBiomePhaseEffects(
   // --- 37A. DRAGONSPIRE AERIE — Roaming Mythic Elder Wyrm, Trapper Airships, Sky-Winds, Wing Grounding, Hatchery Eggs & Rider Counterplay ---
   if (biomeId === 'dragon_rider_peaks') {
     runDragonspirePhase(
+      state,
+      isNight,
+      isBloodMoon,
+      logs,
+      {
+        makeEntryId,
+        killTribute: (victim, cause, killer, phaseLogs) =>
+          killTributeCb(victim, cause, killer ? killer.id : null, phaseLogs),
+        addInsanity,
+        addSanity,
+        giveFood: (t, lbs) => {
+          t.treatedFood += lbs;
+        },
+        giveWater: (t, gal) => {
+          t.treatedWater += gal;
+        },
+        inflictWound: (v, causeDesc) => {
+          if (v.alive) {
+            v.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              woundType: causeDesc,
+              bodyPart: pick(['left arm', 'right arm', 'left leg', 'stomach'] as const, rng),
+              daysRemaining: 2,
+              causedByName: causeDesc,
+            });
+          }
+        },
+        refreshTags: refreshTributeBiomeTags,
+      },
+      rng
+    );
+  }
+
+  // --- 37A-2. KINGDOM OF CAMELOT — Chivalry/Honor, Unique Excalibur & Scabbard, Holy Grail Quest, Grand Jousts, Green Knight, Questing Beast & Morgana ---
+  if (biomeId === 'camelot') {
+    runCamelotPhase(
       state,
       isNight,
       isBloodMoon,
@@ -12227,6 +12299,19 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
     }
     bannerTitle = dsOverlay.bannerTitle;
     bannerDetail = dsOverlay.bannerDetail;
+  }
+  if (biomeId === 'camelot') {
+    const camOverlay = getCamelotMapOverlay(state);
+    for (const ent of camOverlay.entities) {
+      entities.push(ent);
+    }
+    for (const loc of ALL_LOCATIONS) {
+      for (const b of camOverlay.sectorBadges[loc] ?? []) {
+        pushSectorBadge(loc, b.label, b.tone);
+      }
+    }
+    bannerTitle = camOverlay.bannerTitle;
+    bannerDetail = camOverlay.bannerDetail;
   }
   if (biomeId === 'jurassic_caldera') {
     bannerTitle = sys.dinoCalderaTremorActive

@@ -301,6 +301,15 @@ export const CROSS_BIOME_GIMMICKS: CrossBiomeGimmickDef[] = [
     category: 'classes',
     description: 'Cartoon durability, Duff/Krusty survival quirks, and secret Stonecutters lodge pacts.',
   },
+  {
+    id: 'camelot_chivalry',
+    label: 'Arthurian Chivalry & Knighthood',
+    shortLabel: 'Round Table',
+    accentHex: '#EAB308',
+    sourceBiomeId: 'camelot',
+    category: 'classes',
+    description: 'Tributes follow the Camelot Code of Chivalry—earning Round Table Knighthood (+combat & favor) or falling as Oathbreakers open to Morgana’s dark bargains.',
+  },
 ];
 
 export interface CrossBiomeThreatDef {
@@ -553,6 +562,14 @@ export const CROSS_BIOME_THREATS: CrossBiomeThreatDef[] = [
     kind: 'boss',
     description: 'Iron-clad Trapper Skiffs patrol the arena firing weighted dragon-root nets that Ground flyers; torching an airship drops Sky-Bolas, Scale Mail, and Trapper weapons.',
   },
+  {
+    id: 'camelot_knights_boss',
+    label: 'The Green Knight & Mordred’s Black Knight',
+    accentHex: '#10B981',
+    sourceBiomeId: 'camelot',
+    kind: 'boss',
+    description: 'The Green Knight roams issuing the Beheading Game (rewarding the Green Girdle death-save) while Mordred’s Black Knight stalks Excalibur & armored champions.',
+  },
 ];
 
 export interface CrossBiomeEnvRuleDef {
@@ -718,6 +735,13 @@ export const CROSS_BIOME_ENV_RULES: CrossBiomeEnvRuleDef[] = [
     sourceBiomeId: 'dragon_rider_peaks',
     description: 'Shifting Dragonspire air currents alternate between Caldera Super-Thermals (+high-ground strike), Cliff-Shear Downdrafts (Grounding flyers), and Freezing Fjord Gales.',
   },
+  {
+    id: 'camelot_relic_quest',
+    label: 'Excalibur & Holy Grail Relic Quest',
+    accentHex: '#EAB308',
+    sourceBiomeId: 'camelot',
+    description: 'Plants the one-of-a-kind Sword in the Stone at the central hub and opens a multi-step Holy Grail quest granting miraculous healing, death-saves, or Grail Ascension Victory.',
+  },
 ];
 
 export interface CrossBiomeWeaponPoolDef {
@@ -820,6 +844,18 @@ export const CROSS_BIOME_WEAPON_POOLS: CrossBiomeWeaponPoolDef[] = [
       'dragon_ember_lance',
     ],
   },
+  {
+    id: 'camelot',
+    label: 'Camelot & Round Table Armory',
+    accentHex: '#EAB308',
+    weaponIds: [
+      'pendragon_broadsword',
+      'camelot_poleaxe',
+      'jousting_lance',
+      'english_longbow',
+      'mordred_cursed_flail',
+    ],
+  },
 ];
 
 // ============================================================================
@@ -856,6 +892,7 @@ const NATIVE_GIMMICK_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeGimmickId>
   cyberpunk_city: 'cyberpunk_chrome',
   shreks_swamp: 'fairytale_archetypes',
   springfield: 'springfield_chaos',
+  camelot: 'camelot_chivalry',
 };
 
 const NATIVE_THREATS_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeThreatId[]>> = {
@@ -902,6 +939,7 @@ const NATIVE_THREATS_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeThreatId[]
   shreks_swamp: ['fairytale_dragon'],
   living_leviathan: ['leviathan_immune_swarm'],
   dragon_rider_peaks: ['dragon_elder_wyrm', 'dragon_hunter_fleet'],
+  camelot: ['camelot_knights_boss'],
 };
 
 const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleId[]>> = {
@@ -927,6 +965,7 @@ const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleI
   fiftieth_hunger_games: ['poison_paradise'],
   living_leviathan: ['leviathan_gastric_peristalsis'],
   dragon_rider_peaks: ['dragon_sky_thermals'],
+  camelot: ['camelot_relic_quest'],
 };
 
 export function getNativeGimmickForBiome(biomeId: ArenaThemeId): CrossBiomeGimmickId | null {
@@ -1598,6 +1637,15 @@ export const CROSS_BIOME_THREAT_CANON_SPECS: Record<CrossBiomeThreatId, CrossBio
     canonEncounterRate: 0.38,
     canonTierLabel: 'Iron-Clad Trapper Airship',
   },
+  camelot_knights_boss: {
+    balancedHp: 115,
+    canonHp: 175,
+    balancedPowerBonus: 3.1,
+    canonPowerBonus: 5.2,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.34,
+    canonTierLabel: 'Arthurian Knight Challenger',
+  },
 };
 
 export function getMixedCrossBiomeWeaponPool(state: EngineState): string[] {
@@ -1665,7 +1713,8 @@ function applySingleGimmickToTribute(
   rng: () => number,
   usedMonsterIds: Set<string>,
   idx: number,
-  equalLanternCorpsOdds = false
+  equalLanternCorpsOdds = false,
+  allowCamelotOathbreakers = true
 ): { label: string; summary: string; color: string } {
   const def = CROSS_BIOME_GIMMICKS.find((g) => g.id === gimmickId)!;
   if (!t.biomeState) t.biomeState = {};
@@ -1988,6 +2037,37 @@ function applySingleGimmickToTribute(
         label: `Springfield · ${quirk}`,
         summary: `Cartoon survival luck, ${quirk} perks${t.biomeState.crossBiomeStonecutterMember ? ', and Stonecutters lodge backing' : ''}.`,
         color: def.accentHex,
+      };
+    }
+
+    case 'camelot_chivalry': {
+      const isNoble = t.morality === 'good';
+      const isDark = t.morality === 'evil';
+      if (isNoble) {
+        t.biomeState.camelotHonor = 3;
+        t.biomeState.camelotRank = 'knight';
+        return {
+          label: 'Knight of the Round Table',
+          summary: 'Sworn to Camelot’s Code of Chivalry (+0.9 combat, Grail & Excalibur worthiness).',
+          color: '#EAB308',
+        };
+      }
+      if (isDark && allowCamelotOathbreakers) {
+        t.biomeState.camelotHonor = -3;
+        t.biomeState.camelotRank = 'oathbreaker';
+        t.biomeState.camelotDarkPact = true;
+        return {
+          label: 'Camelot Oathbreaker',
+          summary: 'Forswore the Round Table for Morgana’s dark sorcery (+1.6 ruthless dark combat).',
+          color: '#A855F7',
+        };
+      }
+      t.biomeState.camelotHonor = 1;
+      t.biomeState.camelotRank = 'squire';
+      return {
+        label: 'Camelot Squire',
+        summary: 'Seeking Knighthood of the Round Table through honorable trials and duels.',
+        color: '#60A5FA',
       };
     }
   }
@@ -2451,6 +2531,36 @@ export function initCrossBiomeMechanics(
         });
         break;
       }
+      case 'camelot_knights_boss': {
+        const hp = bossHp(threatId);
+        sys.crossBiomeBosses.push(
+          {
+            id: 'cb_camelot_green_knight',
+            threatId,
+            name: 'The Green Knight',
+            title: 'Emerald Beheading-Game Challenger',
+            location: pickBossLoc(),
+            hp,
+            maxHp: hp,
+            alive: true,
+            kills: 0,
+            accentHex: '#10B981',
+          },
+          {
+            id: 'cb_camelot_black_knight',
+            threatId,
+            name: "Mordred's Black Knight",
+            title: 'Oathbreaker Executioner',
+            location: pickBossLoc(),
+            hp,
+            maxHp: hp,
+            alive: true,
+            kills: 0,
+            accentHex: '#9333EA',
+          }
+        );
+        break;
+      }
       default:
         break;
     }
@@ -2575,7 +2685,8 @@ export function initCrossBiomeMechanics(
           rng,
           usedMonsterIds,
           i,
-          Boolean(state.config.greenLanternEqualCorpsOddsEnabled)
+          Boolean(state.config.greenLanternEqualCorpsOddsEnabled),
+          state.config.camelotMorganaSorceryEnabled !== false
         );
         const gDef = CROSS_BIOME_GIMMICKS.find((g) => g.id === gid)!;
         appliedLabels.push(res.label);
@@ -2613,7 +2724,8 @@ export function initCrossBiomeMechanics(
           rng,
           usedMonsterIds,
           i,
-          Boolean(state.config.greenLanternEqualCorpsOddsEnabled)
+          Boolean(state.config.greenLanternEqualCorpsOddsEnabled),
+          state.config.camelotMorganaSorceryEnabled !== false
         );
         const gDef = CROSS_BIOME_GIMMICKS.find((g) => g.id === pick)!;
         t.assignedGimmickIds = [pick];
@@ -2788,6 +2900,11 @@ export function getCrossBiomeCombatBonus(
         }
         case 'springfield_chaos': {
           bonus += balanced ? 1.3 + (bs?.crossBiomeStonecutterMember ? 0.35 : 0) : 1.2 + (bs?.crossBiomeStonecutterMember ? 0.5 : 0);
+          break;
+        }
+        case 'camelot_chivalry': {
+          // Base Arthurian martial edge; detailed rank/relic modifiers also scale in getCamelotCombatModifier
+          bonus += balanced ? 0.8 : 1.1;
           break;
         }
       }
@@ -4579,6 +4696,161 @@ export function processCrossBiomePhaseTick(
           text: `FREEZING FJORD GALE! Sleet-laced arctic winds rake across ${theme.locationLabels[target.location]}, stinging ${target.name} with numbing frostbite!`,
           involvedIds: [target.id],
         });
+      }
+    }
+  }
+
+  // Threat: The Green Knight & Mordred's Black Knight (cross-biome Beheading Game & Black Knight Ambush)
+  if (activeThreats.includes('camelot_knights_boss') && living.length > 1 && canLog() && rng() < 0.38) {
+    const gkBoss = (sys.crossBiomeBosses ?? []).find((b) => b.id === 'cb_camelot_green_knight' && b.alive);
+    const bkBoss = (sys.crossBiomeBosses ?? []).find((b) => b.id === 'cb_camelot_black_knight' && b.alive);
+    const target = pickRng(living.filter((t) => t.alive), rng);
+    if (target && (gkBoss || bkBoss)) {
+      spendLog();
+      if (!target.biomeState) target.biomeState = {};
+      if (gkBoss && (!bkBoss || rng() < 0.52) && !target.biomeState.camelotHasGreenGirdle) {
+        const existingGirdles = Object.values(state.tributes).filter(
+          (x) => x.biomeState?.camelotHasGreenGirdle
+        ).length;
+        if (rng() < 0.48 + target.str * 0.06 && existingGirdles < 2) {
+          target.biomeState.camelotHasGreenGirdle = true;
+          target.biomeState.camelotGreenGirdleUsed = false;
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: target.location,
+            text: `THE GREEN KNIGHT’S BEHEADING GAME! Stepping through ${theme.locationLabels[target.location]}, The Green Knight tests ${target.name}’s courage—${target.name} kneels unflinching and receives the enchanted Green Girdle (1 lethal-blow ward)!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          target.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            woundType: 'Green Knight axe nick',
+            bodyPart: 'left arm',
+            daysRemaining: 2,
+            causedByName: 'The Green Knight',
+          });
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: target.location,
+            text: `THE GREEN KNIGHT’S TRIAL! ${target.name} flinches beneath The Green Knight’s descending emerald axe in ${theme.locationLabels[target.location]}, taking a sharp warning gash!`,
+            involvedIds: [target.id],
+          });
+        }
+      } else if (bkBoss) {
+        const dmg = 30 + target.str * 8 + (target.weaponId ? (WEAPONS[target.weaponId]?.tier ?? 2) * 5 : 0);
+        if (target.str + target.dex + rng() * 5 >= 10) {
+          bkBoss.hp = Math.max(0, bkBoss.hp - dmg);
+          if (bkBoss.hp <= 0) {
+            bkBoss.alive = false;
+            target.weaponId = 'mordred_cursed_flail';
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: target.location,
+              text: `MORDRED’S BLACK KNIGHT SLAIN! ${target.name} shatters the Black Knight’s helm in ${theme.locationLabels[target.location]} and claims Mordred’s Cursed Iron Flail!`,
+              involvedIds: [target.id],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: target.location,
+              text: `BLACK KNIGHT CLASH! ${target.name} parries Mordred’s Black Knight across ${theme.locationLabels[target.location]}, staggering the armored fiend (${bkBoss.hp}/${bkBoss.maxHp} HP)!`,
+              involvedIds: [target.id],
+            });
+          }
+        } else {
+          target.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            woundType: 'Black Knight greatsword cleave',
+            bodyPart: 'stomach',
+            daysRemaining: 2,
+            causedByName: "Mordred's Black Knight",
+          });
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `MORDRED’S BLACK KNIGHT STRIKES! Emerging from the shadows of ${theme.locationLabels[target.location]}, the Black Knight hacks deeply into ${target.name} before vanishing!`,
+            involvedIds: [target.id],
+          });
+        }
+      }
+    }
+  }
+
+  // Env Rule: Excalibur & Holy Grail Relic Quest (Cross-Biome)
+  if (activeEnvRules.includes('camelot_relic_quest') && living.length > 1 && canLog() && rng() < 0.36) {
+    const grailMode = state.config.camelotGrailMode ?? 'relic_boon';
+    const exHolder = sys.camelotExcaliburHolderId ? state.tributes[sys.camelotExcaliburHolderId] : null;
+    if ((!exHolder || !exHolder.alive) && state.config.camelotExcaliburEnabled !== false && rng() < 0.52) {
+      const worthy = living.filter((t) => t.alive && t.biomeState?.camelotRank !== 'oathbreaker');
+      const champion = pickRng(worthy.length > 0 ? worthy : living.filter((t) => t.alive), rng);
+      if (champion) {
+        spendLog();
+        if (!champion.biomeState) champion.biomeState = {};
+        champion.biomeState.camelotHasExcalibur = true;
+        champion.weaponId = 'excalibur_blade';
+        sys.camelotExcaliburState = 'wielded';
+        sys.camelotExcaliburHolderId = champion.id;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: champion.location,
+          text: `THE SWORD IN THE STONE DRAWN! Amid ${theme.locationLabels[champion.location]}, ${champion.name} pulls the one-of-a-kind Excalibur, Blade of Avalon free from an ancient stone anvil!`,
+          involvedIds: [champion.id],
+        });
+      }
+    } else if (grailMode !== 'off' && !sys.camelotGrailFoundById) {
+      const seekers = living.filter((t) => t.alive && t.biomeState?.camelotRank !== 'oathbreaker');
+      const seeker = pickRng(seekers, rng);
+      if (seeker) {
+        spendLog();
+        if (!seeker.biomeState) seeker.biomeState = {};
+        const clues = (seeker.biomeState.camelotGrailClues ?? 0) + 1;
+        seeker.biomeState.camelotGrailClues = clues;
+        const canAscendNow = grailMode !== 'ascension_win' || state.dayNumber >= 4;
+        if (clues >= 3 && canAscendNow) {
+          seeker.biomeState.camelotHasGrail = true;
+          seeker.biomeState.camelotGrailSaveUsed = false;
+          sys.camelotGrailFoundById = seeker.id;
+          seeker.criticalInjuries = [];
+          seeker.insanityPoints = 0;
+          if (grailMode === 'ascension_win') {
+            seeker.biomeState.camelotGrailAscended = true;
+            sys.camelotGrailAscendedIds = [seeker.id];
+            state.gameOver = true;
+            state.victorIds = [seeker.id];
+            state.victoryMessage = `HOLY GRAIL ASCENSION VICTORY! ${seeker.name} uncovered the Sacred Chalice in ${theme.locationLabels[seeker.location]} and ascended in golden Avalon light!`;
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              locationId: seeker.location,
+              text: `THE HOLY GRAIL IS CLAIMED! Golden Avalon light pours across ${theme.locationLabels[seeker.location]} as ${seeker.name} drinks from the Sacred Chalice—achieving an immediate GRAIL ASCENSION VICTORY!`,
+              involvedIds: [seeker.id],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              locationId: seeker.location,
+              text: `THE HOLY GRAIL FOUND! ${seeker.name} uncovers the Sacred Chalice inside ${theme.locationLabels[seeker.location]}—healing all wounds and gaining +0.65 Grail Vitality & a miraculous death-save!`,
+              involvedIds: [seeker.id],
+            });
+          }
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: seeker.location,
+            text: `HOLY GRAIL CLUE (${Math.min(clues, 3)}/3)! Prophetic ravens guide ${seeker.name} to a glowing Arthurian inscription hidden in ${theme.locationLabels[seeker.location]}!`,
+            involvedIds: [seeker.id],
+          });
+        }
       }
     }
   }

@@ -17478,6 +17478,7 @@ export function resolveRandomEncounterForParty(
     const victim = pickRandom(activeParty);
     const vp = getPronouns(victim);
     recordHazardEncounter(victim);
+    const isCamelot = state.config.arenaThemeId === 'camelot';
     if (isAirborneOnDragon(victim)) {
       logs.push({
         id: nextId('log'),
@@ -17489,7 +17490,9 @@ export function resolveRandomEncounterForParty(
       logs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: `${victim.name} spots a concealed Capitol snare wire buried along the trail and steps safely over it.`,
+        text: isCamelot
+          ? `${victim.name} spots a cluster of concealed iron caltrops and Morgana’s briar snares buried along the mossy track and steps cleanly past them.`
+          : `${victim.name} spots a concealed Capitol snare wire buried along the trail and steps safely over it.`,
         involvedIds: [victim.id],
       });
     } else if (rollChance(0.55 + victim.dex * 0.08)) {
@@ -17497,7 +17500,9 @@ export function resolveRandomEncounterForParty(
       logs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: `A concealed Capitol snare snaps shut around ${victim.name}, gashing ${vp.poss} ${bp} before ${vp.subj} ${v(victim, 'wrenches', 'wrench')} free!`,
+        text: isCamelot
+          ? `A hidden ring of rusted caltrops and Morgana’s briar snares snaps shut around ${victim.name}, gashing ${vp.poss} ${bp} before ${vp.subj} ${v(victim, 'wrenches', 'wrench')} free!`
+          : `A concealed Capitol snare snaps shut around ${victim.name}, gashing ${vp.poss} ${bp} before ${vp.subj} ${v(victim, 'wrenches', 'wrench')} free!`,
         involvedIds: [victim.id],
       });
       applyCriticalInjury(
@@ -17520,13 +17525,17 @@ export function resolveRandomEncounterForParty(
       logs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: `A concealed Capitol landmine planted along the path detonates beneath ${victim.name}, killing ${vp.obj} instantly!`,
+        text: isCamelot
+          ? `A concealed iron portcullis deadfall crashes down across the medieval archway onto ${victim.name}, killing ${vp.obj} instantly!`
+          : `A concealed Capitol landmine planted along the path detonates beneath ${victim.name}, killing ${vp.obj} instantly!`,
         involvedIds: [victim.id],
       });
       killTribute(
         state,
         victim,
-        'killed by a concealed Capitol arena trap',
+        isCamelot
+          ? 'crushed by a concealed medieval portcullis deadfall'
+          : 'killed by a concealed Capitol arena trap',
         phaseLabel,
         logs
       );

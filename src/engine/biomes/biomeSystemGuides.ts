@@ -407,6 +407,17 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Alternate Win — Trigger the Gag Reflex / Blowhole Ejection: Sabotage nerve clusters in the Synapse Plains or detonate Black-Powder Kegs in the Ribcage/Gullet to drive Gag Reflex Progress to 4/4 (or blast during a Surface Breach) and rocket out the blowhole into the open ocean as Escaped Victors!',
     ],
   },
+  camelot: {
+    systemTitle: 'Chivalry & Honor Code, Unique Excalibur, Holy Grail Quest, Grand Jousts & Arthurian Bosses',
+    summary:
+      'An Arthurian fantasy arena governed by Chivalry and Honor: pull the one-of-a-kind Excalibur from the Stone or Lady of the Lake, seek the Holy Grail, tilt for Royal Warhorses at the Grand Jousting Lists, face the Green Knight’s Beheading Game & the Great Questing Beast, or fall to Oathbreaker status under Morgana le Fay’s dark sorcery.',
+    mechanics: [
+      'Chivalry & Honor Code (Knights vs. Oathbreakers): Honorable deeds (Round Table oaths, tending wounded allies, passing the Green Knight’s trial, winning fair Jousts, slaying Oathbreakers) crown tributes Knights of the Round Table (+0.9 combat, Royal Favor, Grail & Excalibur worthiness). Betraying allies or accepting Morgana’s dark bargains brands tributes Oathbreakers—barring them from the Grail while unlocking dark sorcery & Mordred’s Cursed Flail.',
+      'One-of-a-Kind Excalibur & Scabbard + Quest for the Holy Grail: Excalibur never drops as common loot—only one worthy survivor may draw it from the Round Table anvil or receive it from the Lady of the Lake, then pair it with Excalibur’s Scabbard at Avalon for a lethal-blow ward. Prophetic Merlin Ravens guide honorable tributes across Enchanted Sherwood & Avalon to the Holy Grail (full cure + miraculous death-save, or optional Grail Ascension Victory!).',
+      '4 Distinct Arthurian Sectors & Grand Tournament Jousts: Swear oaths & try the Sword in the Stone at the Round Table Courtyard; seek Merlin’s Prophecies or Robin Hood-style Outlaw Ambush Taxes in Enchanted Sherwood; tilt in daytime Grand Tournament Jousts on the Jousting Lists for Royal Warhorses (+1.0 / +1.4 field combat) and Round-Table Full Plate; and bathe in Avalon’s Healing Mists (while Oathbreakers face spectral undertows).',
+      'Roaming Bosses & Dark Sorcery: Track The Green Knight (Beheading Game awarding the Green Girdle death-save), The Great Questing Beast (slayers earn Champion of the Hunt + feast meat), Morgana le Fay (Dark Bargains & Nightshade Hexes), and Mordred’s Black Knight (actively stalking Excalibur’s wielder) live on the Arena Map!',
+    ],
+  },
   biodome: {
     systemTitle: 'Hull Integrity, Bulkhead Lockdowns, Trench Conductivity & Emergency Dive-Pod',
     summary:

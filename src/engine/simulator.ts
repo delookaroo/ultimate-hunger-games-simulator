@@ -3331,6 +3331,17 @@ function checkSameTeamOrEndgame(
     return true;
   }
 
+  // Kingdom of Camelot (or Cross-Biome Relic Quest): Holy Grail Ascension Victory!
+  if ((state.biomeSystemState?.camelotGrailAscendedIds?.length ?? 0) > 0) {
+    state.gameOver = true;
+    if (state.victorIds.length === 0) {
+      state.victorIds = (state.biomeSystemState?.camelotGrailAscendedIds ?? []).filter(
+        (id) => state.tributes[id]?.alive
+      );
+    }
+    return true;
+  }
+
   // Arctic Horror Station (The Thing): dedicated endgame rules!
   if (state.config.arenaThemeId === 'arctic_station') {
     if (living.length === 0) {

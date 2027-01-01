@@ -2129,6 +2129,98 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
     );
   }
 
+  // Kingdom of Camelot
+  if (activeBiomeId === 'camelot') {
+    const grailMode = simConfig.camelotGrailMode ?? 'relic_boon';
+    return (
+      <div className="pt-2 space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#EAB308]">
+          Kingdom of Camelot Modifiers
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <ToggleOptionCard
+            label="Chivalry & Honor Code"
+            description="Tracks each tribute's Honor rank (Squire → Knight of the Round Table vs. Oathbreaker) based on oaths, ally care, trials, betrayals, and dark bargains."
+            enabled={simConfig.camelotChivalryEnabled !== false}
+            activeClass="bg-[#EAB308] text-[#0A0F1F]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                camelotChivalryEnabled: !(simConfig.camelotChivalryEnabled !== false),
+              })
+            }
+          />
+          <ToggleOptionCard
+            label="Excalibur & Sword in the Stone"
+            description="Places the unique Sword in the Stone in the Round Table Courtyard (and Lady of the Lake Scabbard ward at Avalon)—strictly one wielder at a time."
+            enabled={simConfig.camelotExcaliburEnabled !== false}
+            activeClass="bg-[#2563EB] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                camelotExcaliburEnabled: !(simConfig.camelotExcaliburEnabled !== false),
+              })
+            }
+          />
+          <SegmentedOptionCard
+            label="Quest for the Holy Grail"
+            value={grailMode}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'relic_boon', label: 'Relic Boon' },
+              { id: 'ascension_win', label: 'Ascension Win' },
+            ] as const}
+            activeClass="bg-[#D97706] text-white"
+            description={
+              grailMode === 'off'
+                ? 'Disables the multi-step Holy Grail trail across Enchanted Sherwood and the Lake of Avalon.'
+                : grailMode === 'ascension_win'
+                ? 'Honorable seekers who follow 2 Merlin Raven clues and claim the Holy Grail trigger an immediate Grail Ascension Victory!'
+                : 'Honorable seekers who uncover the Holy Grail receive a full cure of wounds/sickness/insanity, +1.0 combat, and a miraculous once-per-game death-save.'
+            }
+            onChange={(v) => onChangeSimConfig({ ...simConfig, camelotGrailMode: v })}
+          />
+          <ToggleOptionCard
+            label="Green Knight & Questing Beast"
+            description="Spawns The Green Knight (issuing his Beheading Game for the Green Girdle death-save) and the roaming Great Questing Beast quarry on the Live Arena Map."
+            enabled={simConfig.camelotRoamingBossesEnabled !== false}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                camelotRoamingBossesEnabled: !(simConfig.camelotRoamingBossesEnabled !== false),
+              })
+            }
+          />
+          <ToggleOptionCard
+            label="Morgana's Sorcery & Black Knight"
+            description="Enables Morgana le Fay's Dark Bargains & Nightshade Hexes (branding Oathbreakers & granting Mordred's Cursed Flail) plus Mordred's roaming Black Knight."
+            enabled={simConfig.camelotMorganaSorceryEnabled !== false}
+            activeClass="bg-[#9333EA] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                camelotMorganaSorceryEnabled: !(simConfig.camelotMorganaSorceryEnabled !== false),
+              })
+            }
+          />
+          <ToggleOptionCard
+            label="Grand Tournament Jousts"
+            description="Holds daytime chivalric Jousting Duels on the Grand Jousting Lists awarding Royal Warhorses, Round-Table Full Plate, Jousting Lances, and Royal Gold."
+            enabled={simConfig.camelotJoustsEnabled !== false}
+            activeClass="bg-[#0284C7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                camelotJoustsEnabled: !(simConfig.camelotJoustsEnabled !== false),
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
   // Sinking Ocean Liner
   if (activeBiomeId === 'sinking_ocean_liner') {
     return (
@@ -3866,6 +3958,71 @@ export const CrossBiomeSystemModifiersPanel: React.FC<CrossBiomeSystemModifiersP
               description="Determines whether orphaned dragons depart, turn Vengeful Feral against their rider's killer, or remain re-bondable."
               onChange={(v) => onChangeSimConfig({ ...simConfig, dragonRiderlessFate: v })}
             />
+          )}
+        </div>
+      ),
+    });
+  }
+
+  // 29D. Kingdom of Camelot (Arthurian Chivalry / Green & Black Knights / Excalibur & Holy Grail Quest)
+  const hasCamG = hasG('camelot_chivalry') && notNative('camelot');
+  const hasCamT = hasT('camelot_knights_boss') && notNative('camelot');
+  const hasCamE = hasE('camelot_relic_quest') && notNative('camelot');
+  if (hasCamG || hasCamT || hasCamE) {
+    const grailMode = simConfig.camelotGrailMode ?? 'relic_boon';
+    sections.push({
+      key: 'camelot',
+      title: 'Kingdom of Camelot Modifiers',
+      accentHex: '#EAB308',
+      badge: 'Camelot',
+      content: (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          {hasCamG && (
+            <ToggleOptionCard
+              label="Oathbreaker Dark Bargains"
+              description="Allows ruthless tributes assigned Camelot Chivalry to begin as Oathbreakers empowered by Morgana's Dark Pact instead of honorable Squires."
+              enabled={simConfig.camelotMorganaSorceryEnabled !== false}
+              activeClass="bg-[#9333EA] text-white"
+              onClick={() =>
+                onChangeSimConfig({
+                  ...simConfig,
+                  camelotMorganaSorceryEnabled: !(simConfig.camelotMorganaSorceryEnabled !== false),
+                })
+              }
+            />
+          )}
+          {hasCamE && (
+            <>
+              <ToggleOptionCard
+                label="Unique Excalibur in the Stone"
+                description="Allows one worthy survivor in the arena to draw the unique Excalibur, Blade of Avalon during the Relic Quest."
+                enabled={simConfig.camelotExcaliburEnabled !== false}
+                activeClass="bg-[#2563EB] text-white"
+                onClick={() =>
+                  onChangeSimConfig({
+                    ...simConfig,
+                    camelotExcaliburEnabled: !(simConfig.camelotExcaliburEnabled !== false),
+                  })
+                }
+              />
+              <SegmentedOptionCard
+                label="Holy Grail Quest Mode"
+                value={grailMode}
+                options={[
+                  { id: 'off', label: 'Off' },
+                  { id: 'relic_boon', label: 'Relic Boon' },
+                  { id: 'ascension_win', label: 'Ascension Win' },
+                ] as const}
+                activeClass="bg-[#D97706] text-white"
+                description="Controls whether finding the Holy Grail grants a full heal + miraculous death-save or immediately crowns the seeker in a Grail Ascension Victory."
+                onChange={(v) => onChangeSimConfig({ ...simConfig, camelotGrailMode: v })}
+              />
+            </>
+          )}
+          {hasCamT && (
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-3 py-2 text-[11px] text-emerald-200/90 md:col-span-2">
+              The Green Knight (Beheading Game → Green Girdle lethal-blow ward) and Mordred’s Black Knight (drops Mordred’s Cursed Iron Flail) will roam this arena as active Arthurian Challengers.
+            </div>
           )}
         </div>
       ),

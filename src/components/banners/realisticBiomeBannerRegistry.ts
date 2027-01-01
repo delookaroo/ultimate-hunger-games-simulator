@@ -920,7 +920,7 @@ import spideyFinSlayersImg from '../../assets/images/spidey_fin_slayers_17988102
 import spideyFinVultureImg from '../../assets/images/spidey_fin_vulture_1798810225827.jpg';
 import spideyFinFusionImg from '../../assets/images/spidey_fin_fusion_1798810226064.jpg';
 
-// Marvel Universe: Battleworld — Locations (4/4), Events (6/6), Finals (0/4) (10/14)
+// Marvel Universe: Battleworld — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
 import marvelLocTowerPlazaImg from '../../assets/images/marvel_loc_tower_plaza_1798812432914.jpg';
 import marvelLocVibraniumJungleImg from '../../assets/images/marvel_loc_vibranium_jungle_1798812435194.jpg';
 import marvelLocMirrorStreetsImg from '../../assets/images/marvel_loc_mirror_streets_1798812434687.jpg';
@@ -931,6 +931,22 @@ import marvelEvMirrorFoldImg from '../../assets/images/marvel_ev_mirror_fold_179
 import marvelEvUltronSwarmImg from '../../assets/images/marvel_ev_robot_swarm_1798813670402.jpg';
 import marvelEvBifrostSurgeImg from '../../assets/images/marvel_ev_bifrost_surge_1798813672880.jpg';
 import marvelEvHelFrostImg from '../../assets/images/marvel_ev_glacier_gale_1798813672613.jpg';
+import marvelFinSnapIncursionImg from '../../assets/images/marvel_fin_cosmic_incursion_1798816167120.jpg';
+import marvelFinChitauriPortalImg from '../../assets/images/marvel_fin_portal_invasion_1798816165863.jpg';
+import marvelFinDoombotLegionImg from '../../assets/images/marvel_fin_sentinel_legion_1798816168525.jpg';
+import marvelFinSurturRagnarokImg from '../../assets/images/marvel_fin_fire_ragnarok_1798816169927.jpg';
+
+// Batman: Gotham City — Locations (4/4), Events (2/6), Finals (0/4) (6/14)
+import gothamLocWayneTowerImg from '../../assets/images/gotham_loc_gothic_tower_1798816170006.jpg';
+import gothamLocArkhamAsylumImg from '../../assets/images/gotham_loc_cliff_asylum_1798816170687.jpg';
+import gothamLocNarrowsImg from '../../assets/images/gotham_loc_narrows_alley_1798816402321.jpg';
+import gothamLocAceChemicalsImg from '../../assets/images/gotham_loc_chemical_harbor_1798816402575.jpg';
+import gothamEvFearToxinImg from '../../assets/images/gotham_ev_fear_gas_1798816404313.jpg';
+import gothamEvIvyOvergrowthImg from '../../assets/images/gotham_ev_thorny_vines_1798816405381.jpg';
+
+// Kingdom of Camelot — Unique Results Banners (2/2 COMPLETE)
+import camelotResMonarchImg from '../../assets/images/camelot_res_monarch_1798816399583.jpg';
+import camelotResAvalonMistImg from '../../assets/images/camelot_res_avalon_mist_1798816400287.jpg';
 
 // Dragonspire Aerie — Unique Results Banners (2/2 COMPLETE)
 import dragonspireResSkySovereignImg from '../../assets/images/dragonspire_res_sovereign_1798813672798.jpg';
@@ -1998,7 +2014,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_spiderman_nyc_fin_vulture_squadron: { src: spideyFinVultureImg },
   mb_spiderman_nyc_fin_fusion_reactor: { src: spideyFinFusionImg },
 
-  // Marvel Universe: Battleworld — Locations (4/4), Events (6/6), Finals (0/4) (10/14)
+  // Marvel Universe: Battleworld — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_marvel_universe_avengers_tower: { src: marvelLocTowerPlazaImg, nightVeilClass: 'bg-[#090F22]/45' },
   mb_marvel_universe_wakanda_jungle: { src: marvelLocVibraniumJungleImg, nightVeilClass: 'bg-[#0D0820]/48' },
   mb_marvel_universe_mirror_streets: { src: marvelLocMirrorStreetsImg, nightVeilClass: 'bg-[#120A1E]/46' },
@@ -2009,6 +2025,22 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_marvel_universe_ev_ultron_swarm: { src: marvelEvUltronSwarmImg },
   mb_marvel_universe_ev_bifrost_surge: { src: marvelEvBifrostSurgeImg },
   mb_marvel_universe_ev_hel_frost: { src: marvelEvHelFrostImg },
+  mb_marvel_universe_fin_snap_incursion: { src: marvelFinSnapIncursionImg },
+  mb_marvel_universe_fin_chitauri_portal: { src: marvelFinChitauriPortalImg },
+  mb_marvel_universe_fin_doombot_legion: { src: marvelFinDoombotLegionImg },
+  mb_marvel_universe_fin_surtur_ragnarok: { src: marvelFinSurturRagnarokImg },
+
+  // Batman: Gotham City — Locations (4/4), Events (2/6), Finals (0/4) (6/14)
+  mb_batman_gotham_wayne_tower: { src: gothamLocWayneTowerImg, nightVeilClass: 'bg-[#070A12]/42' },
+  mb_batman_gotham_arkham_asylum: { src: gothamLocArkhamAsylumImg, nightVeilClass: 'bg-[#06090F]/46' },
+  mb_batman_gotham_gotham_narrows: { src: gothamLocNarrowsImg, nightVeilClass: 'bg-[#070A14]/44' },
+  mb_batman_gotham_ace_chemicals: { src: gothamLocAceChemicalsImg, nightVeilClass: 'bg-[#050C0B]/46' },
+  mb_batman_gotham_ev_scarecrow_fear_toxin: { src: gothamEvFearToxinImg },
+  mb_batman_gotham_ev_ivy_overgrowth: { src: gothamEvIvyOvergrowthImg },
+
+  // Kingdom of Camelot — Unique Results Banners (2/2 COMPLETE)
+  camelot_res_monarch: { src: camelotResMonarchImg },
+  camelot_res_avalon_mist: { src: camelotResAvalonMistImg },
 
   // Dragonspire Aerie — Unique Results Banners (2/2 COMPLETE)
   dragonspire_res_sky_sovereign: { src: dragonspireResSkySovereignImg },

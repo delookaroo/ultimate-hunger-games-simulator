@@ -1588,7 +1588,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     name: 'Kingdom of Camelot',
     tagline: 'White stone citadel, enchanted woods, and dragon-haunted moors',
     description:
-      'A sweeping Arthurian fantasy realm of tournament pavilions, enchanted oak forests, and misty sword-lakes. Noble chivalry inspires dramatic alliances, mythical beasts prowl the wilds, and INT 2+ tributes enchant Runed Whetstones.',
+      'An Arthurian fantasy realm of Chivalry & Honor, the one-of-a-kind Sword in the Stone, the Quest for the Holy Grail, Grand Tournament Jousts, roaming challenges from the Green Knight & Great Questing Beast, and Morgana’s dark sorcery. INT 2+ tributes inscribe Merlin Runestone Edges.',
     backdrop: 'camelot_keep',
     accentHex: '#EAB308',
     accent2Hex: '#2563EB',
@@ -1628,8 +1628,8 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     },
     wildlife: {
       snake: { name: 'Fey Forest Cockatrice', encounterIntro: 'hisses from a hollow oak with petrifying venom', deathCause: 'slain by a Fey Forest Cockatrice', ambushStyle: 'venom' },
-      boar: { name: 'Great Questing Beast', encounterVerb: 'crashes out of the brambles with barking jaws and armored scales', deathCause: 'mauled by the Questing Beast', meatLbs: 65, combatScore: 8 },
-      bear: { name: 'Green Knight\'s War-Griffin', encounterVerb: 'stoops from the clouds with iron beak and lion claws', deathCause: 'torn apart by a War-Griffin', meatLbs: 50, combatScore: 10 },
+      boar: { name: 'Crowned Sherwood Tusker', encounterVerb: 'charges out of the brambles with iron-hard tusks and bristling hide', deathCause: 'gored by a Crowned Sherwood Tusker', meatLbs: 65, combatScore: 8 },
+      bear: { name: 'Royal Mountain Griffin', encounterVerb: 'stoops from the clouds with iron beak and lion claws', deathCause: 'torn apart by a Royal Mountain Griffin', meatLbs: 50, combatScore: 10 },
       bloodMoonApex: {
         name: 'Crimson Pendragon Wyrm',
         plural: 'Pendragon Wyrms',
@@ -1652,6 +1652,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
       edibleForageName: 'wild orchard apples, honeycombs & venison jerky',
       suspiciousForageName: 'glowing violet Morgana berries',
       memorialOfferings: { scatter: 'white hawthorn blossoms and gilded coins', cover: 'a blue-and-gold heraldic cloak', wreath: 'a braided crown of oak leaves and laurel' },
+      disabledHazards: ['poison_berries'],
     },
     uniqueMechanics: {
       craftable: {
@@ -1660,11 +1661,11 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
         bonusSummary: 'Enchants a tribute\'s weapon or fists for +1 arcane combat power.',
         craftLog: (n, poss) => `${n} carves glowing druid sigils onto a river stone, forging a Merlin Runestone Edge to empower ${poss} strikes.`,
       },
-      passiveTwist: { id: 'arcane_surge', label: 'Arthurian Legend & Chivalry' },
+      passiveTwist: { id: 'arcane_surge', label: 'Arthurian Chivalry, Excalibur & Avalon Sorcery' },
       guideSummary: {
         crafting: 'INT 2+ tributes carve a Merlin Runestone Edge for +1 enchanted combat power.',
-        weatherAndTwists: 'Misty Avalon fog (1.75x) and mythical beasts (+25% predator encounters) culminating in Blood Moon Pendragon Dragons.',
-        specialNotes: 'Equipped with Runed Broadswords of Avalon, Tournament Jousting Lances, Yew War Longbows, and Round-Table Full Steel Plate.',
+        weatherAndTwists: 'Chivalry & Honor Code (Knights vs. Oathbreakers), unique Excalibur & Scabbard trials, Holy Grail quest, Grand Tournament Jousts, and roaming Green Knight, Questing Beast & Black Knight encounters.',
+        specialNotes: 'Pendragon Broadswords, Royal Poleaxes, Jousting Lances, Yew War Longbows, Round-Table Full Plate—plus unique Excalibur & Mordred’s Cursed Flail.',
       },
     },
     events: [
@@ -1682,10 +1683,10 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
       { id: 'flood', slug: 'avalon_mist_flood', title: 'Rising Mist-Tide of Avalon', motif: 'flood_wave', intro: 'Freezing enchanted waters rise from the Lake of Avalon until every valley drowns and only the high Round Table Courtyard stands above the tide!', failText: 'is drowned beneath the enchanted Avalon tide', cause: 'drowned in the Rising Tide of Avalon', useStr: false, palette: ['#091D33', '#0284C7', '#05101F', '#7DD3FC'] },
     ],
     weaponOverrides: {
-      longsword: ['excalibur_blade', 'longsword'],
-      battleaxe: ['excalibur_blade', 'battleaxe'],
-      spear: ['jousting_lance', 'spear'],
-      trident: ['jousting_lance', 'trident'],
+      longsword: ['pendragon_broadsword', 'longsword'],
+      battleaxe: ['camelot_poleaxe', 'battleaxe'],
+      spear: ['jousting_lance', 'camelot_poleaxe'],
+      trident: ['jousting_lance', 'spear'],
       bow: ['english_longbow', 'bow'],
       crossbow: ['english_longbow', 'crossbow'],
       mace: ['mace', 'war_club'],
