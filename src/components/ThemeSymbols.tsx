@@ -5,6 +5,7 @@ import {
   Crown,
   Flame,
   Heart,
+  HeartPulse,
   Package,
   PawPrint,
   Radio,
@@ -2424,6 +2425,8 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
       );
     case 'character':
       return <CharacterEvolutionIcon className={className} />;
+    case 'revival':
+      return <HeartPulse className={`${className} text-[#34D399]`} />;
     default:
       return <Shield className={`${className} text-[#94A3B8]`} />;
   }

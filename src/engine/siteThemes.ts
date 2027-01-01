@@ -6,6 +6,7 @@ import {
   getDefaultDonationThreshold,
   getDefaultSimulationConfig,
 } from './types';
+import { setLocalStorageWithQuotaRecovery } from './storageQuota';
 
 // 48 Website Themes (Default + 8 Auto-Equipping Holiday Themes + 13 Biome-Completion Arena Themes + 26 Achievement-Unlocked Themes)
 // Changes both full color palettes, typography (display, sans, mono fonts), and theme-specific chronicle symbols dynamically.
@@ -2307,11 +2308,7 @@ export function saveSiteThemePreference(themeId: string, now: Date = new Date())
     manualDateKey: todayKey,
     overrodeHolidayOnDate: holidayThemeId ? todayKey : undefined,
   };
-  try {
-    window.localStorage.setItem(SITE_THEME_PREF_KEY, JSON.stringify(payload));
-  } catch {
-    // ignore storage errors
-  }
+  setLocalStorageWithQuotaRecovery(SITE_THEME_PREF_KEY, JSON.stringify(payload));
 }
 
 const loadedFontQueries = new Set<string>();

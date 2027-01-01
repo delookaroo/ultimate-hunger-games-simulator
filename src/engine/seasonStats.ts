@@ -4,6 +4,7 @@ import {
   evaluateSingleGameBadgesForTribute,
   sanitizeBadgeList,
 } from './badgesAndAchievements';
+import { setLocalStorageWithQuotaRecovery } from './storageQuota';
 
 export interface SeasonTributeRecord {
   key: string; // normalized lowercase name
@@ -232,11 +233,7 @@ export function loadSeasonStats(): SeasonStatsStore {
 }
 
 export function saveSeasonStats(store: SeasonStatsStore): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-  } catch {
-    // Ignore storage quota errors gracefully
-  }
+  setLocalStorageWithQuotaRecovery(STORAGE_KEY, JSON.stringify(store));
 }
 
 export function clearSeasonStats(): SeasonStatsStore {

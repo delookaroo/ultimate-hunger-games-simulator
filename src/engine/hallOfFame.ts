@@ -10,6 +10,10 @@ import {
   TributeSetup,
 } from './types';
 import { sanitizeBadgeList } from './badgesAndAchievements';
+import {
+  HALL_OF_FAME_STORAGE_KEY,
+  persistHallOfFameWithQuotaRecovery,
+} from './storageQuota';
 
 export const MAX_PAST_VICTORS = 50;
 export const MAX_SAVED_GAMES = 25;
@@ -389,7 +393,7 @@ export interface HallOfFameStore {
   lifetimeStats: HallOfFameLifetimeStats;
 }
 
-const HALL_OF_FAME_STORAGE_KEY = 'uhg_hall_of_fame_v1';
+export { HALL_OF_FAME_STORAGE_KEY };
 
 export function createEmptyBiomeBreakdown(): Record<ArenaThemeId, HallOfFameBiomeStat> {
   const out = {} as Record<ArenaThemeId, HallOfFameBiomeStat>;
@@ -483,6 +487,9 @@ function compactResultsPageForStorage(page: SimulationPage): SimulationPage {
     introEntries: undefined,
     locationSections: undefined,
     outroEntries: undefined,
+    startRosterSnapshot: undefined,
+    startTeamsSnapshot: undefined,
+    startRomancesSnapshot: undefined,
     rosterSnapshot: (page.rosterSnapshot ?? []).map((t) => ({
       ...t,
       avatarUrl: sanitizeAvatarForStorage(t.avatarUrl),
@@ -640,40 +647,9 @@ export function loadHallOfFame(): HallOfFameStore {
   }
 }
 
-export function saveHallOfFame(store: HallOfFameStore): void {
-  try {
-    window.localStorage.setItem(HALL_OF_FAME_STORAGE_KEY, JSON.stringify(store));
-    return;
-  } catch {
-    // Storage quota exceeded — progressively trim bulky snapshots from oldest unsaved pastVictors
-  }
-
-  try {
-    const trimmed: HallOfFameStore = {
-      ...store,
-      pastVictors: store.pastVictors.map((pv, idx) =>
-        idx >= 15 ? { ...pv, resultsSnapshot: undefined } : pv
-      ),
-    };
-    window.localStorage.setItem(HALL_OF_FAME_STORAGE_KEY, JSON.stringify(trimmed));
-    return;
-  } catch {
-    // Still too large; strip all pastVictors resultsSnapshots and older startingRosters
-  }
-
-  try {
-    const trimmedMore: HallOfFameStore = {
-      ...store,
-      pastVictors: store.pastVictors.map((pv, idx) => ({
-        ...pv,
-        resultsSnapshot: undefined,
-        startingRoster: idx >= 10 ? undefined : pv.startingRoster,
-      })),
-    };
-    window.localStorage.setItem(HALL_OF_FAME_STORAGE_KEY, JSON.stringify(trimmedMore));
-  } catch {
-    // Ignore unrecoverable storage quota errors gracefully
-  }
+export function saveHallOfFame(store: HallOfFameStore): HallOfFameStore {
+  const result = persistHallOfFameWithQuotaRecovery(store);
+  return result.store;
 }
 
 export function clearHallOfFame(): HallOfFameStore {
@@ -1661,10 +1637,27 @@ export function recordCompletedGameToHallOfFame(
     ...(perfectTwelveNames.length > 0 ? { perfectTwelveNames } : {}),
     ...(zeroScoreNames.length > 0 ? { zeroScoreNames } : {}),
   };
-  store.pastVictors = [pastVictorEntry, ...store.pastVictors.slice(0, MAX_PAST_VICTORS - 1)];
+  const savedIdSet = new Set(store.savedGames.map((g) => g.gameSessionId));
+  const nextPastVictors = [pastVictorEntry, ...store.pastVictors];
+  while (nextPastVictors.length > MAX_PAST_VICTORS) {
+    // Prefer dropping the oldest unsaved recent game first before touching any saved game entry
+    let dropIdx = -1;
+    for (let i = nextPastVictors.length - 1; i >= 1; i--) {
+      if (!savedIdSet.has(nextPastVictors[i].gameSessionId)) {
+        dropIdx = i;
+        break;
+      }
+    }
+    if (dropIdx >= 0) {
+      nextPastVictors.splice(dropIdx, 1);
+    } else {
+      nextPastVictors.pop();
+    }
+  }
+  store.pastVictors = nextPastVictors;
 
-  saveHallOfFame(store);
-  return { store, newlySetRecords, gameNumber };
+  const persistedStore = saveHallOfFame(store);
+  return { store: persistedStore, newlySetRecords, gameNumber };
 }
 
 export function saveGameToHallOfFame(
@@ -1686,8 +1679,8 @@ export function saveGameToHallOfFame(
       updated,
       ...store.savedGames.slice(alreadyIdx + 1),
     ];
-    saveHallOfFame(store);
-    return { store, saved: true };
+    const persisted = saveHallOfFame(store);
+    return { store: persisted, saved: true };
   }
 
   if (store.savedGames.length >= MAX_SAVED_GAMES) {
@@ -1703,15 +1696,14 @@ export function saveGameToHallOfFame(
     savedAt: new Date().toISOString(),
   };
   store.savedGames = [savedEntry, ...store.savedGames];
-  saveHallOfFame(store);
-  return { store, saved: true };
+  const persisted = saveHallOfFame(store);
+  return { store: persisted, saved: true };
 }
 
 export function removeSavedGameFromHallOfFame(gameSessionId: string): HallOfFameStore {
   const store = loadHallOfFame();
   store.savedGames = store.savedGames.filter((g) => g.gameSessionId !== gameSessionId);
-  saveHallOfFame(store);
-  return store;
+  return saveHallOfFame(store);
 }
 
 export function saveTributeToHallOfFame(
@@ -1743,8 +1735,8 @@ export function saveTributeToHallOfFame(
       updatedEntry,
       ...store.savedTributes.filter((_, idx) => idx !== existingIdx),
     ];
-    saveHallOfFame(store);
-    return { store, saved: true, updated: true };
+    const persisted = saveHallOfFame(store);
+    return { store: persisted, saved: true, updated: true };
   }
 
   if (store.savedTributes.length >= MAX_SAVED_TRIBUTES) {
@@ -1763,8 +1755,8 @@ export function saveTributeToHallOfFame(
     setup: storedSetup,
   };
   store.savedTributes = [newEntry, ...store.savedTributes];
-  saveHallOfFame(store);
-  return { store, saved: true, updated: false };
+  const persisted = saveHallOfFame(store);
+  return { store: persisted, saved: true, updated: false };
 }
 
 export function updateSavedTributeInHallOfFame(
@@ -1791,15 +1783,13 @@ export function updateSavedTributeInHallOfFame(
     setup: storedSetup,
   };
   store.savedTributes = [updatedEntry, ...withoutOld].slice(0, MAX_SAVED_TRIBUTES);
-  saveHallOfFame(store);
-  return store;
+  return saveHallOfFame(store);
 }
 
 export function removeSavedTributeFromHallOfFame(key: string): HallOfFameStore {
   const store = loadHallOfFame();
   store.savedTributes = store.savedTributes.filter((t) => t.key !== key);
-  saveHallOfFame(store);
-  return store;
+  return saveHallOfFame(store);
 }
 
 export function mergeImportedTributesIntoHallOfFame(
@@ -2074,8 +2064,7 @@ export function mergeImportedTributesIntoHallOfFame(
     }
   }
 
-  saveHallOfFame(store);
-  return store;
+  return saveHallOfFame(store);
 }
 
 export interface HallOfFameArchiveFile {
@@ -2219,10 +2208,10 @@ export function importHallOfFameArchive(
   const incoming = sanitizeImportedStore(rawStore);
 
   if (mode === 'replace') {
-    saveHallOfFame(incoming);
+    const persisted = saveHallOfFame(incoming);
     return {
-      store: incoming,
-      summary: `Replaced Hall of Fame with ${incoming.pastVictors.length} past victor games, ${incoming.savedGames.length} saved games, and ${incoming.savedTributes.length} saved tributes.`,
+      store: persisted,
+      summary: `Replaced Hall of Fame with ${persisted.pastVictors.length} past victor games, ${persisted.savedGames.length} saved games, and ${persisted.savedTributes.length} saved tributes.`,
     };
   }
 
@@ -2442,9 +2431,9 @@ export function importHallOfFameArchive(
         : curLs,
   };
 
-  saveHallOfFame(mergedStore);
+  const persistedMerged = saveHallOfFame(mergedStore);
   return {
-    store: mergedStore,
+    store: persistedMerged,
     summary: `Merged archive: +${addedPastVictors} past victor games, +${addedSavedGames} saved games, +${addedSavedTributes} saved tributes.`,
   };
 }

@@ -1,17 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   Award,
   BookOpen,
   ClipboardList,
-  Heart,
-  Package,
-  Shield,
   Skull,
-  Sparkles,
-  Swords,
   Trophy,
-  Wind,
   X,
 } from 'lucide-react';
 import {
@@ -25,6 +18,7 @@ import { TributeAvatar } from './TributeAvatar';
 import { TributeCardBody } from './TributeInspectorModal';
 import { CompanionInspectorModal } from './CompanionInspectorModal';
 import { TributeCareerStatsBody } from './TributeCareerStatsModal';
+import { ThemeCategoryIcon } from './ThemeSymbols';
 
 interface TributeTimelineModalProps {
   tribute: TributeSnapshot | null;
@@ -32,31 +26,45 @@ interface TributeTimelineModalProps {
   isVictor: boolean;
   deathRecord?: DeathRecord;
   pages: SimulationPage[];
+  activeSiteThemeId?: string;
   onClose: () => void;
   onInspectTribute?: (tributeId: string) => void;
 }
 
-function SmallCatIcon({ cat }: { cat: LogEntry['category'] }) {
-  const cls = 'w-3.5 h-3.5 shrink-0';
+function getCategoryLabel(cat: LogEntry['category']): string {
   switch (cat) {
+    case 'arena':
+      return 'Arena Event';
     case 'combat':
-      return <Swords className={`${cls} text-[#EF4444]`} />;
+      return 'Combat';
+    case 'wildlife':
+      return 'Wildlife & Threats';
+    case 'weather':
+      return 'Weather';
+    case 'romance':
+      return 'Romance';
+    case 'betrayal':
+      return 'Betrayal';
+    case 'gamemaker':
+      return 'Gamemaker';
     case 'movement':
-      return <Wind className={`${cls} text-[#94A3B8]`} />;
+      return 'Movement';
     case 'supply':
-      return <Package className={`${cls} text-[#D4AF37]`} />;
+      return 'Supply';
     case 'social':
-      return <Heart className={`${cls} text-[#F472B6]`} />;
+      return 'Social';
     case 'hazard':
-      return <AlertTriangle className={`${cls} text-[#F59E0B]`} />;
+      return 'Hazard';
     case 'medical':
-      return <Skull className={`${cls} text-[#FB7185]`} />;
+      return 'Medical & Death';
+    case 'revival':
+      return 'Revival';
     case 'sponsor':
-      return <Sparkles className={`${cls} text-[#38BDF8]`} />;
+      return 'Sponsor';
     case 'character':
-      return <Award className={`${cls} text-[#2DD4BF]`} />;
+      return 'Character Development';
     default:
-      return <Shield className={`${cls} text-[#94A3B8]`} />;
+      return 'System';
   }
 }
 
@@ -66,6 +74,7 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
   isVictor,
   deathRecord,
   pages,
+  activeSiteThemeId,
   onClose,
   onInspectTribute,
 }) => {
@@ -268,16 +277,31 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
                         </span>
                       </div>
                       <div className="px-4 py-2 divide-y divide-[#2A3441]/70">
-                        {group.entries.map((entry) => (
-                          <div key={entry.id} className="py-2.5 flex items-start gap-2.5">
-                            <div className="mt-0.5">
-                              <SmallCatIcon cat={entry.category} />
+                        {group.entries.map((entry) => {
+                          const isVictorAnnouncement = Boolean(
+                            entry.victorIds && entry.victorIds.length > 0
+                          );
+                          const isNegativeSpotlight = Boolean(entry.isNegativeSpotlight);
+                          const label = isVictorAnnouncement
+                            ? 'Victor Announcement'
+                            : getCategoryLabel(entry.category);
+                          return (
+                            <div key={entry.id} className="py-2.5 flex items-start gap-2.5">
+                              <div className="mt-0.5 shrink-0" title={label}>
+                                <ThemeCategoryIcon
+                                  cat={entry.category}
+                                  themeId={activeSiteThemeId}
+                                  isNegativeSpotlight={isNegativeSpotlight}
+                                  isVictorAnnouncement={isVictorAnnouncement}
+                                  className="w-4 h-4 shrink-0"
+                                />
+                              </div>
+                              <p className="text-xs sm:text-sm text-[#E6ECF2] leading-relaxed">
+                                {entry.text}
+                              </p>
                             </div>
-                            <p className="text-xs sm:text-sm text-[#E6ECF2] leading-relaxed">
-                              {entry.text}
-                            </p>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   ))}

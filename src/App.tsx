@@ -50,6 +50,7 @@ import {
   loadUserAchievements,
   recordCompletedGameAchievements,
   resetUserAchievements,
+  saveUserAchievements,
   syncBadgeAchievementsFromSeason,
   unlockSpecialThemeIds,
 } from './engine/badgesAndAchievements';
@@ -86,6 +87,7 @@ import {
   updateSavedTributeInHallOfFame,
 } from './engine/hallOfFame';
 import {
+  ArenaThemeId,
   Courage,
   EngineState,
   Morality,
@@ -102,6 +104,28 @@ import {
   getDefaultTeamSizeCap,
   getDefaultWeaponSpawns,
 } from './engine/types';
+
+function collectCompletedBiomes(
+  achStore: UserAchievementsStore,
+  hofStore: HallOfFameStore
+): ArenaThemeId[] {
+  const biomeSet = new Set<ArenaThemeId>(achStore.completedBiomes ?? []);
+  const breakdown = hofStore.lifetimeStats?.biomeBreakdown;
+  if (breakdown) {
+    for (const [biomeId, stat] of Object.entries(breakdown)) {
+      if (stat && stat.games > 0) {
+        biomeSet.add(biomeId as ArenaThemeId);
+      }
+    }
+  }
+  for (const pv of hofStore.pastVictors ?? []) {
+    if (pv.arenaThemeId) biomeSet.add(pv.arenaThemeId);
+  }
+  for (const sg of hofStore.savedGames ?? []) {
+    if (sg.arenaThemeId) biomeSet.add(sg.arenaThemeId);
+  }
+  return Array.from(biomeSet);
+}
 
 function createBlankRoster(): TributeSetup[] {
   const list: TributeSetup[] = [];
@@ -197,9 +221,23 @@ export default function App() {
   );
 
   const completedBiomes = useMemo(
-    () => achievementsStore.completedBiomes ?? [],
-    [achievementsStore.completedBiomes]
+    () => collectCompletedBiomes(achievementsStore, hallOfFameStore),
+    [achievementsStore, hallOfFameStore]
   );
+
+  // If Hall of Fame records completed biomes that achievementsStore missed (e.g. from a
+  // prior localStorage quota overflow), backfill them into achievementsStore permanently.
+  useEffect(() => {
+    const existingSet = new Set(achievementsStore.completedBiomes ?? []);
+    const missing = completedBiomes.filter((b) => !existingSet.has(b));
+    if (missing.length === 0) return;
+    const nextStore: UserAchievementsStore = {
+      ...achievementsStore,
+      completedBiomes: Array.from(new Set([...(achievementsStore.completedBiomes ?? []), ...missing])),
+    };
+    saveUserAchievements(nextStore);
+    setAchievementsStore(nextStore);
+  }, [achievementsStore, completedBiomes]);
 
   const unlockedThemeIds = useMemo(
     () => achievementsStore.unlockedThemeIds ?? [],
@@ -208,28 +246,32 @@ export default function App() {
 
   const themeUnlockContext = useMemo<ThemeUnlockContext>(
     () => ({
-      gamesCompleted: achievementsStore.gamesCompleted,
+      gamesCompleted: Math.max(
+        achievementsStore.gamesCompleted,
+        hallOfFameStore.gamesRecorded
+      ),
       seenFinalEventsCount: achievementsStore.seenFinalEvents.length,
       seenEndingTypes: achievementsStore.seenEndingTypes ?? [],
       savedHallOfFameGamesCount: hallOfFameStore.savedGames.length,
       hasPacifistAchievement: Boolean(achievementsStore.unlocked['pacifist_victor']),
     }),
-    [achievementsStore, hallOfFameStore.savedGames.length]
+    [achievementsStore, hallOfFameStore.savedGames.length, hallOfFameStore.gamesRecorded]
   );
 
   const [activeSiteThemeId, setActiveSiteThemeId] = useState<string>(() => {
     const initialAch = loadUserAchievements();
     const initialHof = loadHallOfFame();
+    const initialCompletedBiomes = collectCompletedBiomes(initialAch, initialHof);
     const initialUnlocked = USER_ACHIEVEMENT_DEFINITIONS.filter((d) =>
       Boolean(initialAch.unlocked[d.id])
     ).length;
     return loadInitialSiteThemeId(
       initialUnlocked,
       new Date(),
-      initialAch.completedBiomes ?? [],
+      initialCompletedBiomes,
       initialAch.unlockedThemeIds ?? [],
       {
-        gamesCompleted: initialAch.gamesCompleted,
+        gamesCompleted: Math.max(initialAch.gamesCompleted, initialHof.gamesRecorded),
         seenFinalEventsCount: initialAch.seenFinalEvents.length,
         seenEndingTypes: initialAch.seenEndingTypes ?? [],
         savedHallOfFameGamesCount: initialHof.savedGames.length,
@@ -1799,6 +1841,7 @@ export default function App() {
             )}
             saveGameError={saveGameError}
             hallOfFameStore={hallOfFameStore}
+            activeSiteThemeId={activeSiteThemeId}
             onViewTributeCareerStats={(name) => setCareerStatsTributeName(name)}
             archiveMode={{
               gameNumber: archivedResultsView.gameNumber,
@@ -1886,6 +1929,7 @@ export default function App() {
                 isGameSavedToHallOfFame={isCurrentSaved}
                 saveGameError={saveGameError}
                 hallOfFameStore={hallOfFameStore}
+                activeSiteThemeId={activeSiteThemeId}
                 onViewTributeCareerStats={(name) => setCareerStatsTributeName(name)}
               />
             );

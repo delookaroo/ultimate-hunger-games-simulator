@@ -6,6 +6,7 @@ import {
   TributeBadgeId,
   TributeSnapshot,
 } from './types';
+import { setLocalStorageWithQuotaRecovery } from './storageQuota';
 
 export const ALL_ARENA_BIOMES: ArenaThemeId[] = [
   'classic',
@@ -1234,11 +1235,7 @@ export function loadUserAchievements(): UserAchievementsStore {
 }
 
 export function saveUserAchievements(store: UserAchievementsStore): void {
-  try {
-    window.localStorage.setItem(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify(store));
-  } catch {
-    // Ignore storage quota errors gracefully
-  }
+  setLocalStorageWithQuotaRecovery(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify(store));
 }
 
 export function resetUserAchievements(): UserAchievementsStore {

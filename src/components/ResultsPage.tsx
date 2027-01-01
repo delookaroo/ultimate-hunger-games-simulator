@@ -95,6 +95,7 @@ interface ResultsPageProps {
   isGameSavedToHallOfFame?: boolean;
   saveGameError?: string | null;
   hallOfFameStore?: HallOfFameStore;
+  activeSiteThemeId?: string;
   onViewTributeCareerStats?: (tributeName: string) => void;
   archiveMode?: {
     gameNumber: number;
@@ -194,6 +195,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   isGameSavedToHallOfFame = false,
   saveGameError = null,
   hallOfFameStore,
+  activeSiteThemeId,
   onViewTributeCareerStats,
   archiveMode,
 }) => {
@@ -4344,6 +4346,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             : undefined
         }
         pages={pages}
+        activeSiteThemeId={activeSiteThemeId}
         onClose={() => setTimelineTributeId(null)}
         onInspectTribute={(tid) => setTimelineTributeId(tid)}
       />
