@@ -888,7 +888,7 @@ import mkFinRealmMergeImg from '../../assets/images/mk_fin_realm_merge_179880625
 import mkFinAcidDelugeImg from '../../assets/images/mk_fin_acid_deluge_1798806252755.jpg';
 import mkFinShokanGauntletImg from '../../assets/images/mk_fin_shokan_gauntlet_1798806254257.jpg';
 
-// X-Men: Xavier Institute & Krakoa — Locations (4/4), Events (3/6), Finals (0/4)
+// X-Men: Xavier Institute & Krakoa — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
 import xmenLocXavierMansionImg from '../../assets/images/xmen_loc_xavier_mansion_1798806254508.jpg';
 import xmenLocKrakoaWoodsImg from '../../assets/images/xmen_loc_krakoa_woods_1798806255079.jpg';
 import xmenLocDangerRoomImg from '../../assets/images/xmen_loc_danger_room_1798806696007.jpg';
@@ -901,6 +901,20 @@ import xmenEvAlkaliBreachImg from '../../assets/images/xmen_ev_alkali_breach_179
 import xmenEvMagnetoStormImg from '../../assets/images/xmen_ev_magneto_storm_1798808093410.jpg';
 import xmenFinMasterMoldImg from '../../assets/images/xmen_fin_master_mold_1798808094584.jpg';
 import xmenFinAsteroidMImg from '../../assets/images/xmen_fin_asteroid_m_1798808094190.jpg';
+import xmenFinBroodInvasionImg from '../../assets/images/xmen_fin_brood_1798809168602.jpg';
+import xmenFinOmegaFreezeImg from '../../assets/images/xmen_fin_freeze_1798809167732.jpg';
+
+// Spider-Man: Manhattan & Oscorp — Locations (4/4), Events (6/6), Finals (0/4) (10/14)
+import spideyLocDailyBugleImg from '../../assets/images/spidey_bugle_plaza_1798809170174.jpg';
+import spideyLocCentralParkImg from '../../assets/images/spidey_central_park_1798809170308.jpg';
+import spideyLocOscorpTowerImg from '../../assets/images/spidey_oscorp_tower_1798809170303.jpg';
+import spideyLocBrooklynBridgeImg from '../../assets/images/spidey_brooklyn_bridge_1798809169540.jpg';
+import spideyEvGoblinBombingImg from '../../assets/images/spidey_ev_goblin_1798809984519.jpg';
+import spideyEvElectroSurgeImg from '../../assets/images/spidey_ev_electro_1798809984675.jpg';
+import spideyEvKravenHuntImg from '../../assets/images/spidey_ev_kraven_1798809980522.jpg';
+import spideyEvMysterioIllusionsImg from '../../assets/images/spidey_ev_mysterio_1798809982583.jpg';
+import spideyEvHydroSurgeImg from '../../assets/images/spidey_ev_hydro_1798810027356.jpg';
+import spideyEvSandmanGaleImg from '../../assets/images/spidey_ev_sandman_1798809986162.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1928,7 +1942,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mortal_kombat_outworld_fin_acid_deluge: { src: mkFinAcidDelugeImg },
   mb_mortal_kombat_outworld_fin_shao_kahn_wrath: { src: mkFinShokanGauntletImg },
 
-  // X-Men: Xavier Institute & Krakoa — Locations (4/4), Events (6/6), Finals (2/4) (12/14)
+  // X-Men: Xavier Institute & Krakoa — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_xmen_mansion_xavier_mansion: { src: xmenLocXavierMansionImg, nightVeilClass: 'bg-[#09132B]/48' },
   mb_xmen_mansion_krakoa_woods: { src: xmenLocKrakoaWoodsImg, nightVeilClass: 'bg-[#061822]/46' },
   mb_xmen_mansion_danger_room: { src: xmenLocDangerRoomImg, nightVeilClass: 'bg-[#070E1F]/44' },
@@ -1941,6 +1955,20 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_xmen_mansion_ev_magneto_storm: { src: xmenEvMagnetoStormImg },
   mb_xmen_mansion_fin_master_mold: { src: xmenFinMasterMoldImg },
   mb_xmen_mansion_fin_asteroid_m: { src: xmenFinAsteroidMImg },
+  mb_xmen_mansion_fin_brood_invasion: { src: xmenFinBroodInvasionImg },
+  mb_xmen_mansion_fin_omega_freeze: { src: xmenFinOmegaFreezeImg },
+
+  // Spider-Man: Manhattan & Oscorp — Locations (4/4), Events (6/6), Finals (0/4) (10/14)
+  mb_spiderman_nyc_daily_bugle: { src: spideyLocDailyBugleImg, nightVeilClass: 'bg-[#090F22]/46' },
+  mb_spiderman_nyc_central_park: { src: spideyLocCentralParkImg, nightVeilClass: 'bg-[#07111A]/46' },
+  mb_spiderman_nyc_oscorp_tower: { src: spideyLocOscorpTowerImg, nightVeilClass: 'bg-[#06141A]/44' },
+  mb_spiderman_nyc_brooklyn_bridge: { src: spideyLocBrooklynBridgeImg, nightVeilClass: 'bg-[#08101E]/46' },
+  mb_spiderman_nyc_ev_goblin_bombing: { src: spideyEvGoblinBombingImg },
+  mb_spiderman_nyc_ev_electro_surge: { src: spideyEvElectroSurgeImg },
+  mb_spiderman_nyc_ev_kraven_hunt: { src: spideyEvKravenHuntImg },
+  mb_spiderman_nyc_ev_mysterio_illusions: { src: spideyEvMysterioIllusionsImg },
+  mb_spiderman_nyc_ev_hydro_surge: { src: spideyEvHydroSurgeImg },
+  mb_spiderman_nyc_ev_sandman_gale: { src: spideyEvSandmanGaleImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

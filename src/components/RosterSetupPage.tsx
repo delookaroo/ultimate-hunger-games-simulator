@@ -55,7 +55,10 @@ import {
 } from '../engine/gamePresets';
 import { BannerPreviewByKey } from './PhaseBannerVisual';
 import { BiomePickerModal } from './BiomePickerModal';
-import { BiomeSpecificOptionsPanel } from './BiomeSpecificOptionsPanel';
+import {
+  BiomeSpecificOptionsPanel,
+  CrossBiomeSystemModifiersPanel,
+} from './BiomeSpecificOptionsPanel';
 import { SavedRosterLibraryModal } from './SavedRosterLibraryModal';
 import { loadSavedRosters, type SavedRosterEntry } from '../engine/savedRosters';
 import { useBannerExpanded } from '../engine/bannerStyle';
@@ -81,6 +84,7 @@ import {
   SimulationConfig,
   TributeSetup,
   TributesPerDistrict,
+  WEAPONS,
   getBiomeModeDefaultVars,
   getDefaultArmorSpawns,
   getDefaultDonationThreshold,
@@ -2473,31 +2477,39 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                         )}
 
                         {!isRandomSelected && activeBiomeId === 'giant_house' && (
-                          <div className="pt-1.5 space-y-2">
+                          <div className="pt-2 space-y-2">
                             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
                               Giant’s House Modifiers
                             </div>
-                            <div className="flex flex-wrap gap-1.5">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                               {(
                                 [
                                   {
                                     key: 'giantHouseGiantRoutine',
                                     label: 'Giant Homeowner Routine',
+                                    description:
+                                      'Colossal footsteps thunder across rooms during the day while midnight kitchen trips rattle floorboards.',
                                     activeClass: 'bg-[#F59E0B] text-[#0F172A]',
                                   },
                                   {
                                     key: 'giantHouseHousecatEnabled',
                                     label: 'Prowling Housecat',
+                                    description:
+                                      'A house-sized tabby stalks miniature tributes day and night unless distracted with yarn or tuna lures.',
                                     activeClass: 'bg-[#EA580C] text-white',
                                   },
                                   {
                                     key: 'giantHouseRoombaEnabled',
                                     label: 'Robotic Vacuum (Roomba)',
+                                    description:
+                                      'A towering autonomous vacuum patrols the shag carpet, battering slow tributes and clearing loose tracks.',
                                     activeClass: 'bg-[#EF4444] text-white',
                                   },
                                   {
                                     key: 'giantHouseApplianceChaos',
                                     label: 'Appliance Chaos & Pests',
+                                    description:
+                                      'Triggers daytime ceiling-fan gales, scalding kettle steam bursts, garbage-disposal rumbles, and nocturnal household pests.',
                                     activeClass: 'bg-[#0EA5E9] text-[#082F49]',
                                   },
                                 ] as const
@@ -2514,21 +2526,33 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                       })
                                     }
                                     aria-pressed={enabled}
-                                    className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                                    className={`text-left rounded-lg border p-2.5 transition-colors cursor-pointer flex flex-col gap-1 ${
                                       enabled
-                                        ? `${mod.activeClass} border-transparent`
-                                        : 'bg-[#0F1419] text-[#94A3B8] border-[#2A3441] hover:text-white'
+                                        ? 'bg-[#16202C] border-[#D4AF37]/60'
+                                        : 'bg-[#0F1419] border-[#2A3441] hover:border-[#475569]'
                                     }`}
                                   >
-                                    {enabled ? '✓ ' : ''}
-                                    {mod.label}
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-xs font-semibold text-[#F8FAFC] leading-snug">
+                                        {mod.label}
+                                      </span>
+                                      <span
+                                        className={`px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded shrink-0 ${
+                                          enabled
+                                            ? mod.activeClass
+                                            : 'bg-[#181F26] text-[#64748B] border border-[#2A3441]'
+                                        }`}
+                                      >
+                                        {enabled ? 'ON' : 'OFF'}
+                                      </span>
+                                    </div>
+                                    <span className="text-[11px] text-[#94A3B8] leading-snug">
+                                      {mod.description}
+                                    </span>
                                   </button>
                                 );
                               })}
                             </div>
-                            <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
-                              Toggle individual household hazards on or off—day/night Giant footsteps, the lure-distractible Tabby Housecat, the shag-carpet Roomba patrol, and daytime appliances &amp; nocturnal pests.
-                            </p>
                           </div>
                         )}
 
@@ -6104,9 +6128,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
 
                       {/* Gimmick Distribution & Power Scaling Controls */}
                       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pt-2">
-                        <label className="block space-y-1">
+                        <label className="block space-y-1.5">
                           <span className="block text-xs font-semibold text-[#F8FAFC]">
                             Gimmick distribution mode
+                          </span>
+                          <span className="block text-[11px] text-[#94A3B8]">
+                            Choose whether each tribute draws one random gimmick, mixes with normal tributes, or stacks every enabled gimmick (default Random 1)
                           </span>
                           <select
                             value={simConfig.crossBiomeGimmickDistribution ?? 'random_one'}
@@ -6124,9 +6151,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           </select>
                         </label>
 
-                        <label className="block space-y-1">
+                        <label className="block space-y-1.5">
                           <span className="block text-xs font-semibold text-[#F8FAFC]">
                             Power &amp; gimmick scaling
+                          </span>
+                          <span className="block text-[11px] text-[#94A3B8]">
+                            Normalize abilities across franchises for fair clashes, or use Canon mode for lore-accurate power gaps (default Balanced)
                           </span>
                           <select
                             value={simConfig.crossBiomePowerBalance ?? 'balanced'}
@@ -6143,9 +6173,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           </select>
                         </label>
 
-                        <label className="block space-y-1">
+                        <label className="block space-y-1.5">
                           <span className="block text-xs font-semibold text-[#F8FAFC]">
                             Weapons, vehicles &amp; items scaling
+                          </span>
+                          <span className="block text-[11px] text-[#94A3B8]">
+                            Keep cross-biome gear normalized, or switch to Canon mode where stronger sci-fi/mythic weapons hit harder and spawn more rarely (default Balanced)
                           </span>
                           <select
                             value={simConfig.crossBiomeGearBalance ?? 'balanced'}
@@ -6162,9 +6195,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           </select>
                         </label>
 
-                        <label className="block space-y-1">
+                        <label className="block space-y-1.5">
                           <span className="block text-xs font-semibold text-[#F8FAFC]">
                             Threats &amp; bosses scaling
+                          </span>
+                          <span className="block text-[11px] text-[#94A3B8]">
+                            Keep roaming bosses arena-fightable for any roster, or use Canon mode where apex threats hit harder and appear more rarely (default Balanced)
                           </span>
                           <select
                             value={simConfig.crossBiomeThreatScaling ?? 'balanced'}
@@ -6181,9 +6217,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           </select>
                         </label>
 
-                        <label className="block space-y-1">
+                        <label className="block space-y-1.5">
                           <span className="block text-xs font-semibold text-[#F8FAFC]">
                             Boss &amp; Threat Clash Frequency
+                          </span>
+                          <span className="block text-[11px] text-[#94A3B8]">
+                            Controls how often multiple active roaming bosses and monster threats collide and fight each other instead of hunting tributes (default Standard)
                           </span>
                           <select
                             value={simConfig.crossBiomeBossClashFrequency ?? 'standard'}
@@ -6201,9 +6240,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           </select>
                         </label>
 
-                        <label className="block space-y-1">
+                        <label className="block space-y-1.5">
                           <span className="block text-xs font-semibold text-[#F8FAFC]">
                             Roaming Threat Arrival Timing
+                          </span>
+                          <span className="block text-[11px] text-[#94A3B8]">
+                            Sets whether injected outbreaks and bosses spawn immediately on Day 1, stagger across Days 1–4, or wait until Day 3+ (default Day 1)
                           </span>
                           <select
                             value={simConfig.crossBiomeThreatTiming ?? 'day_one'}
@@ -6220,47 +6262,6 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                             <option value="mid_game">Mid-Game Arrival (Unleashed Day 3+)</option>
                           </select>
                         </label>
-
-                        {selectedGimmicks.includes('lantern_rings') && effectiveBiomeId !== 'green_lantern_oa' && (
-                          <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#0F1419] border border-[#10B981]/40 cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(simConfig.greenLanternCorpsTeamsEnabled)}
-                                onChange={(e) =>
-                                  updateConfig('greenLanternCorpsTeamsEnabled', e.target.checked)
-                                }
-                                className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#10B981] cursor-pointer shrink-0"
-                              />
-                              <div className="space-y-0.5">
-                                <div className="text-xs font-semibold text-[#6EE7B7]">
-                                  Same-Corps Teams
-                                </div>
-                                <div className="text-[10.5px] text-[#94A3B8]">
-                                  Auto-pair same-Corps ringbearers at the start.
-                                </div>
-                              </div>
-                            </label>
-                            <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#0F1419] border border-[#8B5CF6]/40 cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(simConfig.greenLanternEqualCorpsOddsEnabled)}
-                                onChange={(e) =>
-                                  updateConfig('greenLanternEqualCorpsOddsEnabled', e.target.checked)
-                                }
-                                className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#8B5CF6] cursor-pointer shrink-0"
-                              />
-                              <div className="space-y-0.5">
-                                <div className="text-xs font-semibold text-[#C4B5FD]">
-                                  Equal 7-Corps Odds
-                                </div>
-                                <div className="text-[10.5px] text-[#94A3B8]">
-                                  Equal baseline odds (trait-steered) &amp; wide Lv 1–9 spread.
-                                </div>
-                              </div>
-                            </label>
-                          </div>
-                        )}
                       </div>
                     </div>
 
@@ -6370,6 +6371,14 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                       </div>
                     </div>
 
+                    {/* Dynamic Biome Modifiers for Any Active Cross-Biome Systems */}
+                    <CrossBiomeSystemModifiersPanel
+                      activeBiomeId={effectiveBiomeId}
+                      isRandomBiome={isRandomBiome}
+                      simConfig={simConfig}
+                      onChangeSimConfig={onChangeSimConfig}
+                    />
+
                     {/* D. Mixed Weapon Pools & Universal Halo Skulls */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-3 border-t border-[#2A3441]/60">
                       <div className="space-y-2.5">
@@ -6378,32 +6387,49 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                             4. Cross-Biome Armory Pools ({selectedWeaponPools.length} mixed)
                           </h3>
                           <p className="text-[11px] text-[#94A3B8]">
-                            Mix iconic weapons from other franchises into Cornucopia spawns.
+                            Mix iconic weapons from other franchises into Cornucopia spawns and arena caches. Each card lists all included weapons.
                           </p>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="grid grid-cols-1 gap-2">
                           {CROSS_BIOME_WEAPON_POOLS.map((wp) => {
                             const isSelected = selectedWeaponPools.includes(wp.id);
+                            const weaponNames = wp.weaponIds
+                              .map((wid) => WEAPONS[wid]?.name ?? wid)
+                              .join(' · ');
                             return (
                               <button
                                 key={wp.id}
                                 type="button"
                                 onClick={() => toggleWeaponPool(wp.id)}
-                                className={`text-left px-3 py-2 rounded-lg border text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                                aria-pressed={isSelected}
+                                className={`text-left px-3 py-2.5 rounded-lg border transition-colors flex flex-col gap-1 cursor-pointer ${
                                   isSelected
-                                    ? 'bg-[#1E293B]/90 border-[#D4AF37] text-[#FDE68A] font-semibold'
-                                    : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#475569]'
+                                    ? 'bg-[#1E293B]/90 border-[#D4AF37]'
+                                    : 'bg-[#0F1419] border-[#2A3441] hover:border-[#475569]'
                                 }`}
                               >
-                                <span className="inline-flex items-center gap-1.5 truncate">
+                                <div className="flex items-center justify-between gap-2 w-full">
+                                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F8FAFC] min-w-0">
+                                    <span
+                                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                                      style={{ backgroundColor: wp.accentHex }}
+                                    />
+                                    <span className={isSelected ? 'text-[#FDE68A]' : ''}>
+                                      {wp.label}
+                                    </span>
+                                  </span>
                                   <span
-                                    className="w-2 h-2 rounded-full shrink-0"
-                                    style={{ backgroundColor: wp.accentHex }}
-                                  />
-                                  <span className="truncate">{wp.label}</span>
-                                </span>
-                                <span className="font-mono text-[10px] opacity-75 shrink-0">
-                                  {wp.weaponIds.length}w
+                                    className={`font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+                                      isSelected
+                                        ? 'bg-[#D4AF37]/20 text-[#FDE68A] font-bold'
+                                        : 'bg-[#181F26] text-[#94A3B8] border border-[#2A3441]'
+                                    }`}
+                                  >
+                                    {wp.weaponIds.length} weapons{isSelected ? ' · ON' : ''}
+                                  </span>
+                                </div>
+                                <span className="text-[10.5px] text-[#94A3B8] leading-snug">
+                                  {weaponNames}
                                 </span>
                               </button>
                             );
@@ -6412,30 +6438,75 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                       </div>
 
                       <div className="space-y-2.5">
-                        <div>
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-[#F8FAFC]">
-                            5. Halo Gameplay Skulls — Any Biome ({activeSkulls.length}/{HALO_SKULL_LIST.length})
-                          </h3>
-                          <p className="text-[11px] text-[#94A3B8]">
-                            Activate Halo modifier skulls (Grunt Birthday Party, Catch, Famine, Mythic, etc.) in any arena.
-                          </p>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <h3 className="text-xs font-bold uppercase tracking-wider text-[#F8FAFC]">
+                              5. Halo Gameplay Skulls — Any Biome ({activeSkulls.length}/{HALO_SKULL_LIST.length})
+                            </h3>
+                            <p className="text-[11px] text-[#94A3B8]">
+                              Activate Halo modifier skulls in any arena. Each skull alters combat, loot, or chaos rules globally.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateConfig(
+                                'haloSkulls',
+                                activeSkulls.length === HALO_SKULL_LIST.length
+                                  ? []
+                                  : HALO_SKULL_LIST.map((s) => s.id)
+                              )
+                            }
+                            className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-[#0F1419] border border-[#2A3441] text-[#CBD5E1] hover:border-[#84CC16]/60 transition-colors cursor-pointer shrink-0"
+                          >
+                            {activeSkulls.length === HALO_SKULL_LIST.length
+                              ? 'Clear All'
+                              : 'Activate All (LASO)'}
+                          </button>
                         </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-96 overflow-y-auto pr-1">
                           {HALO_SKULL_LIST.map((skull) => {
                             const isSelected = activeSkulls.includes(skull.id);
+                            const toneBadge =
+                              skull.tone === 'fun'
+                                ? 'text-[#FDE68A]'
+                                : skull.tone === 'combat'
+                                ? 'text-[#7DD3FC]'
+                                : 'text-[#FCA5A5]';
                             return (
                               <button
                                 key={skull.id}
                                 type="button"
                                 onClick={() => toggleSkull(skull.id)}
-                                title={skull.description}
-                                className={`text-left px-2.5 py-1.5 rounded-lg border text-[11px] transition-colors cursor-pointer truncate ${
+                                aria-pressed={isSelected}
+                                className={`text-left p-2.5 rounded-lg border transition-colors cursor-pointer space-y-1 ${
                                   isSelected
-                                    ? 'bg-[#84CC16]/15 border-[#84CC16] text-[#D9F99D] font-semibold'
-                                    : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#475569]'
+                                    ? 'bg-[#84CC16]/15 border-[#84CC16]'
+                                    : 'bg-[#0F1419] border-[#2A3441] hover:border-[#475569]'
                                 }`}
                               >
-                                {skull.name}
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span
+                                    className={`text-xs font-bold ${
+                                      isSelected ? 'text-[#D9F99D]' : 'text-[#F8FAFC]'
+                                    }`}
+                                  >
+                                    {skull.name}
+                                  </span>
+                                  <span
+                                    className={`text-[9.5px] font-mono font-bold uppercase shrink-0 ${
+                                      isSelected ? 'text-[#84CC16]' : 'text-[#64748B]'
+                                    }`}
+                                  >
+                                    {isSelected ? 'ON' : 'OFF'}
+                                  </span>
+                                </div>
+                                <div className={`text-[10px] font-semibold ${toneBadge}`}>
+                                  {skull.tagline}
+                                </div>
+                                <div className="text-[10.5px] text-[#94A3B8] leading-snug">
+                                  {skull.description}
+                                </div>
                               </button>
                             );
                           })}
