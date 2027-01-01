@@ -700,7 +700,8 @@ export function processShrekPhaseMechanics(
   }
 
   // 4. FAIRY GODMOTHER'S POTION FACTORY (rebalanced from 0.42 -> 0.27)
-  if (rng() < 0.27) {
+  const fairyDealsEnabled = state.config.shrekFairyDealsEnabled !== false;
+  if (fairyDealsEnabled && rng() < 0.27) {
     const candidates = livingNow.filter((t) => !isCriticallyIncapacitated(state, t));
     if (candidates.length > 0) {
       const lucky = pick(candidates, rng);
@@ -736,8 +737,10 @@ export function processShrekPhaseMechanics(
   }
 
   // 5. RUMPELSTILTSKIN'S MAGICAL CONTRACTS & FINE PRINT CURSE (expanded with Shrek teleport / weapon repo twist!)
-  const cursedVictims = livingNow.filter((t) => t.biomeState?.shrekRumpelCurseActive);
-  if (cursedVictims.length > 0 && rng() < 0.36) {
+  const cursedVictims = fairyDealsEnabled
+    ? livingNow.filter((t) => t.biomeState?.shrekRumpelCurseActive)
+    : [];
+  if (fairyDealsEnabled && cursedVictims.length > 0 && rng() < 0.36) {
     const victim = pick(cursedVictims, rng);
     const bs = ensureShrekTribute(victim);
     bs.shrekRumpelCurseActive = false;
@@ -801,7 +804,7 @@ export function processShrekPhaseMechanics(
       !t.biomeState?.shrekRumpelContractUsed &&
       (t.criticalInjuries.length > 0 || (WEAPONS[t.weaponId]?.tier ?? 0) <= 2 || t.hunger >= 2)
   );
-  if (contractCandidates.length > 0 && rng() < 0.16) {
+  if (fairyDealsEnabled && contractCandidates.length > 0 && rng() < 0.16) {
     const signer = pick(contractCandidates, rng);
     const bs = ensureShrekTribute(signer);
     bs.shrekRumpelContractUsed = true;
@@ -934,7 +937,7 @@ export function processShrekPhaseMechanics(
   }
 
   // 9. CASTLE DRAGON SWEEP (Dragon's Keep Lava Moat = lake, Duloc Courtyard = field; rare Dragon-Scale salvage!)
-  if ((sys.shrekDragonCalmedPhases ?? 0) === 0 && rng() < 0.19) {
+  if (state.config.shrekDragonBossEnabled !== false && (sys.shrekDragonCalmedPhases ?? 0) === 0 && rng() < 0.19) {
     const dragonZone = pick(['lake', 'lake', 'field'] as LocationId[], rng);
     const inZone = livingNow.filter((t) => t.location === dragonZone);
     if (inZone.length > 0) {

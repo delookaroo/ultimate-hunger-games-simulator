@@ -545,7 +545,10 @@ export function handleMatrixKillRewards(
         orangeEventIds: [killer.id],
       });
     } else {
-      // Agent jumps to another living Blue Pill if available!
+      // Agent jumps to another living Blue Pill if available (respects matrixSmithSpreadSpeed)!
+      const smithSpeed = state.config.matrixSmithSpreadSpeed ?? 'standard';
+      const jumpChance =
+        smithSpeed === 'off' ? 0 : smithSpeed === 'slow' ? 0.20 : smithSpeed === 'pandemic' ? 0.80 : 0.45;
       const blueHosts = state.tributeOrder
         .map((id) => state.tributes[id])
         .filter(
@@ -557,7 +560,7 @@ export function handleMatrixKillRewards(
             !t.biomeState?.possessedByAgent &&
             !t.biomeState?.matrixInZion
         );
-      if (blueHosts.length > 0 && rng() < 0.45) {
+      if (jumpChance > 0 && blueHosts.length > 0 && rng() < jumpChance) {
         const nextHost = pick(blueHosts, rng);
         const nhbs = ensureTributeBiome(nextHost);
         nhbs.possessedByAgent = true;
@@ -701,9 +704,17 @@ export function processMatrixPhaseMechanics(
       .map((id) => state.tributes[id])
       .filter((t) => t.alive && Boolean(t.biomeState?.matrixInZion));
 
+  const smithSpeed = state.config.matrixSmithSpreadSpeed ?? 'standard';
+  const awakenRate = state.config.matrixAwakeningRate ?? 'standard';
+  const zionAllowed = state.config.matrixZionEscapeEnabled !== false;
+
   const redPillsCount = living.filter((t) => t.biomeState?.isRedPillAwakened || t.biomeState?.matrixIsTheOne).length;
-  const threatGain = 5 + Math.min(6, Math.floor(redPillsCount * 0.7)) + Math.floor(rng() * 4);
-  sys.matrixSystemThreat = Math.min(100, (sys.matrixSystemThreat ?? 12) + threatGain);
+  const threatGain =
+    5 +
+    Math.min(6, Math.floor(redPillsCount * 0.7)) +
+    Math.floor(rng() * 4) +
+    (smithSpeed === 'pandemic' ? 10 : smithSpeed === 'slow' ? -2 : 0);
+  sys.matrixSystemThreat = Math.min(100, Math.max(0, (sys.matrixSystemThreat ?? 12) + threatGain));
 
   // =========================================================================
   // SECTION A: MATRIX SYSTEM THREAT, RED PILL AWAKENING & AGENT SMITH VIRUS
@@ -711,7 +722,7 @@ export function processMatrixPhaseMechanics(
   const matrixRoster = inMatrix();
 
   // Clear temporary System Agent possession only when System Threat < 45% (below Rogue Smith threshold)
-  if ((sys.matrixSystemThreat ?? 0) < 45) {
+  if ((sys.matrixSystemThreat ?? 0) < 45 || smithSpeed === 'off') {
     for (const t of matrixRoster) {
       if (t.biomeState?.possessedByAgent && !t.biomeState?.matrixSmithInRealWorld) {
         t.biomeState.possessedByAgent = false;
@@ -719,20 +730,24 @@ export function processMatrixPhaseMechanics(
     }
   }
 
-  // Red Pill Awakening (balanced pace so Blue Pills & Red Pills coexist)
-  const bluePillsInMatrix = matrixRoster.filter(
-    (t) => !t.biomeState?.isRedPillAwakened && !t.biomeState?.matrixIsTheOne && !t.biomeState?.possessedByAgent
-  );
-  if (bluePillsInMatrix.length > 0 && rng() < 0.42) {
-    const candidate =
-      bluePillsInMatrix.find((t) => t.int >= 3 && rng() < 0.65) ?? pick(bluePillsInMatrix, rng);
-    ensureTributeBiome(candidate).isRedPillAwakened = true;
-    logs.push({
-      id: makeEntryId(),
-      category: 'arena',
-      text: `RED PILL AWAKENING: ${candidate.name} swallows a crimson capsule offered in the rain — the city fractures into cascading emerald code as ${candidate.name} unlocks Bullet-Time reflexes inside the Matrix!`,
-      involvedIds: [candidate.id],
-    });
+  // Red Pill Awakening (scaled by matrixAwakeningRate)
+  const redPillOdds = awakenRate === 'rare' ? 0.18 : awakenRate === 'high' ? 0.78 : 0.42;
+  const redPillAttempts = awakenRate === 'high' ? 2 : 1;
+  for (let rp = 0; rp < redPillAttempts; rp++) {
+    const bluePillsInMatrix = inMatrix().filter(
+      (t) => !t.biomeState?.isRedPillAwakened && !t.biomeState?.matrixIsTheOne && !t.biomeState?.possessedByAgent
+    );
+    if (bluePillsInMatrix.length > 0 && rng() < redPillOdds) {
+      const candidate =
+        bluePillsInMatrix.find((t) => t.int >= 3 && rng() < 0.65) ?? pick(bluePillsInMatrix, rng);
+      ensureTributeBiome(candidate).isRedPillAwakened = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `RED PILL AWAKENING: ${candidate.name} swallows a crimson capsule offered in the rain — the city fractures into cascading emerald code as ${candidate.name} unlocks Bullet-Time reflexes inside the Matrix!`,
+        involvedIds: [candidate.id],
+      });
+    }
   }
 
   // Once-per-game "The One" Ascension (Day 2+, System Threat >= 35%, Red Pill in Matrix)
@@ -740,7 +755,19 @@ export function processMatrixPhaseMechanics(
     const oneCandidates = inMatrix().filter(
       (t) => t.biomeState?.isRedPillAwakened && !t.biomeState?.possessedByAgent
     );
-    if (oneCandidates.length > 0 && rng() < (sys.matrixSystemThreat! >= 65 ? 0.24 : 0.14)) {
+    const oneOdds =
+      awakenRate === 'rare'
+        ? sys.matrixSystemThreat! >= 65
+          ? 0.11
+          : 0.06
+        : awakenRate === 'high'
+        ? sys.matrixSystemThreat! >= 65
+          ? 0.50
+          : 0.34
+        : sys.matrixSystemThreat! >= 65
+        ? 0.24
+        : 0.14;
+    if (oneCandidates.length > 0 && rng() < oneOdds) {
       const chosen =
         oneCandidates.find((t) => t.courage === 'brave' || t.int >= 3) ?? pick(oneCandidates, rng);
       ensureTributeBiome(chosen).matrixIsTheOne = true;
@@ -758,13 +785,24 @@ export function processMatrixPhaseMechanics(
 
   // Agent Smith Escalation (System Agents -> Rogue Smith -> Smith Virus)
   const threat = sys.matrixSystemThreat ?? 0;
-  const maxAgents = threat >= 85 ? 2 : 1;
+  const maxAgents =
+    smithSpeed === 'off'
+      ? 0
+      : smithSpeed === 'slow'
+      ? 1
+      : smithSpeed === 'pandemic'
+      ? Math.min(5, Math.max(2, Math.floor(matrixRoster.length * 0.35)))
+      : threat >= 85
+      ? 2
+      : 1;
   const activeMatrixAgents = inMatrix().filter((t) => t.biomeState?.possessedByAgent);
   const eligibleHosts = inMatrix().filter(
     (t) =>
       !t.biomeState?.possessedByAgent &&
       !t.biomeState?.matrixIsTheOne &&
-      (!t.biomeState?.isRedPillAwakened || (threat >= 80 && rng() < 0.2))
+      (!t.biomeState?.isRedPillAwakened ||
+        (smithSpeed === 'pandemic' && threat >= 35 && rng() < 0.45) ||
+        (threat >= 80 && rng() < 0.2))
   );
   const redPillTargets = inMatrix().filter(
     (t) =>
@@ -772,15 +810,29 @@ export function processMatrixPhaseMechanics(
       !t.biomeState?.possessedByAgent &&
       (t.biomeState?.matrixCypherDealTurns ?? 0) <= 0
   );
+  const smithSpawnOdds =
+    smithSpeed === 'off'
+      ? 0
+      : smithSpeed === 'slow'
+      ? 0.16
+      : smithSpeed === 'pandemic'
+      ? 0.78
+      : threat >= 60
+      ? 0.42
+      : 0.30;
 
   if (
+    smithSpeed !== 'off' &&
     activeMatrixAgents.length < maxAgents &&
     eligibleHosts.length > 0 &&
-    redPillTargets.length > 0 &&
-    rng() < (threat >= 60 ? 0.42 : 0.30)
+    (redPillTargets.length > 0 || smithSpeed === 'pandemic') &&
+    rng() < smithSpawnOdds
   ) {
     const host = pick(eligibleHosts, rng);
-    const target = pick(redPillTargets, rng);
+    const target =
+      redPillTargets.length > 0
+        ? pick(redPillTargets, rng)
+        : pick(inMatrix().filter((t) => t.id !== host.id), rng) ?? host;
     const hbs = ensureTributeBiome(host);
     hbs.possessedByAgent = true;
     hbs.isRedPillAwakened = false;
@@ -788,22 +840,24 @@ export function processMatrixPhaseMechanics(
     if (getWeaponTier(host.weaponId) < 4) {
       host.weaponId = 'mtx_agent_deagle';
     }
-    if (!state.finalEventOccurred) {
+    if (!state.finalEventOccurred && target.id !== host.id) {
       host.location = target.location;
     }
     logs.push({
       id: makeEntryId(),
       category: 'arena',
       text:
-        threat >= 45
+        threat >= 45 || smithSpeed === 'pandemic'
           ? `AGENT SMITH VIRUS (${threat}% Threat): ${host.name}’s silhouette ripples into black wool and dark sunglasses — an unplugged Agent Smith clone overwrites ${host.name} ("Me... me... me!") and closes in on ${target.name} in ${locLabel(state, target.location)}!`
           : `SYSTEM OVERRIDE: ${host.name}’s form flickers into sunglasses and a dark suit — Agent Smith hijacks ${host.name} to hunt ${target.name} in ${locLabel(state, target.location)}!`,
-      involvedIds: [host.id, target.id],
+      involvedIds: host.id === target.id ? [host.id] : [host.id, target.id],
     });
   }
 
   // Agent Smith Real-World Infiltration (The "Bane" Hijack into Zion!)
   if (
+    zionAllowed &&
+    smithSpeed !== 'off' &&
     !state.finalEventOccurred &&
     !sys.matrixSmithRealWorldId &&
     inZion().length < 4 &&
@@ -813,7 +867,15 @@ export function processMatrixPhaseMechanics(
       (t) => t.biomeState?.possessedByAgent && !t.biomeState?.matrixIsTheOne
     );
     const zionHasTargets = inZion().length > 0;
-    if (smithCandidates.length > 0 && rng() < (zionHasTargets ? 0.36 : 0.2)) {
+    const infilOdds =
+      smithSpeed === 'slow'
+        ? 0.12
+        : smithSpeed === 'pandemic'
+        ? 0.55
+        : zionHasTargets
+        ? 0.36
+        : 0.2;
+    if (smithCandidates.length > 0 && rng() < infilOdds) {
       const infiltrator = pick(smithCandidates, rng);
       jackOutToZion(state, infiltrator, logs, makeEntryId, { isSmithInfiltration: true });
     }
@@ -852,6 +914,7 @@ export function processMatrixPhaseMechanics(
       matrixLocationEventsFired++;
       const roll = rng();
       if (
+        zionAllowed &&
         !state.finalEventOccurred &&
         bs.isRedPillAwakened &&
         !bs.possessedByAgent &&
@@ -909,6 +972,7 @@ export function processMatrixPhaseMechanics(
       matrixLocationEventsFired++;
       const roll = rng();
       if (
+        zionAllowed &&
         !state.finalEventOccurred &&
         bs.isRedPillAwakened &&
         !bs.possessedByAgent &&
@@ -1027,6 +1091,7 @@ export function processMatrixPhaseMechanics(
       matrixLocationEventsFired++;
       const roll = rng();
       if (
+        zionAllowed &&
         !state.finalEventOccurred &&
         bs.isRedPillAwakened &&
         !bs.possessedByAgent &&

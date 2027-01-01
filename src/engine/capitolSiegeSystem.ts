@@ -527,55 +527,62 @@ function runCapitolStandardPhase(
     });
   }
 
-  // 2. Authentic Capitol Pod Encounter
-  if (sys.capitolPods && rng() < 0.62) {
-    const activeLocs = ALL_LOCATIONS.filter(
-      (loc) =>
-        (sys.capitolPods![loc]?.hidden.length ?? 0) > 0 &&
-        living.some((t) => t.location === loc)
-    );
-    if (activeLocs.length > 0) {
-      const loc = pick(activeLocs, rng);
-      const target = pick(living.filter((t) => t.location === loc), rng);
-      const tbs = ensureBiome(target);
-      const podName = sys.capitolPods[loc].hidden[0] || pick(STANDARD_POD_NAMES, rng);
+  // 2. Authentic Capitol Pod Encounter (scaled by capitolPodDensity)
+  const podDensity = state.config.capitolPodDensity ?? 'standard';
+  const podTriggerChance = podDensity === 'low' ? 0.35 : podDensity === 'gauntlet' ? 0.88 : 0.62;
+  const podMaxChecks = podDensity === 'gauntlet' ? 2 : 1;
+  for (let podCheck = 0; podCheck < podMaxChecks; podCheck++) {
+    if (sys.capitolPods && rng() < (podCheck === 0 ? podTriggerChance : 0.55)) {
+      const activeLocs = ALL_LOCATIONS.filter(
+        (loc) =>
+          (sys.capitolPods![loc]?.hidden.length ?? 0) > 0 &&
+          living.some((t) => t.alive && t.location === loc)
+      );
+      if (activeLocs.length > 0) {
+        const loc = pick(activeLocs, rng);
+        const atLocLiving = living.filter((t) => t.alive && t.location === loc);
+        if (atLocLiving.length === 0) continue;
+        const target = pick(atLocLiving, rng);
+        const tbs = ensureBiome(target);
+        const podName = sys.capitolPods[loc].hidden[0] || pick(STANDARD_POD_NAMES, rng);
 
-      if (tbs.hasHolo || (target.int >= 3 && rng() < 0.50)) {
-        sys.capitolPods[loc].hidden.shift();
-        sys.capitolPods[loc].triggered.push(`${podName} (Disarmed)`);
-        tbs.capitolPodDisarms = (tbs.capitolPodDisarms ?? 0) + 1;
-        sys.capitolPodsCleared = (sys.capitolPodsCleared ?? 0) + 1;
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `HOLO POD ALERT! ${target.name}’s Holo chimes crimson — spotting a recessed ${podName} Pod in ${locLabel(state, loc)} and detonating it safely from behind marble cover!`,
-          involvedIds: [target.id],
-        });
-      } else {
-        sys.capitolPods[loc].hidden.shift();
-        sys.capitolPods[loc].triggered.push(podName);
-        if (target.dex >= 3 && rng() < 0.55) {
+        if (tbs.hasHolo || (target.int >= 3 && rng() < 0.50)) {
+          sys.capitolPods[loc].hidden.shift();
+          sys.capitolPods[loc].triggered.push(`${podName} (Disarmed)`);
+          tbs.capitolPodDisarms = (tbs.capitolPodDisarms ?? 0) + 1;
+          sys.capitolPodsCleared = (sys.capitolPodsCleared ?? 0) + 1;
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
-            locationId: loc,
-            text: `CAPITOL POD TRIGGERED! ${target.name} trips a hidden ${podName} Pod in ${locLabel(state, loc)}, diving behind shattered granite columns with searing shrapnel wounds!`,
+            text: `HOLO POD ALERT! ${target.name}’s Holo chimes crimson — spotting a recessed ${podName} Pod in ${locLabel(state, loc)} and detonating it safely from behind marble cover!`,
             involvedIds: [target.id],
           });
-          injureCb(target, 'pod shrapnel burn');
         } else {
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            locationId: loc,
-            text: `CAPITOL POD DETONATION! A hidden ${podName} Pod erupts beneath ${target.name} in ${locLabel(state, loc)}, killing ${target.name} instantly!`,
-            involvedIds: [target.id],
-            diedIds: [target.id],
-          });
-          killTributeCb(target, `a hidden Capitol ${podName} Pod`, null, logs);
+          sys.capitolPods[loc].hidden.shift();
+          sys.capitolPods[loc].triggered.push(podName);
+          if (target.dex >= 3 && rng() < 0.55) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: loc,
+              text: `CAPITOL POD TRIGGERED! ${target.name} trips a hidden ${podName} Pod in ${locLabel(state, loc)}, diving behind shattered granite columns with searing shrapnel wounds!`,
+              involvedIds: [target.id],
+            });
+            injureCb(target, 'pod shrapnel burn');
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: loc,
+              text: `CAPITOL POD DETONATION! A hidden ${podName} Pod erupts beneath ${target.name} in ${locLabel(state, loc)}, killing ${target.name} instantly!`,
+              involvedIds: [target.id],
+              diedIds: [target.id],
+            });
+            killTributeCb(target, `a hidden Capitol ${podName} Pod`, null, logs);
+          }
         }
+        refreshTagsCb(target);
       }
-      refreshTagsCb(target);
     }
   }
 
@@ -1032,8 +1039,10 @@ function runCapitolSiegeCoopPhase(
   const shuffled = [...aliveNow].sort(() => rng() - 0.5);
   const activeRebels = shuffled.slice(0, activeCount);
 
-  // Split ~68% into real Fireteam Combat engagements (Soldiers & Mutts) and ~32% into Pod-Zone hazards
-  const combatSplit = Math.max(1, Math.round(activeRebels.length * 0.68));
+  // Split into Fireteam Combat engagements vs Pod-Zone hazards (governed by capitolPodDensity)
+  const siegePodDensity = state.config.capitolPodDensity ?? 'standard';
+  const combatRatio = siegePodDensity === 'low' ? 0.82 : siegePodDensity === 'gauntlet' ? 0.48 : 0.68;
+  const combatSplit = Math.max(1, Math.round(activeRebels.length * combatRatio));
   const combatRebels = activeRebels.slice(0, combatSplit);
   const podRebels = activeRebels.slice(combatSplit);
 

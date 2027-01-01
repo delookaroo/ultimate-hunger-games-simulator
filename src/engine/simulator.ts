@@ -2312,6 +2312,72 @@ function applyBiomeFactionStartingTeams(state: EngineState): void {
     return;
   }
 
+  // Star Wars: Tatooine — Jedi Order vs. Sith Empire starting faction teams
+  if (biomeId === 'star_wars_tatooine' && state.config.starWarsFactionTeamsEnabled) {
+    const groups = new Map<string, { label: string; color: string; members: TributeState[] }>();
+    living.forEach((t, idx) => {
+      if (!t.biomeState) t.biomeState = {};
+      let align = t.biomeState.forceAlignment;
+      if (!align) {
+        const isDark =
+          state.config.starWarsDarkSideRate === 'off'
+            ? false
+            : t.morality === 'evil'
+            ? true
+            : t.morality === 'good'
+            ? false
+            : idx % 2 === 1;
+        align = isDark ? 'dark' : 'light';
+        t.biomeState.forceAlignment = align;
+        t.biomeState.swKyberColor = isDark ? 'crimson' : idx % 3 === 0 ? 'green' : 'blue';
+      }
+      const isSith = align === 'dark' || align === 'dark_jedi';
+      const key = isSith ? 'sw_sith' : 'sw_jedi';
+      const existing = groups.get(key) ?? {
+        label: isSith ? 'Sith Empire' : 'Jedi Order',
+        color: isSith ? '#EF4444' : '#38BDF8',
+        members: [],
+      };
+      existing.members.push(t);
+      groups.set(key, existing);
+    });
+    createGroupedTeams(groups);
+    return;
+  }
+
+  // Halo: Installation 04 — UNSC Spartans vs. Covenant Separatists starting faction teams
+  if (biomeId === 'halo_ring' && state.config.haloFactionTeamsEnabled) {
+    const groups = new Map<string, { label: string; color: string; members: TributeState[] }>();
+    living.forEach((t, idx) => {
+      if (!t.biomeState) t.biomeState = {};
+      const existingFac = (t.biomeState as Record<string, unknown>).haloFactionTeam as
+        | 'unsc'
+        | 'covenant'
+        | undefined;
+      const isCov =
+        existingFac === 'covenant'
+          ? true
+          : existingFac === 'unsc'
+          ? false
+          : t.morality === 'evil'
+          ? true
+          : t.morality === 'good'
+          ? false
+          : idx % 2 === 1;
+      (t.biomeState as Record<string, unknown>).haloFactionTeam = isCov ? 'covenant' : 'unsc';
+      const key = isCov ? 'halo_covenant' : 'halo_unsc';
+      const existing = groups.get(key) ?? {
+        label: isCov ? 'Covenant Separatists' : 'UNSC Spartans',
+        color: isCov ? '#A855F7' : '#22C55E',
+        members: [],
+      };
+      existing.members.push(t);
+      groups.set(key, existing);
+    });
+    createGroupedTeams(groups);
+    return;
+  }
+
   // Marvel / DC / Spider-Man: Hero vs Villain starting faction teams
   if (
     (biomeId === 'marvel_universe' ||
@@ -3104,13 +3170,15 @@ function checkSameTeamOrEndgame(
   if (state.config.arenaThemeId === 'star_trek_enterprise') {
     const sys = state.biomeSystemState;
     const activeBorgDrones = getActiveStarTrekBorgDrones(state);
+    const borgAutoWin = state.config.starTrekBorgAutoWinEnabled !== false;
     if (
-      sys?.stBorgCollectiveVictory ||
-      (living.length === 0 &&
-        sys?.borgOutbreakActive &&
-        (activeBorgDrones.length > 0 ||
-          (state.deathLog.length > 0 &&
-            /borg/i.test(state.deathLog[state.deathLog.length - 1]?.causeOfDeath ?? ''))))
+      borgAutoWin &&
+      (sys?.stBorgCollectiveVictory ||
+        (living.length === 0 &&
+          sys?.borgOutbreakActive &&
+          (activeBorgDrones.length > 0 ||
+            (state.deathLog.length > 0 &&
+              /borg/i.test(state.deathLog[state.deathLog.length - 1]?.causeOfDeath ?? '')))))
     ) {
       if (sys) sys.stBorgCollectiveVictory = true;
       state.gameOver = true;
@@ -3119,8 +3187,8 @@ function checkSameTeamOrEndgame(
         'BORG COLLECTIVE VICTORY! Resistance was futile—the Collective has assimilated the U.S.S. Enterprise and every remaining survivor.';
       return true;
     }
-    // The game CANNOT end while active Borg drones remain — living crew must destroy every remaining Borg drone first!
-    if (activeBorgDrones.length > 0 && living.length >= 1) {
+    // The game CANNOT end while active Borg drones remain (when Borg Collective Win is enabled)
+    if (borgAutoWin && activeBorgDrones.length > 0 && living.length >= 1) {
       return false;
     }
   }
@@ -3502,6 +3570,49 @@ function checkSameTeamOrEndgame(
     state.victorIds = living.map((t) => t.id);
     state.victoryMessage = `${factionLabel.toUpperCase()} VICTORY! All ${living.length} surviving mutants (${formatTributeNames(living)}) belong to ${factionLabel} and claim automatic shared Victory!`;
     return true;
+  }
+
+  // Star Wars: Jedi Order vs. Sith Empire Shared Victory
+  if (
+    state.config.arenaThemeId === 'star_wars_tatooine' &&
+    state.config.starWarsFactionAutoWinEnabled &&
+    living.length >= 2
+  ) {
+    const getSwSide = (t: TributeState): 'jedi' | 'sith' | null => {
+      const a = t.biomeState?.forceAlignment;
+      if (a === 'light') return 'jedi';
+      if (a === 'dark' || a === 'dark_jedi') return 'sith';
+      return null;
+    };
+    const firstSide = getSwSide(living[0]);
+    if (firstSide && living.every((t) => getSwSide(t) === firstSide)) {
+      const label = firstSide === 'sith' ? 'Sith Empire' : 'Jedi Order';
+      state.gameOver = true;
+      state.victorIds = living.map((t) => t.id);
+      state.victoryMessage = `${label.toUpperCase()} VICTORY! All ${living.length} surviving Force-sensitives (${formatTributeNames(living)}) stand united under the ${label} and claim automatic shared Victory over Tatooine!`;
+      return true;
+    }
+  }
+
+  // Halo: UNSC Spartans vs. Covenant Separatists Shared Victory
+  if (
+    state.config.arenaThemeId === 'halo_ring' &&
+    state.config.haloFactionAutoWinEnabled &&
+    living.length >= 2
+  ) {
+    const getHaloFac = (t: TributeState) =>
+      (t.biomeState as Record<string, unknown> | undefined)?.haloFactionTeam as
+        | 'unsc'
+        | 'covenant'
+        | undefined;
+    const firstFac = getHaloFac(living[0]);
+    if (firstFac && living.every((t) => getHaloFac(t) === firstFac)) {
+      const label = firstFac === 'covenant' ? 'Covenant Separatists' : 'UNSC Spartans';
+      state.gameOver = true;
+      state.victorIds = living.map((t) => t.id);
+      state.victoryMessage = `${label.toUpperCase()} VICTORY! All ${living.length} surviving warriors (${formatTributeNames(living)}) fight under the ${label} banner and claim automatic shared Victory on Installation 04!`;
+      return true;
+    }
   }
 
   // Wizard School House Shared Victory
@@ -12642,14 +12753,23 @@ export function advanceSimulation(prevState: EngineState): {
     nightWeatherEventBase <= 0
       ? 0
       : Math.min(1, nightWeatherEventBase * 0.5 * nightTheme.weatherMultipliers.fog);
+  const bmOverride = state.config.bloodMoonOverride ?? 'default';
   const baseBloodMoonProb =
-    isEnclosedNightNoWeather ||
-    nightTheme.id === 'giant_house' ||
-    nightTheme.id === 'mirror_citadel'
+    bmOverride === 'off'
+      ? 0
+      : bmOverride === 'eternal'
+      ? 1
+      : bmOverride === 'frequent'
+      ? 0.45
+      : bmOverride === 'rare'
+      ? 0.04
+      : isEnclosedNightNoWeather ||
+        nightTheme.id === 'giant_house' ||
+        nightTheme.id === 'mirror_citadel'
       ? 0
       : Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
   const bloodMoonProb =
-    nightTheme.id === 'zelda_hyrule' && baseBloodMoonProb > 0
+    bmOverride === 'default' && nightTheme.id === 'zelda_hyrule' && baseBloodMoonProb > 0
       ? Math.max(baseBloodMoonProb, 0.24)
       : baseBloodMoonProb;
 

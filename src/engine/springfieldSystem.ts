@@ -106,7 +106,13 @@ export function hasSpringfieldRadProtection(t: TributeState): boolean {
 
 export function initSpringfieldState(state: EngineState, rng: () => number): void {
   const sys = ensureSpringfieldSys(state);
-  sys.springfieldMeltdownPct = 15 + Math.floor(rng() * 16); // 15..30%
+  const meltdownMode = state.config.springfieldMeltdownTimer ?? 'standard';
+  sys.springfieldMeltdownPct =
+    meltdownMode === 'off'
+      ? 0
+      : meltdownMode === 'critical'
+      ? 45 + Math.floor(rng() * 16)
+      : 15 + Math.floor(rng() * 16); // 15..30%
   sys.springfieldMeltdownSurges = 0;
   sys.springfieldSideshowBobLoc = pick(ALL_LOCATIONS, rng);
   sys.springfieldSideshowBobTargetId = null;
@@ -332,55 +338,63 @@ export function processSpringfieldPhaseMechanics(
   // -------------------------------------------------------------------------
   // B. Sector 7G Meltdown Meter (0..100%)
   // -------------------------------------------------------------------------
+  const meltdownMode = state.config.springfieldMeltdownTimer ?? 'standard';
   const atPlant = living.filter((t) => t.location === 'field');
-  const baseHeat = 6 + Math.floor(rng() * 6) + (atPlant.length > 0 ? 3 : 0);
-  sys.springfieldMeltdownPct = Math.min(100, (sys.springfieldMeltdownPct ?? 20) + baseHeat);
+  if (meltdownMode === 'off') {
+    sys.springfieldMeltdownPct = 0;
+  } else {
+    const baseHeat =
+      meltdownMode === 'critical'
+        ? 14 + Math.floor(rng() * 10) + (atPlant.length > 0 ? 6 : 0)
+        : 6 + Math.floor(rng() * 6) + (atPlant.length > 0 ? 3 : 0);
+    sys.springfieldMeltdownPct = Math.min(100, (sys.springfieldMeltdownPct ?? 20) + baseHeat);
 
-  // Tributes at the Nuclear Plant can vent or sabotage Sector 7G before it hits 100%
-  if (atPlant.length > 0 && sys.springfieldMeltdownPct < 100) {
-    const activeAtPlant = atPlant.filter((t) => !isCriticallyIncapacitated(state, t));
-    if (activeAtPlant.length > 0) {
-      const actor = pick(activeAtPlant, rng);
-      const wantsVent =
-        sys.springfieldMeltdownPct >= 45 &&
-        (actor.int >= 2 || actor.morality === 'good') &&
-        rng() < 0.42;
-      const wantsSabotage =
-        !wantsVent &&
-        sys.springfieldMeltdownPct >= 30 &&
-        (actor.morality === 'evil' || (actor.morality === 'neutral' && actor.courage === 'brave')) &&
-        rng() < 0.28;
+    // Tributes at the Nuclear Plant can vent or sabotage Sector 7G before it hits 100%
+    if (atPlant.length > 0 && sys.springfieldMeltdownPct < 100) {
+      const activeAtPlant = atPlant.filter((t) => !isCriticallyIncapacitated(state, t));
+      if (activeAtPlant.length > 0) {
+        const actor = pick(activeAtPlant, rng);
+        const wantsVent =
+          sys.springfieldMeltdownPct >= 45 &&
+          (actor.int >= 2 || actor.morality === 'good') &&
+          rng() < 0.42;
+        const wantsSabotage =
+          !wantsVent &&
+          sys.springfieldMeltdownPct >= 30 &&
+          (actor.morality === 'evil' || (actor.morality === 'neutral' && actor.courage === 'brave')) &&
+          rng() < 0.28;
 
-      if (wantsVent) {
-        const drop = 22 + Math.floor(rng() * 11);
-        sys.springfieldMeltdownPct = Math.max(10, sys.springfieldMeltdownPct - drop);
-        actor.donationFund = (actor.donationFund ?? 0) + 15;
-        cb.recordGood(actor, 'Vented overheating Sector 7G reactor');
-        logs.push({
-          id: makeEntryId(),
-          category: 'arena',
-          text: `SECTOR 7G EMERGENCY VENT: Spotting a blinking red “MELTDOWN” console (and a half-eaten pink donut on the keyboard), ${actor.name} slams the manual vent lever at the Nuclear Power Plant—dropping core heat to ${sys.springfieldMeltdownPct}% and earning +15 sponsor funds!`,
-          involvedIds: [actor.id],
-        });
-      } else if (wantsSabotage) {
-        const spike = 22 + Math.floor(rng() * 9);
-        sys.springfieldMeltdownPct = Math.min(100, sys.springfieldMeltdownPct + spike);
-        const fleeLoc = getOtherLocation('field', rng);
-        actor.location = fleeLoc;
-        cb.recordBad(actor, 'Sabotaged Sector 7G cooling console');
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `SECTOR 7G SABOTAGE: ${actor.name} jams a crowbar into the Sector 7G cooling console—spiking reactor heat to ${sys.springfieldMeltdownPct}%—before sprinting toward ${locLabel(state, fleeLoc)}!`,
-          involvedIds: [actor.id],
-        });
+        if (wantsVent) {
+          const drop = 22 + Math.floor(rng() * 11);
+          sys.springfieldMeltdownPct = Math.max(10, sys.springfieldMeltdownPct - drop);
+          actor.donationFund = (actor.donationFund ?? 0) + 15;
+          cb.recordGood(actor, 'Vented overheating Sector 7G reactor');
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `SECTOR 7G EMERGENCY VENT: Spotting a blinking red “MELTDOWN” console (and a half-eaten pink donut on the keyboard), ${actor.name} slams the manual vent lever at the Nuclear Power Plant—dropping core heat to ${sys.springfieldMeltdownPct}% and earning +15 sponsor funds!`,
+            involvedIds: [actor.id],
+          });
+        } else if (wantsSabotage) {
+          const spike = 22 + Math.floor(rng() * 9);
+          sys.springfieldMeltdownPct = Math.min(100, sys.springfieldMeltdownPct + spike);
+          const fleeLoc = getOtherLocation('field', rng);
+          actor.location = fleeLoc;
+          cb.recordBad(actor, 'Sabotaged Sector 7G cooling console');
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `SECTOR 7G SABOTAGE: ${actor.name} jams a crowbar into the Sector 7G cooling console—spiking reactor heat to ${sys.springfieldMeltdownPct}%—before sprinting toward ${locLabel(state, fleeLoc)}!`,
+            involvedIds: [actor.id],
+          });
+        }
       }
     }
   }
 
   // Trigger Sector 7G Fallout Surge if meter hits 100%
-  if ((sys.springfieldMeltdownPct ?? 0) >= 100) {
-    sys.springfieldMeltdownPct = 24;
+  if (meltdownMode !== 'off' && (sys.springfieldMeltdownPct ?? 0) >= 100) {
+    sys.springfieldMeltdownPct = meltdownMode === 'critical' ? 40 : 24;
     sys.springfieldMeltdownSurges = (sys.springfieldMeltdownSurges ?? 0) + 1;
     const exposed = living.filter((t) => t.location === 'field' || t.location === 'lake');
     const affectedIds = exposed.map((t) => t.id);
@@ -1123,6 +1137,40 @@ export function processSpringfieldPhaseMechanics(
           category: 'hazard',
           text: `TREEHOUSE OF HORROR — HAUNTED EVERGREEN TERRACE: Bleeding walls and whispering ravens rattle ${target.name}’s nerves, sending ${tp.obj} fleeing through the dark toward ${locLabel(state, fleeLoc)}!`,
           involvedIds: [target.id],
+        });
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // H. The Stonecutters Secret Society Lodge (gated by springfieldStonecuttersEnabled)
+  // -------------------------------------------------------------------------
+  if (state.config.springfieldStonecuttersEnabled !== false && rng() < 0.22) {
+    const candidates = getLiving(state).filter((t) => !isCriticallyIncapacitated(state, t));
+    if (candidates.length > 0) {
+      const initiate =
+        candidates.find((t) => t.cha >= 3 || t.int >= 3) ?? pick(candidates, rng);
+      const ip = pron(initiate);
+      const shortcutDest = getOtherLocation(initiate.location, rng);
+      initiate.donationFund = (initiate.donationFund ?? 0) + 22;
+      cb.giveFood(initiate, 2);
+      cb.giveWater(initiate, 0.75);
+      if (rng() < 0.5) {
+        initiate.location = shortcutDest;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `THE STONECUTTERS SECRET SOCIETY! Flashing a mysterious ring beneath an alley arch, ${initiate.name} is ushered through the Stonecutters’ private underground tunnel to ${locLabel(state, shortcutDest)}—emerging with +22 sponsor funds, ribs, and secret lodge backing (“Who rigs every Oscar night? We do!”)!`,
+          involvedIds: [initiate.id],
+        });
+      } else {
+        const bs = ensureSpringfieldTribute(initiate);
+        bs.springfieldFlamingMoePhases = Math.max(bs.springfieldFlamingMoePhases ?? 0, 2);
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `THE STONECUTTERS LODGE! Robed figures spot the Chosen One birthmark on ${initiate.name} and shower ${ip.obj} with ceremonial lodge privileges (+22 sponsor funds, banquet rations & +1.5 Combat vigor for 2 phases)!`,
+          involvedIds: [initiate.id],
         });
       }
     }

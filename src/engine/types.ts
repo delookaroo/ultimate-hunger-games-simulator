@@ -1707,6 +1707,18 @@ export interface BiomeTributeState {
   crossBiomeSpiceBoostTurns?: number;
   crossBiomeWonderlandSize?: number;
   crossBiomeEscapeParts?: number;
+  crossBiomeWarRigName?: string;
+  crossBiomeWarRigFuel?: number;
+  crossBiomeGothicBloodline?: 'vampire' | 'werewolf' | 'hunter';
+  crossBiomeMythicBoon?: string;
+  crossBiomeStyxReviveReady?: boolean;
+  crossBiomeChromeTier?: number;
+  crossBiomeChromeName?: string;
+  crossBiomeFairytaleRole?: string;
+  crossBiomeSpringfieldQuirk?: string;
+  crossBiomeStonecutterMember?: boolean;
+  crossBiomeCordycepsInfected?: boolean;
+  crossBiomeFloodInfected?: boolean;
 }
 
 export interface MonsterHistoryEntry {
@@ -1830,6 +1842,15 @@ export interface ArenaBiomeSystemState {
   crossBiomeXenoSlainTotal?: number;
   crossBiomeRingBearerId?: string | null;
   crossBiomeWonkaTickets?: string[];
+  crossBiomeFnafPower?: number;
+  crossBiomeFnafDoorsLocked?: boolean;
+  crossBiomeMusicBoxWind?: number;
+  crossBiomeFloodStage?: number;
+  crossBiomeFloodedLocations?: LocationId[];
+  crossBiomeEldritchAwakening?: number;
+  crossBiomeHaloFloodCount?: number;
+  crossBiomeCordycepsHuskCount?: number;
+  crossBiomeXenoQueenAlive?: boolean;
   // Capitol (Mockingjay) Holo Pods & Co-Op Rebellion Siege
   capitolPods?: Record<LocationId, { hidden: string[]; triggered: string[] }>;
   capitolSiegeStage?: 1 | 2 | 3 | 4 | 5;
@@ -2290,7 +2311,7 @@ export interface ArenaBiomeSystemState {
   avpShiftCount?: number;
   avpSarcophagusCasters?: number; // Remaining unclaimed Yautja Plasmacasters in Sacrificial Chamber
   avpPredators?: Array<{
-    id: 'scar' | 'celtic' | 'chopper';
+    id: 'scar' | 'celtic' | 'chopper' | 'wolf' | 'elder';
     name: string;
     alive: boolean;
     hp: number;
@@ -3049,6 +3070,9 @@ export interface SimulationConfig {
   crossBiomeThreats?: CrossBiomeThreatId[];
   crossBiomeEnvRules?: CrossBiomeEnvRuleId[];
   crossBiomeWeaponPools?: string[];
+  crossBiomeBossClashFrequency?: 'rare' | 'standard' | 'brawl';
+  crossBiomeThreatTiming?: 'day_one' | 'gradual' | 'mid_game';
+  bloodMoonOverride?: 'default' | 'off' | 'rare' | 'frequent' | 'eternal';
 
   // Expanded Base-Game Variables
   combatLethality?: 'low' | 'normal' | 'brutal';
@@ -3134,8 +3158,63 @@ export interface SimulationConfig {
   hiveBossesEnabled?: boolean; // Toggle Vespa, Arachne, Titanus & Orchid-Mantis Apex (default true)
   hiveRoyalJellyMode?: 'capped' | 'uncapped'; // Capped 3-Stage Evolution vs Uncapped Chaos stacking
   hiveSilkCocoonTrapsEnabled?: boolean; // Toggle Silk-Cocoon snares & ally rescues in Webbed Grove (default true)
-  // FNAF Pizzeria Custom Night AI Threat Levels (0 = Off, 10 = Standard, 20 = Nightmare)
+  // FNAF Pizzeria Custom Night AI Threat Levels (0 = Off, 10 = Standard, 20 = Nightmare) & Pizzeria Modifiers
   fnafCustomNightLevels?: FnafCustomNightLevels;
+  fnafPowerGenerosity?: 'tight' | 'standard' | 'backup_generator';
+  fnafSpringlockRisk?: 'safe' | 'standard' | 'hair_trigger';
+  fnafMusicBoxDrainSpeed?: 'forgiving' | 'standard' | 'relentless';
+  // Star Wars (Tatooine) Expanded Modifiers
+  starWarsDarkSideRate?: 'off' | 'standard' | 'high';
+  starWarsFactionTeamsEnabled?: boolean;
+  starWarsFactionAutoWinEnabled?: boolean;
+  starWarsBountyThreat?: 'off' | 'standard' | 'brutal';
+  // Star Trek (U.S.S. Enterprise) Expanded Modifiers
+  starTrekBorgSpeed?: 'slow' | 'standard' | 'rapid';
+  starTrekBorgAutoWinEnabled?: boolean;
+  starTrekHolodeckSafety?: 'on' | 'glitching' | 'off';
+  starTrekRedshirtCurseEnabled?: boolean;
+  // The Matrix Expanded Modifiers
+  matrixSmithSpreadSpeed?: 'off' | 'slow' | 'standard' | 'pandemic';
+  matrixAwakeningRate?: 'rare' | 'standard' | 'high';
+  matrixZionEscapeEnabled?: boolean;
+  // Alien / Predator / AvP Expanded Modifiers
+  xenoSwarmScaling?: 'lone_stalker' | 'standard' | 'swarm_overrun';
+  predatorPackSize?: 'lone_hunter' | 'standard' | 'clan_hunt';
+  xenoFacehuggerSpeed?: 'slow' | 'standard' | 'fast';
+  nostromoSelfDestructMode?: 'off' | 'standard' | 'early';
+  // Mortal Kombat: Outworld Expanded Modifiers
+  mkFatalityLethality?: 'standard' | 'klassic_brutal';
+  mkTournamentDuelBiasEnabled?: boolean;
+  mkShokanChampionsEnabled?: boolean;
+  // Halo: Installation 04 Expanded Modifiers
+  haloFloodIntensity?: 'off' | 'standard' | 'overrun';
+  haloFactionTeamsEnabled?: boolean;
+  haloFactionAutoWinEnabled?: boolean;
+  // Mad Max Wasteland Expanded Modifiers
+  madMaxGuzzolineScarcity?: 'abundant' | 'standard' | 'dry';
+  madMaxConvoyChaos?: 'standard' | 'fury_road';
+  // Willy Wonka's Chocolate Factory Expanded Modifiers
+  wonkaTicketEscapeMode?: 'buff_only' | 'escape_victor';
+  wonkaTrapTone?: 'whimsical' | 'dark_lethal';
+  // Wonderland & Candyland Expanded Modifiers
+  wonderlandPotionChaos?: 'off' | 'standard' | 'chaotic';
+  wonderlandBossAggression?: 'off' | 'standard' | 'tyrant';
+  candylandBossAggression?: 'off' | 'standard' | 'tyrant';
+  // Clockwork Archipelago & The Capitol Expanded Modifiers
+  archipelagoWedgeSpeed?: 'slow' | 'standard' | 'overload';
+  capitolPodDensity?: 'low' | 'standard' | 'gauntlet';
+  // Hyrule / Backrooms / Sinking Liner / Shrek / Springfield Expanded Modifiers
+  hyruleBloodMoonRespawnEnabled?: boolean;
+  hyruleTriforceSpawnRate?: 'rare' | 'standard' | 'abundant';
+  backroomsSanityRate?: 'forgiving' | 'standard' | 'relentless';
+  backroomsEntityDensity?: 'low' | 'standard' | 'swarm';
+  backroomsLevelShiftRate?: 'low' | 'standard' | 'frequent';
+  sinkingLinerSpeed?: 'slow' | 'standard' | 'rapid';
+  sinkingLinerLifeboatCap?: 1 | 2 | 4;
+  shrekDragonBossEnabled?: boolean;
+  shrekFairyDealsEnabled?: boolean;
+  springfieldMeltdownTimer?: 'off' | 'standard' | 'critical';
+  springfieldStonecuttersEnabled?: boolean;
 }
 
 export interface FnafCustomNightLevels {
@@ -3179,7 +3258,13 @@ export type CrossBiomeGimmickId =
   | 'starfleet_division'
   | 'hyrule_hero'
   | 'halo_spartan'
-  | 'fallout_vault';
+  | 'fallout_vault'
+  | 'mad_max_vehicles'
+  | 'gothic_bloodlines'
+  | 'mythic_pantheon'
+  | 'cyberpunk_chrome'
+  | 'fairytale_archetypes'
+  | 'springfield_chaos';
 
 export type CrossBiomeThreatId =
   | 'the_thing'
@@ -3187,6 +3272,7 @@ export type CrossBiomeThreatId =
   | 'blackest_night'
   | 'agent_smith_virus'
   | 'xenomorph_hive'
+  | 'xeno_queen_boss'
   | 'zombie_horde'
   | 'godzilla_kaiju'
   | 'predator_hunter'
@@ -3201,7 +3287,13 @@ export type CrossBiomeThreatId =
   | 'giant_housecat'
   | 'giant_roomba'
   | 'arch_demon_balrog'
-  | 'brood_mother_queen';
+  | 'brood_mother_queen'
+  | 'comic_crisis_bosses'
+  | 'gothic_monsters'
+  | 'eldritch_awakening'
+  | 'halo_flood_outbreak'
+  | 'backrooms_entities'
+  | 'fairytale_dragon';
 
 export type CrossBiomeEnvRuleId =
   | 'fallout_radiation'
@@ -3216,7 +3308,14 @@ export type CrossBiomeEnvRuleId =
   | 'gothic_curses'
   | 'eldritch_portals'
   | 'faustian_pacts'
-  | 'hive_swarm_patrols';
+  | 'hive_swarm_patrols'
+  | 'fnaf_power_and_doors'
+  | 'fnaf_music_box'
+  | 'sinking_floodwaters'
+  | 'backrooms_noclip'
+  | 'holodeck_glitches'
+  | 'cordyceps_spores'
+  | 'poison_paradise';
 
 export interface BiomeModeDefaultVars {
   finalEventWindowStart: number;
@@ -3363,6 +3462,9 @@ export function getDefaultSimulationConfig(
     crossBiomeThreats: [],
     crossBiomeEnvRules: [],
     crossBiomeWeaponPools: [],
+    crossBiomeBossClashFrequency: 'standard',
+    crossBiomeThreatTiming: 'gradual',
+    bloodMoonOverride: 'default',
     combatLethality: 'normal',
     spareRate: 'normal',
     feastFrequency: 'normal',
@@ -3444,6 +3546,50 @@ export function getDefaultSimulationConfig(
       puppet: 10,
       goldenFreddy: 10,
     },
+    fnafPowerGenerosity: 'standard',
+    fnafSpringlockRisk: 'standard',
+    fnafMusicBoxDrainSpeed: 'standard',
+    starWarsDarkSideRate: 'standard',
+    starWarsFactionTeamsEnabled: false,
+    starWarsFactionAutoWinEnabled: false,
+    starWarsBountyThreat: 'standard',
+    starTrekBorgSpeed: 'standard',
+    starTrekBorgAutoWinEnabled: false,
+    starTrekHolodeckSafety: 'glitching',
+    starTrekRedshirtCurseEnabled: true,
+    matrixSmithSpreadSpeed: 'standard',
+    matrixAwakeningRate: 'standard',
+    matrixZionEscapeEnabled: true,
+    xenoSwarmScaling: 'standard',
+    predatorPackSize: 'standard',
+    xenoFacehuggerSpeed: 'standard',
+    nostromoSelfDestructMode: 'standard',
+    mkFatalityLethality: 'standard',
+    mkTournamentDuelBiasEnabled: false,
+    mkShokanChampionsEnabled: true,
+    haloFloodIntensity: 'standard',
+    haloFactionTeamsEnabled: false,
+    haloFactionAutoWinEnabled: false,
+    madMaxGuzzolineScarcity: 'standard',
+    madMaxConvoyChaos: 'standard',
+    wonkaTicketEscapeMode: 'buff_only',
+    wonkaTrapTone: 'dark_lethal',
+    wonderlandPotionChaos: 'standard',
+    wonderlandBossAggression: 'standard',
+    candylandBossAggression: 'standard',
+    archipelagoWedgeSpeed: 'standard',
+    capitolPodDensity: 'standard',
+    hyruleBloodMoonRespawnEnabled: true,
+    hyruleTriforceSpawnRate: 'standard',
+    backroomsSanityRate: 'standard',
+    backroomsEntityDensity: 'standard',
+    backroomsLevelShiftRate: 'standard',
+    sinkingLinerSpeed: 'standard',
+    sinkingLinerLifeboatCap: 2,
+    shrekDragonBossEnabled: true,
+    shrekFairyDealsEnabled: true,
+    springfieldMeltdownTimer: 'standard',
+    springfieldStonecuttersEnabled: true,
   };
 }
 

@@ -520,6 +520,9 @@ export function runWonkaUniqueHazard(
   const loc = victim.location;
   const roll = rng();
 
+  const isWhimsicalTone = state.config.wonkaTrapTone === 'whimsical';
+  const lethalMult = isWhimsicalTone ? 0.25 : 1.0;
+
   // 1. Thick Fudge & Molten Taffy Vats (replaces quicksand)
   if (roll < 0.36) {
     if (bs.wonkaCraftedApron || bs.wonkaShrunken || (victim.str >= 3 && rng() < 0.5) || (victim.dex >= 4 && rng() < 0.48)) {
@@ -530,7 +533,7 @@ export function runWonkaUniqueHazard(
         involvedIds: [victim.id],
         text: `THICK FUDGE & MOLTEN TAFFY VAT: A crusted caramel floorplate gives way in ${locName(loc)}, but ${victim.name} ${bs.wonkaCraftedApron ? `lets ${p.poss} Sugar-Shield Apron shrug off the scalding taffy and` : bs.wonkaShrunken ? `uses ${p.poss} tiny Wonkavision frame to scamper across the thin crust and` : ''} hauls ${p.refl} cleanly onto a brass pipe.`,
       });
-    } else if (rng() < 0.22) {
+    } else if (!isWhimsicalTone && rng() < 0.22 * lethalMult) {
       logs.push({
         id: cb.makeEntryId(),
         category: 'hazard',
@@ -873,6 +876,8 @@ export function processWonkaFactoryPhase(
   }
 
   // --- 3. SIGNATURE TEMPTATION & "NAUGHTY CHILD" FATALITIES (balanced across all 4 factory rooms) ---
+  const isWhimsicalTone = state.config.wonkaTrapTone === 'whimsical';
+  const trapLethalMult = isWhimsicalTone ? 0.22 : 1.0;
   const livingNowForTempt = living.filter((t) => t.alive);
   const temptationSlots = livingNowForTempt.length >= 10 ? 2 : 1;
   const usedTemptRooms = new Set<LocationId>();
@@ -909,7 +914,7 @@ export function processWonkaFactoryPhase(
           involvedIds: [candidate.id],
           text: `CHOCOLATE RIVER TEMPTATION: Kneeling near the foaming river in ${locName(loc)}, ${candidate.name} catches the thunderous suction of the giant glass pipe just in time and steps cleanly back from the bank.`,
         });
-      } else if (rng() < 0.54 && aliveRemaining > 2) {
+      } else if (rng() < 0.54 * trapLethalMult && aliveRemaining > 2) {
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
@@ -943,7 +948,7 @@ export function processWonkaFactoryPhase(
             involvedIds: [candidate.id],
             text: `THREE-COURSE-DINNER GUM: Spotting a gleaming strip of prototype blueberry-pie chewing gum on the Inventing Room belt, ${candidate.name} remembers Willy Wonka’s warning and walks away untouched.`,
           });
-        } else if (rng() < 0.52 && aliveRemaining > 2) {
+        } else if (rng() < 0.52 * trapLethalMult && aliveRemaining > 2) {
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
@@ -976,7 +981,7 @@ export function processWonkaFactoryPhase(
             involvedIds: [candidate.id],
             text: `FIZZY LIFTING STASH: Carefully siphoning from the bubbling Inventing Room cauldron, ${candidate.name} seals a Fizzy Lifting Drink vial for an emergency aerial escape!`,
           });
-        } else if (rng() < 0.48 && aliveRemaining > 2) {
+        } else if (rng() < 0.48 * trapLethalMult && aliveRemaining > 2) {
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
@@ -1011,7 +1016,7 @@ export function processWonkaFactoryPhase(
           involvedIds: [candidate.id],
           text: `100 NUT-SORTING SQUIRRELS: The 100 Nut-Sorting Squirrels pause mid-shell in ${locName(loc)} to glare at ${candidate.name}, who ${hasSquirrelAlly ? `receives a friendly chirp from ${p.poss} Loompaland Squirrel companion and` : ''} keeps hands politely off the golden walnuts.`,
         });
-      } else if (rng() < 0.52 && aliveRemaining > 2) {
+      } else if (rng() < 0.52 * trapLethalMult && aliveRemaining > 2) {
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
@@ -1233,6 +1238,35 @@ export function processWonkaFactoryPhase(
         involvedIds: [actor.id],
         text: `SNOZZBERRY RATIONS: Stopping by a shimmering corridor of Lickable Wallpaper in ${locName(actor.location)}, ${actor.name} harvests fresh Snozzberry Rations—the snozzberries really taste like snozzberries! (+2 lbs food, +1 Sanity)`,
       });
+    }
+  }
+
+  // --- 7. GOLDEN TICKET / GREAT GLASS ELEVATOR ESCAPE VICTORY (when wonkaTicketEscapeMode === 'escape_victor') ---
+  if (
+    state.config.wonkaTicketEscapeMode === 'escape_victor' &&
+    !state.gameOver &&
+    dayNumber >= 3
+  ) {
+    const worthyHeir = stillLiving.find(
+      (t) =>
+        t.alive &&
+        !t.biomeState?.wonkaBetrayedWonka &&
+        Boolean(t.biomeState?.wonkaHasGobstopper) &&
+        Boolean(t.biomeState?.wonkaRefusedSlugworth) &&
+        (t.biomeState?.wonkaHeirFavor ?? 0) >= 6
+    );
+    if (worthyHeir && rng() < 0.55) {
+      sys.wonkaHeirAwardedId = worthyHeir.id;
+      logs.push({
+        id: makeEntryId(),
+        category: 'sponsor',
+        locationId: worthyHeir.location,
+        involvedIds: [worthyHeir.id],
+        text: `SO SHINES A GOOD DEED IN A WEARY WORLD! Placing the Everlasting Gobstopper gently on Willy Wonka’s desk, ${worthyHeir.name} wins the Factory Deed—stepping with Wonka into the Great Glass Elevator and smashing straight through the glass roof into the sky as the Chocolate Factory’s Heir Victor!`,
+      });
+      state.gameOver = true;
+      state.victorIds = [worthyHeir.id];
+      state.victoryMessage = `GREAT GLASS ELEVATOR ESCAPE! ${worthyHeir.name} passed Willy Wonka’s Everlasting Gobstopper test, inherited the Chocolate Factory, and soared through the glass roof to victory!`;
     }
   }
 

@@ -557,16 +557,17 @@ export function runHyrulePhase(
   }
 
   // 1. REAL BLOOD MOON MECHANICS (Synced directly to core state.isBloodMoon weather!)
+  const allowBloodMoonRespawn = state.config.hyruleBloodMoonRespawnEnabled !== false;
   if (isNight && isBloodMoon) {
     sys.hyruleBloodMoonCount = (sys.hyruleBloodMoonCount ?? 0) + 1;
     sys.hyruleBloodMoonActive = true;
     const respawned: string[] = [];
-    if (!sys.hyruleGuardianAlive) {
+    if (allowBloodMoonRespawn && !sys.hyruleGuardianAlive) {
       sys.hyruleGuardianAlive = true;
       sys.hyruleGuardianLocation = 'field';
       respawned.push('Guardian Stalker');
     }
-    if (!sys.hyruleLynelAlive) {
+    if (allowBloodMoonRespawn && !sys.hyruleLynelAlive) {
       sys.hyruleLynelAlive = true;
       sys.hyruleLynelLocation = pick(OUTER_LOCATIONS, rng);
       respawned.push('White-Maned Lynel');
@@ -574,7 +575,7 @@ export function runHyrulePhase(
     logs.push({
       id: makeEntryId(),
       category: 'arena',
-      text: `THE BLOOD MOON RISES ONCE AGAIN (#${sys.hyruleBloodMoonCount}): Crimson ash swirls across Hyrule! ${respawned.length > 0 ? `Slain ${respawned.join(' and ')} materialize anew with glowing red eyes, ` : 'Guardians, Lynels, and Yiga assassins surge with malice, '}while simmering campfires hum with critical Blood Moon cooking magic!`,
+      text: `THE BLOOD MOON RISES ONCE AGAIN (#${sys.hyruleBloodMoonCount}): Crimson ash swirls across Hyrule! ${respawned.length > 0 ? `Slain ${respawned.join(' and ')} materialize anew with glowing red eyes, ` : allowBloodMoonRespawn ? 'Guardians, Lynels, and Yiga assassins surge with malice, ' : 'Crimson malice washes across Hyrule (boss respawns disabled), '}while simmering campfires hum with critical Blood Moon cooking magic!`,
       involvedIds: [],
     });
   } else {
@@ -622,14 +623,20 @@ export function runHyrulePhase(
   }
 
   // 3. MASTER SWORD PEDESTAL TRIAL (Korok Lost Woods — unique 1-of-1 relic!)
+  const relicRate = state.config.hyruleTriforceSpawnRate ?? 'standard';
+  const masterSwordOdds = relicRate === 'rare' ? 0.22 : relicRate === 'abundant' ? 0.72 : 0.42;
+  const shrineOdds = relicRate === 'rare' ? 0.26 : relicRate === 'abundant' ? 0.74 : 0.46;
+  const dragonOdds = relicRate === 'rare' ? 0.08 : relicRate === 'abundant' ? 0.34 : 0.16;
+
   if (!sys.hyruleMasterSwordClaimedBy) {
     const forestSeekers = living.filter((t) => t.alive && t.location === 'forest');
-    if (forestSeekers.length > 0 && rng() < 0.42) {
+    if (forestSeekers.length > 0 && rng() < masterSwordOdds) {
       const challenger = pick(forestSeekers, rng);
       const bs = ensureBiome(challenger);
       const passesTrial =
         (bs.heartContainers ?? 0) >= 2 ||
-        ((bs.heartContainers ?? 0) >= 1 && (challenger.str >= 3 || challenger.courage === 'brave'));
+        ((bs.heartContainers ?? 0) >= 1 && (challenger.str >= 3 || challenger.courage === 'brave')) ||
+        (relicRate === 'abundant' && challenger.str >= 4);
       if (passesTrial) {
         challenger.weaponId = 'zelda_master_sword';
         bs.hyruleMasterSwordAwakened = true;
@@ -655,7 +662,7 @@ export function runHyrulePhase(
   }
 
   // 4. SHEIKAH SHRINES, UNIQUE 4 CHAMPION BLESSINGS, SLATE RUNES & GODDESS STATUES
-  if (rng() < 0.46) {
+  if (rng() < shrineOdds) {
     const seeker = pick(living, rng);
     const bs = ensureBiome(seeker);
     const activeBlessings = new Set(
@@ -824,7 +831,7 @@ export function runHyrulePhase(
   }
 
   // 8. DIFFERENTIATED SKY DRAGON SIGHTINGS (Dinraal / Naydra / Farosh!)
-  if (rng() < 0.16) {
+  if (rng() < dragonOdds) {
     const dragon = pick(SKY_DRAGONS, rng);
     const dLoc = pick(OUTER_LOCATIONS, rng);
     sys.hyruleDragonName = dragon;

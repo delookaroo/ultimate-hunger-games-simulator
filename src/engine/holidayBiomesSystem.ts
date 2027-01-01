@@ -219,10 +219,11 @@ export function initHolidayBiome(
       bs.candylandFrostineChilled = false;
       bs.candylandShortcutsDrawn = 0;
     }
+    const bossMode = state.config.candylandBossAggression ?? 'standard';
     sys.kingKandyCrownHolderId = null;
-    sys.lordLicoriceLocation = pick(['forest', 'lake'] as LocationId[], rng);
-    sys.lordLicoriceAlive = true;
-    sys.lordLicoriceHp = bossMaxHp(110);
+    sys.lordLicoriceLocation = bossMode === 'off' ? null : pick(['forest', 'lake'] as LocationId[], rng);
+    sys.lordLicoriceAlive = bossMode !== 'off';
+    sys.lordLicoriceHp = bossMode === 'tyrant' ? Math.round(bossMaxHp(110) * 1.25) : bossMaxHp(110);
     sys.lordLicoriceEnraged = false;
     sys.lordLicoriceKills = 0;
     sys.lordLicoriceKilledNames = [];
@@ -2454,10 +2455,12 @@ function runCandylandPhase(
   }
 
   // E. Clickable Roaming Villain Boss — Lord Licorice (95 / 130 / 165 HP)
+  const candylandBossMode = state.config.candylandBossAggression ?? 'standard';
   const totalRosterCount = Object.keys(state.tributes).length;
-  const licoriceMaxHp = totalRosterCount >= 32 ? 165 : totalRosterCount >= 18 ? 130 : 95;
+  const baseLicoriceMaxHp = totalRosterCount >= 32 ? 165 : totalRosterCount >= 18 ? 130 : 95;
+  const licoriceMaxHp = candylandBossMode === 'tyrant' ? Math.round(baseLicoriceMaxHp * 1.25) : baseLicoriceMaxHp;
 
-  if (sys.lordLicoriceAlive !== false && dayNumber >= 1) {
+  if (candylandBossMode !== 'off' && sys.lordLicoriceAlive !== false && dayNumber >= 1) {
     const trappedPrey = living.filter((t) => t.biomeState?.candylandMolassesTrapped);
     if (trappedPrey.length > 0 && rng() < 0.72) {
       sys.lordLicoriceLocation = trappedPrey[0].location;
@@ -2474,7 +2477,7 @@ function runCandylandPhase(
       atLoc.find((t) => t.biomeState?.candylandMolassesTrapped) ??
       atLoc.find((t) => t.biomeState?.candylandHasKingCrown) ??
       (atLoc.length > 0 ? pick(atLoc, rng) : null);
-    const encounterChance =
+    const baseEncounterChance =
       target?.biomeState?.candylandMolassesTrapped
         ? 0.68
         : target?.biomeState?.candylandHasKingCrown
@@ -2482,6 +2485,8 @@ function runCandylandPhase(
         : isNight
         ? 0.52
         : 0.38;
+    const encounterChance =
+      candylandBossMode === 'tyrant' ? Math.min(0.92, baseEncounterChance + 0.22) : baseEncounterChance;
 
     if (target && rng() < encounterChance) {
       const tbs = ensureTributeBiome(target);
@@ -2545,9 +2550,14 @@ function runCandylandPhase(
         });
         refreshTags(target);
       } else if (
-        dayNumber >= 2 &&
-        (isTrapped || target.criticalInjuries.length >= 1 || power < 5.2) &&
-        rng() < (target.criticalInjuries.length >= 1 ? 0.55 : isTrapped ? 0.34 : 0.24)
+        (candylandBossMode === 'tyrant' || dayNumber >= 2) &&
+        (candylandBossMode === 'tyrant' || isTrapped || target.criticalInjuries.length >= 1 || power < 5.2) &&
+        rng() <
+          Math.min(
+            0.85,
+            (target.criticalInjuries.length >= 1 ? 0.55 : isTrapped ? 0.34 : 0.24) +
+              (candylandBossMode === 'tyrant' ? 0.18 : 0)
+          )
       ) {
         logs.push({
           id: makeEntryId(),

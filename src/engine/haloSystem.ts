@@ -252,6 +252,19 @@ export function getHaloPhaseIndex(state: EngineState): number {
 export function getHaloFactionEncounterWeights(
   state: EngineState
 ): { covenant: number; flood: number; sentinel: number } {
+  const floodMode = state.config.haloFloodIntensity ?? 'standard';
+  if (floodMode === 'off') {
+    const idxOff = getHaloPhaseIndex(state);
+    return idxOff <= 12
+      ? { covenant: 100, flood: 0, sentinel: 0 }
+      : { covenant: 82, flood: 0, sentinel: 18 };
+  }
+  if (floodMode === 'overrun') {
+    const idxOver = getHaloPhaseIndex(state);
+    return idxOver <= 4
+      ? { covenant: 35, flood: 55, sentinel: 10 }
+      : { covenant: 15, flood: 72, sentinel: 13 };
+  }
   const idx = getHaloPhaseIndex(state);
   if (idx <= 10) {
     // Day 1 through Day 6 (daytime): strictly Covenant only
@@ -296,9 +309,14 @@ export function getHaloFactionEncounterWeights(
  */
 export function getHaloFloodOutbreakStage(state: EngineState): 0 | 1 | 2 | 3 {
   const sys = ensureHaloSystemState(state);
+  const floodMode = state.config.haloFloodIntensity ?? 'standard';
   const idx = getHaloPhaseIndex(state);
   let stage: 0 | 1 | 2 | 3 = 0;
-  if (idx <= 10) {
+  if (floodMode === 'off') {
+    stage = 0;
+  } else if (floodMode === 'overrun') {
+    stage = idx <= 2 ? 2 : 3;
+  } else if (idx <= 10) {
     stage = 0;
   } else if (idx <= 12) {
     stage = 1;

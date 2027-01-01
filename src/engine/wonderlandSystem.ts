@@ -41,9 +41,8 @@ export function isWonderlandBiome(biomeId: string | undefined): boolean {
 
 export function getJabberwockMaxHp(state: EngineState): number {
   const rosterN = Object.keys(state.tributes).length;
-  if (rosterN >= 32) return 235;
-  if (rosterN >= 18) return 180;
-  return 135;
+  const base = rosterN >= 32 ? 235 : rosterN >= 18 ? 180 : 135;
+  return state.config.wonderlandBossAggression === 'tyrant' ? Math.round(base * 1.25) : base;
 }
 
 function getPronouns(t: TributeState): { subj: string; obj: string; poss: string; refl: string } {
@@ -82,10 +81,11 @@ export function initWonderlandState(state: EngineState): void {
   sys.queenBountiesCollected = 0;
   sys.wonderlandVorpalHolderId = null;
   sys.wonderlandVorpalSpawned = false;
-  sys.jabberwockAlive = true;
+  const bossMode = state.config.wonderlandBossAggression ?? 'standard';
+  sys.jabberwockAlive = bossMode !== 'off';
   sys.jabberwockHp = maxHp;
   sys.jabberwockEnraged = false;
-  sys.jabberwockLocation = 'forest';
+  sys.jabberwockLocation = bossMode === 'off' ? null : 'forest';
   sys.jabberwockKills = 0;
   sys.jabberwockKilledNames = [];
   sys.jabberwockSlayerName = null;
@@ -333,27 +333,40 @@ export function runWonderlandPhase(
     if (changed) refreshTags(t);
   }
 
-  // Periodic "DRINK ME" / "EAT ME" Size-Shifting discovery (2–3 phase timer, capped active count for crisp pacing)
+  // Periodic "DRINK ME" / "EAT ME" Size-Shifting discovery (governed by wonderlandPotionChaos)
+  const potionMode = state.config.wonderlandPotionChaos ?? 'standard';
   const activeSizeCount = living.filter((t) => t.biomeState?.sizeState && t.biomeState.sizeState !== 'normal').length;
-  const maxActiveSized = living.length >= 20 ? 3 : 2;
-  const sizePool = living.filter((t) => !t.biomeState?.sizeState || t.biomeState.sizeState === 'normal');
-  if (sizePool.length > 0 && activeSizeCount < maxActiveSized && rng() < 0.34) {
-    const t = pick(sizePool, rng);
-    const bs = ensureTributeBiome(t);
-    const nextSize: 'tiny' | 'giant' = rng() < 0.45 ? 'tiny' : 'giant';
-    const dur = rng() < 0.55 ? 2 : 3;
-    bs.sizeState = nextSize;
-    bs.sizeTurns = dur;
-    logs.push({
-      id: makeEntryId(),
-      category: 'supply',
-      text:
-        nextSize === 'tiny'
-          ? `“DRINK ME” POTION! ${t.name} uncorks a shimmering vial in ${locLabel(state, t.location)} and shrinks Tiny for ${dur} phases (−1.4 Combat, with an agile slip-away chance from lethal blows)!`
-          : `“EAT ME” CAKE! ${t.name} bites a frosted currant cake in ${locLabel(state, t.location)} and shoots up to towering Giant height for ${dur} phases (+2.2 Combat, though drawing every eye and the Jabberwock)!`,
-      involvedIds: [t.id],
-    });
-    refreshTags(t);
+  const maxActiveSized =
+    potionMode === 'chaotic'
+      ? Math.max(4, Math.ceil(living.length * 0.4))
+      : living.length >= 20
+      ? 3
+      : 2;
+  const potionChance = potionMode === 'chaotic' ? 0.72 : 0.34;
+  const potionRolls = potionMode === 'chaotic' ? 2 : 1;
+  if (potionMode !== 'off') {
+    for (let pr = 0; pr < potionRolls; pr++) {
+      const curSized = living.filter((t) => t.biomeState?.sizeState && t.biomeState.sizeState !== 'normal').length;
+      const sizePool = living.filter((t) => !t.biomeState?.sizeState || t.biomeState.sizeState === 'normal');
+      if (sizePool.length > 0 && curSized < maxActiveSized && rng() < potionChance) {
+        const t = pick(sizePool, rng);
+        const bs = ensureTributeBiome(t);
+        const nextSize: 'tiny' | 'giant' = rng() < 0.45 ? 'tiny' : 'giant';
+        const dur = rng() < 0.55 ? 2 : 3;
+        bs.sizeState = nextSize;
+        bs.sizeTurns = dur;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text:
+            nextSize === 'tiny'
+              ? `“DRINK ME” POTION! ${t.name} uncorks a shimmering vial in ${locLabel(state, t.location)} and shrinks Tiny for ${dur} phases (−1.4 Combat, with an agile slip-away chance from lethal blows)!`
+              : `“EAT ME” CAKE! ${t.name} bites a frosted currant cake in ${locLabel(state, t.location)} and shoots up to towering Giant height for ${dur} phases (+2.2 Combat, though drawing every eye and the Jabberwock)!`,
+          involvedIds: [t.id],
+        });
+        refreshTags(t);
+      }
+    }
   }
 
   // --- B. Unique Mythic Relic — The Vorpal Blade (Tulgey Wood / Tumtum Tree; strictly 1 living wielder!) ---
@@ -448,7 +461,7 @@ export function runWonderlandPhase(
         involvedIds: [guest.id],
       });
       refreshTags(guest);
-    } else {
+    } else if (potionMode !== 'off') {
       const nextSize: 'tiny' | 'giant' = rng() < 0.5 ? 'tiny' : 'giant';
       gbs.sizeState = nextSize;
       gbs.sizeTurns = 2;
@@ -466,6 +479,7 @@ export function runWonderlandPhase(
   }
 
   // --- D. Queen of Hearts Bounty, Painting the Roses Red & Card Soldier Patrol (field) ---
+  const bossAggro = state.config.wonderlandBossAggression ?? 'standard';
   let bountyHolder = sys.queenBountyTargetId ? state.tributes[sys.queenBountyTargetId] : null;
   if (bountyHolder && !bountyHolder.alive) {
     if (bountyHolder.biomeState) bountyHolder.biomeState.queenBountyTarget = false;
@@ -475,7 +489,7 @@ export function runWonderlandPhase(
 
   // Painting the Roses Red on Queen's Croquet Ground (field)
   const croquetVisitors = living.filter((t) => t.location === 'field');
-  if (croquetVisitors.length > 0 && rng() < 0.42) {
+  if (bossAggro !== 'off' && croquetVisitors.length > 0 && rng() < (bossAggro === 'tyrant' ? 0.58 : 0.42)) {
     const visitor = pick(croquetVisitors, rng);
     const vbs = ensureTributeBiome(visitor);
     if (visitor.dex + visitor.cha >= 6 && rng() < 0.58) {
@@ -517,7 +531,7 @@ export function runWonderlandPhase(
   }
 
   // Re-issue Queen's Bounty if cleared (rotates among crowd favorite, kill leader, Giant, or Croquet trespasser)
-  if (!bountyHolder && living.length >= 2 && rng() < 0.56) {
+  if (bossAggro !== 'off' && !bountyHolder && living.length >= 2 && rng() < (bossAggro === 'tyrant' ? 0.82 : 0.56)) {
     const giantCandidate = living.find((t) => t.biomeState?.sizeState === 'giant');
     const killLeader = [...living].sort((a, b) => b.kills - a.kills)[0];
     const crowdFav = [...living].sort(
@@ -549,7 +563,7 @@ export function runWonderlandPhase(
     : bountyHolder && rng() < 0.65
     ? bountyHolder.location
     : 'field';
-  if (bountyHolder && bountyHolder.location === sys.cardSoldiersLocation && dayNumber >= 1 && rng() < 0.24) {
+  if (bossAggro !== 'off' && bountyHolder && bountyHolder.location === sys.cardSoldiersLocation && dayNumber >= 1 && rng() < (bossAggro === 'tyrant' ? 0.42 : 0.24)) {
     const guardPower = bountyHolder.str + bountyHolder.dex + (bountyHolder.weaponId !== 'fists' ? 2 : 0) + getWonderlandCombatBonus(bountyHolder);
     if (guardPower >= 7.5 && rng() < 0.62) {
       addPopularity(bountyHolder, 1.2);
@@ -593,7 +607,7 @@ export function runWonderlandPhase(
         involvedIds: [swimmer.id],
       });
       refreshTags(swimmer);
-    } else if ((!sbs.sizeState || sbs.sizeState === 'normal') && activeSizeCount < maxActiveSized && rng() < 0.30) {
+    } else if (potionMode !== 'off' && (!sbs.sizeState || sbs.sizeState === 'normal') && activeSizeCount < maxActiveSized && rng() < (potionMode === 'chaotic' ? 0.55 : 0.30)) {
       sbs.sizeState = 'tiny';
       sbs.sizeTurns = 2;
       swimmer.hunger = Math.max(0, swimmer.hunger - 1);
@@ -676,7 +690,7 @@ export function runWonderlandPhase(
   }
 
   // --- G. Clickable Roaming Boss — The Jabberwock (135 / 180 / 235 HP + Vorpal Snicker-Snack!) ---
-  if (sys.jabberwockAlive !== false && dayNumber >= 1) {
+  if (bossAggro !== 'off' && sys.jabberwockAlive !== false && dayNumber >= 1) {
     const jabMaxHp = getJabberwockMaxHp(state);
     const priorityPrey = living.filter(
       (t) => t.biomeState?.sizeState === 'giant' || t.biomeState?.queenBountyTarget
@@ -700,12 +714,14 @@ export function runWonderlandPhase(
       atLoc.find((t) => t.weaponId === 'wond_vorpal_blade') ??
       (atLoc.length > 0 ? pick(atLoc, rng) : null);
 
-    const encounterChance =
+    const baseEncounter =
       target?.weaponId === 'wond_vorpal_blade' || target?.biomeState?.sizeState === 'giant'
         ? 0.78
         : stormy
         ? 0.66
         : 0.48;
+    const encounterChance =
+      bossAggro === 'tyrant' ? Math.min(0.95, baseEncounter + 0.22) : baseEncounter;
 
     if (target && rng() < encounterChance) {
       const hasVorpal = target.weaponId === 'wond_vorpal_blade';
@@ -785,12 +801,18 @@ export function runWonderlandPhase(
           involvedIds: [target.id, rescuer.id],
         });
       } else if (
-        dayNumber >= 2 &&
-        (target.criticalInjuries.length >= 1 ||
+        (bossAggro === 'tyrant' || dayNumber >= 2) &&
+        (bossAggro === 'tyrant' ||
+          target.criticalInjuries.length >= 1 ||
           target.biomeState?.sizeState === 'giant' ||
           target.biomeState?.queenBountyTarget ||
           fighterPower < 7.2) &&
-        rng() < (target.criticalInjuries.length >= 1 ? 0.68 : hasVorpal ? 0.25 : 0.46)
+        rng() <
+          Math.min(
+            0.9,
+            (target.criticalInjuries.length >= 1 ? 0.68 : hasVorpal ? 0.25 : 0.46) +
+              (bossAggro === 'tyrant' ? 0.18 : 0)
+          )
       ) {
         logs.push({
           id: makeEntryId(),
@@ -872,15 +894,20 @@ export function runWonderlandUniqueHazard(
       });
     } else {
       const nextSize: 'tiny' | 'giant' = rng() < 0.5 ? 'tiny' : 'giant';
-      bs.sizeState = nextSize;
-      bs.sizeTurns = 2;
+      const allowSizeWarp = state.config.wonderlandPotionChaos !== 'off';
+      if (allowSizeWarp) {
+        bs.sizeState = nextSize;
+        bs.sizeTurns = 2;
+      }
       injure(victim, 'poison', (part) => `hallucinogenic Wonderland mushroom spores irritating ${p.poss} ${part}`);
       logs.push({
         id: makeEntryId(),
         category: 'hazard',
-        text: `UNLABELED MUSHROOM CAP! Inhaling turquoise toadstool spores in ${loc}, ${victim.name} sputters and abruptly warps ${
-          nextSize === 'giant' ? 'Giant' : 'Tiny'
-        } for 2 phases!`,
+        text: allowSizeWarp
+          ? `UNLABELED MUSHROOM CAP! Inhaling turquoise toadstool spores in ${loc}, ${victim.name} sputters and abruptly warps ${
+              nextSize === 'giant' ? 'Giant' : 'Tiny'
+            } for 2 phases!`
+          : `UNLABELED MUSHROOM CAP! Inhaling turquoise toadstool spores in ${loc}, ${victim.name} sputters through dizzying Wonderland poison!`,
         involvedIds: [victim.id],
       });
     }

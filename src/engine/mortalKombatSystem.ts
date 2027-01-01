@@ -780,13 +780,19 @@ export function processMortalKombatPhaseMechanics(
   }
 
   // --- 2. SHANG TSUNG NON-ALLIED TOURNAMENT CHALLENGE (skips bloodbath) ---
-  if (pageKind !== 'bloodbath' && living.length >= 2 && rng() < 0.44) {
+  const mkDuelBias = Boolean(state.config.mkTournamentDuelBiasEnabled);
+  const mkBrutal = (state.config.mkFatalityLethality ?? 'standard') === 'klassic_brutal';
+  const duelAttempts = mkDuelBias && living.length >= 10 ? 2 : 1;
+  const duelTriggerOdds = mkDuelBias ? 0.85 : 0.44;
+  for (let dIdx = 0; dIdx < duelAttempts; dIdx++) {
+    const curLivingForDuel = getLiving(state);
+    if (pageKind === 'bloodbath' || curLivingForDuel.length < 2 || rng() >= duelTriggerOdds) break;
     // Build list of valid non-allied, non-lover pairs
     const pairs: Array<[TributeState, TributeState]> = [];
-    for (let i = 0; i < living.length; i++) {
-      for (let j = i + 1; j < living.length; j++) {
-        if (!areAlliedOrLovers(living[i], living[j])) {
-          pairs.push([living[i], living[j]]);
+    for (let i = 0; i < curLivingForDuel.length; i++) {
+      for (let j = i + 1; j < curLivingForDuel.length; j++) {
+        if (!areAlliedOrLovers(curLivingForDuel[i], curLivingForDuel[j])) {
+          pairs.push([curLivingForDuel[i], curLivingForDuel[j]]);
         }
       }
     }
@@ -814,8 +820,8 @@ export function processMortalKombatPhaseMechanics(
         ? `MORTAL KOMBAT DUEL #${sys.mkDuelCount} (${rivalryTag}) in ${locLabel(state, duelLoc)}`
         : `MORTAL KOMBAT DUEL #${sys.mkDuelCount} in ${locLabel(state, duelLoc)}`;
 
-      // Outcome A: FRIENDSHIP (good morality / peaceful fighters)
-      if (winner.morality === 'good' && rng() < 0.32) {
+      // Outcome A: FRIENDSHIP (good morality / peaceful fighters — nearly disabled in Klassic Brutal mode!)
+      if (!mkBrutal && winner.morality === 'good' && rng() < 0.32) {
         addMkPopularity(winner, 2.5);
         addMkPopularity(loser, 1.5);
         winner.insanityPoints = Math.max(0, (winner.insanityPoints ?? 0) - 10);
@@ -833,8 +839,8 @@ export function processMortalKombatPhaseMechanics(
           involvedIds: [winner.id, loser.id],
         });
       }
-      // Outcome B: MERCY (non-evil reprieve)
-      else if (winner.morality !== 'evil' && rng() < 0.18) {
+      // Outcome B: MERCY (non-evil reprieve — drastically reduced in Klassic Brutal mode!)
+      else if (winner.morality !== 'evil' && rng() < (mkBrutal ? 0.04 : 0.18)) {
         const lbs = ensureMkTribute(loser);
         lbs.mkMercySparedById = winner.id;
         if (!loser.sparedByIds.includes(winner.id)) {
@@ -851,9 +857,9 @@ export function processMortalKombatPhaseMechanics(
       }
       // Outcome C: LETHAL FINISHER (Stage Fatality / Brutality / Power Fatality)
       else {
-        const useStageFatality = rng() < 0.28;
+        const useStageFatality = rng() < (mkBrutal ? 0.36 : 0.28);
         const wTier = WEAPONS[winner.weaponId]?.tier ?? 0;
-        const useBrutality = !useStageFatality && (wTier >= 4 || winner.str >= 4) && rng() < 0.28;
+        const useBrutality = !useStageFatality && (wTier >= 4 || winner.str >= 4 || mkBrutal) && rng() < (mkBrutal ? 0.48 : 0.28);
         const finisher = getPowerFatalityDescription(winner, loser, duelLoc, useStageFatality, useBrutality);
         sys.mkTournamentChampionId = winner.id;
         addMkPopularity(winner, 3);
@@ -1030,7 +1036,7 @@ export function processMortalKombatPhaseMechanics(
   }
 
   // --- 5. ROAMING SUB-BOSS: GORO OR MOTARO ---
-  if (!sys.mkBossDefeated && dayNumber >= 1 && rng() < 0.34) {
+  if (state.config.mkShokanChampionsEnabled !== false && !sys.mkBossDefeated && dayNumber >= 1 && rng() < 0.34) {
     const bossName = sys.mkBossName ?? 'Goro';
     const bossTitle =
       bossName === 'Goro' ? 'Goro, Four-Armed Prince of Shokan' : 'Motaro, Centaurian General of Outworld';

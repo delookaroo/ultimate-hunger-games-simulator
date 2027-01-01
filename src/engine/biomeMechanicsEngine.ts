@@ -690,12 +690,29 @@ export function initBiomeMechanics(
       'Flesh-Melting Mist',
       'Silver Parachute Bomb',
     ];
-    sys.capitolPods = {
-      cornucopia: { hidden: [pick(podPool, rng)], triggered: [] },
-      forest: { hidden: [podPool[4], podPool[3]], triggered: [] },
-      field: { hidden: [podPool[0], podPool[1], podPool[2]], triggered: [] },
-      lake: { hidden: [podPool[5], podPool[2]], triggered: [] },
-    };
+    const podDensity = state.config.capitolPodDensity ?? 'standard';
+    if (podDensity === 'low') {
+      sys.capitolPods = {
+        cornucopia: { hidden: [], triggered: [] },
+        forest: { hidden: [podPool[4]], triggered: [] },
+        field: { hidden: [podPool[0]], triggered: [] },
+        lake: { hidden: [podPool[5]], triggered: [] },
+      };
+    } else if (podDensity === 'gauntlet') {
+      sys.capitolPods = {
+        cornucopia: { hidden: [pick(podPool, rng), pick(podPool, rng)], triggered: [] },
+        forest: { hidden: [podPool[4], podPool[3], podPool[1]], triggered: [] },
+        field: { hidden: [podPool[0], podPool[1], podPool[2], podPool[3]], triggered: [] },
+        lake: { hidden: [podPool[5], podPool[2], podPool[0]], triggered: [] },
+      };
+    } else {
+      sys.capitolPods = {
+        cornucopia: { hidden: [pick(podPool, rng)], triggered: [] },
+        forest: { hidden: [podPool[4], podPool[3]], triggered: [] },
+        field: { hidden: [podPool[0], podPool[1], podPool[2]], triggered: [] },
+        lake: { hidden: [podPool[5], podPool[2]], triggered: [] },
+      };
+    }
     if (isCapitolSiegeMode(state)) {
       initCapitolSiegeState(state, rng);
     }
@@ -6678,13 +6695,24 @@ export function processBiomePhaseEffects(
 
   // --- 34. THE BACKROOMS — Noclipping, Almond Water Sanity & Roaming Howler Entity ---
   if (biomeId === 'the_backrooms') {
+    const sanityRate = state.config.backroomsSanityRate ?? 'standard';
+    const entityDensity = state.config.backroomsEntityDensity ?? 'standard';
+    const shiftRate = state.config.backroomsLevelShiftRate ?? 'standard';
+    const almondChance = sanityRate === 'forgiving' ? 0.65 : sanityRate === 'relentless' ? 0.22 : 0.45;
+    const noclipChance = shiftRate === 'low' ? 0.16 : shiftRate === 'frequent' ? 0.72 : 0.38;
+    const noclipRolls = shiftRate === 'frequent' ? 2 : 1;
+    const howlerChance = entityDensity === 'low' ? 0.20 : entityDensity === 'swarm' ? 0.74 : 0.42;
+    const howlerRolls = entityDensity === 'swarm' ? 2 : 1;
+    const howlerKillOdds = entityDensity === 'low' ? 0.22 : entityDensity === 'swarm' ? 0.58 : 0.40;
+    const howlerInsanityGain = sanityRate === 'forgiving' ? 12 : sanityRate === 'relentless' ? 38 : 25;
+
     sys.backroomsEntityLocation = pick(ALL_LOCATIONS, rng);
-    if (rng() < 0.45) {
+    if (rng() < almondChance) {
       const finder = pick(living, rng);
       const bs = ensureTributeBiome(finder);
       bs.almondWaterCount = (bs.almondWaterCount ?? 0) + 1;
       finder.thirst = 0;
-      addSanity(finder, 25);
+      addSanity(finder, sanityRate === 'forgiving' ? 35 : 25);
       logs.push({
         id: makeEntryId(),
         category: 'supply',
@@ -6692,46 +6720,63 @@ export function processBiomePhaseEffects(
         involvedIds: [finder.id],
       });
     }
-    if (rng() < 0.38) {
-      const glitched = pick(living, rng);
-      const dest = pick(ALL_LOCATIONS.filter((l) => l !== glitched.location), rng);
-      glitched.location = dest;
-      ensureTributeBiome(glitched).noclipCount = (glitched.biomeState?.noclipCount ?? 0) + 1;
-      logs.push({
-        id: makeEntryId(),
-        category: 'movement',
-        text: `NOCLIP GLITCH: ${glitched.name} leans against a damp yellow wall and phases straight through into ${locLabel(state, dest)}!`,
-        involvedIds: [glitched.id],
-      });
+    if (sanityRate === 'relentless' && rng() < 0.45) {
+      const drained = pick(living, rng);
+      if ((drained.biomeState?.almondWaterCount ?? 0) <= 0) {
+        addInsanity(drained, 20);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `RELENTLESS FLUORESCENT HUM: Endless buzzing yellow lights in ${locLabel(state, drained.location)} gnaw at ${drained.name}’s composure without Almond Water!`,
+          involvedIds: [drained.id],
+        });
+      }
     }
-    const hunted = living.filter((t) => t.location === sys.backroomsEntityLocation);
-    if (hunted.length > 0 && rng() < 0.42) {
-      const target = pick(hunted, rng);
-      const bs = ensureTributeBiome(target);
-      if ((bs.almondWaterCount ?? 0) > 0) {
-        bs.almondWaterCount = Math.max(0, (bs.almondWaterCount ?? 1) - 1);
+    for (let nr = 0; nr < noclipRolls; nr++) {
+      if (rng() < noclipChance) {
+        const glitched = pick(living, rng);
+        const dest = pick(ALL_LOCATIONS.filter((l) => l !== glitched.location), rng);
+        glitched.location = dest;
+        ensureTributeBiome(glitched).noclipCount = (glitched.biomeState?.noclipCount ?? 0) + 1;
         logs.push({
           id: makeEntryId(),
-          category: 'hazard',
-          text: `A shrieking Wire-Frame Howler charges down ${locLabel(state, sys.backroomsEntityLocation)} — ${target.name} hurls a bottle of Almond Water at its screeching face and bolts!`,
-          involvedIds: [target.id],
+          category: 'movement',
+          text: `NOCLIP GLITCH: ${glitched.name} leans against a damp yellow wall and phases straight through into ${locLabel(state, dest)}!`,
+          involvedIds: [glitched.id],
         });
-      } else if (target.dex < 2 && rng() < 0.4) {
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `Fluorescent lights flicker pitch black in ${locLabel(state, sys.backroomsEntityLocation)} — the Howler Entity runs ${target.name} down in the humming dark!`,
-          involvedIds: [target.id],
-        });
-        killTributeCb(target, 'the Backrooms Howler Entity', null, logs);
-      } else {
-        addInsanity(target, 25);
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `The Backrooms Howler screeches inches behind ${target.name} in ${locLabel(state, sys.backroomsEntityLocation)} before ${target.name} slams a heavy fire door shut!`,
-          involvedIds: [target.id],
-        });
+      }
+    }
+    for (let hr = 0; hr < howlerRolls; hr++) {
+      const huntLoc = hr === 0 ? sys.backroomsEntityLocation : pick(ALL_LOCATIONS, rng);
+      const hunted = living.filter((t) => t.alive && t.location === huntLoc);
+      if (hunted.length > 0 && rng() < howlerChance) {
+        const target = pick(hunted, rng);
+        const bs = ensureTributeBiome(target);
+        if ((bs.almondWaterCount ?? 0) > 0) {
+          bs.almondWaterCount = Math.max(0, (bs.almondWaterCount ?? 1) - 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `A shrieking Wire-Frame Howler charges down ${locLabel(state, huntLoc)} — ${target.name} hurls a bottle of Almond Water at its screeching face and bolts!`,
+            involvedIds: [target.id],
+          });
+        } else if ((entityDensity === 'swarm' ? target.dex < 3 : target.dex < 2) && rng() < howlerKillOdds) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `Fluorescent lights flicker pitch black in ${locLabel(state, huntLoc)} — the Howler Entity runs ${target.name} down in the humming dark!`,
+            involvedIds: [target.id],
+          });
+          killTributeCb(target, 'the Backrooms Howler Entity', null, logs);
+        } else {
+          addInsanity(target, howlerInsanityGain);
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `The Backrooms Howler screeches inches behind ${target.name} in ${locLabel(state, huntLoc)} before ${target.name} slams a heavy fire door shut!`,
+            involvedIds: [target.id],
+          });
+        }
       }
     }
   }
@@ -7160,9 +7205,12 @@ export function processBiomePhaseEffects(
 
   // --- 38. SINKING LUXURY OCEAN LINER — Rising Waterline, Ship-List Milestones, Cold-Water Pressure & Signal Flares ---
   if (biomeId === 'sinking_ocean_liner') {
+    const sinkSpeed = state.config.sinkingLinerSpeed ?? 'standard';
+    const floodStep =
+      sinkSpeed === 'slow' ? (isNight ? 5 : 4) : sinkSpeed === 'rapid' ? (isNight ? 14 : 12) : isNight ? 8 : 7;
     const prevLevel = sys.oceanFloodLevel ?? 8;
     const prevFlooded = new Set<LocationId>(sys.floodedDecks ?? []);
-    sys.oceanFloodLevel = Math.min(96, prevLevel + (isNight ? 8 : 7));
+    sys.oceanFloodLevel = Math.min(96, prevLevel + floodStep);
     const flooded: LocationId[] = [];
     if (sys.oceanFloodLevel >= 32) flooded.push('field');  // Boiler Rooms flood first
     if (sys.oceanFloodLevel >= 58) flooded.push('lake');   // Enclosed Promenade floods second
@@ -7215,8 +7263,9 @@ export function processBiomePhaseEffects(
       });
     }
 
-    // (A) Limited Lifeboats & Davit Launch Contests (3 seaworthy lifeboats once waterline >= 42%)
-    const boatsLeft = sys.oceanLifeboatsRemaining ?? 3;
+    // (A) Limited Lifeboats & Davit Launch Contests (capped by sinkingLinerLifeboatCap)
+    const configuredLifeboats = state.config.sinkingLinerLifeboatCap ?? 2;
+    const boatsLeft = sys.oceanLifeboatsRemaining ?? configuredLifeboats;
     if (sys.oceanFloodLevel >= 42 && boatsLeft > 0 && rng() < 0.44) {
       const boatContenders = living.filter(
         (t) =>

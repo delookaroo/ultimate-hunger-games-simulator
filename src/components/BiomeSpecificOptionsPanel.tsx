@@ -28,6 +28,41 @@ const ToggleChip: React.FC<{
   </button>
 );
 
+function SegmentedGroup<T extends string | number>({
+  label,
+  value,
+  options,
+  activeClass,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { id: T; label: string }[];
+  activeClass: string;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="inline-flex flex-wrap items-center gap-1 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+      <span className="px-2 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+        {label}:
+      </span>
+      {options.map((opt) => (
+        <button
+          key={String(opt.id)}
+          type="button"
+          onClick={() => onChange(opt.id)}
+          aria-pressed={value === opt.id}
+          className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+            value === opt.id ? activeClass : 'text-[#CBD5E1] hover:text-white'
+          }`}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps> = ({
   activeBiomeId,
   simConfig,
@@ -578,6 +613,58 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
                 </button>
               ))}
             </div>
+          )}
+          {hasXeno && (
+            <>
+              <SegmentedGroup
+                label="Xeno Swarm"
+                value={simConfig.xenoSwarmScaling ?? 'standard'}
+                options={[
+                  { id: 'lone_stalker', label: 'Lone Stalker' },
+                  { id: 'standard', label: 'Standard' },
+                  { id: 'swarm_overrun', label: 'Swarm Overrun' },
+                ] as const}
+                activeClass="bg-[#10B981] text-[#042F2E]"
+                onChange={(v) => onChangeSimConfig({ ...simConfig, xenoSwarmScaling: v })}
+              />
+              <SegmentedGroup
+                label="Chestburster Speed"
+                value={simConfig.xenoFacehuggerSpeed ?? 'standard'}
+                options={[
+                  { id: 'slow', label: 'Slow' },
+                  { id: 'standard', label: 'Standard' },
+                  { id: 'fast', label: 'Fast' },
+                ] as const}
+                activeClass="bg-[#10B981] text-[#042F2E]"
+                onChange={(v) => onChangeSimConfig({ ...simConfig, xenoFacehuggerSpeed: v })}
+              />
+            </>
+          )}
+          {activeBiomeId === 'orbital_station' && (
+            <SegmentedGroup
+              label="Self-Destruct"
+              value={simConfig.nostromoSelfDestructMode ?? 'standard'}
+              options={[
+                { id: 'off', label: 'Off' },
+                { id: 'standard', label: 'Standard' },
+                { id: 'early', label: 'Early Trigger' },
+              ] as const}
+              activeClass="bg-[#EF4444] text-white"
+              onChange={(v) => onChangeSimConfig({ ...simConfig, nostromoSelfDestructMode: v })}
+            />
+          )}
+          {hasPred && (
+            <SegmentedGroup
+              label="Yautja Pack"
+              value={simConfig.predatorPackSize ?? 'standard'}
+              options={[
+                { id: 'lone_hunter', label: 'Lone Hunter' },
+                { id: 'standard', label: 'Standard' },
+                { id: 'clan_hunt', label: 'Clan Hunt' },
+              ] as const}
+              activeClass="bg-[#F59E0B] text-[#0F172A]"
+              onChange={(v) => onChangeSimConfig({ ...simConfig, predatorPackSize: v })}
+            />
           )}
         </div>
       </div>
@@ -1222,6 +1309,653 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
         <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
           Set each animatronic’s AI from 0 (completely inactive) to 20 (relentless 20-Mode nightmare). Larger tribute rosters also automatically increase how many rooms active animatronics sweep each night.
         </p>
+        <div className="flex flex-wrap gap-1.5 pt-1">
+          <SegmentedGroup
+            label="Power Reserve"
+            value={simConfig.fnafPowerGenerosity ?? 'standard'}
+            options={[
+              { id: 'tight', label: 'Tight' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'backup_generator', label: 'Backup Generator' },
+            ] as const}
+            activeClass="bg-[#F59E0B] text-[#0F172A]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, fnafPowerGenerosity: v })}
+          />
+          <SegmentedGroup
+            label="Springlock Risk"
+            value={simConfig.fnafSpringlockRisk ?? 'standard'}
+            options={[
+              { id: 'safe', label: 'Safe' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'hair_trigger', label: 'Hair-Trigger' },
+            ] as const}
+            activeClass="bg-[#EF4444] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, fnafSpringlockRisk: v })}
+          />
+          <SegmentedGroup
+            label="Music Box Drain"
+            value={simConfig.fnafMusicBoxDrainSpeed ?? 'standard'}
+            options={[
+              { id: 'forgiving', label: 'Forgiving' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'relentless', label: 'Relentless' },
+            ] as const}
+            activeClass="bg-[#A855F7] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, fnafMusicBoxDrainSpeed: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Star Wars: Tatooine
+  if (activeBiomeId === 'star_wars_tatooine') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
+          Star Wars Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Dark Side Corruption"
+            value={simConfig.starWarsDarkSideRate ?? 'standard'}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'high', label: 'High' },
+            ] as const}
+            activeClass="bg-[#EF4444] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, starWarsDarkSideRate: v })}
+          />
+          <SegmentedGroup
+            label="Bounty Hunters"
+            value={simConfig.starWarsBountyThreat ?? 'standard'}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'brutal', label: 'Brutal' },
+            ] as const}
+            activeClass="bg-[#F59E0B] text-[#0F172A]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, starWarsBountyThreat: v })}
+          />
+          <ToggleChip
+            label="Jedi vs. Sith Faction Teams"
+            enabled={Boolean(simConfig.starWarsFactionTeamsEnabled)}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                starWarsFactionTeamsEnabled: !simConfig.starWarsFactionTeamsEnabled,
+              })
+            }
+          />
+          <ToggleChip
+            label="Faction Shared Auto-Win"
+            enabled={Boolean(simConfig.starWarsFactionAutoWinEnabled)}
+            activeClass="bg-[#D4AF37] text-[#0F172A]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                starWarsFactionAutoWinEnabled: !simConfig.starWarsFactionAutoWinEnabled,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Star Trek: U.S.S. Enterprise
+  if (activeBiomeId === 'star_trek_enterprise') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#93C5FD]">
+          Enterprise Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Borg Spread"
+            value={simConfig.starTrekBorgSpeed ?? 'standard'}
+            options={[
+              { id: 'slow', label: 'Slow' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'rapid', label: 'Rapid' },
+            ] as const}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, starTrekBorgSpeed: v })}
+          />
+          <SegmentedGroup
+            label="Holodeck Safeties"
+            value={simConfig.starTrekHolodeckSafety ?? 'glitching'}
+            options={[
+              { id: 'on', label: 'On (Safe)' },
+              { id: 'glitching', label: 'Glitching' },
+              { id: 'off', label: 'Off (Lethal)' },
+            ] as const}
+            activeClass="bg-[#F59E0B] text-[#0F172A]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, starTrekHolodeckSafety: v })}
+          />
+          <ToggleChip
+            label="Redshirt Curse"
+            enabled={simConfig.starTrekRedshirtCurseEnabled !== false}
+            activeClass="bg-[#EF4444] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                starTrekRedshirtCurseEnabled: simConfig.starTrekRedshirtCurseEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Borg Collective Auto-Win"
+            enabled={Boolean(simConfig.starTrekBorgAutoWinEnabled)}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                starTrekBorgAutoWinEnabled: !simConfig.starTrekBorgAutoWinEnabled,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // The Matrix Construct
+  if (activeBiomeId === 'matrix_construct') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4ADE80]">
+          Matrix Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Agent Smith Virus"
+            value={simConfig.matrixSmithSpreadSpeed ?? 'standard'}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'slow', label: 'Slow' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'pandemic', label: 'Pandemic' },
+            ] as const}
+            activeClass="bg-[#22C55E] text-[#052E16]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, matrixSmithSpreadSpeed: v })}
+          />
+          <SegmentedGroup
+            label="Awakening Rate"
+            value={simConfig.matrixAwakeningRate ?? 'standard'}
+            options={[
+              { id: 'rare', label: 'Rare' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'high', label: 'High' },
+            ] as const}
+            activeClass="bg-[#10B981] text-[#042F2E]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, matrixAwakeningRate: v })}
+          />
+          <ToggleChip
+            label="Zion Hardline Escapes"
+            enabled={simConfig.matrixZionEscapeEnabled !== false}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                matrixZionEscapeEnabled: simConfig.matrixZionEscapeEnabled === false,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Mortal Kombat: Outworld
+  if (activeBiomeId === 'mortal_kombat_outworld') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F87171]">
+          Outworld Tournament Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Fatality Lethality"
+            value={simConfig.mkFatalityLethality ?? 'standard'}
+            options={[
+              { id: 'standard', label: 'Standard' },
+              { id: 'klassic_brutal', label: 'Klassic Brutal' },
+            ] as const}
+            activeClass="bg-[#EF4444] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, mkFatalityLethality: v })}
+          />
+          <ToggleChip
+            label="1v1 Tournament Duel Bias"
+            enabled={simConfig.mkTournamentDuelBiasEnabled !== false}
+            activeClass="bg-[#F59E0B] text-[#0F172A]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                mkTournamentDuelBiasEnabled: simConfig.mkTournamentDuelBiasEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Shokan Champions (Goro / Shao Kahn)"
+            enabled={simConfig.mkShokanChampionsEnabled !== false}
+            activeClass="bg-[#DC2626] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                mkShokanChampionsEnabled: simConfig.mkShokanChampionsEnabled === false,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Halo: Installation 04
+  if (activeBiomeId === 'halo_ring') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+          Installation 04 Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Flood Outbreak"
+            value={simConfig.haloFloodIntensity ?? 'standard'}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'overrun', label: 'Overrun' },
+            ] as const}
+            activeClass="bg-[#84CC16] text-[#1A2E05]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, haloFloodIntensity: v })}
+          />
+          <ToggleChip
+            label="UNSC vs. Covenant Teams"
+            enabled={Boolean(simConfig.haloFactionTeamsEnabled)}
+            activeClass="bg-[#38BDF8] text-[#082F49]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                haloFactionTeamsEnabled: !simConfig.haloFactionTeamsEnabled,
+              })
+            }
+          />
+          <ToggleChip
+            label="Faction Shared Auto-Win"
+            enabled={Boolean(simConfig.haloFactionAutoWinEnabled)}
+            activeClass="bg-[#D4AF37] text-[#0F172A]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                haloFactionAutoWinEnabled: !simConfig.haloFactionAutoWinEnabled,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Mad Max Wasteland
+  if (activeBiomeId === 'mad_max') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FB923C]">
+          Wasteland Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Guzzoline Supply"
+            value={simConfig.madMaxGuzzolineScarcity ?? 'standard'}
+            options={[
+              { id: 'abundant', label: 'Abundant' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'dry', label: 'Bone-Dry' },
+            ] as const}
+            activeClass="bg-[#F97316] text-[#0F172A]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, madMaxGuzzolineScarcity: v })}
+          />
+          <SegmentedGroup
+            label="Convoy Chaos"
+            value={simConfig.madMaxConvoyChaos ?? 'standard'}
+            options={[
+              { id: 'standard', label: 'Standard' },
+              { id: 'fury_road', label: 'Fury Road' },
+            ] as const}
+            activeClass="bg-[#EF4444] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, madMaxConvoyChaos: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Willy Wonka's Chocolate Factory
+  if (activeBiomeId === 'willy_wonka_factory') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F472B6]">
+          Chocolate Factory Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Golden Ticket"
+            value={simConfig.wonkaTicketEscapeMode ?? 'buff_only'}
+            options={[
+              { id: 'buff_only', label: 'Royal Buff Only' },
+              { id: 'escape_victor', label: 'Escape as Victor' },
+            ] as const}
+            activeClass="bg-[#D4AF37] text-[#0F172A]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, wonkaTicketEscapeMode: v })}
+          />
+          <SegmentedGroup
+            label="Factory Traps"
+            value={simConfig.wonkaTrapTone ?? 'whimsical'}
+            options={[
+              { id: 'whimsical', label: 'Whimsical' },
+              { id: 'dark_lethal', label: 'Dark & Lethal' },
+            ] as const}
+            activeClass="bg-[#EC4899] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, wonkaTrapTone: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Wonderland
+  if (activeBiomeId === 'wonderland') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#C084FC]">
+          Wonderland Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Drink Me / Eat Me"
+            value={simConfig.wonderlandPotionChaos ?? 'standard'}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'chaotic', label: 'Chaotic' },
+            ] as const}
+            activeClass="bg-[#A855F7] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, wonderlandPotionChaos: v })}
+          />
+          <SegmentedGroup
+            label="Queen & Jabberwocky"
+            value={simConfig.wonderlandBossAggression ?? 'standard'}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'tyrant', label: 'Tyrant' },
+            ] as const}
+            activeClass="bg-[#EF4444] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, wonderlandBossAggression: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Candyland
+  if (activeBiomeId === 'candyland') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F472B6]">
+          Candyland Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Lord Licorice & Bosses"
+            value={simConfig.candylandBossAggression ?? 'standard'}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'tyrant', label: 'Tyrant' },
+            ] as const}
+            activeClass="bg-[#EC4899] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, candylandBossAggression: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Clockwork Archipelago
+  if (activeBiomeId === 'archipelago') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+          Clockwork Arena Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Hourly Wedge Speed"
+            value={simConfig.archipelagoWedgeSpeed ?? 'standard'}
+            options={[
+              { id: 'slow', label: 'Slow' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'overload', label: 'Overload' },
+            ] as const}
+            activeClass="bg-[#0EA5E9] text-[#082F49]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, archipelagoWedgeSpeed: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // The Capitol
+  if (activeBiomeId === 'capitol_city') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
+          Capitol Defense Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Capitol Pod Density"
+            value={simConfig.capitolPodDensity ?? 'standard'}
+            options={[
+              { id: 'low', label: 'Low' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'gauntlet', label: 'Gauntlet' },
+            ] as const}
+            activeClass="bg-[#EF4444] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, capitolPodDensity: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Hyrule
+  if (activeBiomeId === 'zelda_hyrule') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4ADE80]">
+          Hyrule Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Triforce Spawn Rate"
+            value={simConfig.hyruleTriforceSpawnRate ?? 'standard'}
+            options={[
+              { id: 'rare', label: 'Rare' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'abundant', label: 'Abundant' },
+            ] as const}
+            activeClass="bg-[#D4AF37] text-[#0F172A]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, hyruleTriforceSpawnRate: v })}
+          />
+          <ToggleChip
+            label="Blood Moon Monster Respawns"
+            enabled={simConfig.hyruleBloodMoonRespawnEnabled !== false}
+            activeClass="bg-[#EF4444] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                hyruleBloodMoonRespawnEnabled: simConfig.hyruleBloodMoonRespawnEnabled === false,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // The Backrooms
+  if (activeBiomeId === 'the_backrooms') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE047]">
+          Backrooms Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Sanity Drain"
+            value={simConfig.backroomsSanityRate ?? 'standard'}
+            options={[
+              { id: 'forgiving', label: 'Forgiving' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'relentless', label: 'Relentless' },
+            ] as const}
+            activeClass="bg-[#EAB308] text-[#0F172A]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, backroomsSanityRate: v })}
+          />
+          <SegmentedGroup
+            label="Entity Density"
+            value={simConfig.backroomsEntityDensity ?? 'standard'}
+            options={[
+              { id: 'low', label: 'Low' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'swarm', label: 'Swarm' },
+            ] as const}
+            activeClass="bg-[#EF4444] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, backroomsEntityDensity: v })}
+          />
+          <SegmentedGroup
+            label="Level No-Clips"
+            value={simConfig.backroomsLevelShiftRate ?? 'standard'}
+            options={[
+              { id: 'low', label: 'Low' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'frequent', label: 'Frequent' },
+            ] as const}
+            activeClass="bg-[#A855F7] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, backroomsLevelShiftRate: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Sinking Ocean Liner
+  if (activeBiomeId === 'sinking_ocean_liner') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+          Ocean Liner Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Sinking Speed"
+            value={simConfig.sinkingLinerSpeed ?? 'standard'}
+            options={[
+              { id: 'slow', label: 'Slow' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'rapid', label: 'Rapid' },
+            ] as const}
+            activeClass="bg-[#0EA5E9] text-[#082F49]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, sinkingLinerSpeed: v })}
+          />
+          <SegmentedGroup
+            label="Lifeboat Seats"
+            value={simConfig.sinkingLinerLifeboatCap ?? 2}
+            options={[
+              { id: 1, label: '1 Seat' },
+              { id: 2, label: '2 Seats' },
+              { id: 4, label: '4 Seats' },
+            ] as const}
+            activeClass="bg-[#D4AF37] text-[#0F172A]"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, sinkingLinerLifeboatCap: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Shrek's Swamp
+  if (activeBiomeId === 'shreks_swamp') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86EFAC]">
+          Swamp Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <ToggleChip
+            label="Dragon Boss"
+            enabled={simConfig.shrekDragonBossEnabled !== false}
+            activeClass="bg-[#EF4444] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                shrekDragonBossEnabled: simConfig.shrekDragonBossEnabled === false,
+              })
+            }
+          />
+          <ToggleChip
+            label="Fairy Godmother & Rumpelstiltskin Deals"
+            enabled={simConfig.shrekFairyDealsEnabled !== false}
+            activeClass="bg-[#A855F7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                shrekFairyDealsEnabled: simConfig.shrekFairyDealsEnabled === false,
+              })
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Springfield
+  if (activeBiomeId === 'springfield') {
+    return (
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE047]">
+          Springfield Modifiers
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <SegmentedGroup
+            label="Nuclear Meltdown"
+            value={simConfig.springfieldMeltdownTimer ?? 'standard'}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'critical', label: 'Critical' },
+            ] as const}
+            activeClass="bg-[#EF4444] text-white"
+            onChange={(v) => onChangeSimConfig({ ...simConfig, springfieldMeltdownTimer: v })}
+          />
+          <ToggleChip
+            label="Stonecutters Secret Society"
+            enabled={simConfig.springfieldStonecuttersEnabled !== false}
+            activeClass="bg-[#D4AF37] text-[#0F172A]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                springfieldStonecuttersEnabled: simConfig.springfieldStonecuttersEnabled === false,
+              })
+            }
+          />
+        </div>
       </div>
     );
   }

@@ -430,7 +430,13 @@ export function initAlienBiomesState(state: EngineState, rng: () => number): voi
     sys.aliensQueenKilledNames = [];
     sys.aliensQueenSlayerName = null;
     sys.aliensQueenKillMethod = null;
-    sys.aliensWarriorsActive = Math.max(8, Math.min(48, Math.round(rosterN * 0.62)));
+    const xenoSwarmMode = state.config.xenoSwarmScaling ?? 'standard';
+    const xenoSwarmMult =
+      xenoSwarmMode === 'lone_stalker' ? 0.45 : xenoSwarmMode === 'swarm_overrun' ? 1.65 : 1.0;
+    sys.aliensWarriorsActive = Math.max(
+      4,
+      Math.min(72, Math.round(rosterN * 0.62 * xenoSwarmMult))
+    );
     sys.aliensWarriorsSlain = 0;
     sys.aliensWarriorLocation = pick(['forest', 'lake'], rng);
     sys.aliensWarriorKills = 0;
@@ -918,8 +924,10 @@ function runNostromoPhase(
       continue;
     }
 
-    if (stage === 1) {
-      ensureTributeBiome(host).nostromoFacehuggerStage = 2;
+    const fhSpeed = state.config.xenoFacehuggerSpeed ?? 'standard';
+    const burstStage = fhSpeed === 'fast' ? 1 : fhSpeed === 'slow' ? 3 : 2;
+    if (stage < burstStage) {
+      ensureTributeBiome(host).nostromoFacehuggerStage = stage + 1;
       logs.push({
         id: cb.makeEntryId(),
         category: 'hazard',
@@ -927,7 +935,7 @@ function runNostromoPhase(
         involvedIds: [host.id],
         text: `INCUBATION WARNING: The Facehugger drops off ${host.name} in ${locLabel(state, host.location)}—${p.subj} wakes up gasping with violent chest spasms! Only an INT 2+ Medbay Autodoc surgery can save ${p.obj} now.`,
       });
-    } else if (stage >= 2) {
+    } else if (stage >= burstStage) {
       ensureTributeBiome(host).nostromoFacehuggerStage = 0;
       sys.nostromoChestburstersSpawned = (sys.nostromoChestburstersSpawned ?? 0) + 1;
       logs.push({
@@ -960,17 +968,25 @@ function runNostromoPhase(
     }
   }
 
-  // Fresh Facehugger latch (scales with roster size so high-tribute Nostromo runs stay genuinely terrifying!)
+  // Fresh Facehugger latch (scales with roster size & xenoFacehuggerSpeed!)
+  const fhLatchSpeed = state.config.xenoFacehuggerSpeed ?? 'standard';
   const livingForFace = activeLiving().length;
   const maxConcurrentHosts = rosterN >= 64 ? 5 : rosterN >= 40 ? 4 : rosterN >= 24 ? 2 : 1;
-  const faceAttempts = livingForFace >= 48 ? 2 : 1;
+  const faceAttempts = (livingForFace >= 48 ? 2 : 1) + (fhLatchSpeed === 'fast' ? 1 : 0);
+  const latchOddsBase = isNight ? 0.48 : 0.36;
+  const latchOdds =
+    fhLatchSpeed === 'fast'
+      ? Math.min(0.82, latchOddsBase + 0.22)
+      : fhLatchSpeed === 'slow'
+      ? latchOddsBase * 0.52
+      : latchOddsBase;
   for (let fa = 0; fa < faceAttempts; fa++) {
     const curIncubatedCount = activeLiving().filter((t) => (t.biomeState?.nostromoFacehuggerStage ?? 0) > 0).length;
     if (
       activeLiving().length <= 4 ||
       curIncubatedCount >= maxConcurrentHosts ||
       dayNumber > 9 ||
-      rng() >= (isNight ? 0.48 : 0.36)
+      rng() >= latchOdds
     ) {
       break;
     }
@@ -1077,18 +1093,34 @@ function runNostromoPhase(
     }
   }
 
-  // 1E. Big Chap (The Drone Xenomorph) — Relentless Air-Shaft Stalker scaling dramatically at higher tribute counts!
+  // 1E. Big Chap (The Drone Xenomorph) — Relentless Air-Shaft Stalker scaling with roster & xenoSwarmScaling!
   if (sys.nostromoBigChapAlive && activeLiving().length > 1) {
+    const xenoMode = state.config.xenoSwarmScaling ?? 'standard';
     const livingNow = activeLiving().length;
     const baseStrikes =
       livingNow >= 64 ? 5 : livingNow >= 44 ? 4 : livingNow >= 28 ? 3 : livingNow >= 14 ? 2 : 1;
     const burstDroneBonus = Math.min(2, Math.floor((sys.nostromoChestburstersSpawned ?? 0) / 2));
-    const maxStrikes =
+    const rawStrikes =
       baseStrikes +
       (isNight && livingNow >= 8 ? 1 : 0) +
       (sys.nostromoBigChapEnraged && livingNow >= 10 ? 1 : 0) +
       burstDroneBonus;
-    const huntChance = isNight ? 0.96 : 0.88;
+    const maxStrikes =
+      xenoMode === 'lone_stalker'
+        ? Math.max(1, Math.round(rawStrikes * 0.55))
+        : xenoMode === 'swarm_overrun'
+        ? rawStrikes + 2
+        : rawStrikes;
+    const huntChance =
+      xenoMode === 'lone_stalker'
+        ? isNight
+          ? 0.72
+          : 0.60
+        : xenoMode === 'swarm_overrun'
+        ? 0.98
+        : isNight
+        ? 0.96
+        : 0.88;
     const attackedIds = new Set<string>();
 
     for (let strike = 0; strike < maxStrikes; strike++) {
@@ -1235,13 +1267,29 @@ function runNostromoPhase(
     }
   }
 
-  // 1G. 10-Minute Auto-Destruct Sequence & Narcissus Escape Shuttle (true late-game climax, ~40-65% of matches!)
+  // 1G. 10-Minute Auto-Destruct Sequence & Narcissus Escape Shuttle (respects nostromoSelfDestructMode!)
+  const sdMode = state.config.nostromoSelfDestructMode ?? 'standard';
   const aliveNow = activeLiving();
-  if (sys.nostromoSelfDestructPhases === null || sys.nostromoSelfDestructPhases === undefined) {
-    const lateThreshold = Math.max(4, Math.ceil(rosterN * 0.28));
+  if (sdMode !== 'off' && (sys.nostromoSelfDestructPhases === null || sys.nostromoSelfDestructPhases === undefined)) {
+    const lateThreshold =
+      sdMode === 'early'
+        ? Math.max(6, Math.ceil(rosterN * 0.65))
+        : Math.max(4, Math.ceil(rosterN * 0.28));
+    const minTechDay = sdMode === 'early' ? 2 : 4;
+    const minLateDay = sdMode === 'early' ? 3 : 5;
+    const sdChance = sdMode === 'early' ? 0.55 : 0.24;
     const bridgeTechs = aliveNow.filter((t) => t.location === 'cornucopia' && t.int >= 3);
-    const shouldArmByTech = dayNumber >= 4 && aliveNow.length <= lateThreshold && aliveNow.length >= 2 && bridgeTechs.length > 0 && rng() < 0.24;
-    const shouldArmByLateGame = dayNumber >= 5 && aliveNow.length <= Math.max(3, Math.ceil(rosterN * 0.22)) && aliveNow.length >= 2 && rng() < 0.24;
+    const shouldArmByTech =
+      dayNumber >= minTechDay &&
+      aliveNow.length <= lateThreshold &&
+      aliveNow.length >= 2 &&
+      bridgeTechs.length > 0 &&
+      rng() < sdChance;
+    const shouldArmByLateGame =
+      dayNumber >= minLateDay &&
+      aliveNow.length <= Math.max(3, Math.ceil(rosterN * (sdMode === 'early' ? 0.55 : 0.22))) &&
+      aliveNow.length >= 2 &&
+      rng() < sdChance;
     if (shouldArmByTech || shouldArmByLateGame) {
       const armer = shouldArmByTech ? pick(bridgeTechs, rng) : null;
       sys.nostromoSelfDestructPhases = 5;
@@ -1254,9 +1302,9 @@ function runNostromoPhase(
         text: `AUTO-DESTRUCT ARMED! ${armer ? `${armer.name} pulls the cooling-unit overrides at MU/TH/UR 6000!` : 'MU/TH/UR 6000 initiates emergency containment protocol!'} Red strobes flood every deck: “THE SHIP WILL AUTOMATICALLY DESTRUCT IN T-MINUS FIVE PHASES.” Survivors must race to the Cargo Hold’s Narcissus Escape Shuttle!`,
       });
     }
-  } else if (sys.nostromoSelfDestructPhases > 0) {
-    sys.nostromoSelfDestructPhases -= 1;
-    const remaining = sys.nostromoSelfDestructPhases;
+  } else if (typeof sys.nostromoSelfDestructPhases === 'number' && sys.nostromoSelfDestructPhases > 0) {
+    const remaining = sys.nostromoSelfDestructPhases - 1;
+    sys.nostromoSelfDestructPhases = remaining;
     const escapedList = sys.nostromoNarcissusEscapedIds ?? [];
 
     // Escape attempt to the Narcissus Shuttle in Cargo Hold ('field') — max 2 escapees so it stays tense and rare!

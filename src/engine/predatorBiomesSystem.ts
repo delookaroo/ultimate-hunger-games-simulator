@@ -747,7 +747,14 @@ export function initPredatorBiomesState(state: EngineState, rng: () => number): 
   const rosterN = Object.keys(state.tributes).length;
 
   if (biomeId === 'predator_jungle') {
-    const hunterMaxHp = rosterN >= 48 ? 380 : rosterN >= 24 ? 290 : 215;
+    const packMode = state.config.predatorPackSize ?? 'standard';
+    const baseHp = rosterN >= 48 ? 380 : rosterN >= 24 ? 290 : 215;
+    const hunterMaxHp =
+      packMode === 'clan_hunt'
+        ? Math.round(baseHp * 1.45)
+        : packMode === 'lone_hunter'
+        ? Math.round(baseHp * 0.78)
+        : baseHp;
     sys.predHunterAlive = true;
     sys.predHunterMaxHp = hunterMaxHp;
     sys.predHunterHp = hunterMaxHp;
@@ -775,57 +782,99 @@ export function initPredatorBiomesState(state: EngineState, rng: () => number): 
     const predMaxHp = rosterN >= 48 ? 220 : rosterN >= 24 ? 175 : 135;
     const queenMaxHp = rosterN >= 48 ? 460 : rosterN >= 24 ? 350 : 260;
     const gridMaxHp = rosterN >= 48 ? 200 : rosterN >= 24 ? 160 : 125;
+    const packMode = state.config.predatorPackSize ?? 'standard';
+    const xenoMode = state.config.xenoSwarmScaling ?? 'standard';
+    const xenoMult = xenoMode === 'lone_stalker' ? 0.45 : xenoMode === 'swarm_overrun' ? 1.65 : 1.0;
 
     sys.avpShiftCountdown = 2;
     sys.avpShiftCount = 0;
-    sys.avpSarcophagusCasters = 3;
-    sys.avpPredators = [
+    sys.avpSarcophagusCasters = packMode === 'clan_hunt' ? 5 : packMode === 'lone_hunter' ? 1 : 3;
+    const fullPack = [
       {
-        id: 'scar',
+        id: 'scar' as const,
         name: 'Scar',
         alive: true,
         hp: predMaxHp,
         maxHp: predMaxHp,
-        location: 'forest',
+        location: 'forest' as LocationId,
         hasPlasmacaster: false,
         blooded: false,
         tributeKills: 0,
         xenoKills: 0,
-        killedNames: [],
-        allyTributeId: null,
-        slayerName: null,
+        killedNames: [] as string[],
+        allyTributeId: null as string | null,
+        slayerName: null as string | null,
       },
       {
-        id: 'celtic',
+        id: 'celtic' as const,
         name: 'Celtic',
         alive: true,
         hp: predMaxHp + 15,
         maxHp: predMaxHp + 15,
-        location: 'field',
+        location: 'field' as LocationId,
         hasPlasmacaster: false,
         blooded: false,
         tributeKills: 0,
         xenoKills: 0,
-        killedNames: [],
-        allyTributeId: null,
-        slayerName: null,
+        killedNames: [] as string[],
+        allyTributeId: null as string | null,
+        slayerName: null as string | null,
       },
       {
-        id: 'chopper',
+        id: 'chopper' as const,
         name: 'Chopper',
         alive: true,
         hp: predMaxHp - 10,
         maxHp: predMaxHp - 10,
-        location: 'lake',
+        location: 'lake' as LocationId,
         hasPlasmacaster: false,
         blooded: false,
         tributeKills: 0,
         xenoKills: 0,
-        killedNames: [],
-        allyTributeId: null,
-        slayerName: null,
+        killedNames: [] as string[],
+        allyTributeId: null as string | null,
+        slayerName: null as string | null,
       },
     ];
+    if (packMode === 'lone_hunter') {
+      sys.avpPredators = [fullPack[0]];
+    } else if (packMode === 'clan_hunt') {
+      sys.avpPredators = [
+        ...fullPack,
+        {
+          id: 'wolf',
+          name: 'Wolf (Cleaner)',
+          alive: true,
+          hp: predMaxHp + 35,
+          maxHp: predMaxHp + 35,
+          location: 'cornucopia',
+          hasPlasmacaster: true,
+          blooded: true,
+          tributeKills: 0,
+          xenoKills: 0,
+          killedNames: [],
+          allyTributeId: null,
+          slayerName: null,
+        },
+        {
+          id: 'elder',
+          name: 'Yautja Elder',
+          alive: true,
+          hp: predMaxHp + 25,
+          maxHp: predMaxHp + 25,
+          location: 'forest',
+          hasPlasmacaster: true,
+          blooded: true,
+          tributeKills: 0,
+          xenoKills: 0,
+          killedNames: [],
+          allyTributeId: null,
+          slayerName: null,
+        },
+      ];
+    } else {
+      sys.avpPredators = fullPack;
+    }
     const queenEnabled = state.config.xenoQueenPresentEnabled !== false;
     sys.avpQueenAwakened = false;
     sys.avpQueenAlive = queenEnabled;
@@ -854,7 +903,7 @@ export function initPredatorBiomesState(state: EngineState, rng: () => number): 
     sys.avpGridPredatorKills = 0;
     sys.avpGridKilledNames = [];
     sys.avpGridSlayerName = null;
-    sys.avpWarriorsActive = Math.max(10, Math.min(38, Math.round(rosterN * 0.58)));
+    sys.avpWarriorsActive = Math.max(4, Math.min(64, Math.round(rosterN * 0.58 * xenoMult)));
     sys.avpWarriorsSlain = 0;
     sys.avpWarriorLocation = 'lake';
     sys.avpWarriorKills = 0;
@@ -1724,11 +1773,13 @@ function runAvpPyramidPhase(
     }
   }
 
-  // 2C. Facehugger Incubation Countdown (for tributes latched inside the Pyramid)
+  // 2C. Facehugger Incubation Countdown (respects xenoFacehuggerSpeed!)
+  const avpFhSpeed = state.config.xenoFacehuggerSpeed ?? 'standard';
+  const avpBurstStage = avpFhSpeed === 'fast' ? 1 : avpFhSpeed === 'slow' ? 3 : 2;
   for (const t of activeLiving()) {
     const stage = t.biomeState?.avpFacehuggerStage ?? 0;
-    if (stage === 1) {
-      t.biomeState!.avpFacehuggerStage = 2;
+    if (stage > 0 && stage < avpBurstStage) {
+      t.biomeState!.avpFacehuggerStage = stage + 1;
       logs.push({
         id: cb.makeEntryId(),
         category: 'medical',
@@ -1736,7 +1787,7 @@ function runAvpPyramidPhase(
         involvedIds: [t.id],
         text: `PYRAMID INCUBATION WARNING: ${t.name} doubles over clutching ${getPronouns(t).poss} sternum inside ${locLabel(state, t.location)}—a Xenomorph Chestburster is about to erupt!`,
       });
-    } else if (stage >= 2 && activeLiving().length > 1) {
+    } else if (stage >= avpBurstStage && activeLiving().length > 1) {
       t.biomeState!.avpFacehuggerStage = 0;
       sys.avpWarriorsActive = (sys.avpWarriorsActive ?? 0) + 1;
       logs.push({

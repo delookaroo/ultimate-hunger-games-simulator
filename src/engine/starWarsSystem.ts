@@ -331,14 +331,23 @@ export function initStarWarsSystem(
       'white',
     ];
 
+    const darkSideRate = state.config.starWarsDarkSideRate ?? 'standard';
+    const darkJediChance = darkSideRate === 'off' ? 0 : darkSideRate === 'high' ? 0.09 : 0.045;
     for (const t of chosenTributes) {
       const tbs = ensureStarWarsTributeState(t);
-      // Dark Jedi is super rare (~4.5% of starting Force users)
+      // Dark Jedi is super rare (~4.5% of starting Force users; disabled if Dark Side is off)
       const darkJediRoll = rng();
-      if (darkJediRoll < 0.045) {
+      if (darkJediChance > 0 && darkJediRoll < darkJediChance) {
         tbs.forceAlignment = 'dark_jedi';
         tbs.swKyberColor = 'purple';
         startingDarkJedi.push(t.name);
+        continue;
+      }
+
+      if (darkSideRate === 'off') {
+        tbs.forceAlignment = 'light';
+        tbs.swKyberColor = lightColors[Math.floor(rng() * lightColors.length)];
+        startingJedi.push(t.name);
         continue;
       }
 
@@ -352,6 +361,9 @@ export function initStarWarsSystem(
         darkProb = 0.45;
       } else if (t.courage === 'cowardly') {
         darkProb = 0.58;
+      }
+      if (darkSideRate === 'high') {
+        darkProb = Math.min(0.92, darkProb + 0.22);
       }
 
       if (rng() < darkProb) {
@@ -1247,10 +1259,16 @@ export function evaluateStarWarsForceDeedTrigger(
   const current = tbs.forceAlignment ?? null;
   const tp = getPronouns(tribute);
 
-  // 1. Existing Force User — Dynamic Alignment Shifts based on exact 60% thresholds
+  const darkSideRate = state.config.starWarsDarkSideRate ?? 'standard';
+  const fallThreshold = darkSideRate === 'high' ? 0.72 : 0.6;
+  const darkAwakenMinBad = darkSideRate === 'high' ? 1 : 2;
+  const darkAwakenRatio = darkSideRate === 'high' ? 0.45 : 0.6;
+  const darkAwakenChance = darkSideRate === 'high' ? 0.68 : 0.42;
+
+  // 1. Existing Force User — Dynamic Alignment Shifts based on thresholds
   // Require at least 2 total deeds so starting Force users don't flip off a single stray deed
   if (current === 'light') {
-    if (total >= 2 && goodRatio < 0.6) {
+    if (darkSideRate !== 'off' && total >= 2 && goodRatio < fallThreshold) {
       tbs.forceAlignment = 'dark_jedi';
       tbs.swKyberColor = 'purple';
       return {
@@ -1291,7 +1309,7 @@ export function evaluateStarWarsForceDeedTrigger(
         involvedIds: [tribute.id],
       };
     }
-    if (badRatio > 0.6) {
+    if (darkSideRate !== 'off' && badRatio > (darkSideRate === 'high' ? 0.5 : 0.6)) {
       tbs.forceAlignment = 'dark';
       tbs.swKyberColor = 'crimson';
       return {
@@ -1328,9 +1346,9 @@ export function evaluateStarWarsForceDeedTrigger(
     return null;
   }
 
-  // Dark Side (Sith): bad deed, >= 2 bad deeds, >= 60% bad
-  if (deedKind === 'bad' && bad >= 2 && badRatio >= 0.6) {
-    if (rng() < 0.42) {
+  // Dark Side (Sith): bad deed, >= minBad, >= minRatio
+  if (darkSideRate !== 'off' && deedKind === 'bad' && bad >= darkAwakenMinBad && badRatio >= darkAwakenRatio) {
+    if (rng() < darkAwakenChance) {
       tbs.forceAlignment = 'dark';
       tbs.swKyberColor = 'crimson';
       return {
@@ -1345,8 +1363,8 @@ export function evaluateStarWarsForceDeedTrigger(
   }
 
   // Dark Jedi (in-between 40–60%): >= 3 total deeds and strictly between 40% and 60% — much rarer!
-  if (total >= 3 && goodRatio > 0.4 && goodRatio < 0.6) {
-    if (rng() < 0.08) {
+  if (darkSideRate !== 'off' && total >= 3 && goodRatio > 0.4 && goodRatio < 0.6) {
+    if (rng() < (darkSideRate === 'high' ? 0.16 : 0.08)) {
       tbs.forceAlignment = 'dark_jedi';
       tbs.swKyberColor = 'purple';
       return {
@@ -1862,8 +1880,16 @@ export function processStarWarsPhase(
   // -------------------------------------------------------------------------
   // 4. Jabba the Hutt's Bounty Board & Tracking Fobs
   // -------------------------------------------------------------------------
+  const bountyThreat = state.config.starWarsBountyThreat ?? 'standard';
   sys.swBountyTargetIds = (sys.swBountyTargetIds ?? []).filter((id) => state.tributes[id]?.alive);
-  if (dayNumber >= 1 && sys.swBountyTargetIds.length < Math.min(3, Math.ceil(living.length / 8)) && rng() < 0.45) {
+  const maxBounties =
+    bountyThreat === 'off'
+      ? 0
+      : bountyThreat === 'brutal'
+      ? Math.min(5, Math.ceil(living.length / 5))
+      : Math.min(3, Math.ceil(living.length / 8));
+  const bountyPostOdds = bountyThreat === 'brutal' ? 0.76 : 0.45;
+  if (bountyThreat !== 'off' && dayNumber >= 1 && sys.swBountyTargetIds.length < maxBounties && rng() < bountyPostOdds) {
     const bountyCandidates = living
       .filter((t) => !(t.biomeState?.swBountyCredits ?? 0))
       .sort(
@@ -1891,7 +1917,7 @@ export function processStarWarsPhase(
   }
 
   // Tributes pick up a Tracking Fob locked onto an active bounty!
-  if (sys.swBountyTargetIds.length > 0 && rng() < 0.44) {
+  if (bountyThreat !== 'off' && sys.swBountyTargetIds.length > 0 && rng() < (bountyThreat === 'brutal' ? 0.70 : 0.44)) {
     const hunters = living.filter(
       (t) =>
         !isFrozen(t) &&
@@ -1923,7 +1949,7 @@ export function processStarWarsPhase(
   }
 
   // Carbonite Capture by a Bounty Hunter (rare dramatic freeze!)
-  if (dayNumber >= 2 && rng() < 0.16) {
+  if (bountyThreat !== 'off' && dayNumber >= 2 && rng() < (bountyThreat === 'brutal' ? 0.34 : 0.16)) {
     const captor = living.find(
       (t) =>
         !isFrozen(t) &&
@@ -1933,7 +1959,7 @@ export function processStarWarsPhase(
     );
     if (captor) {
       const target = state.tributes[captor.biomeState!.swTrackingFobTargetId!];
-      if (target && target.alive && !isFrozen(target) && rng() < 0.48) {
+      if (target && target.alive && !isFrozen(target) && rng() < (bountyThreat === 'brutal' ? 0.65 : 0.48)) {
         const tbs = ensureStarWarsTributeState(target);
         tbs.swCarboniteFrozenTurns = 2;
         tbs.swCarboniteCaptorId = captor.id;
@@ -2159,8 +2185,8 @@ export function processStarWarsPhase(
   // -------------------------------------------------------------------------
   // 9. Roaming Imperial Inquisitor Boss (Hunts Force-Sensitives & Bounties!)
   // -------------------------------------------------------------------------
-  if (dayNumber >= 2 && !sys.swInquisitorDefeated) {
-    if (!sys.swInquisitorLoc && rng() < 0.45) {
+  if (bountyThreat !== 'off' && dayNumber >= 2 && !sys.swInquisitorDefeated) {
+    if (!sys.swInquisitorLoc && rng() < (bountyThreat === 'brutal' ? 0.72 : 0.45)) {
       sys.swInquisitorLoc = 'cornucopia';
       sys.swInquisitorHp = 3;
       logs.push({
@@ -2183,7 +2209,7 @@ export function processStarWarsPhase(
       sys.swInquisitorLoc =
         prey && rng() < 0.65 ? prey.location : allLocs[Math.floor(rng() * allLocs.length)];
       const inqTargets = living.filter((t) => t.location === sys.swInquisitorLoc && !isFrozen(t));
-      if (inqTargets.length > 0 && rng() < 0.42) {
+      if (inqTargets.length > 0 && rng() < (bountyThreat === 'brutal' ? 0.64 : 0.42)) {
         const forceInSector = inqTargets.filter((t) => Boolean(t.biomeState?.forceAlignment));
         const target =
           forceInSector.length > 0
@@ -2196,7 +2222,7 @@ export function processStarWarsPhase(
           (acc, m) => acc + estimateStarWarsFootScore(m) + (getActiveCombatStarWarsVehicle(state, m)?.score ?? 0) * 0.4,
           0
         );
-        if (squadPower + rng() * 4 >= 12.0) {
+        if (squadPower + rng() * 4 >= (bountyThreat === 'brutal' ? 13.5 : 12.0)) {
           sys.swInquisitorHp = Math.max(0, (sys.swInquisitorHp ?? 3) - 1);
           if (sys.swInquisitorHp <= 0) {
             sys.swInquisitorDefeated = true;
@@ -2234,7 +2260,7 @@ export function processStarWarsPhase(
               involvedIds: squad.map((m) => m.id),
             });
           }
-        } else if (rng() < 0.42 && target.armorId !== 'sw_beskar_plate') {
+        } else if (rng() < (bountyThreat === 'brutal' ? 0.62 : 0.42) && target.armorId !== 'sw_beskar_plate') {
           logs.push({
             id: makeEntryId(),
             category: 'combat',

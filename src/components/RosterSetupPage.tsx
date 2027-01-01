@@ -997,6 +997,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       'thunderstormChance',
       'weatherEventChance',
       'bloodMoonChance',
+      'bloodMoonOverride',
       'weaponSpawns',
       'armorSpawns',
       'teamSizeCap',
@@ -1029,6 +1030,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       'crossBiomePowerBalance',
       'crossBiomeGearBalance',
       'crossBiomeThreatScaling',
+      'crossBiomeBossClashFrequency',
+      'crossBiomeThreatTiming',
       'combatLethality',
       'spareRate',
       'feastFrequency',
@@ -4758,6 +4761,32 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 </select>
               </label>
 
+              {/* 5d. Blood Moon Override */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#FCA5A5]">
+                  Blood Moon Override
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Override Blood Moon cadence globally (off, rare, frequent, or eternal crimson sky)
+                </span>
+                <select
+                  value={simConfig.bloodMoonOverride ?? 'default'}
+                  onChange={(e) =>
+                    updateConfig(
+                      'bloodMoonOverride',
+                      e.target.value as 'default' | 'off' | 'rare' | 'frequent' | 'eternal'
+                    )
+                  }
+                  className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="default">Default (Use Nightly % Above)</option>
+                  <option value="off">Disabled (No Blood Moons)</option>
+                  <option value="rare">Rare (~2% Nightly)</option>
+                  <option value="frequent">Frequent (~22% Nightly)</option>
+                  <option value="eternal">Eternal Blood Moon (Every Night)</option>
+                </select>
+              </label>
+
               </div>
             )}
           </div>
@@ -5961,6 +5990,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 crossBiomePowerBalance: 'balanced',
                 crossBiomeGearBalance: 'balanced',
                 crossBiomeThreatScaling: 'balanced',
+                crossBiomeBossClashFrequency: 'standard',
+                crossBiomeThreatTiming: 'day_one',
                 crossBiomeThreats: [],
                 crossBiomeEnvRules: [],
                 crossBiomeWeaponPools: [],
@@ -6164,6 +6195,46 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           >
                             <option value="balanced">Balanced Threats (Arena-Fightable — Default)</option>
                             <option value="canon">Canon Threat Strength &amp; Rarity (Stronger = Rarer)</option>
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="block text-xs font-semibold text-[#F8FAFC]">
+                            Boss &amp; Threat Clash Frequency
+                          </span>
+                          <select
+                            value={simConfig.crossBiomeBossClashFrequency ?? 'standard'}
+                            onChange={(e) =>
+                              updateConfig(
+                                'crossBiomeBossClashFrequency',
+                                e.target.value as 'rare' | 'standard' | 'brawl'
+                              )
+                            }
+                            className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                          >
+                            <option value="rare">Rare Clashes (Focus on Tributes)</option>
+                            <option value="standard">Standard Boss Clashes (Default)</option>
+                            <option value="brawl">Kaiju / Boss Brawl (Frequent Monster Fights)</option>
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="block text-xs font-semibold text-[#F8FAFC]">
+                            Roaming Threat Arrival Timing
+                          </span>
+                          <select
+                            value={simConfig.crossBiomeThreatTiming ?? 'day_one'}
+                            onChange={(e) =>
+                              updateConfig(
+                                'crossBiomeThreatTiming',
+                                e.target.value as 'day_one' | 'gradual' | 'mid_game'
+                              )
+                            }
+                            className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                          >
+                            <option value="day_one">Day 1 Immediate (Default)</option>
+                            <option value="gradual">Gradual Escalation (Staggered Days 1–4)</option>
+                            <option value="mid_game">Mid-Game Arrival (Unleashed Day 3+)</option>
                           </select>
                         </label>
 

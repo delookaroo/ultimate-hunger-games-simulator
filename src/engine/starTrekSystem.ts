@@ -849,13 +849,15 @@ export function initStarTrekSystem(
     }
   }
 
-  // Assign classic Redshirt Curse to a subset of Operations (Red) officers (lowest CHA/INT security ensigns)
-  const opsCrew = living
-    .filter((t) => t.biomeState?.stDivision === 'operations')
-    .sort((a, b) => a.cha + a.int * 0.5 - (b.cha + b.int * 0.5));
-  const redshirtCount = Math.max(1, Math.min(opsCrew.length, Math.round(opsCrew.length * 0.42)));
-  for (let i = 0; i < redshirtCount; i++) {
-    ensureStarTrekTribute(opsCrew[i]).isRedshirt = true;
+  // Assign classic Redshirt Curse to a subset of Operations (Red) officers (unless disabled in Game Variables)
+  if (state.config.starTrekRedshirtCurseEnabled !== false) {
+    const opsCrew = living
+      .filter((t) => t.biomeState?.stDivision === 'operations')
+      .sort((a, b) => a.cha + a.int * 0.5 - (b.cha + b.int * 0.5));
+    const redshirtCount = Math.max(1, Math.min(opsCrew.length, Math.round(opsCrew.length * 0.42)));
+    for (let i = 0; i < redshirtCount; i++) {
+      ensureStarTrekTribute(opsCrew[i]).isRedshirt = true;
+    }
   }
 }
 
@@ -1878,29 +1880,56 @@ export function processStarTrekPhase(
     }
   }
 
-  // --- 6. Dynamic Safety-Off Holodeck Program Encounters & Hazards (Deck 11 — 'forest') ---
+  // --- 6. Dynamic Holodeck Program Encounters & Hazards (Deck 11 — 'forest') ---
+  const holodeckSafety = state.config.starTrekHolodeckSafety ?? 'glitching';
+  const holodeckWoundHandler = (victim: TributeState, desc: string) => {
+    if (holodeckSafety === 'on') {
+      logs.push({
+        id: makeLogId(),
+        category: 'arena',
+        locationId: 'forest',
+        text: `HOLODECK SAFETIES ENGAGED: Deck 11's safety protocols shimmer emerald around ${victim.name}, dissipating ${desc} harmlessly before it can break skin!`,
+        involvedIds: [victim.id],
+      });
+      return;
+    }
+    if (holodeckSafety === 'off' && getLiving(state).length > 2 && rng() < 0.34) {
+      logs.push({
+        id: makeLogId(),
+        category: 'arena',
+        locationId: 'forest',
+        text: `HOLODECK SAFETIES OFFLINE — FATAL PROJECTION! With Deck 11 safeties completely disabled, ${desc} strikes with full lethal force, killing ${victim.name} on the holographic floor!`,
+        involvedIds: [victim.id],
+        diedIds: [victim.id],
+      });
+      killTributeCb(victim, `slain by ${desc} (Holodeck safeties offline)`, null, logs);
+      return;
+    }
+    applyWoundCb(victim, desc);
+  };
   const holodeckTributes = living.filter((t) => t.location === 'forest');
-  if (holodeckTributes.length > 0 && rng() < 0.52) {
+  const holodeckTriggerOdds = holodeckSafety === 'off' ? 0.68 : 0.52;
+  if (holodeckTributes.length > 0 && rng() < holodeckTriggerOdds) {
     const player = pickStarTrekHazardTarget(holodeckTributes, rng, 1.8, dayNumber);
     runActiveHolodeckProgramEncounter(
       state,
       player,
       rng,
       makeLogId,
-      applyWoundCb,
+      holodeckWoundHandler,
       maybeEquipBetterStarTrekWeapon,
       logs
     );
     // If multiple tributes are exploring Deck 11, allow a second distinct tribute to experience the active Holodeck projection too!
     const otherHolodeck = holodeckTributes.filter((t) => t.alive && t.id !== player.id);
-    if (otherHolodeck.length > 0 && rng() < 0.36) {
+    if (otherHolodeck.length > 0 && rng() < (holodeckSafety === 'off' ? 0.52 : 0.36)) {
       const second = pick(otherHolodeck, rng);
       runActiveHolodeckProgramEncounter(
         state,
         second,
         rng,
         makeLogId,
-        applyWoundCb,
+        holodeckWoundHandler,
         maybeEquipBetterStarTrekWeapon,
         logs
       );
@@ -2000,13 +2029,22 @@ export function processStarTrekPhase(
   }
 
   // --- 9. BORG COLLECTIVE: Outbreak, Coordinated Hunting Units, Adaptive Shielding, Cube/Locutus & Assimilation ---
+  const borgSpeed = state.config.starTrekBorgSpeed ?? 'standard';
+  const borgAutoWin = state.config.starTrekBorgAutoWinEnabled !== false;
   const phaseTag = `${pageKind === 'night' ? 'Night' : 'Day'} ${Math.max(1, dayNumber)}`;
   const borgMaxGroupSize = getBorgMaxHuntingGroupSize(totalStart);
-  const borgStartReady = dayNumber >= 2;
-  if (borgEnabled && borgStartReady && !sys.borgOutbreakActive && rng() < 0.90) {
+  const borgStartReady =
+    borgSpeed === 'rapid' ? dayNumber >= 1 : borgSpeed === 'slow' ? dayNumber >= 3 : dayNumber >= 2;
+  const borgStartOdds = borgSpeed === 'rapid' ? 0.96 : borgSpeed === 'slow' ? 0.55 : 0.90;
+  if (borgEnabled && borgStartReady && !sys.borgOutbreakActive && rng() < borgStartOdds) {
     sys.borgOutbreakActive = true;
+    const baseInitialWave = totalStart >= 72 ? 5 : totalStart >= 20 ? 3 : 2;
     const initialWaveCount =
-      totalStart >= 72 ? 5 : totalStart >= 20 ? 3 : 2;
+      borgSpeed === 'rapid'
+        ? baseInitialWave + 2
+        : borgSpeed === 'slow'
+        ? Math.max(1, baseInitialWave - 1)
+        : baseInitialWave;
     // Boarding drones beam into one primary beachhead deck so newly assimilated drones start together as a hunting team!
     const liveWaveInit = getLiving(state);
     const beachheadDeck: LocationId | null =
@@ -2277,13 +2315,17 @@ export function processStarTrekPhase(
         borgUnits.length
       )
     );
-    const skirmishChance =
+    const baseSkirmishChance =
       updatedLiving.length === 1 && activeDrones.length > 0
         ? 0.94
         : Math.min(
             0.90,
             0.68 + activeDrones.length * 0.02 + (sys.stBorgCubeArrived && !sys.stLocutusDefeated ? 0.05 : 0)
           );
+    const skirmishChance = Math.min(
+      0.98,
+      Math.max(0.25, baseSkirmishChance + (borgSpeed === 'rapid' ? 0.16 : borgSpeed === 'slow' ? -0.22 : 0))
+    );
 
     for (let b = 0; b < maxUnitEngagements; b++) {
       const liveNow = getLiving(state);
@@ -2363,9 +2405,15 @@ export function processStarTrekPhase(
     const postDrones = getActiveStarTrekBorgDrones(state);
     const minDroneMass = Math.max(2, Math.ceil(totalStart * 0.12));
     const maxHoldouts = Math.max(3, Math.ceil(totalStart * 0.20));
+    const baseWaveChance = totalStart <= 28 ? 0.28 : 0.24;
     const waveChance =
-      totalStart <= 28 ? 0.28 : 0.24;
+      borgSpeed === 'rapid'
+        ? Math.min(0.65, baseWaveChance * 1.65)
+        : borgSpeed === 'slow'
+        ? baseWaveChance * 0.5
+        : baseWaveChance;
     if (
+      borgAutoWin &&
       postSkirmishLiving.length > 0 &&
       postSkirmishLiving.length <= maxHoldouts &&
       postDrones.length >= minDroneMass &&

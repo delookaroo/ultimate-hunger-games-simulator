@@ -784,8 +784,9 @@ export function runMadMaxPrePvpExchange(
     const hasHarpoon = boarder.weaponId === 'madmax_harpoon_gun';
     const isPolecat = boarderVeh?.def.id === 'polecat_rig';
     const hasBoom = boarder.weaponId === 'boom_spear' || boarder.weaponId === 'madmax_valhalla_stick';
+    const isFuryRoad = (state.config.madMaxConvoyChaos ?? 'standard') === 'fury_road';
     const attemptChance =
-      0.24 +
+      (isFuryRoad ? 0.44 : 0.24) +
       (hasHarpoon ? 0.30 : 0) +
       (isPolecat ? 0.32 : 0) +
       (hasBoom ? 0.18 : 0) +
@@ -793,7 +794,7 @@ export function runMadMaxPrePvpExchange(
     if (rng() >= attemptChance) return;
 
     const hijackSuccess =
-      0.32 +
+      (isFuryRoad ? 0.46 : 0.32) +
       (isPolecat ? 0.24 : 0) +
       (hasHarpoon ? 0.18 : 0) +
       (boarder.dex - driver.dex) * 0.05;
@@ -1100,10 +1101,14 @@ export function processMadMaxPhase(
       }
       inst.crewIds = keptIds;
     }
-    // Burn Guzzoline fuel each Day/Night phase
+    // Burn Guzzoline fuel each Day/Night phase (scaled by madMaxGuzzolineScarcity)
+    const fuelScarcity = state.config.madMaxGuzzolineScarcity ?? 'standard';
+    const fuelBurnMult =
+      fuelScarcity === 'abundant' ? 0.45 : fuelScarcity === 'dry' ? 1.75 : 1.0;
+    const refuelAmount = fuelScarcity === 'abundant' ? 75 : fuelScarcity === 'dry' ? 40 : 55;
     if (!isBloodbath && inst.fuel > 0) {
       const prevFuel = inst.fuel;
-      inst.fuel = Math.max(0, inst.fuel - def.fuelBurnPerPhase);
+      inst.fuel = Math.max(0, inst.fuel - Math.round(def.fuelBurnPerPhase * fuelBurnMult));
       // Auto-refuel if any crew member holds a Guzzoline Jerrycan and fuel <= 35%
       if (inst.fuel <= 35) {
         const refueler = inst.crewIds
@@ -1114,7 +1119,7 @@ export function processMadMaxPhase(
             0,
             (refueler.biomeState.madMaxGuzzolineCans ?? 1) - 1
           );
-          inst.fuel = Math.min(100, inst.fuel + 55);
+          inst.fuel = Math.min(100, inst.fuel + refuelAmount);
           logs.push({
             id: makeEntryId(),
             category: 'supply',
@@ -1409,7 +1414,7 @@ export function processMadMaxPhase(
           text: `The howling ochre Red-Sand Dust-Wall finally blows past the salt flats, revealing scorched dunes and gleaming scrap beneath a burning sky.`,
         });
       }
-    } else if (dayNumber >= 1 && rng() < 0.25) {
+    } else if (dayNumber >= 1 && rng() < ((state.config.madMaxConvoyChaos ?? 'standard') === 'fury_road' ? 0.45 : 0.25)) {
       sys.madMaxDustWallActive = true;
       const gogglesHolders = living.filter(hasMadMaxGoggles).slice(0, 4);
       logs.push({
@@ -1501,7 +1506,8 @@ export function processMadMaxPhase(
 
     // 4B. New Blood-Bag Capture (rare, dramatic — ruthless/high-STR/rig-mounted tribute captures isolated rival)
     const activeCaptivesCount = living.filter((t) => Boolean(t.biomeState?.madMaxBloodBagCaptorId)).length;
-    if (activeCaptivesCount < 2 && living.length >= 6 && rng() < 0.16) {
+    const isFuryConvoy = (state.config.madMaxConvoyChaos ?? 'standard') === 'fury_road';
+    if (activeCaptivesCount < (isFuryConvoy ? 4 : 2) && living.length >= 6 && rng() < (isFuryConvoy ? 0.34 : 0.16)) {
       const captorPool = living
         .filter(
           (t) =>

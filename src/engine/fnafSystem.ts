@@ -213,6 +213,8 @@ export function checkSpringlockFailure(
 ): boolean {
   if (state.config.arenaThemeId !== 'fnaf_pizzeria') return false;
   if (!victim.alive || !isWearingSpringlock(victim)) return false;
+  const springlockRisk = state.config.fnafSpringlockRisk ?? 'standard';
+  if (springlockRisk === 'safe') return false;
   const rng = cb.rng ?? Math.random;
 
   const baseFailOdds =
@@ -221,8 +223,12 @@ export function checkSpringlockFailure(
       : triggerReason === 'blunt_hit'
       ? 0.28
       : 0.18;
+  const riskMult = springlockRisk === 'hair_trigger' ? 1.75 : 1.0;
   // High INT technicians maintain their springlocks slightly better
-  const failOdds = Math.max(0.08, baseFailOdds - Math.max(0, victim.int) * 0.025);
+  const failOdds = Math.min(
+    0.92,
+    Math.max(0.08, (baseFailOdds - Math.max(0, victim.int) * 0.025) * riskMult)
+  );
   if (rng() >= failOdds) return false;
 
   const tbs = ensureTbs(victim);
@@ -238,9 +244,10 @@ export function checkSpringlockFailure(
       ? 'a bone-jarring impact rattles the rusted mascot latches loose'
       : 'a frantic full-speed sprint jolts the rusted mascot latches loose';
 
-  // 62% fatal crush, 38% brutal survivable critical wound
+  // 62% fatal crush (78% on hair_trigger), remainder brutal survivable critical wound
+  const lethalOdds = springlockRisk === 'hair_trigger' ? 0.78 : 0.62;
   const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
-  if (livingCount > 1 && rng() < 0.62) {
+  if (livingCount > 1 && rng() < lethalOdds) {
     logs.push({
       id: cb.makeEntryId(),
       category: 'hazard',
@@ -410,13 +417,17 @@ export function runFnafPhaseTick(
     const livingDayCount = living().length;
     const dayRosterTier = livingDayCount >= 64 ? 4 : livingDayCount >= 44 ? 3 : livingDayCount >= 28 ? 2 : 1;
 
+    const boxSpeed = state.config.fnafMusicBoxDrainSpeed ?? 'standard';
+    const boxDrainMult = boxSpeed === 'forgiving' ? 0.65 : boxSpeed === 'relentless' ? 1.42 : 1.0;
+    const boxWindDelta = boxSpeed === 'forgiving' ? 0.16 : boxSpeed === 'relentless' ? -0.14 : 0;
+
     // 2. Music Box gradually unwinds even during the Day (gentler at smaller tribute counts; paused if Puppet AI = 0)
     if (puppetAi > 0) {
       const smallCountDrainScale =
         livingDayCount <= 8 ? 0.55 : livingDayCount <= 14 ? 0.68 : livingDayCount <= 24 ? 0.80 : 1.0;
       const dayEscalation = state.dayNumber >= 3 ? (livingDayCount <= 24 ? 5 : 8) : 0;
       const dayBoxDrain = Math.round(
-        (24 + dayEscalation) * (0.55 + puppetAi * 0.045) * smallCountDrainScale
+        (24 + dayEscalation) * (0.55 + puppetAi * 0.045) * smallCountDrainScale * boxDrainMult
       );
       sys.fnafMusicBoxWind = Math.max(0, (sys.fnafMusicBoxWind ?? 100) - dayBoxDrain);
     } else {
@@ -473,8 +484,10 @@ export function runFnafPhaseTick(
     // 3. Prize Corner Music Box winding by tributes in Lake (more forgiving & reliable at smaller tribute counts!)
     const prizeCornerTributes = living().filter((t) => t.location === 'lake');
     const dayWindThreshold = livingDayCount <= 24 ? 75 : 65;
-    const dayWindChance =
-      livingDayCount <= 14 ? 0.72 : livingDayCount <= 24 ? 0.64 : 0.50;
+    const dayWindChance = Math.min(
+      0.95,
+      Math.max(0.15, (livingDayCount <= 14 ? 0.72 : livingDayCount <= 24 ? 0.64 : 0.50) + boxWindDelta)
+    );
     if (puppetAi > 0 && (sys.fnafMusicBoxWind ?? 100) < dayWindThreshold) {
       if (prizeCornerTributes.length > 0 && rng() < dayWindChance) {
         const winder = [...prizeCornerTributes].sort((a, b) => b.int - a.int)[0];
@@ -735,6 +748,10 @@ export function runFnafPhaseTick(
   if (state.dayNumber >= 3) {
     powerDrain += Math.min(24, (state.dayNumber - 2) * 7);
   }
+  const powerGen = state.config.fnafPowerGenerosity ?? 'standard';
+  const powerDrainMult =
+    powerGen === 'tight' ? 1.28 : powerGen === 'backup_generator' ? 0.64 : 1.0;
+  powerDrain = Math.round(powerDrain * powerDrainMult);
   sys.fnafPowerReserve = Math.max(0, 100 - powerDrain);
 
   // 2. Relocate Freddy & Foxy for Midnight Shift (scaled by Custom Night AI)
@@ -768,6 +785,11 @@ export function runFnafPhaseTick(
     sys.fnafPuppetAwake = false;
     anims.puppet = 'lake';
   } else {
+    const nightBoxSpeed = state.config.fnafMusicBoxDrainSpeed ?? 'standard';
+    const nightBoxDrainMult =
+      nightBoxSpeed === 'forgiving' ? 0.65 : nightBoxSpeed === 'relentless' ? 1.42 : 1.0;
+    const nightBoxWindDelta =
+      nightBoxSpeed === 'forgiving' ? 0.16 : nightBoxSpeed === 'relentless' ? -0.14 : 0;
     const livingNightCount = living().length;
     const smallCountNightScale =
       livingNightCount <= 8 ? 0.55 : livingNightCount <= 14 ? 0.68 : livingNightCount <= 24 ? 0.80 : 1.0;
@@ -775,13 +797,18 @@ export function runFnafPhaseTick(
       state.dayNumber >= 3 ? (state.dayNumber - 2) * (livingNightCount <= 24 ? 4 : 7) : 0;
     const rawNightBoxDrain = 28 + Math.floor(rng() * 16) + nightDayEscalation;
     const nightBoxDrain = Math.round(
-      rawNightBoxDrain * (0.48 + puppetAi * 0.052) * smallCountNightScale
+      rawNightBoxDrain * (0.48 + puppetAi * 0.052) * smallCountNightScale * nightBoxDrainMult
     );
     sys.fnafMusicBoxWind = Math.max(0, (sys.fnafMusicBoxWind ?? 100) - nightBoxDrain);
     const prizeNightTributes = living().filter((t) => t.location === 'lake');
     const nightWindThreshold = livingNightCount <= 24 ? 48 : 35;
-    const nightWindChance =
-      livingNightCount <= 14 ? 0.62 : livingNightCount <= 24 ? 0.52 : 0.38;
+    const nightWindChance = Math.min(
+      0.92,
+      Math.max(
+        0.12,
+        (livingNightCount <= 14 ? 0.62 : livingNightCount <= 24 ? 0.52 : 0.38) + nightBoxWindDelta
+      )
+    );
     if (
       prizeNightTributes.length > 0 &&
       sys.fnafMusicBoxWind > 0 &&

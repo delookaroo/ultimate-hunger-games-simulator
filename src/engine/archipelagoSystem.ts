@@ -201,6 +201,7 @@ export function runArchipelagoPhase(
   const sys = state.biomeSystemState ?? (state.biomeSystemState = {});
   const breakoutMode = isArchipelagoBreakoutMode(state);
 
+  const wedgeSpeed = state.config.archipelagoWedgeSpeed ?? 'standard';
   // Initialize clockwork arena state
   if (sys.archClockHour === undefined) {
     sys.archClockHour = 1;
@@ -210,9 +211,22 @@ export function runArchipelagoPhase(
     sys.archBreakoutCrewIds = [];
   } else {
     const curStage = sys.archBreakoutStage ?? 0;
-    const step = breakoutMode && curStage >= 4 ? 4 : breakoutMode && curStage >= 3 ? 3 : 2;
-    const nextHour = ((sys.archClockHour - 1 + step) % 12) + 1;
-    if (sys.archClockHour < 12 && sys.archClockHour + step >= 12) {
+    const baseStep =
+      wedgeSpeed === 'slow'
+        ? breakoutMode && curStage >= 4
+          ? 2
+          : 1
+        : wedgeSpeed === 'overload'
+        ? breakoutMode && curStage >= 3
+          ? 4
+          : 3
+        : breakoutMode && curStage >= 4
+        ? 4
+        : breakoutMode && curStage >= 3
+        ? 3
+        : 2;
+    const nextHour = ((sys.archClockHour - 1 + baseStep) % 12) + 1;
+    if (sys.archClockHour < 12 && sys.archClockHour + baseStep >= 12) {
       sys.archClockHour = 12;
     } else {
       sys.archClockHour = nextHour;
@@ -350,7 +364,13 @@ export function runArchipelagoPhase(
         Boolean(t.biomeState?.archInBreakoutCrew) ||
         (sys.archBreakoutCrewIds ?? []).includes(t.id)
     );
-    const triggerChance = gamemakerWedgeOverridden ? 0.88 : crewInWedge.length > 0 && earlyStage >= 2 ? 0.72 : 0.58;
+    const baseTrigger = gamemakerWedgeOverridden ? 0.88 : crewInWedge.length > 0 && earlyStage >= 2 ? 0.72 : 0.58;
+    const triggerChance =
+      wedgeSpeed === 'slow'
+        ? Math.max(0.28, baseTrigger - 0.16)
+        : wedgeSpeed === 'overload'
+        ? Math.min(0.96, baseTrigger + 0.22)
+        : baseTrigger;
     if (targetsInWedge.length > 0 && rng() < triggerChance) {
       const target =
         crewInWedge.length > 0 && (gamemakerWedgeOverridden || rng() < Math.min(0.85, 0.35 + earlyStage * 0.14))
@@ -401,7 +421,12 @@ export function runArchipelagoPhase(
           text: `${overridePrefix}Dozens of crested black Jabberjays descend on ${target.name} in ${locLabel(state, wedge.loc)}, shrieking in the agonized voices of their loved ones and shattering their focus!`,
           involvedIds: [target.id],
         });
-      } else if (rng() < (gamemakerWedgeOverridden ? 0.24 : 0.20) && living.length > 2) {
+      } else if (
+        rng() <
+          ((gamemakerWedgeOverridden ? 0.24 : 0.20) +
+            (wedgeSpeed === 'overload' ? 0.08 : wedgeSpeed === 'slow' ? -0.06 : 0)) &&
+        living.length > 2
+      ) {
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
@@ -423,7 +448,8 @@ export function runArchipelagoPhase(
   }
 
   // 3. SPINNING CORNUCOPIA RESET
-  if (!isNight && rng() < 0.14 && living.length >= 4) {
+  const spinChance = wedgeSpeed === 'overload' ? 0.24 : wedgeSpeed === 'slow' ? 0.07 : 0.14;
+  if (!isNight && rng() < spinChance && living.length >= 4) {
     sys.archCornucopiaSpins = (sys.archCornucopiaSpins ?? 0) + 1;
     const onCorn = living.filter((t) => t.alive && t.location === 'cornucopia');
     for (const c of onCorn) {

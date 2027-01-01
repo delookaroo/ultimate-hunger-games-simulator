@@ -247,6 +247,60 @@ export const CROSS_BIOME_GIMMICKS: CrossBiomeGimmickDef[] = [
     category: 'classes',
     description: 'Tributes wear a Pip-Boy with V.A.T.S. critical targeting, RadAway, and wasteland perks.',
   },
+  {
+    id: 'mad_max_vehicles',
+    label: 'Mad Max War-Rigs & Guzzoline',
+    shortLabel: 'Road Warrior',
+    accentHex: '#F97316',
+    sourceBiomeId: 'mad_max',
+    category: 'classes',
+    description: 'Tributes start with jury-rigged Interceptors or War-Rigs powered by scarce Guzzoline for ramming charges and convoy raids.',
+  },
+  {
+    id: 'gothic_bloodlines',
+    label: 'Gothic Bloodlines & Hunters',
+    shortLabel: 'Gothic Blood',
+    accentHex: '#DC2626',
+    sourceBiomeId: 'haunted_castle',
+    category: 'powers',
+    description: 'Tributes spawn as Vampires (night drain), Werewolves (full-moon fury), or Silver-Armed Monster Hunters.',
+  },
+  {
+    id: 'mythic_pantheon',
+    label: 'Olympian Blessings & Styx Trials',
+    shortLabel: 'Mythic Boon',
+    accentHex: '#FBBF24',
+    sourceBiomeId: 'celestial_heavens',
+    category: 'powers',
+    description: 'Tributes bear divine Olympian blessings and a one-time River Styx second-chance trial upon lethal injury.',
+  },
+  {
+    id: 'cyberpunk_chrome',
+    label: 'Cyberpunk Chrome & Cyberpsychosis',
+    shortLabel: 'Netrunner',
+    accentHex: '#06B6D4',
+    sourceBiomeId: 'cyberpunk_city',
+    category: 'classes',
+    description: 'Sandevistan reflexes, Mantis Blades, and ICE-breaker hacks—with rising risk of cyberpsychosis overdrive.',
+  },
+  {
+    id: 'fairytale_archetypes',
+    label: 'Fairytale Archetypes & Potions',
+    shortLabel: 'Fairytale',
+    accentHex: '#84CC16',
+    sourceBiomeId: 'shreks_swamp',
+    category: 'classes',
+    description: 'Ogre might, Swashbuckling Cat agility, or Fairy Godmother potion deals carried into any arena.',
+  },
+  {
+    id: 'springfield_chaos',
+    label: 'Springfield Quirks & Stonecutters',
+    shortLabel: 'Springfield',
+    accentHex: '#FACC15',
+    sourceBiomeId: 'springfield',
+    category: 'classes',
+    description: 'Cartoon durability, Duff/Krusty survival quirks, and secret Stonecutters lodge pacts.',
+  },
 ];
 
 export interface CrossBiomeThreatDef {
@@ -419,6 +473,62 @@ export const CROSS_BIOME_THREATS: CrossBiomeThreatDef[] = [
     kind: 'boss',
     description: 'A colossal venomous hornet matriarch hunts across sectors, targeting Royal Jelly thieves and Alarm-Marked prey.',
   },
+  {
+    id: 'xeno_queen_boss',
+    label: 'Xenomorph Queen & Egg Chamber',
+    accentHex: '#A3E635',
+    sourceBiomeId: 'hadleys_hope',
+    kind: 'boss',
+    description: 'A towering Xenomorph Queen spawns independently with Facehugger eggs—mixable with or without standard Xeno stalkers.',
+  },
+  {
+    id: 'comic_crisis_bosses',
+    label: 'Comic Crisis Villains (Thanos / Darkseid)',
+    accentHex: '#A855F7',
+    sourceBiomeId: 'marvel_universe',
+    kind: 'boss',
+    description: 'An omega-level supervillain (Thanos, Darkseid, Magneto, or Master Mold) invades the arena and clashes with other bosses.',
+  },
+  {
+    id: 'gothic_monsters',
+    label: 'Classic Gothic Monsters (Dracula & Co.)',
+    accentHex: '#B91C1C',
+    sourceBiomeId: 'haunted_castle',
+    kind: 'boss',
+    description: 'Count Dracula, Frankenstein’s Monster, or the Crypt Mummy stalk the arena—strongest under nightfall and Blood Moons.',
+  },
+  {
+    id: 'eldritch_awakening',
+    label: 'Eldritch Cult & Star-Spawn Awakening',
+    accentHex: '#14B8A6',
+    sourceBiomeId: 'lovecraft',
+    kind: 'outbreak',
+    description: 'An escalating Cosmic Awakening meter erodes sanity, recruits Old One Cultists, and manifests a Star-Spawn colossus.',
+  },
+  {
+    id: 'halo_flood_outbreak',
+    label: 'Halo Flood Parasite Outbreak',
+    accentHex: '#65A30D',
+    sourceBiomeId: 'halo_ring',
+    kind: 'outbreak',
+    description: 'Flood Infection Forms swarm sectors and turn fallen or overwhelmed tributes into relentless Combat Forms.',
+  },
+  {
+    id: 'backrooms_entities',
+    label: 'Backrooms Entities (Smilers & Skin-Stealers)',
+    accentHex: '#EAB308',
+    sourceBiomeId: 'the_backrooms',
+    kind: 'boss',
+    description: 'Lurking Smilers, Skin-Stealers, and Partygoers prowl dark corridors and ambush isolated survivors.',
+  },
+  {
+    id: 'fairytale_dragon',
+    label: 'Castle Dragon & Fairytale Torch Mob',
+    accentHex: '#EF4444',
+    sourceBiomeId: 'shreks_swamp',
+    kind: 'boss',
+    description: 'A fire-breathing Castle Dragon swoops across sectors alongside angry pitchfork mobs hunting tributes.',
+  },
 ];
 
 export interface CrossBiomeEnvRuleDef {
@@ -520,6 +630,55 @@ export const CROSS_BIOME_ENV_RULES: CrossBiomeEnvRuleDef[] = [
     accentHex: '#EAB308',
     sourceBiomeId: 'giant_insect_hive',
     description: 'Giant soldier-ant patrols sweep sectors unless masked by Hive Pheromone Glands, while cunning rivals hurl Alarm Pheromone Sacs to paint targets for the swarm.',
+  },
+  {
+    id: 'fnaf_power_and_doors',
+    label: 'FNAF Night Power Grid & Security Doors',
+    accentHex: '#F59E0B',
+    sourceBiomeId: 'fnaf_pizzeria',
+    description: '0–100% night battery reserve lets tributes lock steel blast doors against night threats—but hitting 0% triggers a lethal blackout!',
+  },
+  {
+    id: 'fnaf_music_box',
+    label: 'Prize Corner Music Box (The Puppet)',
+    accentHex: '#F43F5E',
+    sourceBiomeId: 'fnaf_pizzeria',
+    description: 'An unwinding Music Box must be wound each cycle or The Puppet awakens and glides past every defense to claim a victim.',
+  },
+  {
+    id: 'sinking_floodwaters',
+    label: 'Rising Floodwaters & Sinking Countdown',
+    accentHex: '#0EA5E9',
+    sourceBiomeId: 'sinking_ocean_liner',
+    description: 'Rising water progressively floods arena sectors phase by phase, forcing survivors toward high ground and desperate final stands.',
+  },
+  {
+    id: 'backrooms_noclip',
+    label: 'Backrooms No-Clip Reality Shifts',
+    accentHex: '#CA8A04',
+    sourceBiomeId: 'the_backrooms',
+    description: 'Unstable geometry randomly no-clips tributes between sectors, breaking up alliances and dropping rivals straight into ambushes.',
+  },
+  {
+    id: 'holodeck_glitches',
+    label: 'Star Trek Holodeck Safety-Off Glitches',
+    accentHex: '#38BDF8',
+    sourceBiomeId: 'star_trek_enterprise',
+    description: 'Malfunctioning holographic emitters conjure lethal historical traps, phantom duelists, or emergency med-bays mid-phase.',
+  },
+  {
+    id: 'cordyceps_spores',
+    label: 'Cordyceps Spore Haze & Reanimation',
+    accentHex: '#A855F7',
+    sourceBiomeId: 'mushroom_forest',
+    description: 'Floating fungal spores infect weakened tributes and raise fallen corpses as roaming Cordyceps Spore-Husks.',
+  },
+  {
+    id: 'poison_paradise',
+    label: '50th Games Poison Paradise',
+    accentHex: '#EC4899',
+    sourceBiomeId: 'fiftieth_hunger_games',
+    description: 'Deceptively lush flora, fruit, and sparkling water conceal deadly Capitol toxins unless purified or identified by sharp INT.',
   },
 ];
 
@@ -627,6 +786,13 @@ const NATIVE_GIMMICK_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeGimmickId>
   zelda_hyrule: 'hyrule_hero',
   halo_ring: 'halo_spartan',
   fallout_wasteland: 'fallout_vault',
+  mad_max: 'mad_max_vehicles',
+  haunted_castle: 'gothic_bloodlines',
+  celestial_heavens: 'mythic_pantheon',
+  hades_underworld: 'mythic_pantheon',
+  cyberpunk_city: 'cyberpunk_chrome',
+  shreks_swamp: 'fairytale_archetypes',
+  springfield: 'springfield_chaos',
 };
 
 const NATIVE_THREATS_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeThreatId[]>> = {
@@ -634,9 +800,9 @@ const NATIVE_THREATS_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeThreatId[]
   star_trek_enterprise: ['borg_collective'],
   green_lantern_oa: ['blackest_night'],
   matrix_construct: ['agent_smith_virus'],
-  hadleys_hope: ['xenomorph_hive'],
+  hadleys_hope: ['xenomorph_hive', 'xeno_queen_boss'],
   orbital_station: ['xenomorph_hive'],
-  avp_pyramid: ['xenomorph_hive', 'predator_hunter'],
+  avp_pyramid: ['xenomorph_hive', 'xeno_queen_boss', 'predator_hunter'],
   zombie_apocalypse: ['zombie_horde'],
   godzilla_tokyo: ['godzilla_kaiju'],
   predator_jungle: ['predator_hunter'],
@@ -662,6 +828,15 @@ const NATIVE_THREATS_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeThreatId[]
   giant_house: ['giant_housecat', 'giant_roomba'],
   infernal_hellscape: ['arch_demon_balrog'],
   giant_insect_hive: ['brood_mother_queen'],
+  marvel_universe: ['comic_crisis_bosses'],
+  dc_universe: ['comic_crisis_bosses'],
+  xmen_mansion: ['comic_crisis_bosses'],
+  spiderman_nyc: ['comic_crisis_bosses'],
+  haunted_castle: ['gothic_monsters'],
+  lovecraft: ['eldritch_awakening'],
+  halo_ring: ['halo_flood_outbreak'],
+  the_backrooms: ['backrooms_entities'],
+  shreks_swamp: ['fairytale_dragon'],
 };
 
 const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleId[]>> = {
@@ -679,6 +854,12 @@ const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleI
   lovecraft: ['eldritch_portals'],
   infernal_hellscape: ['faustian_pacts'],
   giant_insect_hive: ['hive_swarm_patrols'],
+  fnaf_pizzeria: ['fnaf_power_and_doors', 'fnaf_music_box'],
+  sinking_ocean_liner: ['sinking_floodwaters'],
+  the_backrooms: ['backrooms_noclip'],
+  star_trek_enterprise: ['holodeck_glitches'],
+  mushroom_forest: ['cordyceps_spores'],
+  fiftieth_hunger_games: ['poison_paradise'],
 };
 
 export function getNativeGimmickForBiome(biomeId: ArenaThemeId): CrossBiomeGimmickId | null {
@@ -1256,6 +1437,73 @@ export const CROSS_BIOME_THREAT_CANON_SPECS: Record<CrossBiomeThreatId, CrossBio
     canonEncounterRate: 0.32,
     canonTierLabel: 'Colossal Hornet Hive Sovereign',
   },
+  xeno_queen_boss: {
+    balancedHp: 210,
+    canonHp: 295,
+    balancedPowerBonus: 4.2,
+    canonPowerBonus: 9.2,
+    balancedEncounterRate: 0.44,
+    canonEncounterRate: 0.34,
+    canonTierLabel: 'Xenomorph Hive Matriarch',
+  },
+  comic_crisis_bosses: {
+    balancedHp: 230,
+    canonHp: 520,
+    balancedPowerBonus: 4.6,
+    canonPowerBonus: 16.5,
+    balancedEncounterRate: 0.38,
+    canonEncounterRate: 0.18,
+    canonTierLabel: 'Omega-Level Comic Tyrant',
+  },
+  gothic_monsters: {
+    balancedHp: 175,
+    canonHp: 235,
+    balancedPowerBonus: 3.6,
+    canonPowerBonus: 6.4,
+    balancedEncounterRate: 0.40,
+    canonEncounterRate: 0.32,
+    canonTierLabel: 'Immortal Gothic Fiend',
+  },
+  eldritch_awakening: {
+    balancedHp: 220,
+    canonHp: 460,
+    balancedPowerBonus: 4.4,
+    canonPowerBonus: 14.5,
+    balancedEncounterRate: 0.34,
+    canonEncounterRate: 0.20,
+    canonTierLabel: 'Cosmic Star-Spawn Outbreak',
+    balancedOutbreakThreshold: 7.5,
+    canonOutbreakThreshold: 11.5,
+  },
+  halo_flood_outbreak: {
+    balancedHp: 0,
+    canonHp: 0,
+    balancedPowerBonus: 0,
+    canonPowerBonus: 0,
+    balancedEncounterRate: 0.36,
+    canonEncounterRate: 0.24,
+    canonTierLabel: 'Parasitic Flood Hive',
+    balancedOutbreakThreshold: 7.4,
+    canonOutbreakThreshold: 11.0,
+  },
+  backrooms_entities: {
+    balancedHp: 150,
+    canonHp: 170,
+    balancedPowerBonus: 3.2,
+    canonPowerBonus: 5.0,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.38,
+    canonTierLabel: 'Liminal Stalker Entity',
+  },
+  fairytale_dragon: {
+    balancedHp: 195,
+    canonHp: 310,
+    balancedPowerBonus: 4.0,
+    canonPowerBonus: 8.8,
+    balancedEncounterRate: 0.38,
+    canonEncounterRate: 0.26,
+    canonTierLabel: 'Fire-Breathing Keep Dragon',
+  },
 };
 
 export function getMixedCrossBiomeWeaponPool(state: EngineState): string[] {
@@ -1530,6 +1778,121 @@ function applySingleGimmickToTribute(
       return {
         label: 'Vault Dweller (Pip-Boy & V.A.T.S.)',
         summary: 'V.A.T.S. critical targeting bonus + 2 RadAway packs & radiation resilience.',
+        color: def.accentHex,
+      };
+    }
+
+    case 'mad_max_vehicles': {
+      const rigs = ['V8 Pursuit Interceptor', 'Spiked Buzzard Buggy', 'Armored War-Rig', 'Nitro Sand-Runner'];
+      const rigName = pickRng(rigs, rng);
+      t.biomeState.crossBiomeWarRigName = rigName;
+      t.biomeState.crossBiomeWarRigFuel = 4;
+      return {
+        label: `Road Warrior · ${rigName}`,
+        summary: `High-speed vehicle armor, ramming momentum, and 4 Guzzoline charges.`,
+        color: def.accentHex,
+      };
+    }
+
+    case 'gothic_bloodlines': {
+      const line =
+        t.morality === 'good'
+          ? 'hunter'
+          : t.morality === 'evil'
+          ? pickRng(['vampire', 'werewolf'] as const, rng)
+          : pickRng(['vampire', 'werewolf', 'hunter'] as const, rng);
+      t.biomeState.crossBiomeGothicBloodline = line;
+      if (line === 'vampire') {
+        t.biomeState.isVampire = true;
+        t.biomeState.castleFaction = 'vampire';
+      } else if (line === 'werewolf') {
+        t.biomeState.isWerewolf = true;
+        t.biomeState.castleFaction = 'werewolf';
+      } else {
+        t.biomeState.isMonsterHunter = true;
+        t.biomeState.castleFaction = 'hunter';
+      }
+      const label =
+        line === 'vampire'
+          ? 'Vampire Aristocrat'
+          : line === 'werewolf'
+          ? 'Lycanthrope Werewolf'
+          : 'Silver Monster Hunter';
+      const summary =
+        line === 'vampire'
+          ? 'Nighttime combat surge & blood-drain healing; scorched by harsh daylight.'
+          : line === 'werewolf'
+          ? 'Ferocious nocturnal & Blood Moon melee power with relentless endurance.'
+          : 'Blessed silver weaponry that shreds undead, cursed foes, and roaming monsters.';
+      return { label: `Gothic Bloodline · ${label}`, summary, color: def.accentHex };
+    }
+
+    case 'mythic_pantheon': {
+      const boons = [
+        'Aegis of Athena',
+        'Thunderbolt of Zeus',
+        'Cunning of Hermes',
+        'Fury of Ares',
+        'Trident Tide of Poseidon',
+        'Shadow of Hades',
+      ];
+      const boon = pickRng(boons, rng);
+      t.biomeState.crossBiomeMythicBoon = boon;
+      t.biomeState.crossBiomeStyxReviveReady = true;
+      return {
+        label: `Mythic Boon · ${boon}`,
+        summary: `Divine combat favor (${boon}) plus a one-time River Styx trial against death.`,
+        color: def.accentHex,
+      };
+    }
+
+    case 'cyberpunk_chrome': {
+      const chromeList = [
+        'Sandevistan Reflex Booster',
+        'Thermal Mantis Blades',
+        'Gorilla Cyber-Arms',
+        'Subdermal Arasaka Plating',
+        'Netrunner Quickhack Deck',
+      ];
+      const chromeName = pickRng(chromeList, rng);
+      t.biomeState.crossBiomeChromeTier = 2;
+      t.biomeState.crossBiomeChromeName = chromeName;
+      return {
+        label: `Cyberware · ${chromeName}`,
+        summary: `Military-grade ${chromeName} (+combat & evasion), risking cyberpsychosis overdrive.`,
+        color: def.accentHex,
+      };
+    }
+
+    case 'fairytale_archetypes': {
+      const roles = [
+        'Swamp Ogre Brawler',
+        'Swashbuckling Boots Rogue',
+        'Enchanted Dragon Knight',
+        'Happily-Ever-After Alchemist',
+      ];
+      const role = pickRng(roles, rng);
+      t.biomeState.crossBiomeFairytaleRole = role;
+      return {
+        label: `Fairytale · ${role}`,
+        summary: `${role} instincts, fairytale durability, and lucky potion salvages.`,
+        color: def.accentHex,
+      };
+    }
+
+    case 'springfield_chaos': {
+      const quirks = [
+        'Stonecutters Secret Member',
+        'Duff-Fueled Brawler',
+        'Krusty Prop Daredevil',
+        'Sector 7G Safety Inspector',
+      ];
+      const quirk = pickRng(quirks, rng);
+      t.biomeState.crossBiomeSpringfieldQuirk = quirk;
+      t.biomeState.crossBiomeStonecutterMember = quirk === 'Stonecutters Secret Member' || rng() < 0.35;
+      return {
+        label: `Springfield · ${quirk}`,
+        summary: `Cartoon survival luck, ${quirk} perks${t.biomeState.crossBiomeStonecutterMember ? ', and Stonecutters lodge backing' : ''}.`,
         color: def.accentHex,
       };
     }
@@ -1834,6 +2197,108 @@ export function initCrossBiomeMechanics(
         });
         break;
       }
+      case 'xeno_queen_boss': {
+        const hp = bossHp(threatId);
+        sys.crossBiomeXenoQueenAlive = true;
+        sys.crossBiomeBosses.push({
+          id: 'cb_xeno_queen',
+          threatId,
+          name: 'Xenomorph Queen',
+          title: 'Egg-Chamber Hive Matriarch',
+          location: pickBossLoc(),
+          hp,
+          maxHp: hp,
+          alive: true,
+          kills: 0,
+          accentHex: '#A3E635',
+        });
+        break;
+      }
+      case 'comic_crisis_bosses': {
+        const hp = bossHp(threatId);
+        const villains = [
+          { name: 'Thanos, The Mad Titan', title: 'Infinity Crisis Tyrant', color: '#A855F7' },
+          { name: 'Darkseid of Apokolips', title: 'Lord of the Omega Effect', color: '#6366F1' },
+          { name: 'Magneto, Master of Magnetism', title: 'Brotherhood Omega Mutant', color: '#DC2626' },
+          { name: 'Master Mold Sentinel', title: 'Prime Mutant-Hunter Construct', color: '#38BDF8' },
+        ];
+        const v = pickRng(villains, rng);
+        sys.crossBiomeBosses.push({
+          id: 'cb_comic_crisis',
+          threatId,
+          name: v.name,
+          title: v.title,
+          location: pickBossLoc(),
+          hp,
+          maxHp: hp,
+          alive: true,
+          kills: 0,
+          accentHex: v.color,
+        });
+        break;
+      }
+      case 'gothic_monsters': {
+        const hp = bossHp(threatId);
+        const monsters = [
+          { name: 'Count Dracula', title: 'Lord of the Undead', color: '#B91C1C' },
+          { name: "Frankenstein's Monster", title: 'Stitched Lightning Colossus', color: '#22C55E' },
+          { name: 'Imhotep, Crypt Mummy', title: 'Cursed Pharaoh Stalker', color: '#D97706' },
+        ];
+        const m = pickRng(monsters, rng);
+        sys.crossBiomeBosses.push({
+          id: 'cb_gothic_monster',
+          threatId,
+          name: m.name,
+          title: m.title,
+          location: pickBossLoc(),
+          hp,
+          maxHp: hp,
+          alive: true,
+          kills: 0,
+          accentHex: m.color,
+        });
+        break;
+      }
+      case 'eldritch_awakening': {
+        sys.crossBiomeEldritchAwakening = 15;
+        break;
+      }
+      case 'halo_flood_outbreak': {
+        sys.crossBiomeHaloFloodCount = Math.max(4, Math.round(livingTributes.length * 0.25));
+        break;
+      }
+      case 'backrooms_entities': {
+        const hp = bossHp(threatId);
+        sys.crossBiomeBosses.push({
+          id: 'cb_backrooms_entity',
+          threatId,
+          name: 'Smiler & Skin-Stealer Pack',
+          title: 'Liminal Corridor Stalkers',
+          location: pickBossLoc(),
+          hp,
+          maxHp: hp,
+          alive: true,
+          kills: 0,
+          accentHex: '#EAB308',
+        });
+        break;
+      }
+      case 'fairytale_dragon': {
+        const hp = bossHp(threatId);
+        sys.crossBiomeBosses.push({
+          id: 'cb_fairytale_dragon',
+          threatId,
+          name: 'Crimson Castle Dragon',
+          title: 'Fire-Breathing Keep Guardian',
+          location: pickBossLoc(),
+          hp,
+          maxHp: hp,
+          alive: true,
+          kills: 0,
+          accentHex: '#EF4444',
+        });
+        break;
+      }
       default:
         break;
     }
@@ -1859,6 +2324,20 @@ export function initCrossBiomeMechanics(
       t.biomeState.falloutRadLevel = t.biomeState.falloutRadLevel ?? 0;
       t.biomeState.falloutRadAway = Math.max(t.biomeState.falloutRadAway ?? 0, 1);
     }
+  }
+  if (activeEnvRules.includes('fnaf_power_and_doors')) {
+    sys.crossBiomeFnafPower = 100;
+    sys.crossBiomeFnafDoorsLocked = false;
+  }
+  if (activeEnvRules.includes('fnaf_music_box')) {
+    sys.crossBiomeMusicBoxWind = 100;
+  }
+  if (activeEnvRules.includes('sinking_floodwaters')) {
+    sys.crossBiomeFloodStage = 0;
+    sys.crossBiomeFloodedLocations = [];
+  }
+  if (activeEnvRules.includes('cordyceps_spores')) {
+    sys.crossBiomeCordycepsHuskCount = 0;
   }
 
   // 3. Distribute Starting Gimmicks if any foreign starting gimmick is enabled!
@@ -2126,6 +2605,39 @@ export function getCrossBiomeCombatBonus(
           bonus += balanced ? 1.5 + (t.dex >= 3 ? 0.4 : 0) : 1.3 + (t.dex >= 3 ? 0.5 : 0);
           break;
         }
+        case 'mad_max_vehicles': {
+          const hasFuel = (bs?.crossBiomeWarRigFuel ?? 0) > 0;
+          bonus += hasFuel ? (balanced ? 1.8 : 2.6) : (balanced ? 0.5 : 0.4);
+          break;
+        }
+        case 'gothic_bloodlines': {
+          const line = bs?.crossBiomeGothicBloodline;
+          if (line === 'vampire') {
+            bonus += isNight ? (balanced ? 2.1 : 3.2) : (balanced ? 0.6 : 0.5);
+          } else if (line === 'werewolf') {
+            bonus += isNight ? (balanced ? 2.2 : 3.4) : (balanced ? 1.1 : 1.4);
+          } else {
+            bonus += balanced ? 1.7 : 2.2;
+          }
+          break;
+        }
+        case 'mythic_pantheon': {
+          bonus += balanced ? 1.9 : 3.5;
+          break;
+        }
+        case 'cyberpunk_chrome': {
+          const tier = bs?.crossBiomeChromeTier ?? 1;
+          bonus += balanced ? Math.min(2.2, 1.2 + tier * 0.45) : 1.8 + tier * 0.85;
+          break;
+        }
+        case 'fairytale_archetypes': {
+          bonus += balanced ? 1.5 : 1.9;
+          break;
+        }
+        case 'springfield_chaos': {
+          bonus += balanced ? 1.3 + (bs?.crossBiomeStonecutterMember ? 0.35 : 0) : 1.2 + (bs?.crossBiomeStonecutterMember ? 0.5 : 0);
+          break;
+        }
       }
     }
     if (balanced && gIds.length > 1) {
@@ -2328,13 +2840,30 @@ export function processCrossBiomePhaseTick(
   }
 
   const canonThreats = (state.config.crossBiomeThreatScaling ?? 'balanced') === 'canon';
+  const threatTiming = state.config.crossBiomeThreatTiming ?? 'gradual';
+  const clashFreq = state.config.crossBiomeBossClashFrequency ?? 'standard';
+  const threatsAwakeThisPhase =
+    threatTiming === 'day_one'
+      ? true
+      : threatTiming === 'mid_game'
+      ? dayNumber >= 3
+      : dayNumber >= 2 || isNight;
 
   // --- A. ROAMING CROSS-BIOME BOSSES & CROSS-BOSS CLASHES ---
-  const bosses = (sys.crossBiomeBosses ?? []).filter((b) => b.alive);
+  const bosses = threatsAwakeThisPhase
+    ? (sys.crossBiomeBosses ?? []).filter((b) => b.alive)
+    : [];
   if (bosses.length > 0) {
-    for (const boss of bosses) {
+    for (let bi = 0; bi < bosses.length; bi++) {
+      const boss = bosses[bi];
       if (layout.validLocations.length > 1 && rng() < 0.65) {
-        boss.location = pickRng(layout.validLocations, rng);
+        // In 'brawl' mode, bosses actively converge toward rival bosses to spark frequent Titan Clashes!
+        const rival = bosses.find((other) => other.id !== boss.id && other.alive);
+        if (clashFreq === 'brawl' && rival && rng() < 0.55) {
+          boss.location = rival.location;
+        } else {
+          boss.location = pickRng(layout.validLocations, rng);
+        }
       }
       if (boss.threatId === 'fnaf_animatronics' && !isNight) continue; // Nocturnal only!
     }
@@ -2505,7 +3034,9 @@ export function processCrossBiomePhaseTick(
         ) {
           continue;
         }
-        if (!canLog() || rng() > 0.55) continue;
+        const bossClashProb =
+          clashFreq === 'brawl' ? 0.90 : clashFreq === 'rare' ? 0.20 : 0.55;
+        if (!canLog() || rng() > bossClashProb) continue;
         spendLog();
         const specA = CROSS_BIOME_THREAT_CANON_SPECS[a.threatId];
         const specB = CROSS_BIOME_THREAT_CANON_SPECS[b.threatId];
@@ -2894,6 +3425,102 @@ export function processCrossBiomePhaseTick(
     }
   }
 
+  // Threat Outbreak: Eldritch Cult & Star-Spawn Awakening
+  if (threatsAwakeThisPhase && activeThreats.includes('eldritch_awakening') && living.length > 1) {
+    sys.crossBiomeEldritchAwakening = Math.min(100, (sys.crossBiomeEldritchAwakening ?? 15) + (isNight ? 18 : 11));
+    if (
+      sys.crossBiomeEldritchAwakening >= 85 &&
+      !(sys.crossBiomeBosses ?? []).some((b) => b.id === 'cb_eldritch_star_spawn')
+    ) {
+      const hp = canonThreats
+        ? CROSS_BIOME_THREAT_CANON_SPECS.eldritch_awakening.canonHp
+        : CROSS_BIOME_THREAT_CANON_SPECS.eldritch_awakening.balancedHp;
+      if (!sys.crossBiomeBosses) sys.crossBiomeBosses = [];
+      const loc = pickRng(layout.validLocations, rng);
+      sys.crossBiomeBosses.push({
+        id: 'cb_eldritch_star_spawn',
+        threatId: 'eldritch_awakening',
+        name: 'Star-Spawn of Cthulhu',
+        title: 'Awakened Cosmic Horror',
+        location: loc,
+        hp,
+        maxHp: hp,
+        alive: true,
+        kills: 0,
+        accentHex: '#14B8A6',
+      });
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: loc,
+        text: `COSMIC AWAKENING (100%)!! The sky fractures above ${theme.locationLabels[loc]} as a towering, tentacled Star-Spawn of Cthulhu manifests into the arena!`,
+      });
+    } else if (canLog() && rng() < 0.34) {
+      const target = pickRng(living.filter((t) => t.alive), rng);
+      if (target) {
+        spendLog();
+        target.insanityPoints = (target.insanityPoints ?? 0) + 2;
+        if (!target.biomeState) target.biomeState = {};
+        if ((target.insanityPoints ?? 0) >= 5 && !target.biomeState.eldritchWorshipper) {
+          target.biomeState.eldritchWorshipper = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'character',
+            locationId: target.location,
+            text: `OLD ONE CULTIST! Whispering abyssal chants in ${theme.locationLabels[target.location]} shatter ${target.name}’s mind—swearing allegiance to the Awakening (${sys.crossBiomeEldritchAwakening}%)!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: target.location,
+            text: `ELDRITCH WHISPERS (${sys.crossBiomeEldritchAwakening}%): Impossible non-Euclidean shadows coil through ${theme.locationLabels[target.location]}, eroding ${target.name}’s sanity!`,
+            involvedIds: [target.id],
+          });
+        }
+      }
+    }
+  }
+
+  // Threat Outbreak: Halo Flood Parasite Outbreak
+  if (threatsAwakeThisPhase && activeThreats.includes('halo_flood_outbreak') && living.length > 1 && canLog()) {
+    const fSpec = CROSS_BIOME_THREAT_CANON_SPECS.halo_flood_outbreak;
+    const fRate = canonThreats ? fSpec.canonEncounterRate : fSpec.balancedEncounterRate;
+    const fThresh = canonThreats
+      ? (fSpec.canonOutbreakThreshold ?? 11.0)
+      : (fSpec.balancedOutbreakThreshold ?? 7.4);
+    if (rng() < fRate) {
+      const target = pickRng(living.filter((t) => t.alive), rng);
+      if (target) {
+        spendLog();
+        const score = target.str + target.dex + getCrossBiomeCombatBonus(state, target, isNight) + rng() * 4.5;
+        if (score >= fThresh) {
+          sys.crossBiomeHaloFloodCount = Math.max(1, (sys.crossBiomeHaloFloodCount ?? 4) - 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `FLOOD SWARM REPULSED! ${target.name} blasts apart a skittering cluster of Flood Infection Forms in ${theme.locationLabels[target.location]} before they can latch on!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          sys.crossBiomeHaloFloodCount = (sys.crossBiomeHaloFloodCount ?? 4) + 2;
+          if (!target.biomeState) target.biomeState = {};
+          target.biomeState.crossBiomeFloodInfected = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: target.location,
+            text: `FLOOD ASSIMILATION! Parasitic Flood Infection Forms swarm ${target.name} in ${theme.locationLabels[target.location]}, mutating ${getPronouns(target).obj} into a grotesque Flood Combat Form!`,
+            involvedIds: [target.id],
+          });
+          killTribute(target, 'assimilated by the Halo Flood Parasite', null);
+        }
+      }
+    }
+  }
+
   // --- C. CROSS-BIOME ENVIRONMENTAL RULES & ALTERNATE WIN CONDITIONS ---
   if (activeEnvRules.includes('fallout_radiation')) {
     for (const t of living) {
@@ -3266,6 +3893,256 @@ export function processCrossBiomePhaseTick(
             involvedIds: [target.id],
           });
         }
+      }
+    }
+  }
+
+  // Env Rule: FNAF Night Power Grid & Security Doors
+  if (activeEnvRules.includes('fnaf_power_and_doors') && living.length > 1) {
+    if (!isNight) {
+      sys.crossBiomeFnafPower = 100;
+      sys.crossBiomeFnafDoorsLocked = false;
+    } else {
+      const drain = 26 + Math.floor(rng() * 20) + (state.dayNumber >= 3 ? 12 : 0);
+      sys.crossBiomeFnafPower = Math.max(0, (sys.crossBiomeFnafPower ?? 100) - drain);
+      sys.crossBiomeFnafDoorsLocked = sys.crossBiomeFnafPower > 20;
+      if (sys.crossBiomeFnafPower <= 0 && canLog()) {
+        const vic = pickRng(living.filter((t) => t.alive), rng);
+        if (vic) {
+          spendLog();
+          if (vic.dex + rng() * 5 < 7.2) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              locationId: vic.location,
+              text: `0% POWER BLACKOUT!! The security blast doors slam open across ${theme.locationLabels[vic.location]} as a glowing jingle echoes in the pitch dark—claiming ${vic.name} before 6:00 AM!`,
+              involvedIds: [vic.id],
+            });
+            killTribute(vic, 'claimed during a 0% Security Grid Power Outage', null);
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: vic.location,
+              text: `0% POWER BLACKOUT! Emergency lights die across ${theme.locationLabels[vic.location]}, forcing ${vic.name} to bolt blindly into the shadows until the 6:00 AM chime saves ${getPronouns(vic).obj}!`,
+              involvedIds: [vic.id],
+            });
+          }
+          sys.crossBiomeFnafPower = 45;
+        }
+      }
+    }
+  }
+
+  // Env Rule: Standalone Prize Corner Music Box (The Puppet)
+  if (activeEnvRules.includes('fnaf_music_box') && living.length > 1) {
+    const smallScale = living.length <= 12 ? 0.60 : living.length <= 24 ? 0.78 : 1.0;
+    const drain = Math.round((isNight ? 32 : 20) * smallScale);
+    sys.crossBiomeMusicBoxWind = Math.max(0, (sys.crossBiomeMusicBoxWind ?? 100) - drain);
+    if (sys.crossBiomeMusicBoxWind > 0 && sys.crossBiomeMusicBoxWind <= 45 && rng() < 0.52 && canLog()) {
+      const winder = [...living.filter((t) => t.alive)].sort((a, b) => b.int - a.int)[0];
+      if (winder) {
+        spendLog();
+        sys.crossBiomeMusicBoxWind = Math.min(100, sys.crossBiomeMusicBoxWind + 42);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: winder.location,
+          text: `MUSIC BOX WOUND (${sys.crossBiomeMusicBoxWind}%): ${winder.name} cranks the eerie cross-biome Prize Corner Music Box in ${theme.locationLabels[winder.location]}, keeping The Puppet sealed away!`,
+          involvedIds: [winder.id],
+        });
+      }
+    } else if (sys.crossBiomeMusicBoxWind <= 0 && canLog()) {
+      const vic = pickRng(living.filter((t) => t.alive), rng);
+      if (vic) {
+        spendLog();
+        const lethalProb = living.length <= 14 ? 0.50 : 0.72;
+        if (rng() < lethalProb) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: vic.location,
+            text: `MUSIC BOX EMPTY — THE PUPPET AWAKENS!! Pop Goes the Weasel shrieks across ${theme.locationLabels[vic.location]} as the lanky Marionette glides straight past every defense and claims ${vic.name}!`,
+            involvedIds: [vic.id],
+          });
+          killTribute(vic, 'claimed by The Puppet after the Music Box unwound', null);
+        } else {
+          vic.insanityPoints = (vic.insanityPoints ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: vic.location,
+            text: `THE PUPPET STRIKES! The Marionette bursts from its gift box in ${theme.locationLabels[vic.location]}, slashing ${vic.name} before ${vic.name} scrambles away!`,
+            involvedIds: [vic.id],
+          });
+        }
+        sys.crossBiomeMusicBoxWind = living.length <= 24 ? 75 : 55;
+      }
+    }
+  }
+
+  // Env Rule: Rising Floodwaters & Sinking Countdown
+  if (activeEnvRules.includes('sinking_floodwaters') && living.length > 1 && dayNumber >= 2) {
+    sys.crossBiomeFloodStage = Math.min(4, (sys.crossBiomeFloodStage ?? 0) + (rng() < 0.55 ? 1 : 0));
+    const floodable = layout.validLocations.filter((l) => l !== 'cornucopia');
+    if (floodable.length > 0 && sys.crossBiomeFloodStage >= 2 && canLog() && rng() < 0.45) {
+      const floodLoc = pickRng(floodable, rng);
+      const caught = living.filter((t) => t.alive && t.location === floodLoc);
+      if (caught.length > 0) {
+        const vic = pickRng(caught, rng);
+        spendLog();
+        if (vic.str + vic.dex + rng() * 4 < 7.2) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: floodLoc,
+            text: `RISING FLOODWATER SURGE (Stage ${sys.crossBiomeFloodStage}/4)! Raging dark water swallows ${theme.locationLabels[floodLoc]}, dragging ${vic.name} beneath the surge!`,
+            involvedIds: [vic.id],
+          });
+          killTribute(vic, 'drowned in the Rising Floodwaters', null);
+        } else {
+          vic.location = 'cornucopia';
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: 'cornucopia',
+            text: `HIGH-GROUND EVACUATION! Floodwaters surge through ${theme.locationLabels[floodLoc]}, forcing ${vic.name} to swim frantically toward ${theme.locationLabels.cornucopia}!`,
+            involvedIds: [vic.id],
+          });
+        }
+      }
+    }
+  }
+
+  // Env Rule: Backrooms No-Clip Reality Shifts
+  if (activeEnvRules.includes('backrooms_noclip') && layout.validLocations.length > 1 && living.length > 1 && canLog() && rng() < 0.42) {
+    const shifted = pickRng(living.filter((t) => t.alive), rng);
+    if (shifted) {
+      const others = layout.validLocations.filter((l) => l !== shifted.location);
+      const dest = pickRng(others, rng);
+      const oldLoc = shifted.location;
+      shifted.location = dest;
+      shifted.insanityPoints = (shifted.insanityPoints ?? 0) + 1;
+      spendLog();
+      logs.push({
+        id: makeEntryId(),
+        category: 'movement',
+        locationId: dest,
+        text: `NO-CLIP REALITY SHIFT! The floor beneath ${shifted.name} flickers like wet yellow carpet in ${theme.locationLabels[oldLoc]}—dropping ${getPronouns(shifted).obj} straight into ${theme.locationLabels[dest]}!`,
+        involvedIds: [shifted.id],
+      });
+    }
+  }
+
+  // Env Rule: Star Trek Holodeck Safety-Off Glitches
+  if (activeEnvRules.includes('holodeck_glitches') && living.length > 1 && canLog() && rng() < 0.38) {
+    const target = pickRng(living.filter((t) => t.alive), rng);
+    if (target) {
+      spendLog();
+      const roll = rng();
+      if (roll < 0.42) {
+        if (target.dex + target.int + rng() * 4 < 7.6) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: target.location,
+            text: `HOLODECK SAFETY OFF!! A glitching holo-emitter in ${theme.locationLabels[target.location]} materializes a lethal holographic Tommy-gun ambush—mowing down ${target.name}!`,
+            involvedIds: [target.id],
+          });
+          killTribute(target, 'slain by a Safety-Off Holodeck Glitch', null);
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: target.location,
+            text: `HOLODECK GLITCH! Flickering holographic swordsmen materialize in ${theme.locationLabels[target.location]}, but ${target.name} spots the emitter seam and dives clear!`,
+            involvedIds: [target.id],
+          });
+        }
+      } else {
+        target.treatedFood += 2;
+        target.treatedWater += 2;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: target.location,
+          text: `HOLODECK REPLICATOR SURGE! A shimmering Starfleet galley flickers into existence in ${theme.locationLabels[target.location]}, letting ${target.name} grab replicated rations (+2 food, +2 water) before it vanishes!`,
+          involvedIds: [target.id],
+        });
+      }
+    }
+  }
+
+  // Env Rule: Cordyceps Spore Haze & Reanimation
+  if (activeEnvRules.includes('cordyceps_spores') && living.length > 1 && canLog() && rng() < 0.38) {
+    const target = pickRng(living.filter((t) => t.alive), rng);
+    if (target) {
+      spendLog();
+      if (!target.biomeState) target.biomeState = {};
+      if (target.biomeState.crossBiomeCordycepsInfected) {
+        if (target.str + rng() * 4 < 6.4) {
+          sys.crossBiomeCordycepsHuskCount = (sys.crossBiomeCordycepsHuskCount ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            locationId: target.location,
+            text: `CORDYCEPS BLOOM! Fungal tendrils erupt across ${target.name} in ${theme.locationLabels[target.location]}, turning ${getPronouns(target).obj} into a shambling Cordyceps Spore-Husk!`,
+            involvedIds: [target.id],
+          });
+          killTribute(target, 'consumed by Cordyceps Spore-Husk infection', null);
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            locationId: target.location,
+            text: `SPORE FEVER! ${target.name} coughs up glowing violet spores in ${theme.locationLabels[target.location]} while fighting off the Cordyceps haze.`,
+            involvedIds: [target.id],
+          });
+        }
+      } else if (target.int + rng() * 4 < 6.2) {
+        target.biomeState.crossBiomeCordycepsInfected = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `CORDYCEPS SPORE CLOUD! ${target.name} inhales drifting golden mycelium spores in ${theme.locationLabels[target.location]} and catches Spore Fever!`,
+          involvedIds: [target.id],
+        });
+      }
+    }
+  }
+
+  // Env Rule: 50th Games Poison Paradise
+  if (activeEnvRules.includes('poison_paradise') && living.length > 1 && canLog() && rng() < 0.36) {
+    const target = pickRng(living.filter((t) => t.alive), rng);
+    if (target) {
+      spendLog();
+      if (target.int >= 3 && rng() < 0.55) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `POISON PARADISE SPOTTED: ${target.name} recognizes shimmering neurotoxin sap on vibrant fruit in ${theme.locationLabels[target.location]} and avoids eating it.`,
+          involvedIds: [target.id],
+        });
+      } else if (rng() < 0.42) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `POISON PARADISE! Drawn to fragrant crystalline blossoms in ${theme.locationLabels[target.location]}, ${target.name} collapses from lethal sweet-scented pollen!`,
+          involvedIds: [target.id],
+        });
+        killTribute(target, 'poisoned by the 50th Games Poison Paradise flora', null);
+      } else {
+        target.thirst = Math.max(10, target.thirst - 20);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `TOXIC NECTAR! ${target.name} sips deceptively clear stream water in ${theme.locationLabels[target.location]} and retches violently (-20 hydration)!`,
+          involvedIds: [target.id],
+        });
       }
     }
   }
