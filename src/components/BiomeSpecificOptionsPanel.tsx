@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArenaThemeId, SimulationConfig } from '../engine/types';
+import { ArenaThemeId, FnafCustomNightLevels, SimulationConfig } from '../engine/types';
 
 interface BiomeSpecificOptionsPanelProps {
   activeBiomeId: ArenaThemeId;
@@ -1036,6 +1036,191 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
         </div>
         <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
           Tune Colony Alert escalation, choose between capped 3-Stage Royal Jelly evolution (Worker → Soldier → Royal Guard) or uncapped chaos stacking, toggle the 4 named Hive Bosses, or toggle Webbed Grove silk-cocoon traps.
+        </p>
+      </div>
+    );
+  }
+
+  // ---- Freddy's After-Hours Pizzeria (Custom Night AI 0–20) ----
+  if (activeBiomeId === 'fnaf_pizzeria') {
+    const levels: FnafCustomNightLevels = {
+      freddy: simConfig.fnafCustomNightLevels?.freddy ?? 10,
+      bonnie: simConfig.fnafCustomNightLevels?.bonnie ?? 10,
+      chica: simConfig.fnafCustomNightLevels?.chica ?? 10,
+      foxy: simConfig.fnafCustomNightLevels?.foxy ?? 10,
+      puppet: simConfig.fnafCustomNightLevels?.puppet ?? 10,
+      goldenFreddy: simConfig.fnafCustomNightLevels?.goldenFreddy ?? 10,
+    };
+
+    const setLevel = (key: keyof FnafCustomNightLevels, value: number) => {
+      const clamped = Math.max(0, Math.min(20, Math.round(value)));
+      onChangeSimConfig({
+        ...simConfig,
+        fnafCustomNightLevels: { ...levels, [key]: clamped },
+      });
+    };
+
+    const applyPreset = (next: FnafCustomNightLevels) => {
+      onChangeSimConfig({
+        ...simConfig,
+        fnafCustomNightLevels: next,
+      });
+    };
+
+    const tierLabel = (val: number) =>
+      val === 0
+        ? 'Off'
+        : val <= 5
+        ? 'Low'
+        : val <= 12
+        ? 'Standard'
+        : val <= 17
+        ? 'Aggressive'
+        : '20-Mode';
+
+    const bots: Array<{
+      key: keyof FnafCustomNightLevels;
+      name: string;
+      role: string;
+      accent: string;
+    }> = [
+      { key: 'freddy', name: 'Freddy Fazbear', role: 'Dark Stalker & 0% Power Outage', accent: '#D97706' },
+      { key: 'bonnie', name: 'Bonnie', role: 'West Hallway Patrol', accent: '#8B5CF6' },
+      { key: 'chica', name: 'Chica', role: 'Kitchen & East Hallway Patrol', accent: '#EAB308' },
+      { key: 'foxy', name: 'Foxy', role: "Pirate's Cove Corridor Sprint", accent: '#EF4444' },
+      { key: 'puppet', name: 'The Puppet', role: 'Music Box · Ignores Locked Doors', accent: '#F43F5E' },
+      { key: 'goldenFreddy', name: 'Golden Freddy', role: "IT'S ME Hallucination Apparition", accent: '#FACC15' },
+    ];
+
+    return (
+      <div className="mt-3 pt-3 border-t border-[#F59E0B]/25 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#FBBF24]">
+            Custom Night AI Threat Levels (0–20)
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {[
+              {
+                label: 'Standard (10)',
+                preset: { freddy: 10, bonnie: 10, chica: 10, foxy: 10, puppet: 10, goldenFreddy: 10 },
+              },
+              {
+                label: '6/20 Mode (20)',
+                preset: { freddy: 20, bonnie: 20, chica: 20, foxy: 20, puppet: 20, goldenFreddy: 20 },
+              },
+              {
+                label: 'Chill Shift (5)',
+                preset: { freddy: 5, bonnie: 5, chica: 5, foxy: 5, puppet: 5, goldenFreddy: 5 },
+              },
+              {
+                label: 'Classic 4 Only',
+                preset: { freddy: 12, bonnie: 12, chica: 12, foxy: 12, puppet: 0, goldenFreddy: 0 },
+              },
+              {
+                label: 'All Off (0)',
+                preset: { freddy: 0, bonnie: 0, chica: 0, foxy: 0, puppet: 0, goldenFreddy: 0 },
+              },
+            ].map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => applyPreset(item.preset)}
+                className="px-2 py-1 text-[11px] font-semibold rounded bg-[#0F1419] border border-[#2A3441] text-[#CBD5E1] hover:text-white hover:border-[#F59E0B]/60 transition-colors cursor-pointer"
+              >
+                {item.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() =>
+                applyPreset({
+                  freddy: Math.floor(Math.random() * 21),
+                  bonnie: Math.floor(Math.random() * 21),
+                  chica: Math.floor(Math.random() * 21),
+                  foxy: Math.floor(Math.random() * 21),
+                  puppet: Math.floor(Math.random() * 21),
+                  goldenFreddy: Math.floor(Math.random() * 21),
+                })
+              }
+              className="px-2 py-1 text-[11px] font-semibold rounded bg-[#0F1419] border border-[#2A3441] text-[#FBBF24] hover:text-white hover:border-[#FBBF24]/70 transition-colors cursor-pointer"
+            >
+              Randomize
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          {bots.map((bot) => {
+            const val = levels[bot.key];
+            return (
+              <div
+                key={bot.key}
+                className={`rounded-lg border p-2.5 space-y-1.5 transition-colors ${
+                  val === 0
+                    ? 'bg-[#0C1016]/70 border-[#1E293B] opacity-75'
+                    : 'bg-[#0F1419] border-[#2A3441]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: val === 0 ? '#475569' : bot.accent }}
+                      />
+                      <span className="text-xs font-bold text-[#F8FAFC] truncate">{bot.name}</span>
+                    </div>
+                    <p className="text-[10px] text-[#94A3B8] truncate">{bot.role}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span
+                      className="text-sm font-mono font-bold tabular-nums"
+                      style={{ color: val === 0 ? '#64748B' : bot.accent }}
+                    >
+                      {val}
+                    </span>
+                    <span className="text-[10px] font-mono text-[#64748B]">/20</span>
+                    <div className="text-[9px] font-mono uppercase tracking-wider text-[#94A3B8]">
+                      {tierLabel(val)}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setLevel(bot.key, val - 1)}
+                    disabled={val <= 0}
+                    className="w-6 h-6 rounded bg-[#161E29] border border-[#2A3441] text-xs font-bold text-[#CBD5E1] hover:text-white disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                    aria-label={`Decrease ${bot.name} AI`}
+                  >
+                    −
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={20}
+                    step={1}
+                    value={val}
+                    onChange={(e) => setLevel(bot.key, Number(e.target.value))}
+                    className="flex-1 h-1.5 accent-[#F59E0B] cursor-pointer"
+                    aria-label={`${bot.name} AI Threat Level`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setLevel(bot.key, val + 1)}
+                    disabled={val >= 20}
+                    className="w-6 h-6 rounded bg-[#161E29] border border-[#2A3441] text-xs font-bold text-[#CBD5E1] hover:text-white disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                    aria-label={`Increase ${bot.name} AI`}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+          Set each animatronic’s AI from 0 (completely inactive) to 20 (relentless 20-Mode nightmare). Larger tribute rosters also automatically increase how many rooms active animatronics sweep each night.
         </p>
       </div>
     );

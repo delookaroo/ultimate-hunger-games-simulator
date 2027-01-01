@@ -24,6 +24,7 @@ import {
   Shield,
   Skull,
   SlidersHorizontal,
+  Swords,
   Trash2,
   Trophy,
   Upload,
@@ -121,6 +122,7 @@ type ResultsSectionKey =
   | 'events'
   | 'crisisBosses'
   | 'fnafAnimatronics'
+  | 'avpClash'
   | 'alienReport'
   | 'monsterRosters';
 
@@ -212,6 +214,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     kaijuKills: false,
     crisisBosses: false,
     fnafAnimatronics: false,
+    avpClash: false,
     alienReport: false,
     monsterRosters: false,
     standings: false,
@@ -264,6 +267,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       kaijuKills: collapsed,
       crisisBosses: collapsed,
       fnafAnimatronics: collapsed,
+      avpClash: collapsed,
       alienReport: collapsed,
       monsterRosters: collapsed,
       standings: collapsed,
@@ -2024,6 +2028,93 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     </div>
                   );
                 }
+              )}
+            </div>
+          </div>
+        </CollapsibleSection>
+      )}
+
+      {/* Alien vs. Predator — Species Clash & Kill Ledger (Native AvP Pyramid & Cross-Biome Combinations) */}
+      {(resultsTab === 'overview' || resultsTab === 'events' || resultsTab === 'all') &&
+        page.avpClashReport?.active && (
+        <CollapsibleSection
+          title={
+            <>
+              <Swords className="w-5 h-5 text-[#22D3EE]" />
+              <span>
+                Alien vs. Predator — Species Clash &amp; Kill Ledger
+                {page.avpClashReport.isCrossBiome ? ' (Cross-Biome War)' : ''}
+              </span>
+            </>
+          }
+          meta={`${page.avpClashReport.predatorXenoKills} Xenos Slain by Predators · ${page.avpClashReport.xenoPredatorKills} Predators Slain by Xenos`}
+          isCollapsed={collapsedSections.avpClash}
+          onToggle={() => toggleSection('avpClash')}
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-[#94A3B8]">
+              Direct species-warfare scoreboard comparing Yautja Predators (superior 1-on-1 hunters) against outnumbering Xenomorph swarms, alongside each side’s tribute kill tally.
+            </p>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-[#22D3EE]/35 bg-[#101823] p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-[#67E8F9]">
+                  Predators → Xenomorphs
+                </div>
+                <div className="text-2xl font-bold font-mono tabular-nums text-[#22D3EE] mt-1">
+                  {page.avpClashReport.predatorXenoKills}
+                </div>
+                <div className="text-[11px] text-[#94A3B8] mt-1">
+                  Xenomorphs killed by Predators
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#A3E635]/35 bg-[#111A14] p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-[#BEF264]">
+                  Xenomorphs → Predators
+                </div>
+                <div className="text-2xl font-bold font-mono tabular-nums text-[#A3E635] mt-1">
+                  {page.avpClashReport.xenoPredatorKills}
+                </div>
+                <div className="text-[11px] text-[#94A3B8] mt-1">
+                  Predators killed by Xenomorphs
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#38BDF8]/30 bg-[#121721] p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-[#93C5FD]">
+                  Predators → Tributes
+                </div>
+                <div className="text-2xl font-bold font-mono tabular-nums text-[#38BDF8] mt-1">
+                  {page.avpClashReport.predatorTributeKills}
+                </div>
+                <div className="text-[11px] text-[#94A3B8] mt-1">
+                  Tributes claimed by Predators
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#4ADE80]/30 bg-[#121A16] p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-[#86EFAC]">
+                  Xenomorphs → Tributes
+                </div>
+                <div className="text-2xl font-bold font-mono tabular-nums text-[#4ADE80] mt-1">
+                  {page.avpClashReport.xenoTributeKills}
+                </div>
+                <div className="text-[11px] text-[#94A3B8] mt-1">
+                  Tributes claimed by Xenomorphs
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-[#0F1822] border border-white/10 text-[#E2E8F0]">
+                Direct Species Clashes: {page.avpClashReport.totalClashes}
+              </span>
+              <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-[#0F1822] border border-white/10 text-[#67E8F9]">
+                Predators Surviving: {page.avpClashReport.predatorsRemaining}/{page.avpClashReport.predatorsTotal}
+              </span>
+              <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-[#0F1822] border border-white/10 text-[#BEF264]">
+                Xenomorphs Remaining: {page.avpClashReport.xenosRemaining} ({page.avpClashReport.xenosTotalSlain} Total Slain)
+              </span>
+              {page.avpClashReport.predatorNamesSlainByXenos.length > 0 && (
+                <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-[#1C1216] border border-[#F43F5E]/35 text-[#FDA4AF]">
+                  Predators Slain by Xenos: {page.avpClashReport.predatorNamesSlainByXenos.join(', ')}
+                </span>
               )}
             </div>
           </div>

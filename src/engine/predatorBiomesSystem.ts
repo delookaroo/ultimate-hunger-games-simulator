@@ -747,7 +747,7 @@ export function initPredatorBiomesState(state: EngineState, rng: () => number): 
   const rosterN = Object.keys(state.tributes).length;
 
   if (biomeId === 'predator_jungle') {
-    const hunterMaxHp = rosterN >= 48 ? 500 : rosterN >= 24 ? 380 : 270;
+    const hunterMaxHp = rosterN >= 48 ? 380 : rosterN >= 24 ? 290 : 215;
     sys.predHunterAlive = true;
     sys.predHunterMaxHp = hunterMaxHp;
     sys.predHunterHp = hunterMaxHp;
@@ -767,6 +767,7 @@ export function initPredatorBiomesState(state: EngineState, rng: () => number): 
     sys.predSelfDestructVictims = [];
     sys.predChopperReady = false;
     sys.predChopperExtractedIds = [];
+    sys.avpPredatorTributeKills = sys.avpPredatorTributeKills ?? 0;
     return;
   }
 
@@ -853,7 +854,7 @@ export function initPredatorBiomesState(state: EngineState, rng: () => number): 
     sys.avpGridPredatorKills = 0;
     sys.avpGridKilledNames = [];
     sys.avpGridSlayerName = null;
-    sys.avpWarriorsActive = Math.max(5, Math.min(18, Math.round(rosterN * 0.4)));
+    sys.avpWarriorsActive = Math.max(10, Math.min(38, Math.round(rosterN * 0.58)));
     sys.avpWarriorsSlain = 0;
     sys.avpWarriorLocation = 'lake';
     sys.avpWarriorKills = 0;
@@ -862,6 +863,12 @@ export function initPredatorBiomesState(state: EngineState, rng: () => number): 
     sys.avpHumanYautjaTruces = 0;
     sys.avpSelfDestructPhases = null;
     sys.avpElderHonorWinnerName = null;
+    sys.avpPredatorXenoKills = 0;
+    sys.avpXenoPredatorKills = 0;
+    sys.avpPredatorTributeKills = 0;
+    sys.avpXenoTributeKills = 0;
+    sys.avpTotalClashes = 0;
+    sys.avpPredatorsSlainByXenos = [];
   }
 }
 
@@ -1390,20 +1397,21 @@ function runPredatorJunglePhase(
     const mudAmbushers = mudHidden.filter((t) => isWorthyArmedPrey(state, t));
     const hunterCombatants = mudAmbushers.length > 0 && rng() < 0.6 ? mudAmbushers : worthyArmed;
 
-    // Limit Hunter encounters per phase so lethality stays thrilling & balanced (1–2 clashes per phase)
-    const maxClashes = rosterN >= 48 ? 2 : 1;
+    // Toned-down Hunter encounter cap so Val Verde stays thrilling without the Predator dominating the whole cast
+    const maxClashes = rosterN >= 64 ? 2 : 1;
     let clashes = 0;
+    let gotKillThisPhase = false;
 
     for (const fighter of hunterCombatants) {
-      if (clashes >= maxClashes || !sys.predHunterAlive || !fighter.alive) break;
+      if (clashes >= maxClashes || gotKillThisPhase || !sys.predHunterAlive || !fighter.alive) break;
       // Don't instantly wipe the final 1 survivor unless self-destruct or final duel
       if (activeLiving().length <= 1) break;
-      if (rng() > (isNight ? 0.78 : 0.68)) continue;
+      if (rng() > (isNight ? 0.62 : 0.52)) continue;
       clashes += 1;
 
       const isMudAmbush = (fighter.biomeState?.predMudCamoPhases ?? 0) > 0;
       const greenBloodRevealed = (sys.predHunterGreenBloodPhases ?? 0) > 0;
-      const maxHp = sys.predHunterMaxHp ?? 380;
+      const maxHp = sys.predHunterMaxHp ?? 290;
       const curHp = sys.predHunterHp ?? maxHp;
 
       // Check for Unmasking Threshold (<= 42% HP)
@@ -1429,13 +1437,13 @@ function runPredatorJunglePhase(
         (sys.predHunterUnmasked ? 0.9 : 0) +
         rng() * 3.6;
 
-      const hunterDefense = sys.predHunterCloaked ? 10.2 : sys.predHunterUnmasked ? 8.1 : 8.7;
+      const hunterDefense = sys.predHunterCloaked ? 9.1 : sys.predHunterUnmasked ? 7.4 : 7.9;
 
       if (tributeAttackScore >= hunterDefense) {
         // Tribute wounds the Jungle Hunter!
         const dmg =
-          (isMudAmbush ? 52 : hasHeavyCommandoWeapon(fighter) ? 38 : 24) +
-          (greenBloodRevealed ? 12 : 0) +
+          (isMudAmbush ? 56 : hasHeavyCommandoWeapon(fighter) ? 42 : 28) +
+          (greenBloodRevealed ? 14 : 0) +
           Math.floor(rng() * 24);
         const nextHp = Math.max(0, curHp - dmg);
         sys.predHunterHp = nextHp;
@@ -1488,14 +1496,15 @@ function runPredatorJunglePhase(
       } else {
         // Jungle Hunter counterstrikes / claims a Trophy Skull!
         const surviveScore =
-          fighter.dex * 0.85 +
-          fighter.str * 0.45 +
-          (fighter.armorId ? 0.9 : 0) +
-          (isMudAmbush ? 2.2 : 0) +
-          rng() * 3.6;
-        const killThreshold = sys.predHunterCloaked ? 8.6 : 7.8;
+          fighter.dex * 0.9 +
+          fighter.str * 0.5 +
+          (fighter.armorId ? 1.1 : 0) +
+          (isMudAmbush ? 2.4 : 0) +
+          rng() * 3.8;
+        const killThreshold = sys.predHunterCloaked ? 7.4 : 6.7;
 
         if (surviveScore < killThreshold && activeLiving().length > 1) {
+          gotKillThisPhase = true;
           sys.predHunterTrophySkulls = (sys.predHunterTrophySkulls ?? 0) + 1;
           sys.predHunterKilledNames = [...(sys.predHunterKilledNames ?? []), fighter.name];
           const killMove = sys.predHunterUnmasked
@@ -1516,6 +1525,9 @@ function runPredatorJunglePhase(
             null,
             logs
           );
+          if (!fighter.alive) {
+            sys.avpPredatorTributeKills = (sys.avpPredatorTributeKills ?? 0) + 1;
+          }
         } else {
           // Non-lethal severe slash or plasma burn (routes through canonical critical injury system!)
           logs.push({
@@ -1735,6 +1747,9 @@ function runAvpPyramidPhase(
         text: `CHESTBURSTER ERUPTION! A shrieking Xenomorph Chestburster bursts fatally from ${t.name} inside ${locLabel(state, t.location)} and vanishes into the obsidian ducts—swelling the Pyramid Hive (${sys.avpWarriorsActive} Warriors)!`,
       });
       cb.kill(t, 'killed by a Pyramid Chestburster eruption', null, logs);
+      if (!t.alive) {
+        sys.avpXenoTributeKills = (sys.avpXenoTributeKills ?? 0) + 1;
+      }
     }
   }
 
@@ -1812,24 +1827,27 @@ function runAvpPyramidPhase(
       : pick(ALL_LOCATIONS, rng);
   }
 
-  // 2F. TRUE THREE-WAY FACTION CLASHES: Youngblood Predators vs. Grid & Xenomorph Warriors!
+  // 2F. TRUE THREE-WAY FACTION CLASHES: Youngblood Predators vs. Grid & Outnumbering Xenomorph Warriors!
+  // Individual Predators overpower single Xenomorphs, but the Xenomorph Hive outnumbers them and can swarm & slay Predators!
   let gridClashedThisPhase = false;
   for (const pr of livingPreds()) {
-    // Clash vs Grid! (Capped to 1 Predator clash per phase so Grid stalks them sequentially instead of spamming 3 clashes at once)
-    if (!gridClashedThisPhase && sys.avpGridAlive && sys.avpGridLocation === pr.location && rng() < 0.72) {
+    // Clash vs Grid!
+    if (!gridClashedThisPhase && sys.avpGridAlive && sys.avpGridLocation === pr.location && rng() < 0.78) {
       gridClashedThisPhase = true;
       sys.avpThreeWayClashes = (sys.avpThreeWayClashes ?? 0) + 1;
-      const predPower = (pr.hasPlasmacaster ? 3.5 : 1.5) + (pr.blooded ? 2.0 : 0) + rng() * 5.0;
-      const gridPower = 4.6 + rng() * 5.0;
+      sys.avpTotalClashes = (sys.avpTotalClashes ?? 0) + 1;
+      const predPower = (pr.hasPlasmacaster ? 3.8 : 2.1) + (pr.blooded ? 1.8 : 0) + rng() * 5.0;
+      const gridPower = 4.4 + rng() * 5.0;
       const witnesses = activeLiving().filter((t) => t.location === pr.location);
 
       if (predPower >= gridPower) {
-        const dmg = (pr.hasPlasmacaster ? 68 : 44) + Math.floor(rng() * 32);
+        const dmg = (pr.hasPlasmacaster ? 72 : 48) + Math.floor(rng() * 32);
         sys.avpGridHp = Math.max(0, (sys.avpGridHp ?? 150) - dmg);
         if (sys.avpGridHp <= 0) {
           sys.avpGridAlive = false;
           sys.avpGridSlayerName = pr.name;
           pr.xenoKills += 1;
+          sys.avpPredatorXenoKills = (sys.avpPredatorXenoKills ?? 0) + 1;
           if (!pr.blooded) {
             pr.blooded = true;
             logs.push({
@@ -1858,15 +1876,16 @@ function runAvpPyramidPhase(
           });
         }
       } else {
-        const dmg = 55 + Math.floor(rng() * 45);
+        const dmg = 58 + Math.floor(rng() * 44);
         pr.hp = Math.max(0, pr.hp - dmg);
         if (pr.hp <= 0) {
           pr.alive = false;
           pr.slayerName = 'Grid (Alpha Xenomorph)';
           sys.avpGridKills = (sys.avpGridKills ?? 0) + 1;
           sys.avpGridPredatorKills = (sys.avpGridPredatorKills ?? 0) + 1;
+          sys.avpXenoPredatorKills = (sys.avpXenoPredatorKills ?? 0) + 1;
+          sys.avpPredatorsSlainByXenos = [...(sys.avpPredatorsSlainByXenos ?? []), `Youngblood ${pr.name} (by Grid)`];
           sys.avpGridKilledNames = [...(sys.avpGridKilledNames ?? []), `Youngblood ${pr.name}`];
-          // Tributes witnessing the Predator's fall can scavenge its Yautja weapon!
           const scavenger = witnesses.length > 0 ? pick(witnesses, rng) : null;
           let lootNote = '';
           if (scavenger && scavenger.alive) {
@@ -1894,41 +1913,79 @@ function runAvpPyramidPhase(
       continue;
     }
 
-    // Clash vs Xenomorph Warriors!
-    if ((sys.avpWarriorsActive ?? 0) > 0 && sys.avpWarriorLocation === pr.location && rng() < 0.65) {
+    // Clash vs Outnumbering Xenomorph Warrior Pack! (Same sector OR drawn into adjacent obsidian halls)
+    const warriorsHere = sys.avpWarriorLocation === pr.location;
+    const swarmAmbush = !warriorsHere && (sys.avpWarriorsActive ?? 0) >= 6 && rng() < 0.28;
+    if ((sys.avpWarriorsActive ?? 0) > 0 && ((warriorsHere && rng() < 0.78) || swarmAmbush)) {
       sys.avpThreeWayClashes = (sys.avpThreeWayClashes ?? 0) + 1;
-      const slain = Math.min(sys.avpWarriorsActive ?? 1, pr.hasPlasmacaster ? 2 : 1);
-      sys.avpWarriorsActive = Math.max(0, (sys.avpWarriorsActive ?? 0) - slain);
+      sys.avpTotalClashes = (sys.avpTotalClashes ?? 0) + 1;
+      const curWarriors = sys.avpWarriorsActive ?? 1;
+      // Individual Predator is stronger than individual Xenos -> routinely slays 1-3 Warriors per clash!
+      const maxKill = pr.hasPlasmacaster ? 3 : 2;
+      const slain = Math.min(curWarriors, 1 + Math.floor(rng() * maxKill));
+      sys.avpWarriorsActive = Math.max(0, curWarriors - slain);
       sys.avpWarriorsSlain = (sys.avpWarriorsSlain ?? 0) + slain;
       pr.xenoKills += slain;
-      pr.hp = Math.max(20, pr.hp - (12 + Math.floor(rng() * 18)));
-      const newlyBlooded = !pr.blooded;
-      if (newlyBlooded) pr.blooded = true;
-      logs.push({
-        id: cb.makeEntryId(),
-        category: 'combat',
-        locationId: pr.location,
-        involvedIds: [],
-        text: newlyBlooded
-          ? `BLOODING RITUAL COMPLETE! Youngblood ${pr.name} cuts down ${slain} Xenomorph Warrior${slain > 1 ? 's' : ''} in ${locLabel(state, pr.location)} and burns the Yautja Clan mark onto its forehead—becoming a Blooded Hunter!`
-          : `THREE-WAY WAR: Blooded Predator ${pr.name} blasts ${slain} Xenomorph Warrior${slain > 1 ? 's' : ''} apart in ${locLabel(state, pr.location)} (${sys.avpWarriorsActive} Warriors left in Hive)!`,
-      });
+      sys.avpPredatorXenoKills = (sys.avpPredatorXenoKills ?? 0) + slain;
+
+      // Because Xenomorphs OUTNUMBER the Predators, pack encirclement & pressurized acid blood can wound AND kill a Predator!
+      const packSizeBonus = curWarriors >= 10 ? 28 : curWarriors >= 5 ? 16 : 6;
+      const swarmDmg = 20 + packSizeBonus + Math.floor(rng() * 34) - (pr.blooded ? 6 : 0);
+      pr.hp = Math.max(0, pr.hp - Math.max(12, swarmDmg));
+
+      if (pr.hp <= 0) {
+        pr.alive = false;
+        pr.slayerName = 'Pyramid Xenomorph Swarm';
+        sys.avpXenoPredatorKills = (sys.avpXenoPredatorKills ?? 0) + 1;
+        sys.avpPredatorsSlainByXenos = [...(sys.avpPredatorsSlainByXenos ?? []), `Youngblood ${pr.name} (by Warrior Swarm)`];
+        const witnesses = activeLiving().filter((t) => t.location === pr.location);
+        const scavenger = witnesses.length > 0 ? pick(witnesses, rng) : null;
+        let lootNote = '';
+        if (scavenger && scavenger.alive) {
+          scavenger.weaponId = pr.hasPlasmacaster ? 'avp_plasmacaster' : pick(['avp_combistick', 'avp_shuriken'], rng);
+          lootNote = ` ${scavenger.name} grabs ${pr.name}’s dropped Yautja weapon from the smoking acid pool!`;
+        }
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'combat',
+          locationId: pr.location,
+          involvedIds: scavenger ? [scavenger.id] : [],
+          text: `XENOMORPH SWARM OVERWHELMS ${pr.name.toUpperCase()}! Though Youngblood ${pr.name} cuts down ${slain} Xenomorph Warrior${slain > 1 ? 's' : ''} in ${locLabel(state, pr.location)}, the outnumbering Hive pack swarms over ${pr.name} in boiling acid blood and drags the fallen Yautja down!${lootNote}`,
+        });
+      } else {
+        const newlyBlooded = !pr.blooded;
+        if (newlyBlooded) pr.blooded = true;
+        logs.push({
+          id: cb.makeEntryId(),
+          category: 'combat',
+          locationId: pr.location,
+          involvedIds: [],
+          text: newlyBlooded
+            ? `BLOODING RITUAL COMPLETE! Youngblood ${pr.name} cuts down ${slain} Xenomorph Warrior${slain > 1 ? 's' : ''} in ${locLabel(state, pr.location)} (${pr.hp}/${pr.maxHp} HP left) and burns the Yautja Clan mark onto its forehead—becoming a Blooded Hunter!`
+            : `PREDATOR VS. XENOMORPH CLASH! ${pr.name} slays ${slain} Xenomorph Warrior${slain > 1 ? 's' : ''} in ${locLabel(state, pr.location)} while taking acid-slash wounds (${pr.hp}/${pr.maxHp} HP · ${sys.avpWarriorsActive} Warriors left)!`,
+        });
+      }
     }
+  }
+
+  // Replenish Pyramid Xenomorph Warriors while Queen is alive so Xenos keep outnumbering Predators
+  if (sys.avpQueenAlive && (sys.avpWarriorsActive ?? 0) < Math.max(7, Math.round(rosterN * 0.36)) && rng() < 0.55) {
+    sys.avpWarriorsActive = (sys.avpWarriorsActive ?? 0) + 2 + Math.floor(activeLiving().length / 28);
   }
 
   // 2F-b. If Grid didn't clash with a Predator this phase, tributes in Grid's sector can directly engage & slay Grid!
   if (!gridClashedThisPhase && sys.avpGridAlive && sys.avpGridLocation) {
     const gLoc = sys.avpGridLocation;
-    const humansAtGrid = activeLiving().filter((t) => t.location === gLoc && Boolean(t.weaponId));
-    if (humansAtGrid.length > 0 && rng() < 0.42 && activeLiving().length > 1) {
+    const humansAtGrid = activeLiving().filter((t) => t.location === gLoc);
+    if (humansAtGrid.length > 0 && rng() < 0.52 && activeLiving().length > 1) {
       const challenger = pick(humansAtGrid, rng);
       const score =
-        challenger.str * 0.8 +
-        challenger.dex * 0.85 +
-        (hasAvpHeavyWeapon(challenger) ? 2.4 : 1.0) +
-        (challenger.biomeState?.avpBloodedByPredator ? 1.5 : 0) +
-        rng() * 3.8;
-      if (score >= 7.6) {
+        challenger.str * 0.78 +
+        challenger.dex * 0.82 +
+        (hasAvpHeavyWeapon(challenger) ? 2.3 : challenger.weaponId ? 0.9 : 0) +
+        (challenger.biomeState?.avpBloodedByPredator ? 1.4 : 0) +
+        rng() * 3.7;
+      if (score >= 8.2) {
         const dmg = (hasAvpHeavyWeapon(challenger) ? 62 : 40) + Math.floor(rng() * 28);
         sys.avpGridHp = Math.max(0, (sys.avpGridHp ?? 150) - dmg);
         if (sys.avpGridHp <= 0) {
@@ -1963,24 +2020,40 @@ function runAvpPyramidPhase(
           text: `AMBUSHED BY GRID! Net-scarred alpha Warrior Grid lunges silently out of the obsidian shadows in ${locLabel(state, gLoc)} and impales ${challenger.name}!`,
         });
         cb.kill(challenger, 'ambushed and killed by alpha Xenomorph Grid', null, logs);
+        if (!challenger.alive) {
+          sys.avpXenoTributeKills = (sys.avpXenoTributeKills ?? 0) + 1;
+        }
       }
     }
   }
 
-  // 2G. Tributes Fight Xenomorph Warriors (Can earn Blood-Marked Human–Yautja Truce!)
-  if ((sys.avpWarriorsActive ?? 0) > 0) {
-    const wLoc = sys.avpWarriorLocation ?? 'lake';
-    const humansAtW = activeLiving().filter((t) => t.location === wLoc);
-    if (humansAtW.length > 0 && rng() < 0.65) {
-      const fighter = pick(humansAtW, rng);
-      const fightScore =
-        fighter.str * 0.8 +
-        fighter.dex * 0.8 +
-        (hasAvpHeavyWeapon(fighter) ? 2.3 : fighter.weaponId ? 1.0 : 0) +
-        (fighter.biomeState?.avpBloodedByPredator ? 1.6 : 0) +
-        rng() * 3.8;
+  // 2G. Tributes Fight Xenomorph Warriors (Scales across sectors at higher tribute counts; can earn Human–Yautja Truce!)
+  if ((sys.avpWarriorsActive ?? 0) > 0 && activeLiving().length > 1) {
+    const aliveNowCount = activeLiving().length;
+    const warriorWaves = Math.min(
+      sys.avpWarriorsActive ?? 0,
+      (aliveNowCount >= 56 ? 3 : aliveNowCount >= 32 ? 2 : 1) + (isNight && aliveNowCount >= 16 ? 1 : 0)
+    );
+    const foughtWarriorIds = new Set<string>();
+    for (let w = 0; w < warriorWaves; w++) {
+      if ((sys.avpWarriorsActive ?? 0) <= 0 || activeLiving().length <= 1) break;
+      const wLoc = w === 0 ? (sys.avpWarriorLocation ?? 'lake') : pick(ALL_LOCATIONS, rng);
+      const primaryHumans = activeLiving().filter((t) => t.location === wLoc && !foughtWarriorIds.has(t.id));
+      const fallbackHumans = activeLiving().filter((t) => !foughtWarriorIds.has(t.id));
+      const humansAtW = primaryHumans.length > 0 ? primaryHumans : fallbackHumans;
+      if (humansAtW.length === 0 || rng() >= (isNight ? 0.78 : 0.68)) continue;
 
-      if (fightScore >= 6.4) {
+      const fighter = pick(humansAtW, rng);
+      foughtWarriorIds.add(fighter.id);
+      const fightLoc = fighter.location;
+      const fightScore =
+        fighter.str * 0.78 +
+        fighter.dex * 0.78 +
+        (hasAvpHeavyWeapon(fighter) ? 2.1 : fighter.weaponId ? 0.95 : 0) +
+        (fighter.biomeState?.avpBloodedByPredator ? 1.5 : 0) +
+        rng() * 3.6;
+
+      if (fightScore >= 7.55) {
         sys.avpWarriorsActive = Math.max(0, (sys.avpWarriorsActive ?? 1) - 1);
         sys.avpWarriorsSlain = (sys.avpWarriorsSlain ?? 0) + 1;
         const bs = ensureTributeBiome(fighter);
@@ -1991,7 +2064,7 @@ function runAvpPyramidPhase(
         const unalliedPred = livingPreds().find(
           (pr) => !pr.allyTributeId && !fighter.biomeState?.avpStolePlasmacaster
         );
-        if (unalliedPred && !bs.avpBloodedByPredator && rng() < 0.55) {
+        if (unalliedPred && !bs.avpBloodedByPredator && rng() < 0.48) {
           unalliedPred.allyTributeId = fighter.id;
           unalliedPred.blooded = true;
           bs.avpBloodedByPredator = unalliedPred.name;
@@ -2002,27 +2075,27 @@ function runAvpPyramidPhase(
           logs.push({
             id: cb.makeEntryId(),
             category: 'social',
-            locationId: wLoc,
+            locationId: fightLoc,
             involvedIds: [fighter.id],
-            text: `“THE ENEMY OF MY ENEMY!” Watching ${fighter.name} slay a Xenomorph Warrior in ${locLabel(state, wLoc)}, Youngblood ${unalliedPred.name} steps out of the shadows, carves an Acid-Proof Xenomorph Head-Shield & Tail-Spear for ${fighter.name}, and marks ${getPronouns(fighter).poss} cheek with the Yautja Blooding Glyph—forging a temporary Human–Predator Alliance!`,
+            text: `“THE ENEMY OF MY ENEMY!” Watching ${fighter.name} slay a Xenomorph Warrior in ${locLabel(state, fightLoc)}, Youngblood ${unalliedPred.name} steps out of the shadows, carves an Acid-Proof Xenomorph Head-Shield & Tail-Spear for ${fighter.name}, and marks ${getPronouns(fighter).poss} cheek with the Yautja Blooding Glyph—forging a temporary Human–Predator Alliance!`,
           });
         } else {
           logs.push({
             id: cb.makeEntryId(),
             category: 'combat',
-            locationId: wLoc,
+            locationId: fightLoc,
             involvedIds: [fighter.id],
-            text: `XENOMORPH WARRIOR SLAIN! ${fighter.name} cuts down a lunging Pyramid Xenomorph Warrior in ${locLabel(state, wLoc)} (${sys.avpWarriorsActive} Warriors remaining)!`,
+            text: `XENOMORPH WARRIOR SLAIN! ${fighter.name} cuts down a lunging Pyramid Xenomorph Warrior in ${locLabel(state, fightLoc)} (${sys.avpWarriorsActive} Warriors remaining)!`,
           });
         }
-      } else if (rng() < 0.25 && (fighter.biomeState?.avpFacehuggerStage ?? 0) === 0) {
+      } else if (rng() < 0.22 && (fighter.biomeState?.avpFacehuggerStage ?? 0) === 0) {
         ensureTributeBiome(fighter).avpFacehuggerStage = 1;
         logs.push({
           id: cb.makeEntryId(),
           category: 'hazard',
-          locationId: wLoc,
+          locationId: fightLoc,
           involvedIds: [fighter.id],
-          text: `FACEHUGGER LATCH! During a chaotic skirmish in ${locLabel(state, wLoc)}, a pyramid Facehugger coils around ${fighter.name}’s face—implanting a Xenomorph embryo before detaching!`,
+          text: `FACEHUGGER LATCH! During a chaotic skirmish in ${locLabel(state, fightLoc)}, a pyramid Facehugger coils around ${fighter.name}’s face—implanting a Xenomorph embryo before detaching!`,
         });
       } else if (activeLiving().length > 1) {
         sys.avpWarriorKills = (sys.avpWarriorKills ?? 0) + 1;
@@ -2030,28 +2103,33 @@ function runAvpPyramidPhase(
         logs.push({
           id: cb.makeEntryId(),
           category: 'combat',
-          locationId: wLoc,
+          locationId: fightLoc,
           involvedIds: [fighter.id],
-          text: `OVERWHELMED BY THE HIVE! Xenomorph Warriors drop off the obsidian pillars in ${locLabel(state, wLoc)} and tear ${fighter.name} apart!`,
+          text: `OVERWHELMED BY THE HIVE! Xenomorph Warriors drop off the obsidian pillars in ${locLabel(state, fightLoc)} and tear ${fighter.name} apart!`,
         });
         cb.kill(fighter, 'killed by Pyramid Xenomorph Warriors', null, logs);
+        if (!fighter.alive) {
+          sys.avpXenoTributeKills = (sys.avpXenoTributeKills ?? 0) + 1;
+        }
       }
     }
   }
 
-  // 2H. Youngblood Predators Hunt Unallied Armed Tributes (Honor Code + Plasmacaster Thieves First!)
+  // 2H. Youngblood Predators Hunt Unallied Armed Tributes (Toned down & balanced against Hive kill output!)
   let predSkirmishes = 0;
+  const aliveForPred = activeLiving().length;
+  const maxPredSkirmishes = aliveForPred >= 52 ? 3 : aliveForPred >= 28 ? 2 : 1;
   for (const pr of livingPreds()) {
-    if (predSkirmishes >= (rosterN >= 48 ? 2 : 1)) break;
+    if (predSkirmishes >= maxPredSkirmishes) break;
     if (activeLiving().length <= 1) break;
+    const isBadBlood = state.config.yautjaHonorCode === 'bad_blood';
     const validPrey = activeLiving().filter(
       (t) =>
         t.location === pr.location &&
-        Boolean(t.weaponId) &&
-        !isTributeDowned(state, t) &&
+        (isBadBlood || isWorthyArmedPrey(state, t)) &&
         !t.biomeState?.avpBloodedByPredator
     );
-    if (validPrey.length === 0 || rng() > 0.52) continue;
+    if (validPrey.length === 0 || rng() > 0.48) continue;
     // Prioritize Plasmacaster thieves!
     const target = validPrey.find((t) => t.biomeState?.avpStolePlasmacaster) ?? pick(validPrey, rng);
     predSkirmishes += 1;
@@ -2061,7 +2139,7 @@ function runAvpPyramidPhase(
       target.dex * 0.85 +
       (hasAvpHeavyWeapon(target) ? 2.4 : 1.0) +
       rng() * 3.8;
-    const predThreshold = (pr.hasPlasmacaster ? 8.2 : 7.0) + (pr.blooded ? 0.7 : 0);
+    const predThreshold = (pr.hasPlasmacaster ? 7.3 : 6.3) + (pr.blooded ? 0.45 : 0);
 
     if (humanScore >= predThreshold) {
       const dmg = (hasAvpHeavyWeapon(target) ? 58 : 38) + Math.floor(rng() * 28);
@@ -2090,6 +2168,15 @@ function runAvpPyramidPhase(
           text: `YAUTJA SKIRMISH: ${target.name} wounds Youngblood ${pr.name} for ${dmg} damage (${pr.hp}/${pr.maxHp} HP) in ${locLabel(state, pr.location)} before the Hunter leaps back onto a high frieze!`,
         });
       }
+    } else if (rng() < 0.28) {
+      // Non-lethal graze / near-miss so Predators don't auto-delete every target they touch
+      logs.push({
+        id: cb.makeEntryId(),
+        category: 'combat',
+        locationId: pr.location,
+        involvedIds: [target.id],
+        text: `YAUTJA CLOSE CALL: Youngblood ${pr.name} lunges from the rafters in ${locLabel(state, pr.location)}, grazing ${target.name}’s shoulder before ${target.name} dives behind a fallen obsidian pillar!`,
+      });
     } else if (activeLiving().length > 1) {
       pr.tributeKills += 1;
       pr.killedNames = [...pr.killedNames, target.name];
@@ -2104,6 +2191,9 @@ function runAvpPyramidPhase(
         text: `YAUTJA BLOODING KILL! Youngblood ${pr.name} hunts down ${target.name} in ${locLabel(state, pr.location)} with ${weaponDesc}!`,
       });
       cb.kill(target, `slain by Youngblood Predator ${pr.name} in the Bouvet Pyramid`, null, logs);
+      if (!target.alive) {
+        sys.avpPredatorTributeKills = (sys.avpPredatorTributeKills ?? 0) + 1;
+      }
     }
   }
 
@@ -2150,6 +2240,11 @@ function runAvpPyramidPhase(
         sys.avpQueenAlive = false;
         const slayer = leadHuman ? leadHuman.name : leadPred?.name ?? 'Bouvet Survivors';
         sys.avpQueenSlayerName = slayer;
+        if (leadPred) {
+          leadPred.xenoKills += 1;
+          sys.avpPredatorXenoKills = (sys.avpPredatorXenoKills ?? 0) + 1;
+          sys.avpTotalClashes = (sys.avpTotalClashes ?? 0) + 1;
+        }
         if (leadHuman) {
           ensureTributeBiome(leadHuman).avpXenoKills = (leadHuman.biomeState?.avpXenoKills ?? 0) + 1;
           recordEnemyKill(leadHuman, 'Xenomorph Queen (Boss)');
@@ -2170,13 +2265,16 @@ function runAvpPyramidPhase(
         });
       } else {
         // Queen counterattacks!
-        if (leadPred && rng() < 0.45) {
-          const qDmg = 65 + Math.floor(rng() * 45);
+        if (leadPred && rng() < 0.48) {
+          sys.avpTotalClashes = (sys.avpTotalClashes ?? 0) + 1;
+          const qDmg = 68 + Math.floor(rng() * 48);
           leadPred.hp = Math.max(0, leadPred.hp - qDmg);
           if (leadPred.hp <= 0) {
             leadPred.alive = false;
             leadPred.slayerName = 'The Bouvet Xenomorph Queen';
             sys.avpQueenKills = (sys.avpQueenKills ?? 0) + 1;
+            sys.avpXenoPredatorKills = (sys.avpXenoPredatorKills ?? 0) + 1;
+            sys.avpPredatorsSlainByXenos = [...(sys.avpPredatorsSlainByXenos ?? []), `Youngblood ${leadPred.name} (by Queen)`];
             sys.avpQueenKilledNames = [...(sys.avpQueenKilledNames ?? []), `Youngblood ${leadPred.name}`];
             logs.push({
               id: cb.makeEntryId(),
@@ -2196,11 +2294,11 @@ function runAvpPyramidPhase(
           }
         } else if (leadHuman && activeLiving().length > 1) {
           const evadeScore =
-            leadHuman.dex * 0.95 +
-            (leadHuman.biomeState?.avpBloodedByPredator ? 1.8 : 0) +
-            (leadHuman.biomeState?.avpHasXenoShield ? 1.2 : 0) +
+            leadHuman.dex * 0.9 +
+            (leadHuman.biomeState?.avpBloodedByPredator ? 1.6 : 0) +
+            (leadHuman.biomeState?.avpHasXenoShield ? 1.1 : 0) +
             rng() * 3.5;
-          if (evadeScore < 7.2) {
+          if (evadeScore < 7.8) {
             sys.avpQueenKills = (sys.avpQueenKills ?? 0) + 1;
             sys.avpQueenKilledNames = [...(sys.avpQueenKilledNames ?? []), leadHuman.name];
             logs.push({
@@ -2211,6 +2309,9 @@ function runAvpPyramidPhase(
               text: `QUEEN’S WRATH! ${leadHuman.name} wounds the Xenomorph Queen (${nextHp}/${queenMaxHp} HP) in ${locLabel(state, qLoc)}, but the 16-foot Matriarch whips her barbed tail straight through ${leadHuman.name}!`,
             });
             cb.kill(leadHuman, 'impaled by the Bouvet Island Xenomorph Queen', null, logs);
+            if (!leadHuman.alive) {
+              sys.avpXenoTributeKills = (sys.avpXenoTributeKills ?? 0) + 1;
+            }
           } else {
             logs.push({
               id: cb.makeEntryId(),

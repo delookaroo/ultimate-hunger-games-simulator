@@ -374,7 +374,7 @@ export function initAlienBiomesState(state: EngineState, rng: () => number): voi
   const rosterN = Object.keys(state.tributes).length;
 
   if (biomeId === 'orbital_station') {
-    const bigChapMaxHp = rosterN >= 32 ? 280 : rosterN >= 18 ? 220 : 170;
+    const bigChapMaxHp = rosterN >= 64 ? 460 : rosterN >= 40 ? 360 : rosterN >= 24 ? 270 : 190;
     sys.sectorOxygen = {
       cornucopia: 100,
       forest: 100,
@@ -391,6 +391,7 @@ export function initAlienBiomesState(state: EngineState, rng: () => number): voi
     sys.nostromoBigChapSlayerName = null;
     sys.nostromoBigChapKillMethod = null;
     sys.nostromoChestburstersSpawned = 0;
+    sys.avpXenoTributeKills = sys.avpXenoTributeKills ?? 0;
     sys.nostromoAshAlive = true;
     sys.nostromoAshExposed = false;
     sys.nostromoAshLocation = 'lake';
@@ -419,7 +420,7 @@ export function initAlienBiomesState(state: EngineState, rng: () => number): voi
 
   if (biomeId === 'hadleys_hope') {
     const queenEnabled = state.config.xenoQueenPresentEnabled !== false;
-    const queenMaxHp = rosterN >= 32 ? 480 : rosterN >= 18 ? 360 : 270;
+    const queenMaxHp = rosterN >= 64 ? 620 : rosterN >= 40 ? 500 : rosterN >= 24 ? 380 : 280;
     sys.aliensQueenAlive = queenEnabled;
     sys.aliensQueenMaxHp = queenMaxHp;
     sys.aliensQueenHp = queenEnabled ? queenMaxHp : 0;
@@ -429,11 +430,12 @@ export function initAlienBiomesState(state: EngineState, rng: () => number): voi
     sys.aliensQueenKilledNames = [];
     sys.aliensQueenSlayerName = null;
     sys.aliensQueenKillMethod = null;
-    sys.aliensWarriorsActive = Math.max(5, Math.min(20, Math.round(rosterN * 0.45)));
+    sys.aliensWarriorsActive = Math.max(8, Math.min(48, Math.round(rosterN * 0.62)));
     sys.aliensWarriorsSlain = 0;
     sys.aliensWarriorLocation = pick(['forest', 'lake'], rng);
     sys.aliensWarriorKills = 0;
     sys.aliensWarriorKilledNames = [];
+    sys.avpXenoTributeKills = sys.avpXenoTributeKills ?? 0;
     sys.aliensSentryLocations = {};
     sys.aliensSentryWarriorKills = 0;
     sys.aliensSentryTributeKills = 0;
@@ -936,10 +938,13 @@ function runNostromoPhase(
         text: `CHESTBURSTER ERUPTION! ${host.name} collapses onto the steel deck in ${locLabel(state, host.location)} as a shrieking Xenomorph Chestburster tears straight out of ${p.poss} ribs and skitters into the air-ducts!`,
       });
       cb.kill(host, 'Chestburster eruption aboard the USCSS Nostromo', null, logs);
+      if (!host.alive) {
+        sys.avpXenoTributeKills = (sys.avpXenoTributeKills ?? 0) + 1;
+      }
       // If Big Chap was already killed, the Chestburster grows rapidly into a new Drone! Otherwise enrages Big Chap.
       if (!sys.nostromoBigChapAlive) {
         sys.nostromoBigChapAlive = true;
-        sys.nostromoBigChapHp = Math.round((sys.nostromoBigChapMaxHp ?? 180) * 0.75);
+        sys.nostromoBigChapHp = Math.round((sys.nostromoBigChapMaxHp ?? 220) * 0.8);
         sys.nostromoBigChapLocation = 'forest';
         sys.nostromoBigChapEnraged = true;
         logs.push({
@@ -955,24 +960,29 @@ function runNostromoPhase(
     }
   }
 
-  // Fresh Facehugger latch (early/mid game, max 1-2 active hosts at a time, skips when <= 4 alive)
-  const curIncubatedCount = activeLiving().filter((t) => (t.biomeState?.nostromoFacehuggerStage ?? 0) > 0).length;
-  const maxConcurrentHosts = rosterN >= 28 ? 2 : 1;
-  if (
-    activeLiving().length > 4 &&
-    curIncubatedCount < maxConcurrentHosts &&
-    dayNumber <= 6 &&
-    rng() < (isNight ? 0.36 : 0.26)
-  ) {
+  // Fresh Facehugger latch (scales with roster size so high-tribute Nostromo runs stay genuinely terrifying!)
+  const livingForFace = activeLiving().length;
+  const maxConcurrentHosts = rosterN >= 64 ? 5 : rosterN >= 40 ? 4 : rosterN >= 24 ? 2 : 1;
+  const faceAttempts = livingForFace >= 48 ? 2 : 1;
+  for (let fa = 0; fa < faceAttempts; fa++) {
+    const curIncubatedCount = activeLiving().filter((t) => (t.biomeState?.nostromoFacehuggerStage ?? 0) > 0).length;
+    if (
+      activeLiving().length <= 4 ||
+      curIncubatedCount >= maxConcurrentHosts ||
+      dayNumber > 9 ||
+      rng() >= (isNight ? 0.48 : 0.36)
+    ) {
+      break;
+    }
     let faceTargets = activeLiving().filter(
-      (t) => (t.location === 'field' || t.location === 'lake') && !(t.biomeState?.nostromoFacehuggerStage)
+      (t) => (t.location === 'field' || t.location === 'lake' || t.location === 'forest') && !(t.biomeState?.nostromoFacehuggerStage)
     );
     if (faceTargets.length === 0) {
       faceTargets = activeLiving().filter((t) => !(t.biomeState?.nostromoFacehuggerStage));
     }
     if (faceTargets.length > 0) {
       const target = pick(faceTargets, rng);
-      if (target.dex >= 4 && rng() < 0.65 || (target.biomeState?.hasEvaSuit && rng() < 0.45)) {
+      if ((target.dex >= 4 && rng() < 0.45) || (target.biomeState?.hasEvaSuit && rng() < 0.34)) {
         logs.push({
           id: cb.makeEntryId(),
           category: 'hazard',
@@ -1067,42 +1077,50 @@ function runNostromoPhase(
     }
   }
 
-  // 1E. Big Chap (The Drone Xenomorph) — Stalker Hunt, Acid Blood, Flamethrower Deterrent & Airlock Blowout Kill!
+  // 1E. Big Chap (The Drone Xenomorph) — Relentless Air-Shaft Stalker scaling dramatically at higher tribute counts!
   if (sys.nostromoBigChapAlive && activeLiving().length > 1) {
-    // Big Chap prefers Air-Shaft Ducts & sectors with isolated tributes
-    const countsByLoc = ALL_LOCATIONS.map((loc) => ({
-      loc,
-      tributes: activeLiving().filter((t) => t.location === loc),
-    })).filter((g) => g.tributes.length > 0);
-
-    let huntLoc: LocationId = 'forest';
-    if (countsByLoc.length > 0) {
-      countsByLoc.sort((a, b) => a.tributes.length - b.tributes.length);
-      huntLoc = rng() < 0.65 ? countsByLoc[0].loc : pick(countsByLoc, rng).loc;
-    }
-    sys.nostromoBigChapLocation = huntLoc;
-
-    const maxStrikes = (isNight || sys.nostromoBigChapEnraged) && rosterN >= 24 && activeLiving().length >= 6 ? 2 : 1;
-    const huntChance = isNight ? 0.9 : 0.76;
+    const livingNow = activeLiving().length;
+    const baseStrikes =
+      livingNow >= 64 ? 5 : livingNow >= 44 ? 4 : livingNow >= 28 ? 3 : livingNow >= 14 ? 2 : 1;
+    const burstDroneBonus = Math.min(2, Math.floor((sys.nostromoChestburstersSpawned ?? 0) / 2));
+    const maxStrikes =
+      baseStrikes +
+      (isNight && livingNow >= 8 ? 1 : 0) +
+      (sys.nostromoBigChapEnraged && livingNow >= 10 ? 1 : 0) +
+      burstDroneBonus;
+    const huntChance = isNight ? 0.96 : 0.88;
+    const attackedIds = new Set<string>();
 
     for (let strike = 0; strike < maxStrikes; strike++) {
       if (!sys.nostromoBigChapAlive || activeLiving().length <= 1) break;
-      const preyPool = activeLiving().filter((t) => t.location === huntLoc);
-      if (preyPool.length === 0 || rng() >= huntChance) break;
+      if (rng() >= huntChance) continue;
 
-      const target = pick(preyPool, rng);
+      // Big Chap uses the ship-wide Air-Shaft Ducts to strike across occupied decks (preferring isolated prey first, then prowling crowded decks!)
+      const countsByLoc = ALL_LOCATIONS.map((loc) => ({
+        loc,
+        tributes: activeLiving().filter((t) => t.location === loc && !attackedIds.has(t.id)),
+      })).filter((g) => g.tributes.length > 0);
+      if (countsByLoc.length === 0) break;
+
+      countsByLoc.sort((a, b) => a.tributes.length - b.tributes.length);
+      const chosenGroup = rng() < 0.55 ? countsByLoc[0] : pick(countsByLoc, rng);
+      const huntLoc = chosenGroup.loc;
+      sys.nostromoBigChapLocation = huntLoc;
+
+      const target = pick(chosenGroup.tributes, rng);
+      attackedIds.add(target.id);
       const p = getPronouns(target);
       const hasFlamer = hasFlamethrowerNostromo(target);
       const hasHarpoon = target.weaponId === 'nostromo_harpoon_grapple';
-      const curHp = sys.nostromoBigChapHp ?? 200;
-      const maxHp = sys.nostromoBigChapMaxHp ?? 200;
+      const curHp = sys.nostromoBigChapHp ?? 240;
+      const maxHp = sys.nostromoBigChapMaxHp ?? 240;
 
-      // Airlock Blowout Kill requires Big Chap to be genuinely wounded (<= 55% HP) OR Auto-Destruct active!
-      const isVulnerableToAirlock = curHp <= maxHp * 0.55 || sys.nostromoSelfDestructPhases !== null;
+      // Airlock Blowout Kill requires Big Chap to be heavily wounded (<= 42% HP) OR Auto-Destruct active!
+      const isVulnerableToAirlock = curHp <= maxHp * 0.42 || sys.nostromoSelfDestructPhases !== null;
       const canAirlockKill =
         isVulnerableToAirlock &&
         (hasHarpoon || hasFlamer || target.int >= 3) &&
-        rng() < (hasHarpoon ? 0.28 : 0.16);
+        rng() < (hasHarpoon ? 0.20 : 0.11);
 
       if (canAirlockKill) {
         sys.nostromoBigChapAlive = false;
@@ -1120,9 +1138,9 @@ function runNostromoPhase(
           text: `BIG CHAP BLOWN INTO DEEP SPACE! ${target.name} lures the wounded Xenomorph Drone into an exterior airlock in ${locLabel(state, huntLoc)}${hasHarpoon ? ', fires the Pneumatic Harpoon Grapple into its chest,' : ''} and slams the manual override—blasting Big Chap tumbling into the freezing void!`,
         });
         break;
-      } else if (hasFlamer) {
-        // Flamethrower drives Big Chap back into the vents with ZERO acid blood splash!
-        const burnDmg = 24 + Math.floor(rng() * 20);
+      } else if (hasFlamer && rng() < 0.72) {
+        // Flamethrower drives Big Chap back into the vents with ZERO acid blood splash — it slips into another deck!
+        const burnDmg = 22 + Math.floor(rng() * 18);
         sys.nostromoBigChapHp = Math.max(15, curHp - burnDmg);
         sys.nostromoBigChapLocation = 'forest';
         logs.push({
@@ -1132,17 +1150,20 @@ function runNostromoPhase(
           involvedIds: [target.id],
           text: `INCINERATOR DETERRENT! Big Chap unfolds from the dark overhead chains in ${locLabel(state, huntLoc)}, but ${target.name} sweeps a roaring wall of flamethrower fire across the corridor—driving the screeching Xenomorph back up into the Air-Shaft Ducts without drawing acid blood! (${sys.nostromoBigChapHp}/${maxHp} HP)`,
         });
-        break;
+        continue;
       } else {
-        // Conventional combat vs Big Chap: either gets killed or survives with Acid Blood splash!
+        // Conventional combat vs Big Chap: Nostromo's apex terror is overwhelmingly lethal in tight corridors!
         const surviveScore =
-          target.dex * 0.85 +
-          target.str * 0.65 +
-          (target.weaponId !== 'none' ? 1.6 : 0) +
-          (target.biomeState?.hasEvaSuit ? 0.9 : 0) +
-          (target.biomeCraftedPerk === 'hazard_ward' ? 0.9 : 0) +
-          rng() * 3.6;
-        const lethalThreshold = isNight ? 8.6 : 7.8;
+          target.dex * 0.8 +
+          target.str * 0.6 +
+          (target.weaponId !== 'none' ? 1.45 : 0) +
+          (target.biomeState?.hasEvaSuit ? 0.75 : 0) +
+          (target.biomeCraftedPerk === 'hazard_ward' ? 0.75 : 0) +
+          rng() * 3.5;
+        const lethalThreshold =
+          (isNight ? 9.7 : 9.0) +
+          (sys.nostromoBigChapEnraged ? 0.55 : 0) +
+          (livingNow >= 36 ? 0.4 : 0);
 
         if (surviveScore < lethalThreshold && activeLiving().length > 1) {
           sys.nostromoBigChapKills = (sys.nostromoBigChapKills ?? 0) + 1;
@@ -1155,9 +1176,12 @@ function runNostromoPhase(
             text: `BIG CHAP AMBUSH! Silence falls over ${locLabel(state, huntLoc)} as the towering obsidian Xenomorph drops behind ${target.name}—twin inner jaws snap forward in the strobing dark, killing ${target.name} before dragging ${p.obj} into the vents!`,
           });
           cb.kill(target, 'killed by Big Chap (the Nostromo Xenomorph)', null, logs);
+          if (!target.alive) {
+            sys.avpXenoTributeKills = (sys.avpXenoTributeKills ?? 0) + 1;
+          }
         } else {
           // Target wounds/staggers Big Chap, triggering Molecular Acid Blood splash & hull O2 breach!
-          const chipDmg = 18 + Math.floor(rng() * 22);
+          const chipDmg = 16 + Math.floor(rng() * 20);
           sys.nostromoBigChapHp = Math.max(20, curHp - chipDmg);
           ensureTributeBiome(target).nostromoAcidBurned = true;
           let breachMsg = '';
@@ -1477,6 +1501,9 @@ function runHadleysHopePhase(
         text: `COCOONED IN THE HIVE! No rescue reached ${captive.name} in time inside the Atmosphere Processor Hive—an Ovomorph hatches and a Chestburster claims ${captive.name}, swelling the colony’s Xenomorph Warrior swarm (+2 Warriors)!`,
       });
       cb.kill(captive, 'cocooned in the Atmosphere Processor Hive and killed by a Chestburster', null, logs);
+      if (!captive.alive) {
+        sys.avpXenoTributeKills = (sys.avpXenoTributeKills ?? 0) + 1;
+      }
     } else {
       ensureTributeBiome(captive).aliensCocoonedPhases = phases + 1;
       logs.push({
@@ -1648,20 +1675,30 @@ function runHadleysHopePhase(
       }
     }
     if (!weldedBlocked) {
-      // Direct Warrior Swarm clash!
-      const targetsHere = freeLiving().filter((t) => t.location === assaultLoc);
-      const waveCount = Math.min(targetsHere.length, isNight ? 2 : 1);
+      // Direct Warrior Swarm clash — scales multi-sector waves dramatically with living tribute count!
+      const freeNow = freeLiving().length;
+      const maxCocoons = rosterN >= 48 ? 4 : 2;
+      const waveBudget =
+        (freeNow >= 64 ? 5 : freeNow >= 44 ? 4 : freeNow >= 28 ? 3 : freeNow >= 14 ? 2 : 1) +
+        (isNight && freeNow >= 10 ? 1 : 0);
+      const waveCount = Math.min(sys.aliensWarriorsActive ?? 0, waveBudget);
+      const struckIds = new Set<string>();
       for (let i = 0; i < waveCount; i++) {
-        const pool = freeLiving().filter((t) => t.location === assaultLoc);
-        if (pool.length === 0 || (sys.aliensWarriorsActive ?? 0) <= 0) break;
+        if ((sys.aliensWarriorsActive ?? 0) <= 0 || activeLiving().length <= 1) break;
+        const primaryPool = freeLiving().filter((t) => t.location === assaultLoc && !struckIds.has(t.id));
+        const fallbackPool = freeLiving().filter((t) => !struckIds.has(t.id));
+        const pool = primaryPool.length > 0 ? primaryPool : fallbackPool;
+        if (pool.length === 0) break;
         const defender = pick(pool, rng);
+        struckIds.add(defender.id);
+        const strikeLoc = defender.location;
         const p = getPronouns(defender);
         const heavyGun = hasHeavyFirearmHadleys(defender);
         const flamer = hasIncineratorHadleys(defender);
         const hasLoader = Boolean(defender.biomeState?.aliensHasPowerLoader);
 
         // Atmosphere Processor Gunfire Rule! Firing Pulse Rifles / Smartguns inside 'forest' destabilizes the cooling core!
-        if (assaultLoc === 'forest' && heavyGun && sys.aliensMeltdownPhases === null) {
+        if (strikeLoc === 'forest' && heavyGun && sys.aliensMeltdownPhases === null) {
           const coreSpike = 32 + Math.floor(rng() * 18);
           sys.aliensCoreInstability = Math.min(100, (sys.aliensCoreInstability ?? 0) + coreSpike);
           logs.push({
@@ -1674,14 +1711,14 @@ function runHadleysHopePhase(
         }
 
         const marineScore =
-          defender.dex * 0.8 +
-          defender.str * 0.7 +
-          (heavyGun ? 2.6 : flamer ? 2.5 : defender.weaponId !== 'none' ? 1.5 : 0) +
-          (hasLoader ? 2.8 : 0) +
-          (defender.biomeState?.aliensHasMotionTracker ? 0.9 : 0) +
-          rng() * 3.8;
+          defender.dex * 0.78 +
+          defender.str * 0.68 +
+          (heavyGun ? 2.4 : flamer ? 2.3 : defender.weaponId !== 'none' ? 1.35 : 0) +
+          (hasLoader ? 2.6 : 0) +
+          (defender.biomeState?.aliensHasMotionTracker ? 0.85 : 0) +
+          rng() * 3.6;
 
-        if (marineScore >= (isNight ? 7.6 : 6.9)) {
+        if (marineScore >= (isNight ? 8.4 : 7.8)) {
           // Defender kills a Xenomorph Warrior!
           sys.aliensWarriorsActive = Math.max(0, (sys.aliensWarriorsActive ?? 1) - 1);
           sys.aliensWarriorsSlain = (sys.aliensWarriorsSlain ?? 0) + 1;
@@ -1692,11 +1729,11 @@ function runHadleysHopePhase(
           logs.push({
             id: cb.makeEntryId(),
             category: 'combat',
-            locationId: assaultLoc,
+            locationId: strikeLoc,
             involvedIds: [defender.id],
-            text: `WARRIOR DOWN! ${defender.name} ${flamer ? 'torches' : hasLoader ? 'crushes' : 'cuts down'} a charging Xenomorph Warrior in ${locLabel(state, assaultLoc)}! (${sys.aliensWarriorsActive} Warriors remaining in the Hive)`,
+            text: `WARRIOR DOWN! ${defender.name} ${flamer ? 'torches' : hasLoader ? 'crushes' : 'cuts down'} a charging Xenomorph Warrior in ${locLabel(state, strikeLoc)}! (${sys.aliensWarriorsActive} Warriors remaining in the Hive)`,
           });
-        } else if (activeLiving().length > 3 && rng() < 0.44 && cocooned.length < 2) {
+        } else if (activeLiving().length > 3 && rng() < 0.36 && activeLiving().filter((t) => (t.biomeState?.aliensCocoonedPhases ?? 0) > 0).length < maxCocoons) {
           // Dragged into the Hive & COCOONED for a rescue mission!
           ensureTributeBiome(defender).aliensCocoonedPhases = 1;
           defender.location = 'forest';
@@ -1706,7 +1743,7 @@ function runHadleysHopePhase(
             category: 'hazard',
             locationId: 'forest',
             involvedIds: [defender.id],
-            text: `DRAGGED TO THE HIVE! A Xenomorph Warrior overpowers ${defender.name} in ${locLabel(state, assaultLoc)} and drags ${p.obj} alive into the Atmosphere Processor Hive resin wall—allies can still rescue ${p.obj}!`,
+            text: `DRAGGED TO THE HIVE! A Xenomorph Warrior overpowers ${defender.name} in ${locLabel(state, strikeLoc)} and drags ${p.obj} alive into the Atmosphere Processor Hive resin wall—allies can still rescue ${p.obj}!`,
           });
         } else if (activeLiving().length > 1) {
           // Lethal Warrior kill
@@ -1715,19 +1752,22 @@ function runHadleysHopePhase(
           logs.push({
             id: cb.makeEntryId(),
             category: 'combat',
-            locationId: assaultLoc,
+            locationId: strikeLoc,
             involvedIds: [defender.id],
-            text: `WARRIOR SWARM KILL! Hissing Xenomorph Warriors swarm ${defender.name} in ${locLabel(state, assaultLoc)} and tear through ${p.poss} armor in the strobing blue light!`,
+            text: `WARRIOR SWARM KILL! Hissing Xenomorph Warriors swarm ${defender.name} in ${locLabel(state, strikeLoc)} and tear through ${p.poss} armor in the strobing blue light!`,
           });
           cb.kill(defender, 'killed by Xenomorph Warriors at Hadley’s Hope', null, logs);
+          if (!defender.alive) {
+            sys.avpXenoTributeKills = (sys.avpXenoTributeKills ?? 0) + 1;
+          }
         }
       }
     }
   }
 
-  // Slowly replenish a couple Warriors while the Queen is alive
-  if (sys.aliensQueenAlive && (sys.aliensWarriorsActive ?? 0) < Math.max(3, Math.round(rosterN * 0.25)) && rng() < 0.4) {
-    sys.aliensWarriorsActive = (sys.aliensWarriorsActive ?? 0) + 2;
+  // Replenish Warriors while the Queen is alive so the Hive stays an overwhelming swarm
+  if (sys.aliensQueenAlive && (sys.aliensWarriorsActive ?? 0) < Math.max(6, Math.round(rosterN * 0.40)) && rng() < 0.58) {
+    sys.aliensWarriorsActive = (sys.aliensWarriorsActive ?? 0) + 2 + Math.floor(freeLiving().length / 24);
   }
 
   // 2E. Apex Boss — The Xenomorph Queen (Hive early, storms Operations & Landing Pad late!)
@@ -1754,12 +1794,17 @@ function runHadleysHopePhase(
     }
 
     const qLoc = sys.aliensQueenLocation;
-    const challengers = freeLiving().filter((t) => t.location === qLoc);
-    if (challengers.length > 0 && rng() < (sys.aliensQueenEnraged ? 0.82 : 0.68)) {
+    const queenStrikes = freeLiving().length >= 40 && sys.aliensQueenEnraged ? 2 : 1;
+    const queenFoughtIds = new Set<string>();
+    for (let qs = 0; qs < queenStrikes; qs++) {
+      if (!sys.aliensQueenAlive || freeLiving().length <= 1) break;
+      const challengers = freeLiving().filter((t) => t.location === qLoc && !queenFoughtIds.has(t.id));
+      if (challengers.length === 0 || rng() >= (sys.aliensQueenEnraged ? 0.88 : 0.74)) break;
       // Prioritize Power Loader pilot if present in the Queen's sector!
       const loaderPilot = challengers.find((t) => t.biomeState?.aliensHasPowerLoader);
       const fighter = loaderPilot ?? pick(challengers, rng);
-      const maxHp = sys.aliensQueenMaxHp ?? 360;
+      queenFoughtIds.add(fighter.id);
+      const maxHp = sys.aliensQueenMaxHp ?? 380;
       const curHp = sys.aliensQueenHp ?? maxHp;
 
       if (loaderPilot) {
@@ -1825,11 +1870,11 @@ function runHadleysHopePhase(
         } else {
           // Queen counterattacks!
           const evadeScore =
-            fighter.dex * 0.9 +
-            (fighter.biomeState?.aliensHasMotionTracker ? 1.1 : 0) +
-            (hasHeavyFirearmHadleys(fighter) ? 1.2 : 0) +
-            rng() * 3.5;
-          if (evadeScore < (sys.aliensQueenEnraged ? 7.9 : 7.1) && activeLiving().length > 1) {
+            fighter.dex * 0.85 +
+            (fighter.biomeState?.aliensHasMotionTracker ? 1.0 : 0) +
+            (hasHeavyFirearmHadleys(fighter) ? 1.05 : 0) +
+            rng() * 3.4;
+          if (evadeScore < (sys.aliensQueenEnraged ? 8.7 : 7.9) && activeLiving().length > 1) {
             sys.aliensQueenKills = (sys.aliensQueenKills ?? 0) + 1;
             sys.aliensQueenKilledNames = [...(sys.aliensQueenKilledNames ?? []), fighter.name];
             logs.push({
@@ -1840,6 +1885,9 @@ function runHadleysHopePhase(
               text: `QUEEN’S FURY! ${fighter.name} wounds the Xenomorph Queen (${nextHp}/${maxHp} HP) in ${locLabel(state, qLoc)}, but the 14-foot matriarch whips her barbed tail straight through ${fighter.name}!`,
             });
             cb.kill(fighter, 'impaled by the Xenomorph Queen at Hadley’s Hope', null, logs);
+            if (!fighter.alive) {
+              sys.avpXenoTributeKills = (sys.avpXenoTributeKills ?? 0) + 1;
+            }
           } else {
             logs.push({
               id: cb.makeEntryId(),

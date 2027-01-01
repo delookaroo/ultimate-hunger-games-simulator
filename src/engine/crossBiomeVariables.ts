@@ -1094,21 +1094,21 @@ export const CROSS_BIOME_THREAT_CANON_SPECS: Record<CrossBiomeThreatId, CrossBio
     canonTierLabel: 'Mythic Wraith Lord',
   },
   predator_hunter: {
-    balancedHp: 150,
-    canonHp: 215,
-    balancedPowerBonus: 3.3,
-    canonPowerBonus: 8.8,
-    balancedEncounterRate: 0.42,
-    canonEncounterRate: 0.28,
+    balancedHp: 175,
+    canonHp: 220,
+    balancedPowerBonus: 3.4,
+    canonPowerBonus: 7.6,
+    balancedEncounterRate: 0.46,
+    canonEncounterRate: 0.38,
     canonTierLabel: 'Apex Yautja Hunter',
   },
   xenomorph_hive: {
-    balancedHp: 145,
-    canonHp: 205,
-    balancedPowerBonus: 3.2,
-    canonPowerBonus: 8.2,
-    balancedEncounterRate: 0.42,
-    canonEncounterRate: 0.29,
+    balancedHp: 185,
+    canonHp: 235,
+    balancedPowerBonus: 3.5,
+    canonPowerBonus: 8.4,
+    balancedEncounterRate: 0.58,
+    canonEncounterRate: 0.48,
     canonTierLabel: 'Perfect Organism Hive',
   },
   wonderland_bosses: {
@@ -1601,11 +1601,16 @@ export function initCrossBiomeMechanics(
       }
       case 'predator_hunter': {
         const hp = bossHp(threatId);
+        const rosterCount = livingTributes.length;
+        const predCount = rosterCount >= 56 ? 4 : rosterCount >= 32 ? 3 : 2;
+        sys.crossBiomePredatorCount = predCount;
+        sys.crossBiomePredatorInitialCount = predCount;
+        sys.avpPredatorTributeKills = sys.avpPredatorTributeKills ?? 0;
         sys.crossBiomeBosses.push({
           id: 'cb_predator',
           threatId,
-          name: 'Jungle Hunter Yautja',
-          title: 'Cloaked Apex Trophy-Hunter',
+          name: predCount > 1 ? 'Yautja Hunting Pack' : 'Jungle Hunter Yautja',
+          title: predCount > 1 ? `${predCount} Cloaked Trophy-Hunters` : 'Cloaked Apex Trophy-Hunter',
           location: pickBossLoc(),
           hp,
           maxHp: hp,
@@ -1741,12 +1746,17 @@ export function initCrossBiomeMechanics(
       }
       case 'xenomorph_hive': {
         sys.crossBiomeXenoStage = 1;
-        const hp = bossHp(threatId);
+        const rosterCount = livingTributes.length;
+        const xenoPackSize = Math.max(8, Math.min(30, Math.round(rosterCount * 0.45)));
+        sys.crossBiomeXenoCount = xenoPackSize;
+        sys.crossBiomeXenoSlainTotal = 0;
+        sys.avpXenoTributeKills = sys.avpXenoTributeKills ?? 0;
+        const hp = bossHp(threatId) + Math.min(120, Math.round(rosterCount * 1.4));
         sys.crossBiomeBosses.push({
           id: 'cb_xeno_queen',
           threatId,
-          name: 'Xenomorph Stalker Pack',
-          title: 'Acid-Blooded Hive Predators',
+          name: 'Xenomorph Hive Swarm',
+          title: `${xenoPackSize} Acid-Blooded Hive Stalkers`,
           location: pickBossLoc(),
           hp,
           maxHp: hp,
@@ -2329,17 +2339,176 @@ export function processCrossBiomePhaseTick(
       if (boss.threatId === 'fnaf_animatronics' && !isNight) continue; // Nocturnal only!
     }
 
+    // --- A1. DEDICATED ALIEN VS. PREDATOR CROSS-BIOME CLASHES ---
+    // Fires whenever BOTH Predators (native or cross-biome) AND Xenomorphs (native or cross-biome) are active!
+    const arenaId = state.config.arenaThemeId;
+    const cbPred = bosses.find((b) => b.threatId === 'predator_hunter' && b.alive);
+    const cbXeno = bosses.find((b) => b.threatId === 'xenomorph_hive' && b.alive);
+    const hasNativePred = arenaId === 'predator_jungle' && Boolean(sys.predHunterAlive);
+    const hasNativeXeno =
+      (arenaId === 'orbital_station' && Boolean(sys.nostromoBigChapAlive)) ||
+      (arenaId === 'hadleys_hope' && (Boolean(sys.aliensQueenAlive) || (sys.aliensWarriorsActive ?? 0) > 0));
+
+    // Gently replenish cross-biome Xenos while the Hive is alive so Xenomorphs keep outnumbering Predators
+    if (cbXeno && cbXeno.alive) {
+      const cap = Math.max(8, Math.min(30, Math.round(state.tributeOrder.length * 0.45)));
+      if ((sys.crossBiomeXenoCount ?? 0) < cap && rng() < 0.42) {
+        sys.crossBiomeXenoCount = (sys.crossBiomeXenoCount ?? 0) + 1 + (living.length >= 48 ? 1 : 0);
+      }
+    }
+
+    if (arenaId !== 'avp_pyramid' && (cbPred || hasNativePred) && (cbXeno || hasNativeXeno)) {
+      const predLoc = cbPred ? cbPred.location : (sys.predHunterLocation ?? 'forest');
+      const xenoLoc = cbXeno
+        ? cbXeno.location
+        : arenaId === 'orbital_station'
+        ? (sys.nostromoBigChapLocation ?? 'forest')
+        : (sys.aliensWarriorLocation ?? sys.aliensQueenLocation ?? 'forest');
+      const sameSector = predLoc === xenoLoc;
+      const clashOdds = sameSector ? 0.85 : 0.46;
+
+      if (rng() < clashOdds) {
+        sys.avpTotalClashes = (sys.avpTotalClashes ?? 0) + 1;
+        const clashLoc = sameSector ? predLoc : pickRng([predLoc, xenoLoc], rng);
+        const locName = theme.locationLabels[clashLoc];
+        const predLabel = cbPred ? cbPred.name : 'Yautja Jungle Hunter';
+
+        // Individual Predator beats individual Xenos (slays 1-3 Xenos per clash!),
+        // while the outnumbering Xeno pack deals heavy acid/swarm damage that CAN bring down a Predator!
+        const xenoPoolCount = cbXeno
+          ? Math.max(1, sys.crossBiomeXenoCount ?? 6)
+          : arenaId === 'hadleys_hope'
+          ? Math.max(1, (sys.aliensWarriorsActive ?? 0) + (sys.aliensQueenAlive ? 1 : 0))
+          : 1;
+        const xenosSlain = Math.min(
+          xenoPoolCount,
+          arenaId === 'orbital_station' && !cbXeno ? 0 : 1 + Math.floor(rng() * 3)
+        );
+        const predDealsDmg =
+          arenaId === 'orbital_station' && !cbXeno
+            ? 46 + Math.floor(rng() * 38)
+            : 34 + Math.floor(rng() * 34);
+        const swarmBonus = xenoPoolCount >= 12 ? 22 : xenoPoolCount >= 6 ? 12 : 4;
+        const xenoDealsDmg = 20 + swarmBonus + Math.floor(rng() * 26);
+
+        // Apply Predator damage to Xenomorph side
+        let xenoFellMsg = '';
+        if (cbXeno) {
+          if (xenosSlain > 0) {
+            sys.crossBiomeXenoCount = Math.max(0, (sys.crossBiomeXenoCount ?? xenosSlain) - xenosSlain);
+            sys.crossBiomeXenoSlainTotal = (sys.crossBiomeXenoSlainTotal ?? 0) + xenosSlain;
+            sys.avpPredatorXenoKills = (sys.avpPredatorXenoKills ?? 0) + xenosSlain;
+          }
+          cbXeno.hp = Math.max(0, cbXeno.hp - Math.round(predDealsDmg * 0.52));
+          if (cbXeno.hp <= 0 || (sys.crossBiomeXenoCount ?? 0) <= 0) {
+            cbXeno.alive = false;
+            sys.crossBiomeXenoCount = 0;
+            if (xenosSlain === 0) {
+              sys.avpPredatorXenoKills = (sys.avpPredatorXenoKills ?? 0) + 1;
+            }
+            xenoFellMsg = ` wiping out the last of the Xenomorph Hive Swarm`;
+          }
+        } else if (arenaId === 'hadleys_hope') {
+          if ((sys.aliensWarriorsActive ?? 0) > 0 && xenosSlain > 0) {
+            const actual = Math.min(sys.aliensWarriorsActive ?? 0, xenosSlain);
+            sys.aliensWarriorsActive = Math.max(0, (sys.aliensWarriorsActive ?? 0) - actual);
+            sys.aliensWarriorsSlain = (sys.aliensWarriorsSlain ?? 0) + actual;
+            sys.avpPredatorXenoKills = (sys.avpPredatorXenoKills ?? 0) + actual;
+          } else if (sys.aliensQueenAlive) {
+            sys.aliensQueenHp = Math.max(0, (sys.aliensQueenHp ?? 300) - predDealsDmg);
+            if (sys.aliensQueenHp <= 0) {
+              sys.aliensQueenAlive = false;
+              sys.aliensQueenSlayerName = predLabel;
+              sys.avpPredatorXenoKills = (sys.avpPredatorXenoKills ?? 0) + 1;
+              xenoFellMsg = ` and bringing down the Xenomorph Queen`;
+            }
+          }
+        } else if (arenaId === 'orbital_station' && sys.nostromoBigChapAlive) {
+          sys.nostromoBigChapHp = Math.max(0, (sys.nostromoBigChapHp ?? 240) - predDealsDmg);
+          if (sys.nostromoBigChapHp <= 0) {
+            sys.nostromoBigChapAlive = false;
+            sys.nostromoBigChapSlayerName = predLabel;
+            sys.nostromoBigChapKillMethod = 'Yautja Combi-Stick & Plasmacaster';
+            sys.avpPredatorXenoKills = (sys.avpPredatorXenoKills ?? 0) + 1;
+            xenoFellMsg = ` and claiming Big Chap’s elongated obsidian skull as a trophy`;
+          }
+        }
+
+        // Apply Xenomorph swarm damage to Predator side
+        let predSlain = false;
+        if (cbPred) {
+          cbPred.hp = Math.max(0, cbPred.hp - xenoDealsDmg);
+          if (cbPred.hp <= 0) {
+            predSlain = true;
+            sys.avpXenoPredatorKills = (sys.avpXenoPredatorKills ?? 0) + 1;
+            const remainingHunters = Math.max(0, (sys.crossBiomePredatorCount ?? 1) - 1);
+            sys.crossBiomePredatorCount = remainingHunters;
+            sys.avpPredatorsSlainByXenos = [
+              ...(sys.avpPredatorsSlainByXenos ?? []),
+              `Yautja Hunter #${(sys.crossBiomePredatorInitialCount ?? 1) - remainingHunters}`,
+            ];
+            if (remainingHunters > 0) {
+              // Another Yautja in the hunting pack takes over with fresh HP
+              cbPred.hp = cbPred.maxHp;
+              cbPred.title = `${remainingHunters} Cloaked Trophy-Hunter${remainingHunters === 1 ? '' : 's'} Left`;
+            } else {
+              cbPred.alive = false;
+            }
+          }
+        } else if (hasNativePred) {
+          sys.predHunterHp = Math.max(0, (sys.predHunterHp ?? 290) - xenoDealsDmg);
+          sys.predHunterCloaked = false;
+          sys.predHunterGreenBloodPhases = 2;
+          if (sys.predHunterHp <= 0) {
+            predSlain = true;
+            sys.predHunterAlive = false;
+            sys.predHunterSlayerName = 'Xenomorph Hive Swarm';
+            sys.predHunterKillMethod = 'Xenomorph Pack Ambush & Acid Blood';
+            sys.avpXenoPredatorKills = (sys.avpXenoPredatorKills ?? 0) + 1;
+            sys.avpPredatorsSlainByXenos = [...(sys.avpPredatorsSlainByXenos ?? []), 'Yautja Jungle Hunter'];
+          }
+        }
+
+        const xenoKillPhrase =
+          xenosSlain > 0
+            ? `${predLabel} cuts down ${xenosSlain} Xenomorph${xenosSlain === 1 ? '' : 's'}${xenoFellMsg}`
+            : `${predLabel} blasts the Xenomorph stalker for ${predDealsDmg} damage${xenoFellMsg}`;
+
+        if (predSlain) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: clashLoc,
+            text: `ALIEN VS. PREDATOR CLASH! In ${locName}, ${xenoKillPhrase}—but the outnumbering Xenomorph pack swarms in boiling molecular acid and kills a Yautja Predator!${cbPred && cbPred.alive ? ` (${sys.crossBiomePredatorCount} Yautja Hunter${sys.crossBiomePredatorCount === 1 ? '' : 's'} still stalking)` : ''}`,
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: clashLoc,
+            text: `ALIEN VS. PREDATOR CLASH! Plasma bolts and acid blood erupt across ${locName} as ${xenoKillPhrase}, taking ${xenoDealsDmg} swarm damage before disengaging!`,
+          });
+        }
+      }
+    }
+
     // Check if 2+ cross-biome bosses are in the same location -> BOSS CLASH!
     for (let i = 0; i < bosses.length; i++) {
       for (let j = i + 1; j < bosses.length; j++) {
         const a = bosses[i];
         const b = bosses[j];
         if (!a.alive || !b.alive || a.location !== b.location) continue;
+        // Skip AvP pair here since it is handled with full asymmetric pack logic above!
+        if (
+          (a.threatId === 'predator_hunter' && b.threatId === 'xenomorph_hive') ||
+          (a.threatId === 'xenomorph_hive' && b.threatId === 'predator_hunter')
+        ) {
+          continue;
+        }
         if (!canLog() || rng() > 0.55) continue;
         spendLog();
         const specA = CROSS_BIOME_THREAT_CANON_SPECS[a.threatId];
         const specB = CROSS_BIOME_THREAT_CANON_SPECS[b.threatId];
-        // In Canon mode, damage scales strongly with each boss's canon tier (e.g., Godzilla crushes weaker bosses!)
         const powA = canonThreats ? specA.canonPowerBonus : specA.balancedPowerBonus;
         const powB = canonThreats ? specB.canonPowerBonus : specB.balancedPowerBonus;
         const dmgA = canonThreats
@@ -2378,76 +2547,141 @@ export function processCrossBiomePhaseTick(
       }
     }
 
-    // Active bosses encounter tributes in their sector
+    // Active bosses encounter tributes in their sector (Xenomorph Hive & FNAF Animatronics scale strikes with tribute count!)
     for (const boss of bosses) {
-      if (!boss.alive || !canLog()) continue;
+      if (!boss.alive) continue;
       if (boss.threatId === 'fnaf_animatronics' && !isNight) continue;
       const spec = CROSS_BIOME_THREAT_CANON_SPECS[boss.threatId];
       const encounterRate = canonThreats ? spec.canonEncounterRate : spec.balancedEncounterRate;
-      const inSector = living.filter((t) => t.alive && (layout.locationCount === 1 || t.location === boss.location));
-      if (inSector.length === 0 || rng() > encounterRate) continue;
+      const livingNow = living.filter((t) => t.alive).length;
+      const isSwarmScaler =
+        boss.threatId === 'xenomorph_hive' || boss.threatId === 'fnaf_animatronics';
+      const maxStrikes = isSwarmScaler
+        ? livingNow >= 56
+          ? 3
+          : livingNow >= 28
+          ? 2
+          : 1
+        : boss.threatId === 'predator_hunter'
+        ? livingNow >= 52
+          ? 3
+          : livingNow >= 28
+          ? 2
+          : 1
+        : 1;
+      const struckIds = new Set<string>();
 
-      spendLog();
-      const target =
-        boss.threatId === 'predator_hunter'
-          ? [...inSector].sort((x, y) => y.kills - x.kills)[0]
-          : boss.threatId === 'one_ring_sauron' && sys.crossBiomeRingBearerId
-          ? inSector.find((t) => t.id === sys.crossBiomeRingBearerId) ?? pickRng(inSector, rng)
-          : pickRng(inSector, rng);
+      for (let s = 0; s < maxStrikes; s++) {
+        if (!boss.alive) break;
+        if (s === 0 && !canLog()) break;
+        const primarySector = living.filter(
+          (t) => t.alive && !struckIds.has(t.id) && (layout.locationCount === 1 || t.location === boss.location)
+        );
+        const fallbackSector =
+          isSwarmScaler || boss.threatId === 'predator_hunter'
+            ? living.filter((t) => t.alive && !struckIds.has(t.id))
+            : [];
+        const inSector = primarySector.length > 0 ? primarySector : fallbackSector;
+        if (inSector.length === 0 || rng() > encounterRate) continue;
 
-      const locName = theme.locationLabels[boss.location];
-      const tribPower =
-        target.str +
-        target.dex +
-        (WEAPONS[target.weaponId]?.tier ?? 0) * 1.4 +
-        getCanonGearCombatDelta(state, target) +
-        getCrossBiomeCombatBonus(state, target, isNight) +
-        rng() * 5;
-      const bossPower =
-        8.5 +
-        (canonThreats ? spec.canonPowerBonus : spec.balancedPowerBonus) +
-        rng() * 5;
+        if (s === 0) spendLog();
+        const target =
+          boss.threatId === 'predator_hunter'
+            ? [...inSector].sort((x, y) => y.kills - x.kills)[0]
+            : boss.threatId === 'one_ring_sauron' && sys.crossBiomeRingBearerId
+            ? inSector.find((t) => t.id === sys.crossBiomeRingBearerId) ?? pickRng(inSector, rng)
+            : pickRng(inSector, rng);
+        struckIds.add(target.id);
 
-      if (tribPower >= bossPower + 2.2) {
-        const dmg = 35 + Math.floor(rng() * 40) + Math.max(0, Math.round((tribPower - bossPower) * 4));
-        boss.hp = Math.max(0, boss.hp - dmg);
-        if (boss.hp <= 0) {
-          boss.alive = false;
-          target.donationFund += canonThreats ? Math.round(25 + spec.canonPowerBonus * 2) : 30;
+        const strikeLoc = target.location;
+        const locName = theme.locationLabels[strikeLoc];
+        const tribPower =
+          target.str +
+          target.dex +
+          (WEAPONS[target.weaponId]?.tier ?? 0) * 1.4 +
+          getCanonGearCombatDelta(state, target) +
+          getCrossBiomeCombatBonus(state, target, isNight) +
+          rng() * 5;
+        const bossPower =
+          (boss.threatId === 'xenomorph_hive' ? 9.0 : boss.threatId === 'predator_hunter' ? 8.9 : 8.5) +
+          (canonThreats ? spec.canonPowerBonus : spec.balancedPowerBonus) +
+          rng() * 5;
+
+        const killMargin =
+          boss.threatId === 'predator_hunter'
+            ? 2.2
+            : boss.threatId === 'xenomorph_hive'
+            ? 2.2
+            : 2.8;
+
+        if (tribPower >= bossPower + 2.2) {
+          const dmg = 35 + Math.floor(rng() * 40) + Math.max(0, Math.round((tribPower - bossPower) * 4));
+          boss.hp = Math.max(0, boss.hp - dmg);
+          if (boss.threatId === 'xenomorph_hive' && (sys.crossBiomeXenoCount ?? 0) > 1) {
+            sys.crossBiomeXenoCount = Math.max(1, (sys.crossBiomeXenoCount ?? 1) - 1);
+            sys.crossBiomeXenoSlainTotal = (sys.crossBiomeXenoSlainTotal ?? 0) + 1;
+          }
+          if (boss.hp <= 0) {
+            if (boss.threatId === 'predator_hunter' && (sys.crossBiomePredatorCount ?? 1) > 1) {
+              sys.crossBiomePredatorCount = (sys.crossBiomePredatorCount ?? 1) - 1;
+              boss.hp = boss.maxHp;
+              boss.title = `${sys.crossBiomePredatorCount} Cloaked Trophy-Hunter${sys.crossBiomePredatorCount === 1 ? '' : 's'} Left`;
+              target.donationFund += 25;
+              logs.push({
+                id: makeEntryId(),
+                category: 'combat',
+                locationId: strikeLoc,
+                text: `YAUTJA HUNTER SLAIN! ${target.name} strikes down a cloaked Predator in ${locName} (${sys.crossBiomePredatorCount} Hunter${sys.crossBiomePredatorCount === 1 ? '' : 's'} still hunting)!`,
+                involvedIds: [target.id],
+              });
+            } else {
+              boss.alive = false;
+              if (boss.threatId === 'predator_hunter') sys.crossBiomePredatorCount = 0;
+              if (boss.threatId === 'xenomorph_hive') sys.crossBiomeXenoCount = 0;
+              target.donationFund += canonThreats ? Math.round(25 + spec.canonPowerBonus * 2) : 30;
+              logs.push({
+                id: makeEntryId(),
+                category: 'combat',
+                locationId: strikeLoc,
+                text: `BOSS SLAIN! In an unforgettable duel in ${locName}, ${target.name} strikes down ${boss.name} for good!`,
+                involvedIds: [target.id],
+              });
+            }
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: strikeLoc,
+              text: `${target.name} stands ${getPronouns(target).poss} ground against ${boss.name} in ${locName}, dealing ${dmg} damage (${boss.hp}/${boss.maxHp} HP left) and forcing the beast back!`,
+              involvedIds: [target.id],
+            });
+          }
+        } else if (bossPower >= tribPower + killMargin && living.filter((t) => t.alive).length > 1) {
           logs.push({
             id: makeEntryId(),
-            category: 'combat',
-            locationId: boss.location,
-            text: `BOSS SLAIN! In an unforgettable duel in ${locName}, ${target.name} strikes down ${boss.name} for good!`,
+            category: 'hazard',
+            locationId: strikeLoc,
+            text: `${boss.name.toUpperCase()} STRIKES! Cornering ${target.name} in ${locName}, ${boss.name} unleashes a devastating assault!`,
             involvedIds: [target.id],
           });
+          boss.kills += 1;
+          killTribute(target, `slain by ${boss.name}`, null);
+          if (!target.alive) {
+            if (boss.threatId === 'predator_hunter') {
+              sys.avpPredatorTributeKills = (sys.avpPredatorTributeKills ?? 0) + 1;
+            } else if (boss.threatId === 'xenomorph_hive') {
+              sys.avpXenoTributeKills = (sys.avpXenoTributeKills ?? 0) + 1;
+            }
+          }
         } else {
           logs.push({
             id: makeEntryId(),
-            category: 'combat',
-            locationId: boss.location,
-            text: `${target.name} stands ${getPronouns(target).poss} ground against ${boss.name} in ${locName}, dealing ${dmg} damage (${boss.hp}/${boss.maxHp} HP left) and forcing the beast back!`,
+            category: 'hazard',
+            locationId: strikeLoc,
+            text: `${target.name} narrowly evades an ambush by ${boss.name} in ${locName}, scrambling out of lethal range!`,
             involvedIds: [target.id],
           });
         }
-      } else if (bossPower >= tribPower + 2.8) {
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          locationId: boss.location,
-          text: `${boss.name.toUpperCase()} STRIKES! Cornering ${target.name} in ${locName}, ${boss.name} unleashes a devastating assault!`,
-          involvedIds: [target.id],
-        });
-        boss.kills += 1;
-        killTribute(target, `slain by ${boss.name}`, null);
-      } else {
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          locationId: boss.location,
-          text: `${target.name} narrowly evades an ambush by ${boss.name} in ${locName}, scrambling out of lethal range!`,
-          involvedIds: [target.id],
-        });
       }
     }
   }

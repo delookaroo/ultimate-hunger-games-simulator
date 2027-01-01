@@ -1824,6 +1824,10 @@ export interface ArenaBiomeSystemState {
   crossBiomeSmithClones?: number;
   crossBiomeZombieCount?: number;
   crossBiomeXenoStage?: number;
+  crossBiomeXenoCount?: number;
+  crossBiomePredatorCount?: number;
+  crossBiomePredatorInitialCount?: number;
+  crossBiomeXenoSlainTotal?: number;
   crossBiomeRingBearerId?: string | null;
   crossBiomeWonkaTickets?: string[];
   // Capitol (Mockingjay) Holo Pods & Co-Op Rebellion Siege
@@ -2326,6 +2330,13 @@ export interface ArenaBiomeSystemState {
   avpHumanYautjaTruces?: number;
   avpSelfDestructPhases?: number | null; // Subterranean pyramid wrist-bomb forcing escape to surface ('field')
   avpElderHonorWinnerName?: string | null;
+  // Shared Native & Cross-Biome Alien vs. Predator Clash & Kill Ledger
+  avpPredatorXenoKills?: number;        // Total Xenomorphs slain by Predators
+  avpXenoPredatorKills?: number;        // Total Predators slain by Xenomorphs
+  avpPredatorTributeKills?: number;     // Total tributes slain by Predators
+  avpXenoTributeKills?: number;         // Total tributes slain by Xenomorphs
+  avpTotalClashes?: number;             // Total Predator vs. Xenomorph clashes
+  avpPredatorsSlainByXenos?: string[];  // Names of Predators killed by Xenomorphs
   // Springfield: Sector 7G Meltdown, Sideshow Bob, Unique Relics & Landmarks
   springfieldMeltdownPct?: number; // 0..100 Sector 7G console heat
   springfieldMeltdownSurges?: number;
@@ -3123,6 +3134,32 @@ export interface SimulationConfig {
   hiveBossesEnabled?: boolean; // Toggle Vespa, Arachne, Titanus & Orchid-Mantis Apex (default true)
   hiveRoyalJellyMode?: 'capped' | 'uncapped'; // Capped 3-Stage Evolution vs Uncapped Chaos stacking
   hiveSilkCocoonTrapsEnabled?: boolean; // Toggle Silk-Cocoon snares & ally rescues in Webbed Grove (default true)
+  // FNAF Pizzeria Custom Night AI Threat Levels (0 = Off, 10 = Standard, 20 = Nightmare)
+  fnafCustomNightLevels?: FnafCustomNightLevels;
+}
+
+export interface FnafCustomNightLevels {
+  freddy: number;
+  bonnie: number;
+  chica: number;
+  foxy: number;
+  puppet: number;
+  goldenFreddy: number;
+}
+
+export interface AvpClashReport {
+  active: boolean;
+  isCrossBiome: boolean;
+  predatorXenoKills: number;
+  xenoPredatorKills: number;
+  predatorTributeKills: number;
+  xenoTributeKills: number;
+  totalClashes: number;
+  predatorsRemaining: number;
+  predatorsTotal: number;
+  xenosRemaining: number;
+  xenosTotalSlain: number;
+  predatorNamesSlainByXenos: string[];
 }
 
 export type CrossBiomeGimmickId =
@@ -3399,6 +3436,14 @@ export function getDefaultSimulationConfig(
     hiveBossesEnabled: true,
     hiveRoyalJellyMode: 'capped',
     hiveSilkCocoonTrapsEnabled: true,
+    fnafCustomNightLevels: {
+      freddy: 10,
+      bonnie: 10,
+      chica: 10,
+      foxy: 10,
+      puppet: 10,
+      goldenFreddy: 10,
+    },
   };
 }
 
@@ -4143,6 +4188,7 @@ export interface SimulationPage {
   godzillaEpilogueText?: string;
   godzillaResultBannerKey?: string;
   kaijuLedgerSnapshot?: KaijuLedgerSnapshot;
+  avpClashReport?: AvpClashReport;
   comicCrisisBossReport?: {
     id: string;
     name: string;

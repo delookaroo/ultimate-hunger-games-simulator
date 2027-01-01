@@ -2,6 +2,7 @@ import {
   ARMORS,
   ArenaEventSuicideContext,
   ArenaThemeId,
+  AvpClashReport,
   DeathRecord,
   EngineState,
   GamemakerForcedEvent,
@@ -203,6 +204,130 @@ function buildKaijuMapStateSnapshot(state: EngineState): SimulationPage['kaijuMa
             icon: 'beast',
           })
         : undefined,
+  };
+}
+
+function buildAvpClashReport(state: EngineState): AvpClashReport | undefined {
+  const themeId = state.config.arenaThemeId;
+  const activeThreats = state.config.crossBiomeThreats ?? [];
+  const sys = state.biomeSystemState ?? {};
+
+  const isAvpNative = themeId === 'avp_pyramid';
+  const hasPredators =
+    isAvpNative || themeId === 'predator_jungle' || activeThreats.includes('predator_hunter');
+  const hasXenos =
+    isAvpNative ||
+    themeId === 'orbital_station' ||
+    themeId === 'hadleys_hope' ||
+    activeThreats.includes('xenomorph_hive');
+  const hasRecordedClashes =
+    (sys.avpTotalClashes ?? 0) > 0 ||
+    (sys.avpPredatorXenoKills ?? 0) > 0 ||
+    (sys.avpXenoPredatorKills ?? 0) > 0;
+
+  if (!((hasPredators && hasXenos) || hasRecordedClashes)) {
+    return undefined;
+  }
+
+  const deathLogPredKills = state.deathLog.filter((d) =>
+    /yautja|predator|youngblood|scar|celtic|chopper|jungle hunter|plasmacaster|combi-stick|wristblade|netgun/i.test(
+      d.causeOfDeath
+    ) && !/xenomorph|chestburster|facehugger/i.test(d.causeOfDeath)
+  ).length;
+  const deathLogXenoKills = state.deathLog.filter((d) =>
+    /xenomorph|big chap|chestburster|facehugger|\bgrid\b|hive swarm|hive cocoon/i.test(
+      d.causeOfDeath
+    )
+  ).length;
+
+  const slainPredNames = [...(sys.avpPredatorsSlainByXenos ?? [])];
+
+  if (isAvpNative) {
+    const preds = sys.avpPredators ?? [];
+    const sumPredXeno = preds.reduce((sum, p) => sum + (p.xenoKills ?? 0), 0);
+    const predatorXenoKills = Math.max(sys.avpPredatorXenoKills ?? 0, sumPredXeno);
+    const xenoPredatorKills = Math.max(sys.avpXenoPredatorKills ?? 0, slainPredNames.length);
+    const predatorTributeKills = Math.max(
+      sys.avpPredatorTributeKills ?? 0,
+      preds.reduce((sum, p) => sum + (p.tributeKills ?? 0), 0),
+      deathLogPredKills
+    );
+    const xenoTributeKills = Math.max(sys.avpXenoTributeKills ?? 0, deathLogXenoKills);
+    const predatorsTotal = Math.max(preds.length, 3);
+    const predatorsRemaining = preds.filter((p) => p.alive).length;
+    const xenosRemaining =
+      (sys.avpWarriorsActive ?? 0) +
+      (sys.avpGridAlive ? 1 : 0) +
+      (sys.avpQueenAlive ? 1 : 0);
+    const xenosTotalSlain = Math.max(
+      predatorXenoKills,
+      (sys.avpWarriorsSlain ?? 0) +
+        (sys.avpGridAlive === false ? 1 : 0) +
+        (sys.avpQueenAlive === false ? 1 : 0)
+    );
+
+    return {
+      active: true,
+      isCrossBiome: false,
+      predatorXenoKills,
+      xenoPredatorKills,
+      predatorTributeKills,
+      xenoTributeKills,
+      totalClashes: Math.max(sys.avpTotalClashes ?? 0, predatorXenoKills + xenoPredatorKills),
+      predatorsRemaining,
+      predatorsTotal,
+      xenosRemaining,
+      xenosTotalSlain,
+      predatorNamesSlainByXenos: slainPredNames,
+    };
+  }
+
+  const predatorXenoKills = sys.avpPredatorXenoKills ?? 0;
+  const xenoPredatorKills = Math.max(sys.avpXenoPredatorKills ?? 0, slainPredNames.length);
+  const predatorTributeKills = Math.max(sys.avpPredatorTributeKills ?? 0, deathLogPredKills);
+  const xenoTributeKills = Math.max(sys.avpXenoTributeKills ?? 0, deathLogXenoKills);
+
+  const predatorsRemaining =
+    themeId === 'predator_jungle'
+      ? sys.predHunterAlive === false
+        ? 0
+        : 1
+      : sys.crossBiomePredatorCount ?? 0;
+  const predatorsTotal =
+    themeId === 'predator_jungle'
+      ? 1
+      : Math.max(
+          sys.crossBiomePredatorInitialCount ?? 0,
+          predatorsRemaining + xenoPredatorKills
+        );
+
+  const xenosRemaining =
+    themeId === 'orbital_station'
+      ? sys.nostromoBigChapAlive === false
+        ? 0
+        : 1
+      : themeId === 'hadleys_hope'
+      ? (sys.aliensWarriorsActive ?? 0) + (sys.aliensQueenAlive === false ? 0 : 1)
+      : sys.crossBiomeXenoCount ?? 0;
+  const xenosTotalSlain = Math.max(
+    predatorXenoKills,
+    sys.crossBiomeXenoSlainTotal ?? 0,
+    sys.aliensWarriorsSlain ?? 0
+  );
+
+  return {
+    active: true,
+    isCrossBiome: true,
+    predatorXenoKills,
+    xenoPredatorKills,
+    predatorTributeKills,
+    xenoTributeKills,
+    totalClashes: Math.max(sys.avpTotalClashes ?? 0, predatorXenoKills + xenoPredatorKills),
+    predatorsRemaining,
+    predatorsTotal,
+    xenosRemaining,
+    xenosTotalSlain,
+    predatorNamesSlainByXenos: slainPredNames,
   };
 }
 
@@ -5276,7 +5401,19 @@ function runArenaDisasterOrRestock(
   if (!rawChosenEvent) {
     if (regionRaffle.length === 0) return null;
     const chosenLoc = pickRandom(regionRaffle);
-    rawChosenEvent = pickRandom(regionEvents[chosenLoc]);
+    let pool = regionEvents[chosenLoc];
+    if (state.config.arenaThemeId === 'fnaf_pizzeria') {
+      const fnafLvls = state.config.fnafCustomNightLevels;
+      const foxyOff = typeof fnafLvls?.foxy === 'number' && fnafLvls.foxy <= 0;
+      const puppetOff = typeof fnafLvls?.puppet === 'number' && fnafLvls.puppet <= 0;
+      const filtered = pool.filter(
+        (ev) =>
+          !(foxyOff && ev.id === 'tornado') &&
+          !(puppetOff && ev.id === 'acidic_fog')
+      );
+      if (filtered.length > 0) pool = filtered;
+    }
+    rawChosenEvent = pickRandom(pool);
   }
   let holodeckEventBannerKey: string | undefined;
   let holodeckDisplayOverride: string | undefined;
@@ -6484,6 +6621,27 @@ function runFinalEventAndBattle(
     );
     if (withoutSlainMouseKing.length > 0) {
       eligibleBiomeFinals = withoutSlainMouseKing;
+    }
+  }
+  if (state.config.arenaThemeId === 'fnaf_pizzeria' && eligibleBiomeFinals.length > 1) {
+    const fnafLvls = state.config.fnafCustomNightLevels;
+    const goldenOff = typeof fnafLvls?.goldenFreddy === 'number' && fnafLvls.goldenFreddy <= 0;
+    const allMainOff =
+      typeof fnafLvls?.freddy === 'number' &&
+      fnafLvls.freddy <= 0 &&
+      typeof fnafLvls?.bonnie === 'number' &&
+      fnafLvls.bonnie <= 0 &&
+      typeof fnafLvls?.chica === 'number' &&
+      fnafLvls.chica <= 0 &&
+      typeof fnafLvls?.foxy === 'number' &&
+      fnafLvls.foxy <= 0;
+    const filteredFnafFinals = eligibleBiomeFinals.filter(
+      (ft) =>
+        !(goldenOff && ft.bannerKey.includes('golden_hallucination')) &&
+        !(allMainOff && ft.bannerKey.includes('endoskeleton_amalgamation'))
+    );
+    if (filteredFnafFinals.length > 0) {
+      eligibleBiomeFinals = filteredFnafFinals;
     }
   }
 
@@ -9458,6 +9616,7 @@ export function advanceSimulation(prevState: EngineState): {
       godzillaEpilogueText: state.godzillaEpilogueText,
       godzillaResultBannerKey: state.godzillaResultBannerKey,
       kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
+      avpClashReport: buildAvpClashReport(state),
       comicCrisisBossReport: buildComicCrisisBossReport(state),
       blackLanternCorpsVictory: Boolean(state.comicWorldState?.blackestNightVictory),
       blackestNightSummary: buildBlackestNightSummary(state),

@@ -856,10 +856,15 @@ import haloFinGravemindSurgeImg from '../../assets/images/halo_fin_gravemind_sur
 import haloFinSentinelArmadaImg from '../../assets/images/halo_fin_sentinel_armada_1798750134511.jpg';
 import haloFinPillarOfAutumnImg from '../../assets/images/halo_fin_pillar_of_autumn_1798750135977.jpg';
 
-// Shrek's Swamp & Far Far Away — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+// Shrek's Swamp & Far Far Away — Locations (4/4), Events (4/6), Finals (0/4) (8/14)
 import shrekLocOgreClearingImg from '../../assets/images/shrek_loc_ogre_clearing_1798750136902.jpg';
 import shrekLocFairytaleWoodsImg from '../../assets/images/shrek_loc_fairytale_woods_1798750136901.jpg';
 import shrekLocDulocCourtyardImg from '../../assets/images/shrek_loc_duloc_courtyard_1798750136869.jpg';
+import shrekLocDragonsKeepImg from '../../assets/images/shrek_loc_dragons_keep_1798801934736.jpg';
+import shrekEvTorchMobImg from '../../assets/images/shrek_ev_torch_mob_1798801933793.jpg';
+import shrekEvFairyHexImg from '../../assets/images/shrek_ev_fairy_hex_1798801935598.jpg';
+import shrekEvPiedPiperImg from '../../assets/images/shrek_ev_pied_piper_1798801934886.jpg';
+import shrekEvDragonBreathImg from '../../assets/images/shrek_ev_dragon_breath_1798801935655.jpg';
 
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
@@ -1855,10 +1860,15 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_halo_ring_fin_sentinel_armada: { src: haloFinSentinelArmadaImg },
   mb_halo_ring_fin_pillar_of_autumn: { src: haloFinPillarOfAutumnImg },
 
-  // Shrek's Swamp & Far Far Away — Locations (3/4), Events (0/6), Finals (0/4) (3/14)
+  // Shrek's Swamp & Far Far Away — Locations (4/4), Events (4/6), Finals (0/4) (8/14)
   mb_shreks_swamp_ogre_clearing: { src: shrekLocOgreClearingImg, nightVeilClass: 'bg-[#0E1907]/48' },
   mb_shreks_swamp_fairytale_woods: { src: shrekLocFairytaleWoodsImg, nightVeilClass: 'bg-[#0C180A]/48' },
   mb_shreks_swamp_duloc_courtyard: { src: shrekLocDulocCourtyardImg, nightVeilClass: 'bg-[#0F172A]/44' },
+  mb_shreks_swamp_dragons_keep: { src: shrekLocDragonsKeepImg, nightVeilClass: 'bg-[#1D0B07]/48' },
+  mb_shreks_swamp_ev_torch_mob: { src: shrekEvTorchMobImg },
+  mb_shreks_swamp_ev_fairy_hex: { src: shrekEvFairyHexImg },
+  mb_shreks_swamp_ev_pied_piper: { src: shrekEvPiedPiperImg },
+  mb_shreks_swamp_ev_dragon_breath: { src: shrekEvDragonBreathImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },
