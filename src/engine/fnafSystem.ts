@@ -410,9 +410,14 @@ export function runFnafPhaseTick(
     const livingDayCount = living().length;
     const dayRosterTier = livingDayCount >= 64 ? 4 : livingDayCount >= 44 ? 3 : livingDayCount >= 28 ? 2 : 1;
 
-    // 2. Music Box gradually unwinds even during the Day (faster on later shifts & higher Puppet AI; paused if Puppet AI = 0)
+    // 2. Music Box gradually unwinds even during the Day (gentler at smaller tribute counts; paused if Puppet AI = 0)
     if (puppetAi > 0) {
-      const dayBoxDrain = Math.round((24 + (state.dayNumber >= 3 ? 8 : 0)) * (0.55 + puppetAi * 0.045));
+      const smallCountDrainScale =
+        livingDayCount <= 8 ? 0.55 : livingDayCount <= 14 ? 0.68 : livingDayCount <= 24 ? 0.80 : 1.0;
+      const dayEscalation = state.dayNumber >= 3 ? (livingDayCount <= 24 ? 5 : 8) : 0;
+      const dayBoxDrain = Math.round(
+        (24 + dayEscalation) * (0.55 + puppetAi * 0.045) * smallCountDrainScale
+      );
       sys.fnafMusicBoxWind = Math.max(0, (sys.fnafMusicBoxWind ?? 100) - dayBoxDrain);
     } else {
       sys.fnafMusicBoxWind = 100;
@@ -465,13 +470,18 @@ export function runFnafPhaseTick(
       }
     }
 
-    // 3. Prize Corner Music Box winding by tributes in Lake (capped rewind so The Puppet stays a real threat!)
+    // 3. Prize Corner Music Box winding by tributes in Lake (more forgiving & reliable at smaller tribute counts!)
     const prizeCornerTributes = living().filter((t) => t.location === 'lake');
-    if (puppetAi > 0 && prizeCornerTributes.length > 0 && (sys.fnafMusicBoxWind ?? 100) < 65) {
-      const winder =
-        [...prizeCornerTributes].sort((a, b) => b.int - a.int)[0];
-      if (rng() < 0.50) {
-        const gain = 30 + Math.floor(rng() * 10);
+    const dayWindThreshold = livingDayCount <= 24 ? 75 : 65;
+    const dayWindChance =
+      livingDayCount <= 14 ? 0.72 : livingDayCount <= 24 ? 0.64 : 0.50;
+    if (puppetAi > 0 && (sys.fnafMusicBoxWind ?? 100) < dayWindThreshold) {
+      if (prizeCornerTributes.length > 0 && rng() < dayWindChance) {
+        const winder = [...prizeCornerTributes].sort((a, b) => b.int - a.int)[0];
+        const gain =
+          livingDayCount <= 24
+            ? 38 + Math.floor(rng() * 13)
+            : 30 + Math.floor(rng() * 10);
         sys.fnafMusicBoxWind = Math.min(100, (sys.fnafMusicBoxWind ?? 0) + gain);
         sys.fnafPuppetAwake = false;
         pushLoc('lake', {
@@ -480,6 +490,25 @@ export function runFnafPhaseTick(
           locationId: 'lake',
           involvedIds: [winder.id],
           text: `MUSIC BOX WOUND: Hearing the haunting lullaby slow down inside ${locLabel('lake')}, ${winder.name} cranks the striped Prize Corner Music Box up to ${sys.fnafMusicBoxWind}%, buying precious time before The Puppet escapes its gift box.`,
+        });
+      } else if (
+        prizeCornerTributes.length === 0 &&
+        livingDayCount <= 16 &&
+        livingDayCount > 0 &&
+        (sys.fnafMusicBoxWind ?? 100) <= 35 &&
+        rng() < 0.38
+      ) {
+        // At small survivor counts, an alert tribute in another room can hear the music slowing and hurry to wind it
+        const responder = [...living()].sort((a, b) => b.int - a.int)[0];
+        const gain = 36 + Math.floor(rng() * 12);
+        sys.fnafMusicBoxWind = Math.min(100, (sys.fnafMusicBoxWind ?? 0) + gain);
+        sys.fnafPuppetAwake = false;
+        pushLoc(responder.location, {
+          id: cb.makeEntryId(),
+          category: 'supply',
+          locationId: responder.location,
+          involvedIds: [responder.id],
+          text: `MUSIC BOX DASH: Hearing the Prize Corner lullaby falter down the empty hallway, ${responder.name} sprints to ${locLabel('lake')} and cranks the Music Box back up to ${sys.fnafMusicBoxWind}% before rushing back into cover!`,
         });
       }
     }
@@ -733,19 +762,37 @@ export function runFnafPhaseTick(
     anims.foxy = (sys.fnafFoxyAggro ?? 0) >= 2 ? pick(['field', 'cornucopia', 'lake'], rng) : 'forest';
   }
 
-  // 3. Prize Corner Music Box Unwinding & The Puppet Awakening (scaled by Puppet AI; completely disabled at AI 0)
+  // 3. Prize Corner Music Box Unwinding & The Puppet Awakening (more forgiving at smaller tribute counts; disabled at AI 0)
   if (puppetAi <= 0) {
     sys.fnafMusicBoxWind = 100;
     sys.fnafPuppetAwake = false;
     anims.puppet = 'lake';
   } else {
-    const rawNightBoxDrain = 28 + Math.floor(rng() * 16) + (state.dayNumber >= 3 ? (state.dayNumber - 2) * 7 : 0);
-    const nightBoxDrain = Math.round(rawNightBoxDrain * (0.48 + puppetAi * 0.052));
+    const livingNightCount = living().length;
+    const smallCountNightScale =
+      livingNightCount <= 8 ? 0.55 : livingNightCount <= 14 ? 0.68 : livingNightCount <= 24 ? 0.80 : 1.0;
+    const nightDayEscalation =
+      state.dayNumber >= 3 ? (state.dayNumber - 2) * (livingNightCount <= 24 ? 4 : 7) : 0;
+    const rawNightBoxDrain = 28 + Math.floor(rng() * 16) + nightDayEscalation;
+    const nightBoxDrain = Math.round(
+      rawNightBoxDrain * (0.48 + puppetAi * 0.052) * smallCountNightScale
+    );
     sys.fnafMusicBoxWind = Math.max(0, (sys.fnafMusicBoxWind ?? 100) - nightBoxDrain);
     const prizeNightTributes = living().filter((t) => t.location === 'lake');
-    if (prizeNightTributes.length > 0 && sys.fnafMusicBoxWind > 0 && sys.fnafMusicBoxWind <= 35 && rng() < 0.38) {
+    const nightWindThreshold = livingNightCount <= 24 ? 48 : 35;
+    const nightWindChance =
+      livingNightCount <= 14 ? 0.62 : livingNightCount <= 24 ? 0.52 : 0.38;
+    if (
+      prizeNightTributes.length > 0 &&
+      sys.fnafMusicBoxWind > 0 &&
+      sys.fnafMusicBoxWind <= nightWindThreshold &&
+      rng() < nightWindChance
+    ) {
       const winder = pick(prizeNightTributes, rng);
-      const gain = 28 + Math.floor(rng() * 10);
+      const gain =
+        livingNightCount <= 24
+          ? 34 + Math.floor(rng() * 12)
+          : 28 + Math.floor(rng() * 10);
       sys.fnafMusicBoxWind = Math.min(100, sys.fnafMusicBoxWind + gain);
       sys.fnafPuppetAwake = false;
       pushLoc('lake', {
@@ -893,11 +940,17 @@ export function runFnafPhaseTick(
   // 5. THE PUPPET HUNT (WHEN MUSIC BOX UNWINDS — IGNORES STEEL DOORS! Multi-target sweep at high roster / AI)
   // =========================================================================
   if (puppetAi > 0 && sys.fnafPuppetAwake && living().length > 1) {
+    const puppetLivingCount = living().length;
     const puppetSweeps = Math.min(
       3,
       Math.max(1, Math.ceil(rosterTier * 0.75) + (puppetAi >= 16 ? 1 : 0) - (puppetAi <= 4 ? 1 : 0))
     );
-    const puppetLethalOdds = Math.min(0.92, Math.max(0.28, 0.70 + (puppetAi - 10) * 0.018 + (rosterTier - 1) * 0.04));
+    const smallCountLethalRelief =
+      puppetLivingCount <= 12 ? 0.18 : puppetLivingCount <= 24 ? 0.10 : 0;
+    const puppetLethalOdds = Math.min(
+      0.92,
+      Math.max(0.22, 0.70 + (puppetAi - 10) * 0.018 + (rosterTier - 1) * 0.04 - smallCountLethalRelief)
+    );
     const puppetHitIds = new Set<string>();
     for (let s = 0; s < puppetSweeps; s++) {
       if (living().length <= 1) break;
@@ -939,8 +992,15 @@ export function runFnafPhaseTick(
         victim.insanityPoints = (victim.insanityPoints ?? 0) + 1;
       }
     }
-    // Reset music box partially after a Puppet strike (less generous at very high Puppet AI)
-    sys.fnafMusicBoxWind = puppetAi >= 17 ? 32 : 58;
+    // Reset music box partially after a Puppet strike (more generous breathing room at smaller tribute counts)
+    sys.fnafMusicBoxWind =
+      puppetLivingCount <= 24
+        ? puppetAi >= 17
+          ? 48
+          : 76
+        : puppetAi >= 17
+          ? 32
+          : 58;
     sys.fnafPuppetAwake = false;
   }
 

@@ -871,6 +871,13 @@ import shrekFinRumpelContractImg from '../../assets/images/shrek_fin_rumpel_cont
 import shrekFinSwampDelugeImg from '../../assets/images/shrek_fin_swamp_deluge_1798803652854.jpg';
 import shrekFinWitchCovenImg from '../../assets/images/shrek_fin_witch_coven_1798803653353.jpg';
 
+// Mortal Kombat: Outworld — Locations (4/4), Events (1/6), Finals (0/4) (5/14)
+import mkLocKoliseumImg from '../../assets/images/mk_loc_koliseum_1798804253356.jpg';
+import mkLocLivingForestImg from '../../assets/images/mk_loc_living_forest_1798804253081.jpg';
+import mkLocThePitImg from '../../assets/images/mk_loc_the_pit_1798804253206.jpg';
+import mkLocDeadPoolImg from '../../assets/images/mk_loc_dead_pool_1798804254301.jpg';
+import mkEvLivingTreesImg from '../../assets/images/mk_ev_living_trees_1798804255439.jpg';
+
 // Freddy's After-Hours Pizzeria — Unique Results Banners (2/2 COMPLETE)
 import fnafRes6amSurvivorImg from '../../assets/images/fnaf_res_6am_survivor_1798474450980.jpg';
 import fnafResStuffedBlackoutImg from '../../assets/images/fnaf_res_stuffed_blackout_1798474452384.jpg';
@@ -1879,6 +1886,13 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_shreks_swamp_fin_rumpel_contract: { src: shrekFinRumpelContractImg },
   mb_shreks_swamp_fin_swamp_deluge: { src: shrekFinSwampDelugeImg },
   mb_shreks_swamp_fin_witch_coven: { src: shrekFinWitchCovenImg },
+
+  // Mortal Kombat: Outworld — Locations (4/4), Events (1/6), Finals (0/4) (5/14)
+  mb_mortal_kombat_outworld_koliseum: { src: mkLocKoliseumImg, nightVeilClass: 'bg-[#18050C]/48' },
+  mb_mortal_kombat_outworld_living_forest: { src: mkLocLivingForestImg, nightVeilClass: 'bg-[#0C0816]/46' },
+  mb_mortal_kombat_outworld_the_pit: { src: mkLocThePitImg, nightVeilClass: 'bg-[#090814]/44' },
+  mb_mortal_kombat_outworld_dead_pool: { src: mkLocDeadPoolImg, nightVeilClass: 'bg-[#05140C]/44' },
+  mb_mortal_kombat_outworld_ev_living_trees: { src: mkEvLivingTreesImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },
