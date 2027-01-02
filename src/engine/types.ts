@@ -1530,6 +1530,18 @@ export interface BiomeTributeState {
   camelotMorganaHexTurns?: number; // Cursed by Morgana (-1.2 combat, nightshade malaise)
   camelotDarkPact?: boolean; // Accepted Morgana's Dark Bargain (+1.1 dark sorcery combat)
   camelotHuntChampion?: boolean; // Slayed the Great Questing Beast (+1.0 combat)
+  // Ancient Egypt & Valley of Kings (Tomb Curses, Pantheon Blessings, Weighing of the Heart, Chariots & Regalia)
+  egyptPatronGod?: 'ra' | 'anubis' | 'isis' | 'set' | null;
+  egyptCurseLevel?: number; // 0..3 Pharaoh's Tomb Curse severity (cleansable at Sacred Nile Delta)
+  egyptHasIsisAnkh?: boolean; // One-time Ankh of Rebirth lethal-blow save from Isis
+  egyptIsisAnkhUsed?: boolean;
+  egyptMaatJudgment?: 'blessed' | 'heavy_hearted' | null; // Weighing of the Heart outcome
+  egyptWarChariot?: boolean; // Repaired Pharaoh's War-Chariot from Valley of Dunes
+  egyptRegaliaCount?: number; // 0..3 Sacred Regalia relics collected toward Living Pharaoh
+  egyptHasSolarRegalia?: boolean; // Wields the unique Solar Crook & Flail of Ra
+  egyptPharaohAscended?: boolean; // Won via Living Pharaoh Ascension Victory
+  egyptSphinxSolved?: boolean; // Solved the Great Sphinx's Riddle
+  egyptTombsRaided?: number;
   // Sinking Luxury Ocean Liner
   hasLifejacket?: boolean;
   shipLifeboatSecured?: boolean;
@@ -2583,6 +2595,28 @@ export interface ArenaBiomeSystemState {
   camelotTotalJousts?: number;
   camelotTotalGreenKnightTrials?: number;
   camelotTotalDarkBargains?: number;
+  // Ancient Egypt & Valley of Kings System State
+  egyptSeason?: 'akhet_flood' | 'peret_solar' | 'shemu_plagues';
+  egyptSeasonTurnCount?: number;
+  egyptMummyAwakened?: boolean;
+  egyptMummyAlive?: boolean;
+  egyptMummyLocation?: LocationId | null;
+  egyptMummyHp?: number;
+  egyptMummyMaxHp?: number;
+  egyptMummyKills?: number;
+  egyptAmmitAlive?: boolean;
+  egyptAmmitLocation?: LocationId | null;
+  egyptAmmitHp?: number;
+  egyptAmmitMaxHp?: number;
+  egyptSphinxLocation?: LocationId | null;
+  egyptSphinxRiddledIds?: string[];
+  egyptWeighedHeartIds?: string[];
+  egyptSolarRegaliaHolderId?: string | null;
+  egyptSolarRegaliaClaimed?: boolean;
+  egyptPharaohAscendedIds?: string[];
+  egyptTotalTombsRaided?: number;
+  egyptTotalCursesCleansed?: number;
+  egyptTotalChariotsClaimed?: number;
   oceanFloodLevel?: number; // 0..100 (0-30 Boiler, 30-55 Promenade, 55-80 Ballroom, 80+ Boat Deck)
   floodedDecks?: LocationId[];
   oceanListMilestone?: number; // 0..3 (15° china slide, 30° dynamos/rockets, final stern rise)
@@ -3389,6 +3423,13 @@ export interface SimulationConfig {
   camelotRoamingBossesEnabled?: boolean;
   camelotMorganaSorceryEnabled?: boolean;
   camelotJoustsEnabled?: boolean;
+  // Ancient Egypt & Valley of Kings Modifiers
+  egyptTombCurseEnabled?: boolean;
+  egyptPantheonEnabled?: boolean;
+  egyptSphinxAndMummyEnabled?: boolean;
+  egyptWeighingHeartEnabled?: boolean;
+  egyptNileCycleEnabled?: boolean;
+  egyptPharaohRegaliaMode?: 'off' | 'relic_boon' | 'ascension_win';
 }
 
 export interface FnafCustomNightLevels {
@@ -3439,7 +3480,8 @@ export type CrossBiomeGimmickId =
   | 'cyberpunk_chrome'
   | 'fairytale_archetypes'
   | 'springfield_chaos'
-  | 'camelot_chivalry';
+  | 'camelot_chivalry'
+  | 'egypt_pantheon';
 
 export type CrossBiomeThreatId =
   | 'the_thing'
@@ -3472,7 +3514,8 @@ export type CrossBiomeThreatId =
   | 'leviathan_immune_swarm'
   | 'dragon_elder_wyrm'
   | 'dragon_hunter_fleet'
-  | 'camelot_knights_boss';
+  | 'camelot_knights_boss'
+  | 'egypt_mummy_ammit_boss';
 
 export type CrossBiomeEnvRuleId =
   | 'fallout_radiation'
@@ -3497,7 +3540,8 @@ export type CrossBiomeEnvRuleId =
   | 'poison_paradise'
   | 'leviathan_gastric_peristalsis'
   | 'dragon_sky_thermals'
-  | 'camelot_relic_quest';
+  | 'camelot_relic_quest'
+  | 'egypt_plagues_tombs';
 
 export interface BiomeModeDefaultVars {
   finalEventWindowStart: number;
@@ -4100,6 +4144,11 @@ export interface TributeSnapshot {
   camelotHasExcalibur?: boolean;
   camelotHasGrail?: boolean;
   camelotGrailAscended?: boolean;
+  egyptPatronGod?: 'ra' | 'anubis' | 'isis' | 'set' | null;
+  egyptCurseLevel?: number;
+  egyptMaatJudgment?: 'blessed' | 'heavy_hearted' | null;
+  egyptHasSolarRegalia?: boolean;
+  egyptPharaohAscended?: boolean;
   // Holiday biomes inspector fields
   naughtyScore?: number;
   hasClockworkToySoldier?: boolean;

@@ -310,6 +310,15 @@ export const CROSS_BIOME_GIMMICKS: CrossBiomeGimmickDef[] = [
     category: 'classes',
     description: 'Tributes follow the Camelot Code of Chivalry—earning Round Table Knighthood (+combat & favor) or falling as Oathbreakers open to Morgana’s dark bargains.',
   },
+  {
+    id: 'egypt_pantheon',
+    label: 'Egyptian Pantheon Patronage',
+    shortLabel: 'Nile Pantheon',
+    accentHex: '#F59E0B',
+    sourceBiomeId: 'ancient_egypt',
+    category: 'classes',
+    description: 'Tributes receive divine patronage from Ra (daytime power & heat ward), Anubis (night prowess & curse ward), Isis (Ankh of Rebirth fatal-blow save), or Set (storm & Blood Moon fury).',
+  },
 ];
 
 export interface CrossBiomeThreatDef {
@@ -570,6 +579,14 @@ export const CROSS_BIOME_THREATS: CrossBiomeThreatDef[] = [
     kind: 'boss',
     description: 'The Green Knight roams issuing the Beheading Game (rewarding the Green Girdle death-save) while Mordred’s Black Knight stalks Excalibur & armored champions.',
   },
+  {
+    id: 'egypt_mummy_ammit_boss',
+    label: 'Awakened Mummy-Lord & Ammit the Devourer',
+    accentHex: '#D97706',
+    sourceBiomeId: 'ancient_egypt',
+    kind: 'boss',
+    description: 'The Awakened Pharaoh Mummy-Lord stalks tomb-raiders guarding the one-of-a-kind Solar Crook & Flail of Ra, while Ammit the Devourer hunts ruthless Heavy-Hearted killers.',
+  },
 ];
 
 export interface CrossBiomeEnvRuleDef {
@@ -742,6 +759,13 @@ export const CROSS_BIOME_ENV_RULES: CrossBiomeEnvRuleDef[] = [
     sourceBiomeId: 'camelot',
     description: 'Plants the one-of-a-kind Sword in the Stone at the central hub and opens a multi-step Holy Grail quest granting miraculous healing, death-saves, or Grail Ascension Victory.',
   },
+  {
+    id: 'egypt_plagues_tombs',
+    label: 'Pharaoh’s Curse, Tomb Raids & Desert Plagues',
+    accentHex: '#D97706',
+    sourceBiomeId: 'ancient_egypt',
+    description: 'Opens plunderable tombs yielding Royal Regalia and Bronze-Age arms while unleashing the Pharaoh’s Curse, locust plagues, and optional Living Pharaoh Ascension.',
+  },
 ];
 
 export interface CrossBiomeWeaponPoolDef {
@@ -856,6 +880,19 @@ export const CROSS_BIOME_WEAPON_POOLS: CrossBiomeWeaponPoolDef[] = [
       'mordred_cursed_flail',
     ],
   },
+  {
+    id: 'ancient_egypt',
+    label: 'Ancient Egypt Bronze-Age Armory',
+    accentHex: '#F59E0B',
+    weaponIds: [
+      'pharaoh_khopesh',
+      'anubis_staff',
+      'asp_fang_daggers',
+      'chariot_javelin',
+      'pharaoh_war_mace',
+      'composite_nomad_bow',
+    ],
+  },
 ];
 
 // ============================================================================
@@ -893,6 +930,7 @@ const NATIVE_GIMMICK_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeGimmickId>
   shreks_swamp: 'fairytale_archetypes',
   springfield: 'springfield_chaos',
   camelot: 'camelot_chivalry',
+  ancient_egypt: 'egypt_pantheon',
 };
 
 const NATIVE_THREATS_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeThreatId[]>> = {
@@ -940,6 +978,7 @@ const NATIVE_THREATS_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeThreatId[]
   living_leviathan: ['leviathan_immune_swarm'],
   dragon_rider_peaks: ['dragon_elder_wyrm', 'dragon_hunter_fleet'],
   camelot: ['camelot_knights_boss'],
+  ancient_egypt: ['egypt_mummy_ammit_boss'],
 };
 
 const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleId[]>> = {
@@ -966,6 +1005,7 @@ const NATIVE_ENV_RULES_BY_BIOME: Partial<Record<ArenaThemeId, CrossBiomeEnvRuleI
   living_leviathan: ['leviathan_gastric_peristalsis'],
   dragon_rider_peaks: ['dragon_sky_thermals'],
   camelot: ['camelot_relic_quest'],
+  ancient_egypt: ['egypt_plagues_tombs'],
 };
 
 export function getNativeGimmickForBiome(biomeId: ArenaThemeId): CrossBiomeGimmickId | null {
@@ -1646,6 +1686,15 @@ export const CROSS_BIOME_THREAT_CANON_SPECS: Record<CrossBiomeThreatId, CrossBio
     canonEncounterRate: 0.34,
     canonTierLabel: 'Arthurian Knight Challenger',
   },
+  egypt_mummy_ammit_boss: {
+    balancedHp: 120,
+    canonHp: 185,
+    balancedPowerBonus: 3.2,
+    canonPowerBonus: 5.4,
+    balancedEncounterRate: 0.42,
+    canonEncounterRate: 0.34,
+    canonTierLabel: 'Undying Pharaoh / Duat Devourer',
+  },
 };
 
 export function getMixedCrossBiomeWeaponPool(state: EngineState): string[] {
@@ -2068,6 +2117,50 @@ function applySingleGimmickToTribute(
         label: 'Camelot Squire',
         summary: 'Seeking Knighthood of the Round Table through honorable trials and duels.',
         color: '#60A5FA',
+      };
+    }
+
+    case 'egypt_pantheon': {
+      const godPool: Array<'ra' | 'anubis' | 'isis' | 'set'> =
+        t.morality === 'evil'
+          ? ['set', 'anubis', 'ra']
+          : t.morality === 'good'
+          ? ['ra', 'isis', 'anubis']
+          : ['ra', 'anubis', 'isis', 'set'];
+      const god = pickRng(godPool, rng);
+      t.biomeState.egyptPatronGod = god;
+      if (god === 'isis') {
+        const getsAnkh = rng() < 0.25;
+        if (getsAnkh) {
+          t.biomeState.egyptHasIsisAnkh = true;
+          t.biomeState.egyptIsisAnkhUsed = false;
+        }
+        return {
+          label: 'Blessed of Isis',
+          summary: getsAnkh
+            ? 'Warded against curses and carries the rare Ankh of Rebirth (one-time fatal-blow save).'
+            : 'Warded against the Pharaoh’s Curse with Isis’s restorative grace (+0.45 combat).',
+          color: '#38BDF8',
+        };
+      }
+      if (god === 'ra') {
+        return {
+          label: 'Favored of Ra',
+          summary: 'Empowered by the Solar Disk (+1.1 daytime combat & blistering-heat resilience).',
+          color: '#F59E0B',
+        };
+      }
+      if (god === 'anubis') {
+        return {
+          label: 'Marked by Anubis',
+          summary: 'Lord of the Duat grants +0.9 night prowess and immunity to the Pharaoh’s Curse.',
+          color: '#A855F7',
+        };
+      }
+      return {
+        label: 'Chosen of Set',
+        summary: 'Lord of Chaos grants +1.5 storm/Blood Moon ferocity at the cost of rising dread.',
+        color: '#EF4444',
       };
     }
   }
@@ -2561,6 +2654,36 @@ export function initCrossBiomeMechanics(
         );
         break;
       }
+      case 'egypt_mummy_ammit_boss': {
+        const hp = bossHp(threatId);
+        sys.crossBiomeBosses.push(
+          {
+            id: 'cb_egypt_mummy_lord',
+            threatId,
+            name: 'Awakened Pharaoh Mummy-Lord',
+            title: 'Undying Guardian of Ra’s Regalia',
+            location: pickBossLoc(),
+            hp,
+            maxHp: hp,
+            alive: true,
+            kills: 0,
+            accentHex: '#D97706',
+          },
+          {
+            id: 'cb_egypt_ammit',
+            threatId,
+            name: 'Ammit the Devourer',
+            title: 'Crocodile-Lioness Judge of Heavy Hearts',
+            location: pickBossLoc(),
+            hp: Math.round(hp * 0.9),
+            maxHp: Math.round(hp * 0.9),
+            alive: true,
+            kills: 0,
+            accentHex: '#9333EA',
+          }
+        );
+        break;
+      }
       default:
         break;
     }
@@ -2905,6 +3028,11 @@ export function getCrossBiomeCombatBonus(
         case 'camelot_chivalry': {
           // Base Arthurian martial edge; detailed rank/relic modifiers also scale in getCamelotCombatModifier
           bonus += balanced ? 0.8 : 1.1;
+          break;
+        }
+        case 'egypt_pantheon': {
+          // Base divine martial edge; detailed god/curse/regalia modifiers scale in getAncientEgyptCombatModifier
+          bonus += balanced ? 0.75 : 1.05;
           break;
         }
       }
@@ -4851,6 +4979,206 @@ export function processCrossBiomePhaseTick(
             involvedIds: [seeker.id],
           });
         }
+      }
+    }
+  }
+
+  // Threat: Awakened Pharaoh Mummy-Lord & Ammit the Devourer (Cross-Biome Egyptian Bosses)
+  if (activeThreats.includes('egypt_mummy_ammit_boss') && living.length > 1 && canLog() && rng() < 0.38) {
+    const mummyBoss = (sys.crossBiomeBosses ?? []).find((b) => b.id === 'cb_egypt_mummy_lord' && b.alive);
+    const ammitBoss = (sys.crossBiomeBosses ?? []).find((b) => b.id === 'cb_egypt_ammit' && b.alive);
+    if (mummyBoss || ammitBoss) {
+      const ruthlessTargets = living.filter(
+        (t) => t.alive && (t.kills >= 1 || t.morality === 'evil' || t.biomeState?.egyptMaatJudgment === 'heavy_hearted')
+      );
+      const useAmmit = Boolean(ammitBoss && (!mummyBoss || (ruthlessTargets.length > 0 && rng() < 0.48)));
+      const target = useAmmit
+        ? pickRng(ruthlessTargets.length > 0 ? ruthlessTargets : living.filter((t) => t.alive), rng)
+        : pickRng(living.filter((t) => t.alive), rng);
+      if (target) {
+        spendLog();
+        if (!target.biomeState) target.biomeState = {};
+        if (useAmmit && ammitBoss) {
+          const dmg = 28 + target.str * 7 + target.dex * 3;
+          if (target.str + target.dex + rng() * 5 >= 10) {
+            ammitBoss.hp = Math.max(0, ammitBoss.hp - dmg);
+            if (ammitBoss.hp <= 0) {
+              ammitBoss.alive = false;
+              target.biomeState.egyptMaatJudgment = 'blessed';
+              logs.push({
+                id: makeEntryId(),
+                category: 'combat',
+                locationId: target.location,
+                text: `AMMIT THE DEVOURER BANISHED! ${target.name} drives the crocodile-jawed judge back into the Duat amid ${theme.locationLabels[target.location]}, claiming Ma’at’s Favor!`,
+                involvedIds: [target.id],
+              });
+            } else {
+              logs.push({
+                id: makeEntryId(),
+                category: 'combat',
+                locationId: target.location,
+                text: `AMMIT STALKS ${theme.locationLabels[target.location].toUpperCase()}! ${target.name} beats back the roaring Devourer of Heavy Hearts (${ammitBoss.hp}/${ammitBoss.maxHp} HP)!`,
+                involvedIds: [target.id],
+              });
+            }
+          } else {
+            target.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              woundType: 'Ammit crocodile maul',
+              bodyPart: 'left leg',
+              daysRemaining: 2,
+              causedByName: 'Ammit the Devourer',
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: target.location,
+              text: `AMMIT’S JUDGMENT! Ammit the Devourer lunges out of ${theme.locationLabels[target.location]}, savaging ${target.name} before vanishing into golden haze!`,
+              involvedIds: [target.id],
+            });
+          }
+        } else if (mummyBoss) {
+          const dmg = 28 + target.str * 8 + (target.weaponId ? (WEAPONS[target.weaponId]?.tier ?? 2) * 5 : 0);
+          if (target.str + target.dex + rng() * 5 >= 10.2) {
+            mummyBoss.hp = Math.max(0, mummyBoss.hp - dmg);
+            if (mummyBoss.hp <= 0) {
+              mummyBoss.alive = false;
+              // Keep Solar Crook & Flail strictly one-of-a-kind
+              for (const oid of state.tributeOrder) {
+                const o = state.tributes[oid];
+                if (o && o.id !== target.id) {
+                  if (o.biomeState?.egyptHasSolarRegalia) o.biomeState.egyptHasSolarRegalia = false;
+                  if (o.weaponId === 'solar_crook_flail') o.weaponId = 'fists';
+                }
+              }
+              target.weaponId = 'solar_crook_flail';
+              target.biomeState.egyptHasSolarRegalia = true;
+              target.biomeState.egyptCurseLevel = 0;
+              sys.egyptSolarRegaliaHolderId = target.id;
+              logs.push({
+                id: makeEntryId(),
+                category: 'combat',
+                locationId: target.location,
+                text: `AWAKENED MUMMY-LORD SHATTERED! ${target.name} breaks the undying Pharaoh in ${theme.locationLabels[target.location]} and claims the one-of-a-kind Solar Crook & Flail of Ra!`,
+                involvedIds: [target.id],
+              });
+            } else {
+              logs.push({
+                id: makeEntryId(),
+                category: 'combat',
+                locationId: target.location,
+                text: `PHARAOH MUMMY-LORD CLASH! ${target.name} hacks through cursed linen bandages in ${theme.locationLabels[target.location]}, staggering the Awakened Mummy-Lord (${mummyBoss.hp}/${mummyBoss.maxHp} HP)!`,
+                involvedIds: [target.id],
+              });
+            }
+          } else {
+            target.biomeState.egyptCurseLevel = Math.min(3, (target.biomeState.egyptCurseLevel ?? 0) + 1);
+            target.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              woundType: 'Pharaoh bronze-flail blow',
+              bodyPart: 'stomach',
+              daysRemaining: 2,
+              causedByName: 'Awakened Pharaoh Mummy-Lord',
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: target.location,
+              text: `MUMMY-LORD’S WRATH! The Awakened Pharaoh Mummy-Lord batters ${target.name} in ${theme.locationLabels[target.location]}, afflicting them with the Pharaoh’s Curse (Lv ${target.biomeState.egyptCurseLevel})!`,
+              involvedIds: [target.id],
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // Env Rule: Pharaoh's Curse, Tomb Raids & Desert Plagues (Cross-Biome)
+  if (activeEnvRules.includes('egypt_plagues_tombs') && living.length > 1 && canLog() && rng() < 0.36) {
+    const regaliaMode = state.config.egyptPharaohRegaliaMode ?? 'relic_boon';
+    const tombCurseOn = state.config.egyptTombCurseEnabled !== false;
+    const raider = pickRng(living.filter((t) => t.alive), rng);
+    if (raider) {
+      spendLog();
+      if (!raider.biomeState) raider.biomeState = {};
+      if (raider.location === 'lake' && (raider.biomeState.egyptCurseLevel ?? 0) > 0) {
+        raider.biomeState.egyptCurseLevel = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'medical',
+          locationId: raider.location,
+          text: `SACRED PURIFICATION! Washing in ${theme.locationLabels[raider.location]}, ${raider.name} cleanses the Pharaoh’s Curse completely!`,
+          involvedIds: [raider.id],
+        });
+      } else if (regaliaMode !== 'off' && rng() < 0.56) {
+        const regalia = (raider.biomeState.egyptRegaliaCount ?? 0) + 1;
+        raider.biomeState.egyptRegaliaCount = regalia;
+        if (tombCurseOn && raider.biomeState.egyptPatronGod !== 'isis' && raider.biomeState.egyptPatronGod !== 'anubis' && rng() < 0.45) {
+          raider.biomeState.egyptCurseLevel = Math.min(3, (raider.biomeState.egyptCurseLevel ?? 0) + 1);
+        }
+        const canAscendNow =
+          regaliaMode === 'ascension_win' &&
+          state.dayNumber >= 5 &&
+          (raider.biomeState.egyptCurseLevel ?? 0) === 0;
+        if (regalia >= 3 && canAscendNow) {
+          raider.biomeState.egyptPharaohAscended = true;
+          raider.biomeState.egyptHasSolarRegalia = true;
+          sys.egyptPharaohAscendedIds = [raider.id];
+          state.gameOver = true;
+          state.victorIds = [raider.id];
+          state.victoryMessage = `LIVING PHARAOH ASCENSION VICTORY! ${raider.name} united the 3 Royal Regalia in ${theme.locationLabels[raider.location]} and ascended in golden solar majesty!`;
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: raider.location,
+            text: `LIVING PHARAOH ASCENSION! Uniting all 3 Royal Regalia in ${theme.locationLabels[raider.location]}, ${raider.name} ascends as Living Pharaoh—claiming an immediate victory!`,
+            involvedIds: [raider.id],
+          });
+        } else if (
+          regalia >= 3 &&
+          (!sys.egyptSolarRegaliaHolderId || !state.tributes[sys.egyptSolarRegaliaHolderId]?.alive)
+        ) {
+          for (const oid of state.tributeOrder) {
+            const o = state.tributes[oid];
+            if (o && o.id !== raider.id) {
+              if (o.biomeState?.egyptHasSolarRegalia) o.biomeState.egyptHasSolarRegalia = false;
+              if (o.weaponId === 'solar_crook_flail') o.weaponId = 'fists';
+            }
+          }
+          raider.weaponId = 'solar_crook_flail';
+          raider.biomeState.egyptHasSolarRegalia = true;
+          raider.biomeState.egyptCurseLevel = 0;
+          sys.egyptSolarRegaliaHolderId = raider.id;
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: raider.location,
+            text: `ROYAL REGALIA UNITED (3/3)! ${raider.name} unlocks a gilded pharaoh’s vault in ${theme.locationLabels[raider.location]} and claims the one-of-a-kind Solar Crook & Flail of Ra!`,
+            involvedIds: [raider.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: raider.location,
+            text: `GILDED TOMB RAID (${Math.min(regalia, 3)}/3 Regalia)! ${raider.name} unseals a buried Egyptian sarcophagus in ${theme.locationLabels[raider.location]}${(raider.biomeState.egyptCurseLevel ?? 0) > 0 ? ` — waking the Pharaoh’s Curse (Lv ${raider.biomeState.egyptCurseLevel})!` : '!'}`,
+            involvedIds: [raider.id],
+          });
+        }
+      } else {
+        // Season of Plagues locust swarm / crimson silt
+        const foodLost = Math.min(raider.treatedFood, 1);
+        if (foodLost > 0) raider.treatedFood = Math.max(0, raider.treatedFood - foodLost);
+        else raider.insanityPoints = (raider.insanityPoints ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: raider.location,
+          text: `PLAGUE OF LOCUSTS! A roaring cloud of Egyptian desert locusts sweeps across ${theme.locationLabels[raider.location]}, ${foodLost > 0 ? `stripping rations from ${raider.name}` : `rattling ${raider.name}’s nerves`}!`,
+          involvedIds: [raider.id],
+        });
       }
     }
   }

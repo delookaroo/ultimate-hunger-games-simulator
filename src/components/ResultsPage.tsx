@@ -918,6 +918,18 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         victorSnaps.length > 0 && victorSnaps.every((r) => r.camelotRank === 'oathbreaker');
       return allOathbreakers ? 'camelot_res_avalon_mist' : 'camelot_res_monarch';
     }
+    if (tid === 'ancient_egypt') {
+      if (vc === 0) return 'egypt_res_cursed_sands';
+      const victorSnaps = page.rosterSnapshot.filter((r) => victors.ids.includes(r.id));
+      const allCursedOrHeavy =
+        victorSnaps.length > 0 &&
+        victorSnaps.every(
+          (r) =>
+            !r.egyptPharaohAscended &&
+            ((r.egyptCurseLevel ?? 0) >= 2 || r.egyptMaatJudgment === 'heavy_hearted')
+        );
+      return allCursedOrHeavy ? 'egypt_res_cursed_sands' : 'egypt_res_pharaoh';
+    }
     return undefined;
   })();
 
@@ -1014,6 +1026,40 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         return victors.ids.length === 1
           ? `Champion of Camelot: ${victors.names[0]}`
           : `Knights of the Round Table: ${multiVictorShortLabel}`;
+      })()
+    : page.arenaThemeId === 'ancient_egypt'
+    ? (() => {
+        if (victors.ids.length === 0) return 'No Victor — Claimed by the Sands & Ammit';
+        const vSnaps = page.rosterSnapshot.filter((r) => victors.ids.includes(r.id));
+        if (vSnaps.some((r) => r.egyptPharaohAscended)) {
+          return `Living Pharaoh Ascendant: ${multiVictorShortLabel}`;
+        }
+        if (
+          vSnaps.length > 0 &&
+          vSnaps.every((r) => (r.egyptCurseLevel ?? 0) >= 2 || r.egyptMaatJudgment === 'heavy_hearted')
+        ) {
+          return `Cursed Tomb-Raider’s Reign: ${multiVictorShortLabel}`;
+        }
+        if (vSnaps.some((r) => r.egyptHasSolarRegalia)) {
+          return victors.ids.length === 1
+            ? `Bearer of Ra’s Regalia: ${victors.names[0]}`
+            : `Solar Dynasty of the Nile: ${multiVictorShortLabel}`;
+        }
+        const patronVictor = vSnaps.find((r) => r.egyptPatronGod);
+        if (patronVictor?.egyptPatronGod && victors.ids.length === 1) {
+          const godTitle =
+            patronVictor.egyptPatronGod === 'ra'
+              ? 'Favored of Ra'
+              : patronVictor.egyptPatronGod === 'anubis'
+              ? 'Chosen of Anubis'
+              : patronVictor.egyptPatronGod === 'isis'
+              ? 'Blessed of Isis'
+              : 'Champion of Set';
+          return `${godTitle}: ${victors.names[0]}`;
+        }
+        return victors.ids.length === 1
+          ? `Sovereign of the Nile: ${victors.names[0]}`
+          : `Co-Sovereigns of the Nile: ${multiVictorShortLabel}`;
       })()
     : victors.ids.length > 2
     ? `Victorious Survivors: ${multiVictorShortLabel}`

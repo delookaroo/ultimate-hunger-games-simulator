@@ -2221,6 +2221,98 @@ export const BiomeSpecificOptionsPanel: React.FC<BiomeSpecificOptionsPanelProps>
     );
   }
 
+  // Ancient Egypt & Valley of Kings
+  if (activeBiomeId === 'ancient_egypt') {
+    const regaliaMode = simConfig.egyptPharaohRegaliaMode ?? 'relic_boon';
+    return (
+      <div className="pt-2 space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F59E0B]">
+          Ancient Egypt &amp; Valley of Kings Modifiers
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <ToggleOptionCard
+            label="Tomb Raiding & Pharaoh's Curse"
+            description="Lets tributes plunder gilded tombs for Bronze-Age weapons, Anubis Obsidian Plate, and Royal Regalia at the risk of the escalating Pharaoh's Curse (warded by crafted Ankh Sun-Mantles or cleansed in the Sacred Nile Reed-Delta)."
+            enabled={simConfig.egyptTombCurseEnabled !== false}
+            activeClass="bg-[#D97706] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                egyptTombCurseEnabled: !(simConfig.egyptTombCurseEnabled !== false),
+              })
+            }
+          />
+          <ToggleOptionCard
+            label="Egyptian Pantheon Blessings"
+            description="Enables divine shrines granting patronage from Ra (daytime power & heat ward), Anubis (night prowess & curse ward), Isis (one-time Ankh of Rebirth save), or Set (storm & Blood Moon fury)."
+            enabled={simConfig.egyptPantheonEnabled !== false}
+            activeClass="bg-[#EAB308] text-[#0A0F1F]"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                egyptPantheonEnabled: !(simConfig.egyptPantheonEnabled !== false),
+              })
+            }
+          />
+          <ToggleOptionCard
+            label="Great Sphinx & Awakened Mummy-Lord"
+            description="Spawns the Great Sphinx's Riddle challenge, repairable Pharaoh War-Chariots in the Valley of Dunes, and the roaming Awakened Pharaoh Mummy-Lord guarding the one-of-a-kind Solar Crook & Flail of Ra."
+            enabled={simConfig.egyptSphinxAndMummyEnabled !== false}
+            activeClass="bg-[#B45309] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                egyptSphinxAndMummyEnabled: !(simConfig.egyptSphinxAndMummyEnabled !== false),
+              })
+            }
+          />
+          <ToggleOptionCard
+            label="Weighing of the Heart & Ammit"
+            description="Triggers Anubis's nocturnal Weighing of the Heart against Ma'at's Feather—rewarding righteous survivors with Ma'at's Favor while unleashing Ammit the Devourer to stalk ruthless Heavy-Hearted raiders."
+            enabled={simConfig.egyptWeighingHeartEnabled !== false}
+            activeClass="bg-[#9333EA] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                egyptWeighingHeartEnabled: !(simConfig.egyptWeighingHeartEnabled !== false),
+              })
+            }
+          />
+          <ToggleOptionCard
+            label="Nile Inundation & Season of Plagues"
+            description="Cycles the arena between Akhet (Nile floodwaters restoring oasis/delta rations), Peret (Solar Zenith heat empowering Ra's chosen), and Shemu (Season of Plagues with locusts, red silt, and Set's dust-storms)."
+            enabled={simConfig.egyptNileCycleEnabled !== false}
+            activeClass="bg-[#0284C7] text-white"
+            onClick={() =>
+              onChangeSimConfig({
+                ...simConfig,
+                egyptNileCycleEnabled: !(simConfig.egyptNileCycleEnabled !== false),
+              })
+            }
+          />
+          <SegmentedOptionCard
+            label="Pharaoh's Regalia & Ascension"
+            value={regaliaMode}
+            options={[
+              { id: 'off', label: 'Off' },
+              { id: 'relic_boon', label: 'Relic Boon' },
+              { id: 'ascension_win', label: 'Ascension Win' },
+            ] as const}
+            activeClass="bg-[#F59E0B] text-[#0A0F1F]"
+            description={
+              regaliaMode === 'off'
+                ? 'Disables Royal Regalia collection and Living Pharaoh Ascension.'
+                : regaliaMode === 'ascension_win'
+                ? 'A purified, Ma’at-worthy tribute who gathers 3 Royal Regalia (from tombs, Sphinx riddles, or slaying the Mummy-Lord) and reaches the Step-Pyramid Plaza on Day 5+ ascends as Living Pharaoh to win immediately!'
+                : 'Collecting Royal Regalia crowns the bearer with the Solar Crook & Flail of Ra (+1.6 combat, Curse immunity) without ending the match early.'
+            }
+            onChange={(v) => onChangeSimConfig({ ...simConfig, egyptPharaohRegaliaMode: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // Sinking Ocean Liner
   if (activeBiomeId === 'sinking_ocean_liner') {
     return (
@@ -4022,6 +4114,62 @@ export const CrossBiomeSystemModifiersPanel: React.FC<CrossBiomeSystemModifiersP
           {hasCamT && (
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-3 py-2 text-[11px] text-emerald-200/90 md:col-span-2">
               The Green Knight (Beheading Game → Green Girdle lethal-blow ward) and Mordred’s Black Knight (drops Mordred’s Cursed Iron Flail) will roam this arena as active Arthurian Challengers.
+            </div>
+          )}
+        </div>
+      ),
+    });
+  }
+
+  // 29E. Ancient Egypt & Valley of Kings (Egyptian Pantheon / Mummy-Lord & Ammit / Tomb Plagues & Regalia)
+  const hasEgyptG = hasG('egypt_pantheon') && notNative('ancient_egypt');
+  const hasEgyptT = hasT('egypt_mummy_ammit_boss') && notNative('ancient_egypt');
+  const hasEgyptE = hasE('egypt_plagues_tombs') && notNative('ancient_egypt');
+  if (hasEgyptG || hasEgyptT || hasEgyptE) {
+    const regaliaMode = simConfig.egyptPharaohRegaliaMode ?? 'relic_boon';
+    sections.push({
+      key: 'ancient_egypt',
+      title: 'Ancient Egypt & Valley of Kings Modifiers',
+      accentHex: '#F59E0B',
+      badge: 'Ancient Egypt',
+      content: (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          {hasEgyptE && (
+            <>
+              <ToggleOptionCard
+                label="Tomb Raiding & Pharaoh's Curse"
+                description="Spawns plunderable desert sarcophagi and curses greedy raiders unless warded by Isis/Anubis or purified at water sectors."
+                enabled={simConfig.egyptTombCurseEnabled !== false}
+                activeClass="bg-[#D97706] text-white"
+                onClick={() =>
+                  onChangeSimConfig({
+                    ...simConfig,
+                    egyptTombCurseEnabled: !(simConfig.egyptTombCurseEnabled !== false),
+                  })
+                }
+              />
+              <SegmentedOptionCard
+                label="Pharaoh's Regalia Mode"
+                value={regaliaMode}
+                options={[
+                  { id: 'off', label: 'Off' },
+                  { id: 'relic_boon', label: 'Relic Boon' },
+                  { id: 'ascension_win', label: 'Ascension Win' },
+                ] as const}
+                activeClass="bg-[#F59E0B] text-[#0A0F1F]"
+                description="Controls whether gathering 3 Royal Regalia grants the unique Solar Crook & Flail of Ra or immediately triggers a Living Pharaoh Ascension Victory."
+                onChange={(v) => onChangeSimConfig({ ...simConfig, egyptPharaohRegaliaMode: v })}
+              />
+            </>
+          )}
+          {hasEgyptG && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-[11px] text-amber-200/90 md:col-span-2">
+              Tributes assigned Egyptian Pantheon Patronage begin favored by Ra (daytime power), Anubis (night keenness &amp; curse ward), Isis (Ankh of Rebirth death-save), or Set (storm/Blood Moon fury).
+            </div>
+          )}
+          {hasEgyptT && (
+            <div className="rounded-lg border border-purple-500/30 bg-purple-950/20 px-3 py-2 text-[11px] text-purple-200/90 md:col-span-2">
+              The Awakened Pharaoh Mummy-Lord (guarding the one-of-a-kind Solar Crook &amp; Flail of Ra) and Ammit the Devourer (hunting ruthless killers) roam this arena as active Egyptian Bosses.
             </div>
           )}
         </div>

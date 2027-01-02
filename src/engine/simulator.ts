@@ -3342,6 +3342,17 @@ function checkSameTeamOrEndgame(
     return true;
   }
 
+  // Ancient Egypt & Valley of Kings (or Cross-Biome Plagues & Tombs): Living Pharaoh Ascension Victory!
+  if ((state.biomeSystemState?.egyptPharaohAscendedIds?.length ?? 0) > 0) {
+    state.gameOver = true;
+    if (state.victorIds.length === 0) {
+      state.victorIds = (state.biomeSystemState?.egyptPharaohAscendedIds ?? []).filter(
+        (id) => state.tributes[id]?.alive
+      );
+    }
+    return true;
+  }
+
   // Arctic Horror Station (The Thing): dedicated endgame rules!
   if (state.config.arenaThemeId === 'arctic_station') {
     if (living.length === 0) {

@@ -62,6 +62,15 @@ import {
   tryCamelotPreventDeath,
 } from './camelotSystem';
 import {
+  getAncientEgyptCombatModifier,
+  getAncientEgyptMapOverlay,
+  getAncientEgyptStatusTags,
+  handleAncientEgyptKillHook,
+  initAncientEgypt,
+  runAncientEgyptPhase,
+  tryAncientEgyptPreventDeath,
+} from './ancientEgyptSystem';
+import {
   buildHolidayBiomeMapOverlay,
   getHolidayCombatBonus,
   getHolidayTributeTags,
@@ -708,6 +717,11 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
     if (!tags.includes(ct)) tags.push(ct);
   }
 
+  // Ancient Egypt & Valley of Kings (Pantheon Patronage, Pharaoh's Curse, Solar Crook & Flail, Ma'at Judgment, Isis Ankh, War-Chariot)
+  for (const et of getAncientEgyptStatusTags(t)) {
+    if (!tags.includes(et)) tags.push(et);
+  }
+
   // Cross-Biome Starting Gimmicks & Active Env Rule tags
   const cbTags = getCrossBiomeStatusTags(t);
   for (const ct of cbTags) {
@@ -1048,6 +1062,9 @@ export function initBiomeMechanics(
   }
   if (biomeId === 'camelot') {
     initCamelot(state, rng);
+  }
+  if (biomeId === 'ancient_egypt') {
+    initAncientEgypt(state, rng);
   }
   if (biomeId === 'biodome') {
     sys.biodomeHullIntegrity = 100;
@@ -1401,6 +1418,7 @@ export function getBiomeCombatBonus(
     bonus += getLivingLeviathanCombatModifier(state, t).bonus;
     bonus += getDragonspireCombatModifier(state, t).bonus;
     bonus += getCamelotCombatModifier(state, t).bonus;
+    bonus += getAncientEgyptCombatModifier(state, t).bonus;
   }
   if (bs.spellTier) bonus += bs.spellTier * 0.65;
   if (bs.usedUnforgivable) bonus += 1.5;
@@ -1732,6 +1750,12 @@ export function tryBiomePreventDeath(
 
   // Kingdom of Camelot (and Cross-Biome Relic Quest): Excalibur's Scabbard, Green Girdle, Holy Grail & Merlin's Prophecy saves
   if (tryCamelotPreventDeath(state, victim, cause, logs, rng, makeEntryId)) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+
+  // Ancient Egypt & Valley of Kings (and Cross-Biome Pantheon / Plagues): Isis Ankh of Rebirth & War-Chariot Breakout saves
+  if (tryAncientEgyptPreventDeath(state, victim, cause, logs, rng, makeEntryId)) {
     refreshTributeBiomeTags(victim);
     return true;
   }
@@ -2279,6 +2303,17 @@ export function handleBiomeDeathHook(
 
   // 7f. Kingdom of Camelot (and Cross-Biome Chivalry / Relic Quest): Excalibur transfer/return & Honor shifts
   handleCamelotKillHook(
+    state,
+    killer && killer.alive ? killer : null,
+    victim,
+    logs,
+    makeEntryId,
+    rng,
+    refreshTributeBiomeTags
+  );
+
+  // 7g. Ancient Egypt (and Cross-Biome Pantheon / Tomb Plagues): Solar Crook & Flail transfer, Anubis/Set kill rewards & Curse spread
+  handleAncientEgyptKillHook(
     state,
     killer && killer.alive ? killer : null,
     victim,
@@ -7083,6 +7118,43 @@ export function processBiomePhaseEffects(
   // --- 37A-2. KINGDOM OF CAMELOT — Chivalry/Honor, Unique Excalibur & Scabbard, Holy Grail Quest, Grand Jousts, Green Knight, Questing Beast & Morgana ---
   if (biomeId === 'camelot') {
     runCamelotPhase(
+      state,
+      isNight,
+      isBloodMoon,
+      logs,
+      {
+        makeEntryId,
+        killTribute: (victim, cause, killer, phaseLogs) =>
+          killTributeCb(victim, cause, killer ? killer.id : null, phaseLogs),
+        addInsanity,
+        addSanity,
+        giveFood: (t, lbs) => {
+          t.treatedFood += lbs;
+        },
+        giveWater: (t, gal) => {
+          t.treatedWater += gal;
+        },
+        inflictWound: (v, causeDesc) => {
+          if (v.alive) {
+            v.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              woundType: causeDesc,
+              bodyPart: pick(['left arm', 'right arm', 'left leg', 'stomach'] as const, rng),
+              daysRemaining: 2,
+              causedByName: causeDesc,
+            });
+          }
+        },
+        refreshTags: refreshTributeBiomeTags,
+      },
+      rng
+    );
+  }
+
+  // --- 37A-3. ANCIENT EGYPT & VALLEY OF KINGS — Tomb Raiding & Pharaoh's Curse, Pantheon Blessings, Sphinx Riddle, Weighing of the Heart, Awakened Mummy-Lord, War-Chariots & Nile Seasons ---
+  if (biomeId === 'ancient_egypt') {
+    runAncientEgyptPhase(
       state,
       isNight,
       isBloodMoon,
@@ -12312,6 +12384,19 @@ function buildBiomeMapOverlayRaw(state: EngineState): BiomeMapOverlayState | und
     }
     bannerTitle = camOverlay.bannerTitle;
     bannerDetail = camOverlay.bannerDetail;
+  }
+  if (biomeId === 'ancient_egypt') {
+    const egyptOverlay = getAncientEgyptMapOverlay(state);
+    for (const ent of egyptOverlay.entities) {
+      entities.push(ent);
+    }
+    for (const loc of ALL_LOCATIONS) {
+      for (const b of egyptOverlay.sectorBadges[loc] ?? []) {
+        pushSectorBadge(loc, b.label, b.tone);
+      }
+    }
+    bannerTitle = egyptOverlay.bannerTitle;
+    bannerDetail = egyptOverlay.bannerDetail;
   }
   if (biomeId === 'jurassic_caldera') {
     bannerTitle = sys.dinoCalderaTremorActive

@@ -12334,6 +12334,10 @@ export function preRollRandomEncounter(
     ...(rollOptions?.excludeKinds ?? []),
     ...(theme.hazards.disabledHazards ?? []),
   ]);
+  // Ancient Egypt: Venomous Nile Lotus Bulbs grow strictly in the Sacred Nile Reed-Delta (lake)
+  if (state.config.arenaThemeId === 'ancient_egypt' && party[0]?.location !== 'lake') {
+    excludedKindSet.add('poison_berries');
+  }
 
   if (isGood) {
     const campCandidatesFromTargets = (campTargetsInArea ?? []).filter((ct) =>
@@ -16356,8 +16360,12 @@ export function resolveRandomEncounterForParty(
           involvedIds: activeParty.map((p) => p.id),
         });
       } else {
+        const effectiveSuspiciousForage =
+          biomeId === 'ancient_egypt' && activeParty[0]?.location !== 'lake'
+            ? 'strange pale desert roots'
+            : suspiciousForage;
         const suspiciousPron = /\b(?:berries|tins|mushrooms|roots|pods|nuts|leaves)\b/i.test(
-          suspiciousForage
+          effectiveSuspiciousForage
         )
           ? 'them'
           : 'it';
@@ -16366,7 +16374,7 @@ export function resolveRandomEncounterForParty(
           category: 'supply',
           text: pickRandom([
             `${pNames} ${pv(activeParty, 'finds', 'find')} unfamiliar wild forage and ${pv(activeParty, 'decides', 'decide')} not to risk eating it.`,
-            `${pNames} ${pv(activeParty, 'eyes', 'eye')} ${suspiciousForage} warily before leaving ${suspiciousPron} behind.`,
+            `${pNames} ${pv(activeParty, 'eyes', 'eye')} ${effectiveSuspiciousForage} warily before leaving ${suspiciousPron} behind.`,
             `Unsure whether the wild forage is poisonous, ${pNames} ${pv(activeParty, 'passes', 'pass')} by untouched.`,
           ]),
           involvedIds: activeParty.map((p) => p.id),
@@ -17479,6 +17487,7 @@ export function resolveRandomEncounterForParty(
     const vp = getPronouns(victim);
     recordHazardEncounter(victim);
     const isCamelot = state.config.arenaThemeId === 'camelot';
+    const isAncientEgypt = state.config.arenaThemeId === 'ancient_egypt';
     if (isAirborneOnDragon(victim)) {
       logs.push({
         id: nextId('log'),
@@ -17492,6 +17501,8 @@ export function resolveRandomEncounterForParty(
         category: 'hazard',
         text: isCamelot
           ? `${victim.name} spots a cluster of concealed iron caltrops and Morgana’s briar snares buried along the mossy track and steps cleanly past them.`
+          : isAncientEgypt
+          ? `${victim.name} spots a hairline sandstone pressure-plate dart wall and buried scorpion pit along the temple stones and steps cleanly past them.`
           : `${victim.name} spots a concealed Capitol snare wire buried along the trail and steps safely over it.`,
         involvedIds: [victim.id],
       });
@@ -17502,6 +17513,8 @@ export function resolveRandomEncounterForParty(
         category: 'hazard',
         text: isCamelot
           ? `A hidden ring of rusted caltrops and Morgana’s briar snares snaps shut around ${victim.name}, gashing ${vp.poss} ${bp} before ${vp.subj} ${v(victim, 'wrenches', 'wrench')} free!`
+          : isAncientEgypt
+          ? `A recessed sandstone pressure-plate snaps beneath ${victim.name}, loosing bronze wall-darts and a buried scorpion pit that slash ${vp.poss} ${bp} before ${vp.subj} ${v(victim, 'wrenches', 'wrench')} free!`
           : `A concealed Capitol snare snaps shut around ${victim.name}, gashing ${vp.poss} ${bp} before ${vp.subj} ${v(victim, 'wrenches', 'wrench')} free!`,
         involvedIds: [victim.id],
       });
@@ -17527,6 +17540,8 @@ export function resolveRandomEncounterForParty(
         category: 'hazard',
         text: isCamelot
           ? `A concealed iron portcullis deadfall crashes down across the medieval archway onto ${victim.name}, killing ${vp.obj} instantly!`
+          : isAncientEgypt
+          ? `A rigged granite sarcophagus deadfall collapses from the vaulted lintel onto ${victim.name}, crushing ${vp.obj} instantly!`
           : `A concealed Capitol landmine planted along the path detonates beneath ${victim.name}, killing ${vp.obj} instantly!`,
         involvedIds: [victim.id],
       });
@@ -17535,6 +17550,8 @@ export function resolveRandomEncounterForParty(
         victim,
         isCamelot
           ? 'crushed by a concealed medieval portcullis deadfall'
+          : isAncientEgypt
+          ? 'crushed by a concealed sandstone tomb deadfall'
           : 'killed by a concealed Capitol arena trap',
         phaseLabel,
         logs

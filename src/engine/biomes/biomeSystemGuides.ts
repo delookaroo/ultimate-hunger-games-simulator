@@ -418,6 +418,17 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Roaming Bosses & Dark Sorcery: Track The Green Knight (Beheading Game awarding the Green Girdle death-save), The Great Questing Beast (slayers earn Champion of the Hunt + feast meat), Morgana le Fay (Dark Bargains & Nightshade Hexes), and Mordred’s Black Knight (actively stalking Excalibur’s wielder) live on the Arena Map!',
     ],
   },
+  ancient_egypt: {
+    systemTitle: 'Pharaoh’s Curse, Egyptian Pantheon Blessings, Sphinx Riddle, Weighing of the Heart & Nile Seasons',
+    summary:
+      'A blazing Bronze-Age arena of gilded tombs and living gods: raid sarcophagi while warding off the Pharaoh’s Curse, earn divine patronage from Ra, Anubis, Isis, or Set, solve the Great Sphinx’s riddle, survive Anubis’s Weighing of the Heart and Ammit the Devourer, battle the Awakened Mummy-Lord for the one-of-a-kind Solar Crook & Flail, and ride out cyclic Nile floods and desert plagues.',
+    mechanics: [
+      'Tomb Raiding & Pharaoh’s Curse: Plundering gilded sarcophagi across the Step-Pyramid Plaza, Oasis Grove, and Valley of Dunes yields Bronze-Age weapons, Anubis Obsidian Plate, and Royal Regalia—but afflicts raiders with the escalating Pharaoh’s Curse (−0.8 to −1.6 combat, fever & dread) unless warded by a crafted Ankh Sun-Mantle or cleansed in the Sacred Nile Reed-Delta.',
+      'Egyptian Pantheon Blessings: Shrines bestow patronage from Ra (+1.1 daytime combat & heat resistance), Anubis (+0.9 night combat, Curse ward & ambush keenness), Isis (Curse ward + one-time Ankh of Rebirth fatal-blow save), or Set (+1.5 sandstorm/Blood Moon ferocity at the cost of sanity strain).',
+      'Great Sphinx Riddle, Weighing of the Heart & Roaming Bosses: High-INT tributes can solve the Great Sphinx’s Riddle for royal regalia, Chariot relics, or Anubis Obsidian Plate—wrong answers trigger crushing sandstone punishment. At night, Anubis weighs each tribute’s heart against Ma’at’s Feather: light hearts earn Ma’at’s Favor, while bloodstained Heavy-Hearted raiders summon Ammit the Devourer! Once tombs are disturbed, the Awakened Pharaoh Mummy-Lord stalks raiders guarding the strictly unique Solar Crook & Flail of Ra.',
+      'Cyclic Nile Seasons, War-Chariots & Optional Living Pharaoh Ascension: The arena cycles live between Akhet (Nile Inundation: rich oasis/delta water & food), Peret (Solar Zenith: blistering heat & Ra’s radiance), and Shemu (Season of Plagues: locust swarms, crimson Nile waters & dark sandstorms). Repairable Pharaoh War-Chariots in the Valley of Dunes grant +1.2 field combat and a one-time breakout save, and turning on Living Pharaoh Ascension lets a purified, Ma’at-favored holder of 3 Royal Regalia ascend atop the Step-Pyramid to win!',
+    ],
+  },
   biodome: {
     systemTitle: 'Hull Integrity, Bulkhead Lockdowns, Trench Conductivity & Emergency Dive-Pod',
     summary:

@@ -943,6 +943,28 @@ import gothamLocNarrowsImg from '../../assets/images/gotham_loc_narrows_alley_17
 import gothamLocAceChemicalsImg from '../../assets/images/gotham_loc_chemical_harbor_1798816402575.jpg';
 import gothamEvFearToxinImg from '../../assets/images/gotham_ev_fear_gas_1798816404313.jpg';
 import gothamEvIvyOvergrowthImg from '../../assets/images/gotham_ev_thorny_vines_1798816405381.jpg';
+import gothamEvJokerParadeImg from '../../assets/images/gotham_ev_carnival_chaos_1798828114619.jpg';
+import gothamEvRiddlerTrapsImg from '../../assets/images/gotham_ev_neon_grid_1798828117123.jpg';
+import gothamEvMrFreezeFlashImg from '../../assets/images/gotham_ev_cryo_harbor_1798828116071.jpg';
+import gothamEvAceVatSpillImg from '../../assets/images/gotham_ev_chemical_spill_1798828118176.jpg';
+import gothamFinNoMansLandImg from '../../assets/images/gotham_fin_bridge_demolition_1798828116997.jpg';
+import gothamFinCourtOfOwlsImg from '../../assets/images/gotham_fin_owl_assassins_1798828118601.jpg';
+import gothamFinRiddlerSeawallImg from '../../assets/images/gotham_fin_gas_lockdown_1798910814365.jpg';
+import gothamFinScarecrowCloudburstImg from '../../assets/images/gotham_fin_militia_siege_1798910815643.jpg';
+
+// Ancient Egypt & Valley of Kings — Unique Results Banners (2/2 COMPLETE)
+import egyptResPharaohImg from '../../assets/images/egypt_res_living_pharaoh_1798910815512.jpg';
+import egyptResCursedSandsImg from '../../assets/images/egypt_res_cursed_sands_1798910818244.jpg';
+
+// Green Lantern: Oa & Emotional Spectrum — Locations (4/4), Events (4/6), Finals (0/4) (8/14)
+import oaLocPowerBatteryImg from '../../assets/images/oa_loc_power_battery_1798910817463.jpg';
+import oaLocMogoGrovesImg from '../../assets/images/oa_loc_living_groves_1798910817499.jpg';
+import oaLocQwardBadlandsImg from '../../assets/images/oa_loc_qward_badlands_1798911937916.jpg';
+import oaLocSciencellsVaultsImg from '../../assets/images/oa_loc_sciencells_vaults_1798911940575.jpg';
+import oaEvFearTempestImg from '../../assets/images/oa_ev_fear_tempest_1798911941545.jpg';
+import oaEvManhunterPurgeImg from '../../assets/images/oa_ev_manhunter_purge_1798911941160.jpg';
+import oaEvSciencellsRiotImg from '../../assets/images/oa_ev_sciencells_riot_1798911942807.jpg';
+import oaEvRageBreakoutImg from '../../assets/images/oa_ev_rage_breakout_1798911940715.jpg';
 
 // Kingdom of Camelot — Unique Results Banners (2/2 COMPLETE)
 import camelotResMonarchImg from '../../assets/images/camelot_res_monarch_1798816399583.jpg';
@@ -2030,13 +2052,35 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_marvel_universe_fin_doombot_legion: { src: marvelFinDoombotLegionImg },
   mb_marvel_universe_fin_surtur_ragnarok: { src: marvelFinSurturRagnarokImg },
 
-  // Batman: Gotham City — Locations (4/4), Events (2/6), Finals (0/4) (6/14)
+  // Batman: Gotham City — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE (14/14)
   mb_batman_gotham_wayne_tower: { src: gothamLocWayneTowerImg, nightVeilClass: 'bg-[#070A12]/42' },
   mb_batman_gotham_arkham_asylum: { src: gothamLocArkhamAsylumImg, nightVeilClass: 'bg-[#06090F]/46' },
   mb_batman_gotham_gotham_narrows: { src: gothamLocNarrowsImg, nightVeilClass: 'bg-[#070A14]/44' },
   mb_batman_gotham_ace_chemicals: { src: gothamLocAceChemicalsImg, nightVeilClass: 'bg-[#050C0B]/46' },
   mb_batman_gotham_ev_scarecrow_fear_toxin: { src: gothamEvFearToxinImg },
   mb_batman_gotham_ev_ivy_overgrowth: { src: gothamEvIvyOvergrowthImg },
+  mb_batman_gotham_ev_joker_parade: { src: gothamEvJokerParadeImg },
+  mb_batman_gotham_ev_riddler_traps: { src: gothamEvRiddlerTrapsImg },
+  mb_batman_gotham_ev_mr_freeze_flash: { src: gothamEvMrFreezeFlashImg },
+  mb_batman_gotham_ev_ace_vat_spill: { src: gothamEvAceVatSpillImg },
+  mb_batman_gotham_fin_no_mans_land: { src: gothamFinNoMansLandImg },
+  mb_batman_gotham_fin_court_of_owls: { src: gothamFinCourtOfOwlsImg },
+  mb_batman_gotham_fin_riddler_seawall: { src: gothamFinRiddlerSeawallImg },
+  mb_batman_gotham_fin_scarecrow_cloudburst: { src: gothamFinScarecrowCloudburstImg },
+
+  // Green Lantern: Oa & Emotional Spectrum — Locations (4/4), Events (4/6) (8/14)
+  mb_green_lantern_oa_power_battery: { src: oaLocPowerBatteryImg, nightVeilClass: 'bg-[#03140D]/42' },
+  mb_green_lantern_oa_mogo_groves: { src: oaLocMogoGrovesImg, nightVeilClass: 'bg-[#02120B]/46' },
+  mb_green_lantern_oa_qward_badlands: { src: oaLocQwardBadlandsImg, nightVeilClass: 'bg-[#120F03]/44' },
+  mb_green_lantern_oa_ysmault_shores: { src: oaLocSciencellsVaultsImg, nightVeilClass: 'bg-[#02120B]/46' },
+  mb_green_lantern_oa_ev_sinestro_fear_storm: { src: oaEvFearTempestImg },
+  mb_green_lantern_oa_ev_manhunter_purge: { src: oaEvManhunterPurgeImg },
+  mb_green_lantern_oa_ev_red_rage_eruption: { src: oaEvSciencellsRiotImg },
+  mb_green_lantern_oa_ev_blood_tsunami: { src: oaEvRageBreakoutImg },
+
+  // Ancient Egypt & Valley of Kings — Unique Results Banners (2/2 COMPLETE)
+  egypt_res_pharaoh: { src: egyptResPharaohImg },
+  egypt_res_cursed_sands: { src: egyptResCursedSandsImg },
 
   // Kingdom of Camelot — Unique Results Banners (2/2 COMPLETE)
   camelot_res_monarch: { src: camelotResMonarchImg },
